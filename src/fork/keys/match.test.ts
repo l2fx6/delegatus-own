@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { isKey, isModEnter, type KeyName } from "./match";
+import { isKey, isModEnter, isModKey, type KeyName } from "./match";
 
 type Init = { key: string; code?: string; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; isComposing?: boolean };
 const ev = (init: Init) => ({ code: "", shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, isComposing: false, ...init });
@@ -73,4 +73,17 @@ test("a punctuation value on a letter's physical key is not that letter (Dvorak,
   expect(is({ key: ",", code: "KeyM" }, "m")).toBe(false);
   expect(is({ key: "1", code: "KeyN" }, "n")).toBe(false);
   expect(is({ key: "у", code: "KeyE" }, "e")).toBe(true);
+});
+
+test("Cmd+K and Ctrl+K match on either layout, and only without Shift, Alt or composition", () => {
+  const mod = (init: Init) => isModKey(ev(init), "k");
+  expect(mod({ key: "k", code: "KeyK", metaKey: true })).toBe(true);
+  expect(mod({ key: "K", code: "KeyK", ctrlKey: true })).toBe(true);
+  expect(mod({ key: "л", code: "KeyK", metaKey: true })).toBe(true);
+  expect(mod({ key: "k", code: "KeyK" })).toBe(false);
+  expect(mod({ key: "k", code: "KeyK", metaKey: true, shiftKey: true })).toBe(false);
+  expect(mod({ key: "k", code: "KeyK", ctrlKey: true, altKey: true })).toBe(false);
+  expect(mod({ key: "k", code: "KeyK", metaKey: true, isComposing: true })).toBe(false);
+  expect(mod({ key: "j", code: "KeyJ", metaKey: true })).toBe(false);
+  expect(mod({ key: ".", code: "KeyK", metaKey: true })).toBe(false);
 });

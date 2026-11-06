@@ -43694,3 +43694,193 @@ describe("fork keys: help overlay, Enter setting and layout-independent keys", (
     } finally { await browser.close(); server.stop(); }
   }, 300_000);
 });
+
+describe("fork palette: command palette and go-to", () => {
+  browserTest("K and Ctrl+K open the palette on desktop; filter, Enter, Esc, hidden rail and G S work; the phone opens nothing", async () => {
+    const out = path.resolve(".artifacts/fork-palette"); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const readings: unknown[] = [];
+    const measure = (page: Page) => page.evaluate(() => {
+      const dialog = document.querySelector<HTMLElement>("[data-fork-palette]")!;
+      const box = dialog.getBoundingClientRect();
+      const list = dialog.querySelector<HTMLElement>("[data-palette-list]")!;
+      const edge = list.getBoundingClientRect();
+      const rows = [...dialog.querySelectorAll<HTMLElement>("[role=option]")];
+      const text = (target: Element) => { const range = document.createRange(); range.selectNodeContents(target); return range.getBoundingClientRect(); };
+      let sliced = 0, spill = 0, overlap = 0, truncated = 0;
+      for (const row of rows) {
+        const rowBox = row.getBoundingClientRect();
+        const ink = text(row);
+        const rowInView = rowBox.top >= edge.top - 0.5 && rowBox.bottom <= edge.bottom + 0.5;
+        if (rowInView && (text(row.children[0]!).top < edge.top - 0.5 || text(row.children[0]!).bottom > edge.bottom + 0.5)) sliced += 1;
+        const cells = [...row.children] as HTMLElement[];
+        const hasBadge = cells[0]?.classList.contains("rounded-full") ?? false;
+        const badge = hasBadge ? cells[0] : undefined;
+        const [label, ...rest] = hasBadge ? cells.slice(1) : cells;
+        if (!label) throw new Error("palette row without a label cell");
+        const fixed = [...(badge ? [badge] : []), ...rest.filter((element) => element.tagName === "KBD")];
+        for (const element of fixed) if (element.getBoundingClientRect().right > rowBox.right + 0.5 || element.getBoundingClientRect().left < rowBox.left - 0.5) spill += 1;
+        const detail = rest.find((element) => element.tagName === "SPAN");
+        if (detail && label.getBoundingClientRect().right > detail.getBoundingClientRect().left + 0.5) overlap += 1;
+        if (label.scrollWidth > label.clientWidth + 1) truncated += 1;
+        void ink;
+      }
+      const legend = dialog.querySelector<HTMLElement>("[data-palette-legend]") ?? dialog.lastElementChild!;
+      const legendBox = text(legend);
+      const input = dialog.querySelector<HTMLElement>("[data-palette-input]")!;
+      const first = rows[0];
+      return {
+        fits: box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth,
+        rows: rows.length, kinds: [...new Set(rows.map((row) => row.dataset.paletteKind))], sliced, spill, overlap, truncated,
+        scrolls: list.scrollHeight > list.clientHeight + 1, more: dialog.querySelector("[data-palette-more]")?.textContent ?? null,
+        legendInside: legendBox.left >= box.left - 0.5 && legendBox.right <= box.right + 0.5 && legendBox.bottom <= box.bottom + 0.5,
+        rowFont: first ? getComputedStyle(first).fontFamily : null, inputFont: getComputedStyle(input).fontFamily,
+        kbdFont: first?.querySelector("kbd") ? getComputedStyle(first.querySelector("kbd")!).fontFamily : null,
+        ids: rows.map((row) => row.dataset.paletteId ?? ""), tasks: rows.filter((row) => row.dataset.paletteKind === "task").length,
+        inputFocused: document.activeElement === input, mode: dialog.querySelector("[data-palette-mode]")?.getAttribute("data-palette-mode") ?? null,
+        notices: [...dialog.querySelectorAll("[data-palette-notice]")].map((element) => (element as HTMLElement).dataset.paletteNotice),
+      };
+    });
+    const open = async (page: Page, keys = "k") => { await page.keyboard.press(keys); await page.locator("[data-fork-palette]").waitFor(); await page.waitForFunction(() => document.activeElement?.hasAttribute("data-palette-input")); };
+    const closed = (page: Page) => page.waitForFunction(() => !document.querySelector("[data-fork-palette]"));
+    try {
+      const sizes = [[1502, 806], [1251, 753], [1000, 700], [700, 640], [390, 844]] as const;
+      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) for (const [width, height] of sizes) {
+        const phone = width === 390;
+        const tag = `${lang}-${theme}-${width}`;
+        const { context, page, pageErrors } = await openFixture(browser, `${server.base}?scenario=issue1820&lang=${lang}`, { width, height }, theme, lang, "reduce", phone);
+        try {
+          await page.waitForSelector("[data-kanban-board] .card, [data-phone-card]", { state: "attached", timeout: 30_000 });
+          await page.waitForTimeout(500);
+          if (phone) {
+            await page.keyboard.press("k");
+            await page.keyboard.press("Control+k");
+            await page.keyboard.press("Meta+k");
+            await page.waitForTimeout(300);
+            expect(await page.locator("[data-fork-palette]").count()).toBe(0);
+            readings.push({ tag, paletteOpened: false });
+            continue;
+          }
+          const reading: Record<string, unknown> = { tag };
+
+          /* Bare K from a focused button; Esc gives the focus back to it. */
+          await page.locator("[data-rail-menu]").first().focus();
+          await open(page);
+          const empty = await measure(page);
+          reading.empty = empty;
+          expect(empty).toMatchObject({ fits: true, spill: 0, overlap: 0, legendInside: true, inputFocused: true });
+          if (!empty.scrolls) expect(empty.sliced).toBe(0);
+          expect(empty.kinds).toEqual(expect.arrayContaining(["project", "task", "action", "setting"]));
+          expect(empty.ids).toEqual(expect.arrayContaining(["action:rail", "action:panel", "action:language", "action:activity", "action:update", "action:guide", "action:keys", "setting:page", "setting:enter"]));
+          expect(empty.tasks).toBeLessThanOrEqual(8);
+          expect(empty.rowFont).toBe(empty.inputFont);
+          expect(empty.kbdFont ?? "").not.toMatch(/mono/i);
+          await page.screenshot({ path: path.join(out, `${tag}-empty.png`) });
+
+          /* Latin query, then Cyrillic query. */
+          await page.locator("[data-palette-input]").fill("ledger");
+          await page.waitForFunction(() => document.querySelector("[role=option]")?.getAttribute("data-palette-kind") !== null);
+          const latin = await measure(page);
+          reading.latin = latin;
+          expect(latin.rows).toBeGreaterThan(0);
+          expect(latin.rows).toBeLessThan(empty.rows);
+          expect(await page.locator("[role=option]").first().evaluate((row) => row.textContent ?? "")).toMatch(/ledger/i);
+          await page.screenshot({ path: path.join(out, `${tag}-latin.png`) });
+          await page.locator("[data-palette-input]").fill(lang === "uk" ? "нов" : "new");
+          const second = await measure(page);
+          reading.cyrillicOrNew = second;
+          expect(second.rows).toBeGreaterThan(0);
+          if (lang === "uk") await page.screenshot({ path: path.join(out, `${tag}-cyrillic.png`) });
+          await page.locator("[data-palette-input]").fill("zzqxv");
+          const none = await measure(page);
+          reading.none = none;
+          expect(none.notices.length + none.rows).toBeGreaterThan(0);
+          await page.screenshot({ path: path.join(out, `${tag}-none.png`) });
+          await page.keyboard.press("Escape");
+          await closed(page);
+          expect(await page.evaluate(() => document.activeElement?.hasAttribute("data-rail-menu") ?? false)).toBe(true);
+
+          /* Ctrl+K from a text field. */
+          const field = page.locator("[data-kanban-search]").first();
+          if (await field.count()) {
+            await field.focus();
+            await open(page, "Control+k");
+            reading.fromField = true;
+            await page.keyboard.press("Escape");
+            await closed(page);
+          }
+
+          /* G then S: the settings pages only. */
+          await page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
+          await page.keyboard.press("g");
+          await page.keyboard.press("s");
+          await page.locator("[data-fork-palette]").waitFor();
+          const mode = await measure(page);
+          reading.settingsMode = mode;
+          expect(mode.mode).toBe("settings");
+          await page.screenshot({ path: path.join(out, `${tag}-settings-mode.png`) });
+          await page.keyboard.press("Enter");
+          await page.locator("[data-fork-settings-dialog]").waitFor();
+          await page.screenshot({ path: path.join(out, `${tag}-settings-dialog.png`) });
+          await page.keyboard.press("Escape");
+          await page.waitForFunction(() => !document.querySelector("[data-fork-settings-dialog]"));
+
+          /* A task of another project: Enter switches the project and focuses the card. */
+          await open(page);
+          await page.locator("[data-palette-input]").fill("mesh id");
+          expect(await page.locator("[role=option]").first().getAttribute("data-palette-kind")).toBe("task");
+          await page.keyboard.press("Enter");
+          await closed(page);
+          await page.waitForFunction(() => document.activeElement?.closest('[data-id="task:t-mesh"]') !== null && document.activeElement?.closest('[data-id="task:t-mesh"]') !== undefined, undefined, { timeout: 8000 });
+          reading.openedTask = await page.evaluate(() => document.querySelector('[data-rail-project][aria-current="page"]')?.textContent ?? null);
+          await page.screenshot({ path: path.join(out, `${tag}-task-opened.png`) });
+
+          /* A hidden rail still reaches settings. */
+          await page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
+          await page.keyboard.press("b");
+          await page.waitForFunction(() => document.querySelector("[data-rail-restore]") !== null);
+          await open(page);
+          await page.locator("[data-palette-input]").fill(lang === "uk" ? "налаштування" : "settings");
+          const hidden = await measure(page);
+          reading.railHidden = hidden;
+          expect(hidden.kinds).toContain("setting");
+          await page.screenshot({ path: path.join(out, `${tag}-rail-hidden.png`) });
+          await page.locator('[data-palette-kind="setting"]').first().click();
+          await page.locator("[data-fork-settings-dialog]").waitFor();
+          await page.screenshot({ path: path.join(out, `${tag}-rail-hidden-dialog.png`) });
+          await page.keyboard.press("Escape");
+          await page.waitForFunction(() => !document.querySelector("[data-fork-settings-dialog]"));
+          expect(pageErrors).toEqual([]);
+          readings.push(reading);
+        } finally { await context.close(); }
+      }
+
+      /* Many tasks: only tasks are held back, every action and settings page stays. */
+      for (const [width, height] of [[1502, 806], [1000, 700]] as const) {
+        const { context, page, pageErrors } = await openFixture(browser, `${server.base}?scenario=orchestrator-arrows&many=1&lang=en`, { width, height }, "light", "en", "reduce");
+        try {
+          await page.waitForSelector("[data-kanban-board] .card", { state: "attached", timeout: 30_000 });
+          await page.waitForTimeout(500);
+          await page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
+          await open(page);
+          const many = await measure(page);
+          expect(many.tasks).toBeLessThanOrEqual(8);
+          expect(many.ids).toEqual(expect.arrayContaining(["action:rail", "action:panel", "action:language", "action:activity", "action:update", "action:guide", "action:keys", "setting:page", "setting:enter"]));
+          expect(many.more).not.toBeNull();
+          expect(many).toMatchObject({ fits: true, spill: 0, overlap: 0, legendInside: true });
+          await page.keyboard.press("End");
+          await page.screenshot({ path: path.join(out, `en-light-${width}-many.png`) });
+          expect(pageErrors).toEqual([]);
+          readings.push({ tag: `many-${width}`, ...many });
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/fork", { recursive: true });
+      const sources = ["src/fork/palette/CommandPalette.tsx", "src/fork/palette/SettingsDialog.tsx", "src/fork/palette/items.ts", "src/fork/palette/fuzzy.ts", "src/fork/palette/boardActions.ts", "src/fork/keys/ForkKeysHost.tsx", "src/fork/keys/registry.ts"];
+      fs.writeFileSync("evidence/fork/palette.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx",
+        revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
+        command: "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork palette'",
+        sources: Object.fromEntries(sources.map(source => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")])), readings }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
+});

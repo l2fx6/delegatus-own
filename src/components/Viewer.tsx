@@ -58,6 +58,7 @@ import { SelfUpdateHost } from "./selfUpdate/SelfUpdateDialog";
 import { useDrainDecisionsLeaving } from "./selfUpdate/AutoDrainDecision";
 import { TelemetrySettingsHost } from "./telemetry/TelemetrySettings";
 import { ForkKeysHost } from "@/fork/keys/ForkKeysHost";
+import { CommandPalette } from "@/fork/palette/CommandPalette";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
 import { LearnedRulesWindowHost } from "./roleMemory/LearnedRules";
@@ -2071,6 +2072,7 @@ function ViewerApp() {
       <LinkedSettingsHost />
       <TelemetrySettingsHost />
       {isMobile ? null : <ForkKeysHost />}
+      {isMobile ? null : <CommandPalette project={project} loaded={loaded} catalog={railCatalog} names={projectDisplayNames} order={railOrder} archived={archivedProjects} tasks={tasks} files={files} needsYou={needsYou} now={clock} railHidden={railHidden} panelOpen={panelOpen} onOpenEntry={openAttentionEntry} onToggleRail={toggleRail} onTogglePanel={() => setPanelOpen((v) => !v)} onOpenSearch={openSearch} />}
       {/* Role memory's rules window, opened from the board's ⋯ and from a stage report's rule line. */}
       <LearnedRulesWindowHost />
       {/* #2519: the voice companion's settings, from the desktop menu's Settings page and the companion's own notice. */}

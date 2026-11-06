@@ -41,6 +41,7 @@ Object.assign(globalThis, {
 
 const { createRoot } = await import("react-dom/client");
 const { GlobalSearch, transcriptFocusHash } = await import("./GlobalSearch");
+const { setSearchSeed } = await import("@/fork/palette/searchSeed");
 
 interface Page {
   items: TranscriptSearchRow[];
@@ -202,6 +203,18 @@ test("an untouched palette explains itself and asks for nothing", async () => {
   /* An empty query must not cost a request. */
   await settle(300);
   expect(requests).toEqual([]);
+});
+
+test("a query handed over by the fork's command palette fills the field once", async () => {
+  setSearchSeed("heliotrope");
+  await mount();
+  expect(view().querySelector<HTMLInputElement>("[data-search-input]")!.value).toBe("heliotrope");
+  await act(async () => root!.unmount());
+  root = null;
+  host?.remove();
+  host = null;
+  await mount();
+  expect(view().querySelector<HTMLInputElement>("[data-search-input]")!.value).toBe("");
 });
 
 test("the first query searches the operator's own messages across every project", async () => {

@@ -243,3 +243,28 @@ test("the B key stays quiet inside the rail's ⋯ menu, which has no menu role",
   expect(railIn(host)).not.toBeNull();
   expect(host.querySelector("[data-rail-menu-panel]")).not.toBeNull();
 });
+
+test("the fork command palette opens from K and Ctrl+K on the desktop shell and closes on Escape", async () => {
+  dom.localStorage.setItem("llvProject", PROJECT);
+  const host = await mountViewer();
+  const press = async (target: EventTarget, init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) => {
+    await act(async () => {
+      target.dispatchEvent(new dom.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }) as unknown as Event);
+    });
+  };
+  const palette = () => dom.document.querySelector("[data-fork-palette]");
+
+  expect(palette()).toBeNull();
+  await press(dom.document.body as unknown as EventTarget, { key: "k", code: "KeyK" });
+  expect(palette()).not.toBeNull();
+  const input = dom.document.querySelector("[data-palette-input]") as unknown as HTMLInputElement;
+  expect(input).not.toBeNull();
+  await press(input as unknown as EventTarget, { key: "Escape", code: "Escape" });
+  expect(palette()).toBeNull();
+
+  const search = host.querySelector("[data-global-search]");
+  expect(search).toBeNull();
+  await press(input.ownerDocument.body as unknown as EventTarget, { key: "k", code: "KeyK", ctrlKey: true });
+  expect(palette()).not.toBeNull();
+  expect(railIn(host)).not.toBeNull();
+});

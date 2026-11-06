@@ -4,7 +4,7 @@
 
 ## Де що лежить
 
-- Код форку живе в `src/fork/`. Клавіші — `src/fork/keys/`, локальні налаштування — `src/fork/prefs/`.
+- Код форку живе в `src/fork/`. Клавіші — `src/fork/keys/`, локальні налаштування — `src/fork/prefs/`, палітра команд і «перейти до» — `src/fork/palette/` (нечіткий фільтр, перелік пунктів, діалог налаштувань, дії дошки; без нового серверного API).
 - Рядки форку живуть у `src/lib/i18n/fork.en.ts` і `src/lib/i18n/fork.uk.ts`. Кожен ключ починається з `fork.`, upstream-ключі ніколи не перевизначаються. Це перевіряє `src/lib/i18n/fork.test.ts`.
 - В upstream-файлах лишаються тільки точки монтування: імпорт і один рядок виклику. Наявні upstream-обробники клавіш не переписуються і не переносяться; виняток — виправлення в самому обробнику, названі в `ux-audit.md`.
 - Нова клавіша форку — це запис у `FORK_KEYS` (`src/fork/keys/registry.ts`) з ідентифікатором, клавішами, областю, підписом і умовою. Оверлей `?` показує реєстр форку і список upstream-клавіш.
@@ -13,8 +13,9 @@
 ## Точки монтування в upstream-файлах
 
 - `src/lib/i18n/core.ts` — словники форку.
-- `src/components/Viewer.tsx` — спільний guard і `isKey` для N, F, B, `/`; `ForkKeysHost`.
-- `src/components/kanban/KanbanBoard.tsx` — спільний guard і `isKey` для клавіш дошки й картки.
+- `src/components/Viewer.tsx` — спільний guard і `isKey` для N, F, B, `/`; `ForkKeysHost`; `CommandPalette` (один рядок після `ForkKeysHost`, не монтується на телефоні).
+- `src/components/kanban/KanbanBoard.tsx` — спільний guard і `isKey` для клавіш дошки й картки; виклик `useForkBoardActions`, яким дошка віддає палітрі «нова задача», «новий агент» і перемикач місця.
+- `src/components/search/GlobalSearch.tsx` — початковий запит із палітри (`takeSearchSeed`) для режиму «шукати в повідомленнях…».
 - `src/components/conversation/OwnMessageSteps.tsx` — ⌥↑/⌥↓ у заповненому полі лишаються macOS.
 - `src/components/ComposerBar.tsx` — налаштування Enter, підказка надсилання.
 - `src/components/headerMenu/HeaderMenu.tsx` — рядок налаштування й рядок «Клавіші» в меню ⋯.

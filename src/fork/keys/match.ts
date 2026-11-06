@@ -34,6 +34,14 @@ export function isModEnter(e: KeyLike & Pick<KeyboardEvent, "isComposing">): boo
   return e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.isComposing;
 }
 
+/** Cmd+K or Ctrl+K (any other letter likewise): the chord that works from inside a field. A non-Latin layout falls back to the physical key. */
+export function isModKey(e: KeyLike & Pick<KeyboardEvent, "isComposing">, name: KeyName): boolean {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing) return false;
+  if (e.key.toLowerCase() === name) return true;
+  if (!SINGLE_LETTER.test(e.key) || LATIN_LETTER.test(e.key)) return false;
+  return e.code === `Key${name.toUpperCase()}`;
+}
+
 export function modSymbol(): "⌘" | "Ctrl" {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 }

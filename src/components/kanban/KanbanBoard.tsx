@@ -89,6 +89,7 @@ import { resolvedTimelineMembers } from "@/lib/board/taskTimelineMembers";
 import { useBoardTimeline } from "./boardTimelineStore";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
+import { useForkBoardActions } from "@/fork/palette/boardActions";
 
 /**
  * The desktop kanban board (#1695 K2): the approved prototype's columns and
@@ -2837,6 +2838,12 @@ export function KanbanBoard(props: KanbanBoardProps) {
       rootRef.current?.querySelector<HTMLElement>(folded ? "[data-bar-more]" : "[data-bar-create]")?.focus({ preventScroll: true });
     });
   }, []);
+  useForkBoardActions({
+    project,
+    newTask: props.overview ? undefined : openNewTask,
+    newAgent: loaded ? props.onNewAgent : undefined,
+    toggleSeat: seatView ? () => seatToggleRef.current?.() : undefined,
+  });
   const taskCreated = useCallback((task: BoardTask) => {
     setComposingTask(false);
     setCreatedTasks((current) => [...current.filter((entry) => entry.task.id !== task.id), { task, basis: storedTasksRef.current }]);
