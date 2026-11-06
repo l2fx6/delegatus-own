@@ -82,10 +82,23 @@ test("holdsText is true only for a field with something typed", () => {
   expect(holdsText(null)).toBe(false);
 });
 
-test("the bar's filter menu lists F itself, so an open one never silences it", () => {
-  body.innerHTML = "<div role='menu' data-bar-filter-menu><button>x</button></div>";
-  expect(blocked(body)).toBe(false);
-  expect(blocked(body.firstElementChild!.firstElementChild as HTMLElement)).toBe(false);
+test("the bar's filter menu lists F only: F passes with it open, every other single key stays silent", () => {
+  body.innerHTML = "<div role='menu' data-bar-filter-menu><button>x</button></div><button id='page'>p</button>";
+  const inside = body.firstElementChild!.firstElementChild as HTMLElement;
+  const page = body.lastElementChild as HTMLElement;
+  for (const key of ["n", "N", "b", "/", "?", "u", "o", "["]) {
+    expect(singleKeyBlocked(press(inside, { key })), `${key} inside the menu`).toBe(true);
+    expect(singleKeyBlocked(press(page, { key })), `${key} on the page behind the menu`).toBe(true);
+    expect(singleKeyBlocked(press(body, { key })), `${key} on the body behind the menu`).toBe(true);
+  }
+  for (const target of [inside, page, body]) expect(singleKeyBlocked(press(target, { key: "f" }), true)).toBe(false);
+});
+
+test("F is still silenced by any other open menu, and by the filter menu's text fields", () => {
+  body.innerHTML = "<div role='menu' data-bar-filter-menu></div><div role='menu'><button>y</button></div>";
+  expect(singleKeyBlocked(press(body, { key: "f" }), true)).toBe(true);
+  body.innerHTML = "<div role='menu' data-bar-filter-menu><input /></div>";
+  expect(singleKeyBlocked(press(body.querySelector("input")!, { key: "f" }), true)).toBe(true);
 });
 
 test("popovers without a menu role silence it: the rail menu, the access QR and the token filter", () => {

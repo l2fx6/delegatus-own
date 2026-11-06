@@ -1,12 +1,15 @@
 export const FIELD =
   "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox'], [role='searchbox'], [role='spinbutton'], [role='slider']";
-/* The bar's filter menu lists the global key F as its own row, so it never silences it. */
-const MENU = "[role='menu']:not([data-bar-filter-menu])";
+const MENU = "[role='menu']";
+/* The bar's filter menu lists the global key F as its own row, so for F alone it is no menu. */
+const MENU_EXCEPT_FILTER = "[role='menu']:not([data-bar-filter-menu])";
 /* Popovers that hold buttons but carry no role of their own: the rail's ⋯ menu, the access QR and the token member filter. */
 const PLAIN_POPOVER = "[data-rail-menu-panel], [data-qr-popover], [data-token-member-menu]";
-export const HOLDS_KEYS = `[role='dialog'], [role='alertdialog'], ${MENU}, [role='listbox'], dialog, ${PLAIN_POPOVER}`;
+const holdsKeys = (menu: string) => `[role='dialog'], [role='alertdialog'], ${menu}, [role='listbox'], dialog, ${PLAIN_POPOVER}`;
+export const HOLDS_KEYS = holdsKeys(MENU);
 /* Like useColumnDwell.ts: something open anywhere, portalled menus included. */
-export const OPEN_OVERLAY = `dialog[open], [aria-modal="true"], ${MENU}, [role="listbox"], [data-runtime-popover], ${PLAIN_POPOVER}`;
+const openOverlay = (menu: string) => `dialog[open], [aria-modal="true"], ${menu}, [role="listbox"], [data-runtime-popover], ${PLAIN_POPOVER}`;
+export const OPEN_OVERLAY = openOverlay(MENU);
 
 const TEXT_INPUT_TYPES = new Set(["", "text", "search", "url", "email", "tel", "password"]);
 
@@ -18,16 +21,17 @@ function closest(target: EventTarget | null, selector: string): boolean {
 /**
  * Must a single-key shortcut stay silent for this event? A focused BUTTON does
  * not block it: Space and Enter belong to the button, the letters do not.
+ * `filterMenuKey` is true only for the key the bar's filter menu lists itself (F).
  */
-export function singleKeyBlocked(e: KeyboardEvent): boolean {
+export function singleKeyBlocked(e: KeyboardEvent, filterMenuKey = false): boolean {
   if (e.defaultPrevented) return true;
   if (e.isComposing || e.keyCode === 229) return true;
   if (e.altKey || e.ctrlKey || e.metaKey) return true;
   const target = e.target;
   if (closest(target, FIELD)) return true;
   if ((target as HTMLElement | null)?.isContentEditable) return true;
-  if (closest(target, HOLDS_KEYS)) return true;
-  return typeof document !== "undefined" && document.querySelector(OPEN_OVERLAY) !== null;
+  if (closest(target, filterMenuKey ? holdsKeys(MENU_EXCEPT_FILTER) : HOLDS_KEYS)) return true;
+  return typeof document !== "undefined" && document.querySelector(filterMenuKey ? openOverlay(MENU_EXCEPT_FILTER) : OPEN_OVERLAY) !== null;
 }
 
 /** Is this a text field with something typed in it (where the platform's own caret keys apply)? */

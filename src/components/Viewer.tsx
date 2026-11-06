@@ -1516,7 +1516,8 @@ function ViewerApp() {
     /* One guard for the single keys, shared with the board: src/fork/keys/guard.ts.
        A focused button does not silence them; a field, a dialog or an open menu does. */
     const onDown = (event: KeyboardEvent) => {
-      if (singleKeyBlocked(event)) return;
+      /* Only F is listed by the bar's filter menu, so only F works with it open. */
+      if (singleKeyBlocked(event, isKey(event, "f"))) return;
       if (isKey(event, "n")) {
         const next = advanceAttentionCycle(cycleRef, projectEntries, event.shiftKey ? -1 : 1);
         if (!next) return;
