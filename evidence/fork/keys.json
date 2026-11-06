@@ -1,11 +1,11 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "working-tree",
-  "recordedAt": "2026-11-06T00:32:18.751Z",
+  "revision": "8fdc06e8119dbf90211d26fb85eaad22cce8de9a",
+  "recordedAt": "2026-11-06T02:13:56.476Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork keys'",
   "sources": {
     "src/fork/keys/ForkKeysHost.tsx": "b0309ef1e0007bbb225e6709d588392213d7c90907ddaff12740dfdd5e1b49ff",
-    "src/fork/keys/KeysHelp.tsx": "6ff556b94b7887d5dac64a3f32811586a25cb879602158eb3c19ac02f3f207dc",
+    "src/fork/keys/KeysHelp.tsx": "aa7cdc9fecf98dc15b8e9e93f64b774831cb968745cccb4522b47a49ce724921",
     "src/fork/keys/registry.ts": "5e2c7787b74e338da09568e325d4d3bb7f7241019a59cc0c11a79f91907dd0b1",
     "src/fork/prefs/EnterNewlineRow.tsx": "47c3b2482901f25098994a077e759c69f9884d1196dd830d2e89c426df03f236",
     "src/fork/prefs/enterNewline.ts": "180329f6cb016855dd4dbf40b729a3cf5536ef3b1f30d34abf208699da6f6a66"
