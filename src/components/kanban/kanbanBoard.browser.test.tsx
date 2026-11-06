@@ -43714,8 +43714,10 @@ describe("fork palette: command palette and go-to", () => {
         const ink = text(row);
         const rowInView = rowBox.top >= edge.top - 0.5 && rowBox.bottom <= edge.bottom + 0.5;
         if (rowInView && (text(row.children[0]!).top < edge.top - 0.5 || text(row.children[0]!).bottom > edge.bottom + 0.5)) sliced += 1;
-        const [badge, label, ...rest] = [...row.children] as HTMLElement[];
-        const fixed = [badge!, ...rest.filter((element) => element.tagName === "KBD")];
+        const cells = [...row.children] as HTMLElement[];
+        const hasBadge = cells[0]!.classList.contains("rounded-full");
+        const [badge, label, ...rest] = hasBadge ? cells : [undefined, ...cells];
+        const fixed = [...(badge ? [badge] : []), ...rest.filter((element) => element.tagName === "KBD")];
         for (const element of fixed) if (element.getBoundingClientRect().right > rowBox.right + 0.5 || element.getBoundingClientRect().left < rowBox.left - 0.5) spill += 1;
         const detail = rest.find((element) => element.tagName === "SPAN");
         if (detail && label!.getBoundingClientRect().right > detail.getBoundingClientRect().left + 0.5) overlap += 1;
