@@ -228,3 +228,18 @@ test("the B key also works from a focused button and on the Ukrainian layout, an
   expect(railIn(host)).not.toBeNull();
   dialog.remove();
 });
+
+test("the B key stays quiet inside the rail's ⋯ menu, which has no menu role", async () => {
+  dom.localStorage.setItem("llvProject", PROJECT);
+  const host = await mountViewer();
+  const opener = host.querySelector("[data-rail-menu]") as HTMLButtonElement;
+  expect(opener).not.toBeNull();
+  await act(async () => { opener.click(); });
+  const row = host.querySelector("[data-rail-menu-settings]") as HTMLButtonElement;
+  expect(row).not.toBeNull();
+  await act(async () => {
+    row.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "b", code: "KeyB", bubbles: true, cancelable: true }) as unknown as Event);
+  });
+  expect(railIn(host)).not.toBeNull();
+  expect(host.querySelector("[data-rail-menu-panel]")).not.toBeNull();
+});

@@ -7,6 +7,7 @@ import { useModalLayer } from "@/components/modalLayer";
 import { useLocale } from "@/lib/i18n";
 import { EnterNewlineRow } from "../prefs/EnterNewlineRow";
 import { useEnterInsertsNewline } from "../prefs/enterNewline";
+import { isKey } from "./match";
 import { chordText, KEY_SCOPES, listedKeys } from "./registry";
 
 export function KeysHelp({ onClose }: { onClose: () => void }) {
@@ -29,7 +30,7 @@ export function KeysHelp({ onClose }: { onClose: () => void }) {
         className="flex max-h-[calc(100dvh-48px)] w-[calc(100vw-48px)] max-w-[880px] flex-col rounded-xl border border-border bg-canvas text-primary shadow-xl focus:outline-none"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === "?" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+          if (isKey(event.nativeEvent, "?")) {
             event.preventDefault();
             onClose();
           }

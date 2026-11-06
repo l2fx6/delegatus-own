@@ -50,6 +50,13 @@ async function press(target: EventTarget, init: ConstructorParameters<typeof dom
 }
 const opener = () => dom.document.getElementById("opener") as unknown as HTMLElement;
 
+test("? closes the overlay on the Ukrainian layout too, where Shift+/ types a comma", async () => {
+  await press(body() as unknown as EventTarget, { key: ",", code: "Slash", shiftKey: true });
+  expect(overlay()).not.toBeNull();
+  await act(async () => { overlay()!.dispatchEvent(new dom.KeyboardEvent("keydown", { key: ",", code: "Slash", shiftKey: true, bubbles: true, cancelable: true }) as unknown as Event); });
+  expect(overlay()).toBeNull();
+});
+
 test("? opens the overlay from a focused button, on the US and the Ukrainian layout", async () => {
   await press(opener() as unknown as EventTarget, { key: "?", code: "Slash", shiftKey: true });
   expect(overlay()).not.toBeNull();

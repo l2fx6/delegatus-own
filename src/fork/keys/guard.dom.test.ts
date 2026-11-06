@@ -87,3 +87,12 @@ test("the bar's filter menu lists F itself, so an open one never silences it", (
   expect(blocked(body)).toBe(false);
   expect(blocked(body.firstElementChild!.firstElementChild as HTMLElement)).toBe(false);
 });
+
+test("popovers without a menu role silence it: the rail menu, the access QR and the token filter", () => {
+  for (const marker of ["data-rail-menu-panel", "data-qr-popover", "data-token-member-menu"]) {
+    const holder = put(`<div ${marker}=""><button>x</button></div>`);
+    expect(blocked(holder.firstElementChild as HTMLElement)).toBe(true);
+    body.innerHTML = `<button id='b'>x</button><div ${marker}=""></div>`;
+    expect(blocked(body.firstElementChild as HTMLElement)).toBe(true);
+  }
+});

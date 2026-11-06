@@ -13,13 +13,14 @@ const PUNCT: Record<"/" | "?" | "[" | "]", { code: string; shift: boolean }> = {
 };
 
 const LATIN_LETTER = /^[a-z]$/i;
+const SINGLE_LETTER = /^\p{L}$/u;
 
-/** A bare key: no Alt/Ctrl/Meta. A Latin `key` decides alone; any other layout falls back to the physical `code`. */
+/** A bare key: no Alt/Ctrl/Meta. A letter name falls back to the physical `code` only when `key` is a non-Latin letter (so Dvorak's `.` on KeyE is not E); a punctuation name falls back whenever `key` is not a Latin letter (Ukrainian `.` on Slash). */
 export function isKey(e: KeyLike, name: KeyName): boolean {
   if (e.altKey || e.ctrlKey || e.metaKey) return false;
   if (LATIN_LETTER.test(name)) {
     if (e.key.toLowerCase() === name) return true;
-    if (LATIN_LETTER.test(e.key)) return false;
+    if (!SINGLE_LETTER.test(e.key) || LATIN_LETTER.test(e.key)) return false;
     return e.code === `Key${name.toUpperCase()}`;
   }
   if (e.key === name) return true;

@@ -67,3 +67,10 @@ test("Cmd/Ctrl+Enter is the send chord, without Shift, Alt or composition", () =
   expect(isModEnter(ev({ key: "Enter", metaKey: true, altKey: true }))).toBe(false);
   expect(isModEnter(ev({ key: "Enter", metaKey: true, isComposing: true }))).toBe(false);
 });
+
+test("a punctuation value on a letter's physical key is not that letter (Dvorak, AZERTY)", () => {
+  expect(is({ key: ".", code: "KeyE" }, "e")).toBe(false);
+  expect(is({ key: ",", code: "KeyM" }, "m")).toBe(false);
+  expect(is({ key: "1", code: "KeyN" }, "n")).toBe(false);
+  expect(is({ key: "у", code: "KeyE" }, "e")).toBe(true);
+});

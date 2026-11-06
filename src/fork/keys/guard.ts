@@ -2,9 +2,11 @@ export const FIELD =
   "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox'], [role='searchbox'], [role='spinbutton'], [role='slider']";
 /* The bar's filter menu lists the global key F as its own row, so it never silences it. */
 const MENU = "[role='menu']:not([data-bar-filter-menu])";
-export const HOLDS_KEYS = `[role='dialog'], [role='alertdialog'], ${MENU}, [role='listbox'], dialog`;
+/* Popovers that hold buttons but carry no role of their own: the rail's ⋯ menu, the access QR and the token member filter. */
+const PLAIN_POPOVER = "[data-rail-menu-panel], [data-qr-popover], [data-token-member-menu]";
+export const HOLDS_KEYS = `[role='dialog'], [role='alertdialog'], ${MENU}, [role='listbox'], dialog, ${PLAIN_POPOVER}`;
 /* Like useColumnDwell.ts: something open anywhere, portalled menus included. */
-export const OPEN_OVERLAY = `dialog[open], [aria-modal="true"], ${MENU}, [role="listbox"], [data-runtime-popover]`;
+export const OPEN_OVERLAY = `dialog[open], [aria-modal="true"], ${MENU}, [role="listbox"], [data-runtime-popover], ${PLAIN_POPOVER}`;
 
 const TEXT_INPUT_TYPES = new Set(["", "text", "search", "url", "email", "tel", "password"]);
 
