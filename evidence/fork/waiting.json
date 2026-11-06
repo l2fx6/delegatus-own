@@ -1,0 +1,885 @@
+{
+  "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
+  "revision": "3824d9c75ea90de0431036411249918672991ff1",
+  "recordedAt": "2026-11-06T06:07:22.956Z",
+  "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork waiting'",
+  "sources": {
+    "src/fork/keys/waiting.ts": "32dddc2f973cd3c9aa4365fe84cb87e674ec91d995e74cceeebd1439a1a628a8",
+    "src/fork/keys/formDigits.ts": "f832be83ead852ecbf30f1dea7aabeb4ae71da0679a78b20379ca6498643bed9",
+    "src/fork/keys/ForkKeysHost.tsx": "d405034b9d940203f918ad7c49316e0ff4e79764c2b17e0e8dc0e2f89fdaf145",
+    "src/fork/palette/CommandPalette.tsx": "0541cf401ed7f0dcbc69e673d5b25b9e0ca1488ad52a268f85d76b3173b724f4",
+    "src/components/Viewer.tsx": "322b6a8178979fdfbcd354041c8aa783db963955caf60e0c908e4baa052600fc"
+  },
+  "queue": [
+    {
+      "tag": "en-light-1502",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-light-1502",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-light-1000",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-light-1000",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "overview": false,
+      "phoneSilent": true
+    },
+    {
+      "tag": "en-dark-1502",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-dark-1502",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-dark-1000",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-dark-1000",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "overview": false,
+      "phoneSilent": true
+    },
+    {
+      "tag": "uk-light-1502",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-light-1502",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-light-1000",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-light-1000",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "overview": false,
+      "phoneSilent": true
+    },
+    {
+      "tag": "uk-dark-1502",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-dark-1502",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-dark-1000",
+      "overview": false,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-dark-1000",
+      "overview": true,
+      "sections": [
+        [
+          "delegatus",
+          6
+        ],
+        [
+          "shop-web",
+          2
+        ],
+        [
+          "tg-bot",
+          2
+        ]
+      ],
+      "panelToggles": true,
+      "forward": [
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "shop-web",
+        "shop-web",
+        "tg-bot",
+        "tg-bot",
+        "delegatus"
+      ],
+      "backward": [
+        "tg-bot",
+        "tg-bot",
+        "shop-web",
+        "shop-web",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus",
+        "delegatus"
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "overview": false,
+      "phoneSilent": true
+    }
+  ],
+  "decisions": [
+    {
+      "tag": "en-light-1502",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "en-light-1000",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "en-light-390",
+      "phoneSilent": true
+    },
+    {
+      "tag": "en-dark-1502",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "en-dark-1000",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "en-dark-390",
+      "phoneSilent": true
+    },
+    {
+      "tag": "uk-light-1502",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "uk-light-1000",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "uk-light-390",
+      "phoneSilent": true
+    },
+    {
+      "tag": "uk-dark-1502",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "uk-dark-1000",
+      "afterA": {
+        "option": "variant:0",
+        "thumbs": true,
+        "inView": true,
+        "checked": "true"
+      },
+      "plainDigitWithThumbs": [
+        "true",
+        "false"
+      ],
+      "bareForm": true,
+      "bareDigit": true,
+      "digitOneBack": "account:0"
+    },
+    {
+      "tag": "uk-dark-390",
+      "phoneSilent": true
+    }
+  ]
+}
