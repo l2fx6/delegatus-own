@@ -43616,7 +43616,7 @@ describe("fork keys: help overlay, Enter setting and layout-independent keys", (
     const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
     const readings: unknown[] = [];
     try {
-      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) for (const [width, height] of [[1502, 806], [900, 700], [390, 844]] as const) {
+      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) for (const [width, height] of [[1502, 806], [1000, 700], [390, 844]] as const) {
         const phone = width === 390;
         const tag = `${lang}-${theme}-${width}`;
         const { context, page, pageErrors } = await openFixture(browser, `${server.base}?scenario=memory-settings&header=1&lang=${lang}`, { width, height }, theme, lang, "reduce", phone);
@@ -43635,6 +43635,20 @@ describe("fork keys: help overlay, Enter setting and layout-independent keys", (
           expect(await help.locator("[data-fork-key-id]").count()).toBeGreaterThan(10);
           const fits = await help.evaluate((element) => { const box = element.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth; });
           expect(fits).toBe(true);
+          /* Text ranges, not boxes: a fractional cut still counts. */
+          const whole = await help.evaluate((element) => {
+            const body = element.querySelector("[data-fork-keys-body]") as HTMLElement;
+            const edge = body.getBoundingClientRect();
+            const rows = [...element.querySelectorAll("[data-fork-key-id], [data-fork-enter-newline]")];
+            const cut = (target: Element) => { const range = document.createRange(); range.selectNodeContents(target); const r = range.getBoundingClientRect(); return r.top < edge.top - 0.5 || r.bottom > edge.bottom + 0.5; };
+            const sliced = rows.filter(cut).length;
+            const fade = element.querySelector("[data-fork-keys-more]")?.getBoundingClientRect();
+            const outsideFade = rows.filter((target) => { if (!cut(target)) return false; const range = document.createRange(); range.selectNodeContents(target); return !fade || range.getBoundingClientRect().top < fade.top; }).length;
+            return { rows: rows.length, sliced, outsideFade, scrolls: body.scrollHeight > body.clientHeight + 1, more: element.querySelector("[data-fork-keys-more]") !== null, seatFont: getComputedStyle(element.querySelector('[data-fork-key-id="board.seat"] kbd')!).fontFamily };
+          });
+          if (width >= 1500) expect(whole).toMatchObject({ sliced: 0, scrolls: false });
+          else if (whole.scrolls) expect(whole).toMatchObject({ more: true, outsideFade: 0 });
+          expect(whole.seatFont).not.toMatch(/mono/i);
           await page.screenshot({ path: path.join(out, `${tag}-help.png`) });
           await page.keyboard.press("Escape");
           await page.waitForFunction(() => !document.querySelector("[data-fork-keys-help]"));
@@ -43652,6 +43666,13 @@ describe("fork keys: help overlay, Enter setting and layout-independent keys", (
           await page.locator("[data-rail-menu-settings]").click();
           const row = page.locator("[data-fork-enter-newline]");
           await row.waitFor();
+          const labelLeft = await page.evaluate(() => {
+            const left = (element: Element | null) => { const range = document.createRange(); range.selectNodeContents(element!); return Math.round(range.getBoundingClientRect().left); };
+            const ping = document.querySelector("[data-rail-menu-ping] span");
+            const own = document.querySelector("[data-fork-enter-newline] span");
+            return { ping: left(ping), own: left(own) };
+          });
+          expect(labelLeft.own).toBe(labelLeft.ping);
           expect(await row.getAttribute("data-fork-enter-newline")).toBe("off");
           await page.screenshot({ path: path.join(out, `${tag}-setting-off.png`) });
           await row.locator("[data-fork-enter-newline-switch]").click();
@@ -43661,7 +43682,7 @@ describe("fork keys: help overlay, Enter setting and layout-independent keys", (
           expect(await row.locator("[data-fork-enter-newline-switch]").getAttribute("aria-checked")).toBe("true");
           await page.screenshot({ path: path.join(out, `${tag}-setting-on.png`) });
           expect(pageErrors).toEqual([]);
-          readings.push({ tag, helpOpened: true, helpFits: fits });
+          readings.push({ tag, helpOpened: true, helpFits: fits, ...whole, ...labelLeft });
         } finally { await context.close(); }
       }
       fs.mkdirSync("evidence/fork", { recursive: true });

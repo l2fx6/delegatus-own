@@ -1,5 +1,6 @@
 "use client";
 
+import { CornerDownLeft } from "lucide-react";
 import { ProjectSettingRow } from "@/components/ProjectSettingRow";
 import { useLocale } from "@/lib/i18n";
 import { modSymbol } from "../keys/match";
@@ -18,6 +19,7 @@ export function EnterNewlineRow({ variant }: { variant: "menu" | "inline" }) {
       disabled={false}
       failed={false}
       variant={variant}
+      icon={variant === "menu" ? CornerDownLeft : undefined}
       rowProps={{ "data-fork-enter-newline": on ? "on" : "off" }}
       switchProps={{ "data-fork-enter-newline-switch": "", onClick: () => setEnterInsertsNewline(!on) }}
     />
