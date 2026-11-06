@@ -43715,13 +43715,15 @@ describe("fork palette: command palette and go-to", () => {
         const rowInView = rowBox.top >= edge.top - 0.5 && rowBox.bottom <= edge.bottom + 0.5;
         if (rowInView && (text(row.children[0]!).top < edge.top - 0.5 || text(row.children[0]!).bottom > edge.bottom + 0.5)) sliced += 1;
         const cells = [...row.children] as HTMLElement[];
-        const hasBadge = cells[0]!.classList.contains("rounded-full");
-        const [badge, label, ...rest] = hasBadge ? cells : [undefined, ...cells];
+        const hasBadge = cells[0]?.classList.contains("rounded-full") ?? false;
+        const badge = hasBadge ? cells[0] : undefined;
+        const [label, ...rest] = hasBadge ? cells.slice(1) : cells;
+        if (!label) throw new Error("palette row without a label cell");
         const fixed = [...(badge ? [badge] : []), ...rest.filter((element) => element.tagName === "KBD")];
         for (const element of fixed) if (element.getBoundingClientRect().right > rowBox.right + 0.5 || element.getBoundingClientRect().left < rowBox.left - 0.5) spill += 1;
         const detail = rest.find((element) => element.tagName === "SPAN");
-        if (detail && label!.getBoundingClientRect().right > detail.getBoundingClientRect().left + 0.5) overlap += 1;
-        if (label!.scrollWidth > label!.clientWidth + 1) truncated += 1;
+        if (detail && label.getBoundingClientRect().right > detail.getBoundingClientRect().left + 0.5) overlap += 1;
+        if (label.scrollWidth > label.clientWidth + 1) truncated += 1;
         void ink;
       }
       const legend = dialog.querySelector<HTMLElement>("[data-palette-legend]") ?? dialog.lastElementChild!;
