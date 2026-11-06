@@ -374,6 +374,24 @@ test("desktop: the N key walks the same list and reaches the lane", async () => 
   await until(() => focused(host, LEDGER_CARD));
 });
 
+test("desktop: the N key reaches the lane on the Ukrainian layout and from a focused button", async () => {
+  const host = await mountOn(LEDGER);
+  const press = async (target: EventTarget, init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) => {
+    await act(async () => {
+      target.dispatchEvent(new dom.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }) as unknown as Event);
+    });
+  };
+  /* «т» sits on the physical N key of the Ukrainian layout. */
+  await press(dom.document.body as unknown as EventTarget, { key: "т", code: "KeyN" });
+  await until(() => focused(host, LEDGER_CARD));
+
+  (dom.document.activeElement as unknown as HTMLElement | null)?.blur?.();
+  const button = host.querySelector("[data-attention-count]") as HTMLElement;
+  expect(button.tagName).toBe("BUTTON");
+  await press(button as unknown as EventTarget, { key: "n", code: "KeyN" });
+  await until(() => focused(host, LEDGER_CARD));
+});
+
 test("desktop: after a jump to the lane the board still seeds a conversation the next scan brings", async () => {
   const host = await mountOn(LEDGER);
   await openPanel(host);
@@ -431,6 +449,30 @@ test("desktop: with only a lane waiting the bar's filter offers «Needs you», F
   /* The row is a button too. */
   await click(await needsRow(host));
   expect(filterOn(host)).toBe(true);
+});
+
+test("desktop: with the bar's filter menu open only F acts; N, B and / stay silent behind and inside it", async () => {
+  const host = await mountOn(LEDGER);
+  const row = await needsRow(host);
+  expect(host.querySelector("[data-bar-filter-menu]")).not.toBeNull();
+  const send = async (target: EventTarget, init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) => {
+    await act(async () => {
+      target.dispatchEvent(new dom.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }) as unknown as Event);
+    });
+  };
+  for (const target of [row as unknown as EventTarget, dom.document.body as unknown as EventTarget]) {
+    for (const init of [{ key: "n" }, { key: "N", shiftKey: true }, { key: "b" }, { key: "/" }, { key: "?", shiftKey: true }]) await send(target, init);
+  }
+  await act(async () => { await Bun.sleep(60); });
+  expect(focused(host, LEDGER_CARD)).toBe(false);
+  expect(host.querySelector("[data-rail-restore]")).toBeNull();
+  expect(dom.document.querySelector("[role='dialog']")).toBeNull();
+  expect(filterOn(host)).toBe(false);
+
+  await send(row as unknown as EventTarget, { key: "f" });
+  expect(filterOn(host)).toBe(true);
+  await send(dom.document.body as unknown as EventTarget, { key: "f" });
+  expect(filterOn(host)).toBe(false);
 });
 
 test("desktop: a conversation that starts waiting lights its own card under the filter", async () => {

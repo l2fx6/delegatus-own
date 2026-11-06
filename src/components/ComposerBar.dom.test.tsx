@@ -5,12 +5,15 @@ import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
+import { modSymbol } from "@/fork/keys/match";
 import { useComposer } from "@/hooks/useComposer";
 import { setLocale, translate } from "@/lib/i18n";
 import type { RuntimeImageCapability } from "@/lib/runtime/structuredContent";
 
 import { ComposerBar } from "./ComposerBar";
 import { ImagePreviewStrip, type PendingImage } from "./imageAttachments";
+
+const SEND_HINT = () => `Send · Enter or ${modSymbol()}↩`;
 
 /* A settle-on-demand FileReader: an intake's read is resolved inside the test's
    own flush, so a staged slot can be observed in its settled state. */
@@ -578,7 +581,7 @@ test("Send with nothing to send swallows its click, and its hint still closes on
 
   for (const type of ["pointerover", "pointermove"]) sendButton.dispatchEvent(new dom.Event(type, { bubbles: true }) as unknown as Event);
   await settle();
-  expect(hints()).toEqual(["Send"]);
+  expect(hints()).toEqual([SEND_HINT()]);
 
   /* The control stops the click's propagation; the pointer stays on it. */
   flushSync(() => sendButton.click());
@@ -590,7 +593,7 @@ test("Send with nothing to send swallows its click, and its hint still closes on
   sendButton.dispatchEvent(new dom.Event("pointerout", { bubbles: true }) as unknown as Event);
   for (const type of ["pointerover", "pointermove"]) sendButton.dispatchEvent(new dom.Event(type, { bubbles: true }) as unknown as Event);
   await settle();
-  expect(hints()).toEqual(["Send"]);
+  expect(hints()).toEqual([SEND_HINT()]);
   flushSync(() => root.unmount());
 });
 

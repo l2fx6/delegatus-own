@@ -7,6 +7,8 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AccessQrButton } from "@/components/AccessQrButton";
+import { FORK_HELP_ROW_COUNT, ForkKeysHelpRow, openForkKeysHelp } from "@/fork/keys/ForkKeysHost";
+import { EnterNewlineRow, FORK_SETTINGS_ROW_COUNT } from "@/fork/prefs/EnterNewlineRow";
 import { activityMobileMenuEntry } from "@/components/activity/menuEntry";
 import { openExternalRelaySettings } from "@/components/externalRelay/openExternalRelaySettings";
 import { KeepAwakeMenuRow, useKeepAwake } from "@/components/KeepAwakeControl";
@@ -269,6 +271,7 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
           <div data-header-menu-page="settings">
             {backRow(t("headerMenu.settings"))}
             {settingsItems.map(settingsRow)}
+            <EnterNewlineRow variant="menu" />
           </div>
         ) : view === "memory" ? (
           <div data-header-menu-page="memory">
@@ -308,20 +311,21 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
             <button type="button" data-rail-menu-settings="" className={`${ROW} ${project ? "py-1" : ""}`} onClick={() => open("settings")}>
               <Icon icon={Settings} />
               {project ? <TwoLines title={t("headerMenu.settings")} state={<MemoryStateWord short />} /> : <Title>{t("headerMenu.settings")}</Title>}
-              <Count n={settingsItems.length} />
+              <Count n={settingsItems.length + FORK_SETTINGS_ROW_COUNT} />
               <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
             </button>
             {/* #1876: the setup guide; #2166: the interface walk. */}
             <button type="button" data-rail-menu-help="" aria-expanded={helpOpen} className={ROW} onClick={() => setHelpOpen((was) => !was)}>
               <Icon icon={LifeBuoy} />
               <Title>{t("headerMenu.help")}</Title>
-              <Count n={helpItems.length} />
+              <Count n={helpItems.length + FORK_HELP_ROW_COUNT} />
               {helpOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-muted" aria-hidden /> : <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden />}
             </button>
             {helpOpen ? (
               <div role="group" aria-label={t("headerMenu.help")}>
                 <button type="button" data-rail-menu-setup-guide="" className={`${ROW} ${WITHIN}`} onClick={act(() => openOnboarding("guide"))}><Icon icon={Compass} /><Title>{t("onboarding.menu.guide")}</Title></button>
                 <button type="button" data-rail-menu-interface-walk="" className={`${ROW} ${WITHIN}`} onClick={act(startInterfaceWalk)}><Icon icon={Route} /><Title>{t("onboarding.menu.walk")}</Title></button>
+                <ForkKeysHelpRow className={`${ROW} ${WITHIN}`} onOpen={act(openForkKeysHelp)} />
               </div>
             ) : null}
             <StopAllRow />

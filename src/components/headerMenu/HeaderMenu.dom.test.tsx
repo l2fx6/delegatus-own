@@ -92,7 +92,8 @@ for (const lang of ["en", "uk"] as const) test(`${lang}: at rest, three cells an
   const settings = host.querySelector("[data-rail-menu-settings]")!;
   expect(settings.textContent).toContain(translate(lang, "headerMenu.settings"));
   expect(settings.querySelector("[data-memory-state]")!.textContent).toBe(translate(lang, "memoryState.short", { state: translate(lang, "memoryState.short.working") }));
-  expect(settings.textContent).toContain("12");
+  /* Twelve upstream rows and the fork's «Enter inserts a new line». */
+  expect(settings.textContent).toContain("13");
   /* Nothing of the settings page shows at rest, and no entry appears twice. */
   expect(host.querySelector("[data-rail-menu-agent-mapping]")).toBeNull();
   expect(host.querySelector("[data-rail-menu-memory]")).toBeNull();
@@ -220,7 +221,7 @@ test("the overview has no project: Settings carries no memory state and its page
   const host = await mount(<HeaderMenuPanel project={null} onClose={() => {}} />);
   const settings = host.querySelector("[data-rail-menu-settings]")!;
   expect(settings.querySelector("[data-memory-state]")).toBeNull();
-  expect(settings.textContent).toContain("11");
+  expect(settings.textContent).toContain("12");
   await click(settings);
   expect(host.querySelector("[data-rail-menu-memory]")).toBeNull();
   expect(host.querySelector("[data-header-menu-memory-source] [data-memory-source-line]")!.textContent).toBe(translate("en", "memorySource.unchosen"));
@@ -452,4 +453,16 @@ for (const lang of ["en", "uk"] as const) test(`${lang} phone: Stop Delegatus is
   await click(document.querySelector("[data-stop-all-go]"));
   expect(stopPosts).toEqual([{ method: "POST", body: { confirm: true, lang } }]);
   expect(document.querySelector("[data-stop-all-text]")!.textContent).toBe(translate(lang, "headerMenu.stopAll.started"));
+});
+
+test("the fork's rows: the Enter setting ends the Settings page and the shortcut list opens from Help", async () => {
+  const host = await mount(<HeaderMenuPanel project="atlas" onClose={() => {}} />);
+  expect(host.querySelector("[data-fork-enter-newline]")).toBeNull();
+  await click(host.querySelector("[data-rail-menu-help]"));
+  const keys = host.querySelector("[data-rail-menu-fork-keys]")!;
+  expect(keys.textContent).toContain(translate("en", "fork.keys.menu"));
+  expect(host.querySelector("[data-rail-menu-help]")!.textContent).toContain("3");
+  await click(host.querySelector("[data-rail-menu-settings]"));
+  const page = host.querySelector("[data-header-menu-page='settings']")!;
+  expect(page.querySelector("[data-fork-enter-newline]")).not.toBeNull();
 });

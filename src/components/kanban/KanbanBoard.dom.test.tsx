@@ -347,6 +347,34 @@ test("/ inside the board finds a task and never reaches the Viewer's global sear
   }
 });
 
+test("the board's keys work on the Ukrainian layout: . finds a task, ї moves the card on", async () => {
+  const { host } = mount([task("a", "assigned", "Repair old links")], { patch: async () => ({ ok: true, task: task("a", "blocked", "Repair old links", { revision: REV(2) }) }), read: async () => null, changed: () => {} });
+  const card = host.querySelector<HTMLElement>('.card[data-id="task:a"]')!;
+  card.focus();
+  flushSync(() => card.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ї", code: "BracketRight", bubbles: true }) as unknown as Event));
+  expect(columnOf(host, "a")).toBe("blocked");
+  await tick();
+  const moved = host.querySelector<HTMLElement>('.card[data-id="task:a"]')!;
+  moved.focus();
+  flushSync(() => moved.dispatchEvent(new dom.KeyboardEvent("keydown", { key: ".", code: "Slash", bubbles: true }) as unknown as Event));
+  expect(document.activeElement?.hasAttribute("data-kanban-search")).toBe(true);
+});
+
+test("/ from a button inside a dialog on the board leaves the board's find field alone", () => {
+  const { host } = mount([task("a", "inbox", "Write the release notes")], { patch: async () => ({ ok: false, status: 500, error: "unused" }), read: async () => null, changed: () => {} });
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  const button = document.createElement("button");
+  dialog.appendChild(button);
+  host.appendChild(dialog);
+  button.focus();
+  const event = new dom.KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true });
+  flushSync(() => button.dispatchEvent(event as unknown as Event));
+  expect(document.activeElement).toBe(button);
+  expect(document.activeElement?.hasAttribute("data-kanban-search")).toBe(false);
+  expect(event.defaultPrevented).toBe(false);
+});
+
 test("U undoes the last edit after its receipt has closed (#1856)", async () => {
   const patches: unknown[] = [];
   const ports: TaskMutationPorts = {
@@ -671,6 +699,10 @@ test("O folds and unfolds the orchestrator seat while no field holds the keys", 
   expect(typeof first).toBe("boolean");
   press(document.body);
   expect(folded()).toBe(!first);
+  /* «щ» sits on the physical O key of the Ukrainian layout. */
+  flushSync(() => document.body.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "щ", code: "KeyO", bubbles: true }) as unknown as Event));
+  expect(folded()).toBe(first);
+  press(document.body);
   /* Typing an «o» into the find field is typing. */
   press(host.querySelector("[data-kanban-search]")!);
   expect(folded()).toBe(!first);

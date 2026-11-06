@@ -200,3 +200,46 @@ test("the B key toggles the whole rail, and stays quiet inside a field", async (
   await press(dom.document.body as unknown as EventTarget);
   expect(railIn(host)).not.toBeNull();
 });
+
+test("the B key also works from a focused button and on the Ukrainian layout, and stays quiet in a dialog", async () => {
+  dom.localStorage.setItem("llvProject", PROJECT);
+  const host = await mountViewer();
+  const press = async (target: EventTarget, init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) => {
+    await act(async () => {
+      target.dispatchEvent(new dom.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }) as unknown as Event);
+    });
+  };
+
+  const button = host.querySelector("button") as HTMLButtonElement;
+  expect(button).not.toBeNull();
+  await press(button as unknown as EventTarget, { key: "b" });
+  expect(railIn(host)).toBeNull();
+
+  /* «и» sits on the physical B key of the Ukrainian layout. */
+  await press(dom.document.body as unknown as EventTarget, { key: "и", code: "KeyB" });
+  expect(railIn(host)).not.toBeNull();
+
+  const dialog = dom.document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  const inner = dom.document.createElement("button");
+  dialog.appendChild(inner);
+  dom.document.body.appendChild(dialog);
+  await press(inner as unknown as EventTarget, { key: "b", code: "KeyB" });
+  expect(railIn(host)).not.toBeNull();
+  dialog.remove();
+});
+
+test("the B key stays quiet inside the rail's ⋯ menu, which has no menu role", async () => {
+  dom.localStorage.setItem("llvProject", PROJECT);
+  const host = await mountViewer();
+  const opener = host.querySelector("[data-rail-menu]") as HTMLButtonElement;
+  expect(opener).not.toBeNull();
+  await act(async () => { opener.click(); });
+  const row = host.querySelector("[data-rail-menu-settings]") as HTMLButtonElement;
+  expect(row).not.toBeNull();
+  await act(async () => {
+    row.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "b", code: "KeyB", bubbles: true, cancelable: true }) as unknown as Event);
+  });
+  expect(railIn(host)).not.toBeNull();
+  expect(host.querySelector("[data-rail-menu-panel]")).not.toBeNull();
+});

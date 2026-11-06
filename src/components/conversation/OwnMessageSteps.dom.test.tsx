@@ -484,3 +484,22 @@ test("a queued scroll frame uses the committed pending verdict before passive ef
     for (const id of queued.keys()) clearTimeout(id);
   }
 });
+
+test("Option+arrow inside the pane's own composer is left to the field once it holds text, and steps when it is empty", async () => {
+  geometry.a = { gap: 1000, viewport: 500 };
+  await render({ id: "a", own: 3 });
+  for (const element of host().querySelectorAll("section")) (element as HTMLElement).getClientRects = () => [{}] as unknown as DOMRectList;
+  feedOf("a").scrollTop = 1500;
+  const field = host().querySelector('[data-pane="a"] textarea') as unknown as HTMLTextAreaElement;
+  field.focus();
+
+  field.value = "draft text";
+  const kept = await pressKey("ArrowUp", field as unknown as HTMLElement);
+  expect(kept.defaultPrevented).toBe(false);
+  expect(reader.a).toBeUndefined();
+
+  field.value = "";
+  const stepped = await pressKey("ArrowUp", field as unknown as HTMLElement);
+  expect(stepped.defaultPrevented).toBe(true);
+  expect(reader.a).toEqual([-1]);
+});

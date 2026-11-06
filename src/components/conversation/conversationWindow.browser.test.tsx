@@ -5462,6 +5462,7 @@ describe("a control's hint never outlives its click", () => {
     };`;
 
   const hints = (page: Page) => page.evaluate(() => [...document.querySelectorAll('[role="tooltip"]')].map((node) => node.textContent));
+  const sendHint = (page: Page) => page.evaluate((label) => `${label} · Enter or ${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"}↩`, translate("en", "composer.sendToAgent"));
   const disabled = (page: Page, selector: string) => page.evaluate((query) => document.querySelector<HTMLButtonElement>(query)!.disabled, selector);
   const release = (page: Page) => page.evaluate(() => {
     for (const answer of (window as unknown as { heldControls: (() => void)[] }).heldControls.splice(0)) answer();
@@ -5558,13 +5559,13 @@ describe("a control's hint never outlives its click", () => {
           await page.waitForSelector(sendButton, { timeout: 20_000 });
           expect(await page.evaluate((query) => document.querySelector(query)!.getAttribute("aria-disabled"), sendButton)).toBe("true");
           await rest(page, sendButton);
-          expect(await hints(page)).toEqual([translate("en", "composer.sendToAgent")]);
+          expect(await hints(page)).toEqual([await sendHint(page)]);
           await press(page);
           expect(await disabled(page, sendButton)).toBe(false);
           expect(await hints(page)).toEqual([]);
           await leave(page);
           await rest(page, sendButton);
-          expect(await hints(page)).toEqual([translate("en", "composer.sendToAgent")]);
+          expect(await hints(page)).toEqual([await sendHint(page)]);
           expect(pageErrors).toEqual([]);
         } finally {
           await context.close();

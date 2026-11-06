@@ -15,6 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 
 import { ownMessageRows } from "@/components/feed/scrollMemory";
 import { useLocale } from "@/lib/i18n";
+import { holdsText } from "@/fork/keys/guard";
 
 import { STEP_PAD_DESKTOP_PX, STEP_PAD_PHONE_PX, hasOlder, stepCountLabel, stepRowOffered, stepScrollTop, stepState, stepTarget, type StepReading, type StepState } from "./ownMessageStepModel";
 
@@ -104,8 +105,10 @@ export function readStepState(scroller: HTMLElement, feed: FeedReading): StepSta
   return stepState(readFeed(scroller, feed).reading);
 }
 
-/* Alt+↑ / Alt+↓. The composer keeps the bare arrows for its own history and
-   nothing else takes Alt with an arrow. Several conversations can be on screen
+/* Alt+↑ / Alt+↓. The composer keeps the bare arrows for its own history. On a
+   Mac, Option+↑/↓ in a text field that holds text moves the caret by
+   paragraph, so the step leaves it alone there (it still steps when the field
+   is empty or the focus is outside one). Several conversations can be on screen
    at once, so the keys go to the one the operator is in: the pane that holds
    the focus, or the only one there is while the focus is nowhere. A field, a
    list or a dialog outside the pane keeps its keys. */
@@ -119,6 +122,7 @@ export function isOwnMessageStepKey(event: Pick<KeyboardEvent, "key" | "altKey" 
 }
 function onStepKey(event: KeyboardEvent): void {
   if (!isOwnMessageStepKey(event) || event.defaultPrevented) return;
+  if (holdsText(document.activeElement)) return;
   const visible = [...keyTargets].filter((target) => onScreen(target.root()));
   const focused = document.activeElement;
   const nowhere = !focused || focused === document.body || focused === document.documentElement;

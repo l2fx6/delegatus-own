@@ -15,6 +15,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 import { usePrototypeReview } from "@/hooks/usePrototypeReview";
 import { useLocale, type TFunction } from "@/lib/i18n";
+import { modSymbol } from "@/fork/keys/match";
 import type { PrototypeMediaView, PrototypeRoundView } from "@/lib/prototypeReview/types";
 
 import { normalizePrototypeAnswers, recommendedAnswers } from "@/lib/prototypeReview/questions";
@@ -635,7 +636,7 @@ export function PrototypeReview({ taskId, reviewId, taskTitle, onClose }: Protot
         <div data-prototype-actions="" className={hasQuestions ? phone ? "grid shrink-0 grid-cols-2 gap-2" : "flex shrink-0 justify-end gap-2" : "flex shrink-0 flex-wrap justify-end gap-2"}>
           <button type="button" className={SECONDARY} data-prototype-hide="" disabled={review.saving || speaking} onClick={() => void review.hide(round.id, false, phone ? "phone" : "desktop")}>{t("proto.hide")}</button>
           {hasQuestions ? <button type="button" className={SECONDARY} data-prototype-skip="" aria-label={t("proto.skipAria")} disabled={!canSend} onClick={() => void save(true)}>{t("proto.skip")}</button> : null}
-          <button type="button" className={draft.reject ? REJECT_PRIMARY : PRIMARY} aria-label={draft.reject ? t("proto.reject.saveAria") : undefined} data-prototype-save="" disabled={!savable} onClick={() => void save()}>
+          <button type="button" className={draft.reject ? REJECT_PRIMARY : PRIMARY} aria-label={draft.reject ? t("proto.reject.saveAria") : undefined} title={t("fork.form.sendKeys", { mod: modSymbol() })} aria-keyshortcuts="Meta+Enter Control+Enter" data-prototype-save="" disabled={!savable} onClick={() => void save()}>
             {review.saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
             {draft.reject ? <RotateCw className="h-3.5 w-3.5" aria-hidden /> : null}{t(draft.reject ? "proto.reject.save" : hasQuestions ? "proto.answer" : "proto.save")}
           </button>

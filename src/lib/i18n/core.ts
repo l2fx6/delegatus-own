@@ -1,14 +1,16 @@
 import { en } from "./en";
 import { uk } from "./uk";
+import { forkEn } from "./fork.en";
+import { forkUk } from "./fork.uk";
 
 export type Locale = "en" | "uk";
 export type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>>;
 export type Message = string | PluralForms;
 export type Dictionary = Record<string, Message>;
-export type MessageKey = keyof typeof en;
+export type MessageKey = keyof typeof en | keyof typeof forkEn;
 export type TFunction = (key: MessageKey, params?: Record<string, string | number>) => string;
 
-const DICTS: Record<Locale, Dictionary> = { en, uk };
+const DICTS: Record<Locale, Dictionary> = { en: { ...en, ...forkEn }, uk: { ...uk, ...forkUk } };
 const PLURAL_RULES: Partial<Record<Locale, Intl.PluralRules>> = {};
 
 function interpolate(text: string, params?: Record<string, string | number>): string {

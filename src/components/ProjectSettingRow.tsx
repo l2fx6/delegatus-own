@@ -1,5 +1,6 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
 import { useId, type ButtonHTMLAttributes, type HTMLAttributes } from "react";
 
 /*
@@ -8,7 +9,7 @@ import { useId, type ButtonHTMLAttributes, type HTMLAttributes } from "react";
  * the phone's is 44 px tall. `rowProps` and `switchProps` carry each setting's
  * own data attributes.
  */
-export function ProjectSettingRow({ label, hint, enabled, disabled, failed, variant, blocked = false, rowProps, switchProps }: {
+export function ProjectSettingRow({ label, hint, enabled, disabled, failed, variant, blocked = false, icon: Icon, rowProps, switchProps }: {
   label: string;
   hint: string;
   enabled: boolean;
@@ -17,6 +18,8 @@ export function ProjectSettingRow({ label, hint, enabled, disabled, failed, vari
   variant: "menu" | "sheet" | "inline";
   /** On, and something else stops it working: the switch turns amber, so it does not read as working. */
   blocked?: boolean;
+  /** A leading glyph, for a page whose other rows have one: the label and the hint then start after it. */
+  icon?: LucideIcon;
   rowProps?: HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string | undefined>;
   switchProps: { onClick: () => void } & Record<`data-${string}`, string | undefined>;
 }) {
@@ -25,10 +28,11 @@ export function ProjectSettingRow({ label, hint, enabled, disabled, failed, vari
   return (
     <div {...rowProps} className={sheet ? "flex flex-col gap-0.5 px-4 py-1" : variant === "inline" ? "flex flex-col gap-0.5" : "flex flex-col gap-0.5 px-2 py-1"}>
       <div className={`flex items-center gap-2 ${sheet ? "min-h-11" : "min-h-8"}`}>
+        {Icon ? <Icon className="h-4 w-4 shrink-0 text-secondary" aria-hidden /> : null}
         <span className={`min-w-0 flex-1 font-semibold text-primary ${sheet ? "text-body" : "text-[12px]"}`}>{label}</span>
         <SettingSwitch enabled={enabled} blocked={blocked} size={sheet ? "sheet" : "row"} aria-label={label} aria-describedby={hintId} disabled={disabled} {...switchProps} />
       </div>
-      <span id={hintId} role="status" className={`text-[11px] leading-snug ${failed ? "text-danger" : "text-muted"}`}>{hint}</span>
+      <span id={hintId} role="status" className={`text-[11px] leading-snug ${Icon ? "pl-6 " : ""}${failed ? "text-danger" : "text-muted"}`}>{hint}</span>
     </div>
   );
 }
