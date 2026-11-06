@@ -9,6 +9,7 @@ import { TASK_EXECUTOR_TOOLS, viewerTaskExecutor } from "./taskExecutor";
 import { mcpHttpRefusal as refusal } from "./httpResponse";
 import { MCP_MAX_REQUEST_BODY_BYTES } from "./inputLimits";
 import { logCallerIdentificationError } from "./callerIdentification";
+import { mcpToolsVisibleToRole } from "./toolVisibility";
 
 import {
   createProductionViewerMcpService,
@@ -76,6 +77,8 @@ export interface McpHttpDependencies {
   service: () => Promise<McpToolService>;
   /** The conversation a capability belongs to, or null when none does. */
   conversationForCapability: (capability: string) => string | null;
+  /** The recorded agent role of a conversation. Defaults to the registry's. */
+  roleForConversation?: (conversationId: string) => string | null;
 }
 
 const SERVICE_KEY = Symbol.for("llv.mcp.httpService");
@@ -97,6 +100,31 @@ function productionService(): Promise<McpToolService> {
 
 async function productionConversationForCapability(capability: string): Promise<string | null> {
   return viewerTaskExecutor().identifyCapability(capability);
+}
+
+/** The durable role of an identified conversation, for tools/list visibility
+    only. A registry fault, an unrecorded role or a designated orchestrator seat
+    lists the full catalog: a seat is named by its durable designation, never by
+    the role string its launch carried. */
+async function listingRole(conversationId: string): Promise<string | null> {
+  try {
+    if (testDependencies?.roleForConversation) return testDependencies.roleForConversation(conversationId);
+    const [{ agentRegistry, registryReceiptsForConversation }, { conversationAgentRole }] = await Promise.all([
+      import("@/lib/agent/registry"), import("@/lib/agent/spawnAdmission"),
+    ]);
+    const snapshot = agentRegistry().readOnlySnapshot();
+    /* A stage lists its tools when its session starts, before the transcript
+       is adopted into a conversation row; its launch receipt already names it. */
+    const role = conversationAgentRole(snapshot, conversationId as `conversation_${string}`)
+      ?? registryReceiptsForConversation(snapshot, conversationId)
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+        .find(receipt => typeof receipt.agentRole === "string" && receipt.agentRole.trim())?.agentRole ?? null;
+    if (!mcpToolsVisibleToRole(role)) return role;
+    const [{ authorizedManagerSeats }, { productionManagerAuthoritySources }] = await Promise.all([
+      import("@/lib/orchestrator/authority"), import("@/lib/orchestrator/managerAuthoritySources"),
+    ]);
+    return authorizedManagerSeats(productionManagerAuthoritySources()).some(seat => seat.conversationId === conversationId) ? null : role;
+  } catch { return null; }
 }
 
 const INFLIGHT_KEY = Symbol.for("llv.mcp.httpInflight");
@@ -258,8 +286,15 @@ export async function handleMcpHttpRequest(request: NextRequest): Promise<Respon
   // catalog and the SDK's existing error behavior.
   const requested = messages.length === 1 && messages[0]?.method === "tools/call"
     ? (messages[0].params as { name?: unknown } | undefined)?.name : undefined;
-  const tools = typeof requested === "string" && (MCP_TOOL_NAMES as readonly string[]).includes(requested)
+  let tools: readonly McpToolName[] | undefined = typeof requested === "string" && (MCP_TOOL_NAMES as readonly string[]).includes(requested)
     ? [requested as McpToolName] : undefined;
+  /* Listing is the one place a stage agent's context is spent on schemas. A
+     capability-identified stage lists only its role's tools; every tool stays
+     callable, because each tools/call POST registers the tool it names. Native
+     peers, unidentified callers, batches and unrecorded roles list everything. */
+  if (messages.length === 1 && messages[0]?.method === "tools/list" && conversationId && !nativePeer && !unidentified) {
+    tools = mcpToolsVisibleToRole(await listingRole(conversationId));
+  }
   let server: ReturnType<typeof createViewerMcpServer> | undefined;
   try {
     if (!testDependencies && typeof requested === "string" && TASK_EXECUTOR_TOOLS.has(requested)) {
