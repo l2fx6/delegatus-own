@@ -1,7 +1,7 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "5cca12b61",
-  "recordedAt": "2026-11-06T03:57:25.933Z",
+  "revision": "b61ba2d2f",
+  "recordedAt": "2026-11-06T03:58:43.820Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork palette'",
   "sources": {
     "src/fork/palette/CommandPalette.tsx": "f7866d4d77d574c0e240bf579fd188dbcd0c56c8caafa042d008ef05051a74bf",
