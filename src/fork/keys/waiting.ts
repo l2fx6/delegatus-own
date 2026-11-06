@@ -1,4 +1,6 @@
 import { type MobileAttentionEntry } from "@/components/attention/attentionQueue";
+import { advanceAttentionCycle, type AttentionCyclePointer } from "@/components/attention";
+import { attentionEntryProject } from "@/components/attention/attentionQueue";
 import { needsYouSections } from "@/components/attention/needsYouPanel";
 import { OVERVIEW } from "@/components/projectModel";
 import type { PrototypeReviewNotice } from "@/lib/prototypeReview/types";
@@ -21,6 +23,27 @@ export function waitingOrder(queue: readonly MobileAttentionEntry[], project: st
     start = first === -1 ? 0 : first;
   }
   return [...sections.slice(start), ...sections.slice(0, start)].flatMap((section) => section.entries);
+}
+
+/**
+ * One N / Shift+N step over `waitingOrder`. A pointer left on an item of another project than the
+ * one on screen (the operator switched project by hand since) is dropped, so the walk starts at
+ * the current project's head instead of resuming where the last walk stopped. On the overview
+ * nothing is dropped.
+ */
+export function advanceWaiting(
+  pointer: AttentionCyclePointer,
+  queue: readonly MobileAttentionEntry[],
+  project: string,
+  railOrder: readonly string[],
+  dir: 1 | -1,
+): MobileAttentionEntry | null {
+  const order = waitingOrder(queue, project, railOrder);
+  if (project !== OVERVIEW && pointer.current !== null) {
+    const at = order.find((entry) => entry.id === pointer.current);
+    if (at && attentionEntryProject(at) !== project) pointer.current = null;
+  }
+  return advanceAttentionCycle(pointer, order, dir);
 }
 
 /** The prototype round the column «Рішення» holds longest: not a failed delivery, oldest first. */

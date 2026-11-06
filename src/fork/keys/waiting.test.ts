@@ -6,7 +6,7 @@ import { attentionEntryProject } from "@/components/attention/attentionQueue";
 import { OVERVIEW } from "@/components/projectModel";
 import type { PrototypeReviewNotice } from "@/lib/prototypeReview/types";
 
-import { oldestDecision, waitingOrder } from "./waiting";
+import { advanceWaiting, oldestDecision, waitingOrder } from "./waiting";
 
 const RAIL = ["A", "B", "C"];
 
@@ -71,6 +71,35 @@ test("walking with a project switch visits every item once a cycle, forwards and
     const after = advanceAttentionCycle(pointer, waitingOrder(QUEUE, project, RAIL), dir)!;
     expect(after.id).toBe(seen[0]!);
   }
+});
+
+test("after a walk crossed into B, a hand-made switch to C starts at C's first item, not back in B", () => {
+  const queue = [
+    proto("a1", "A", "2026-01-01T00:00:00Z"),
+    proto("b1", "B", "2026-01-01T00:00:00Z"),
+    proto("b2", "B", "2026-01-02T00:00:00Z"),
+    proto("c1", "C", "2026-01-01T00:00:00Z"),
+  ];
+  const pointer = { current: null as string | null };
+  expect(advanceWaiting(pointer, queue, "A", RAIL, 1)!.id).toBe("prototype:a1");
+  expect(advanceWaiting(pointer, queue, "A", RAIL, 1)!.id).toBe("prototype:b1");
+  expect(advanceWaiting(pointer, queue, "C", RAIL, 1)!.id).toBe("prototype:c1");
+  const back = { current: "prototype:b1" as string | null };
+  expect(advanceWaiting(back, queue, "C", RAIL, -1)!.id).toBe("prototype:b2");
+});
+
+test("a walk by N alone still continues across projects, and the overview never drops the pointer", () => {
+  const pointer = { current: null as string | null };
+  let project = "A";
+  const seen: string[] = [];
+  for (let step = 0; step < QUEUE.length; step++) {
+    const next = advanceWaiting(pointer, QUEUE, project, RAIL, 1)!;
+    seen.push(next.id);
+    project = attentionEntryProject(next);
+  }
+  expect([...seen].sort()).toEqual(ids(QUEUE).sort());
+  const overview = { current: "prototype:b1" as string | null };
+  expect(advanceWaiting(overview, QUEUE, OVERVIEW, RAIL, 1)!.id).toBe("prototype:c1");
 });
 
 test("one item is served in both directions", () => {

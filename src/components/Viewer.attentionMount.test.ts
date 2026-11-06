@@ -71,7 +71,7 @@ test("the shell renders the needs-you panel and no cross-project Next", () => {
      (docs/fork/ux-audit.md, F9); the panel has no Next button of its own. */
   expect(code).not.toContain("advanceGlobalAttention");
   expect(code).not.toMatch(/onNext=/);
-  expect(code).toMatch(/advanceAttentionCycle\(cycleRef, waitingOrder\(/);
+  expect(code).toMatch(/advanceWaiting\(cycleRef, needsYou, project, railOrder/);
   /* The row's own line derivation replaced the shell's parallel snippet. */
   expect(code).not.toContain("attentionSnippet");
 });

@@ -29,7 +29,7 @@ import { syncOperatorLocale, useLocale } from "@/lib/i18n";
 import type { AttentionNotice } from "@/lib/attention/types";
 import type { FileEntry } from "@/lib/types";
 
-import { advanceAttentionCycle, attentionExpiries, attentionId, type AttentionItem } from "./attention";
+import { attentionExpiries, attentionId, type AttentionItem } from "./attention";
 import { AttentionHost } from "./attention/AttentionHost";
 import { PrototypeReviewHost } from "./prototypeReview/PrototypeReviewHost";
 import { openPrototypeReview } from "@/hooks/usePrototypeReview";
@@ -61,7 +61,7 @@ import { ForkKeysHost } from "@/fork/keys/ForkKeysHost";
 import { CommandPalette } from "@/fork/palette/CommandPalette";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
-import { waitingOrder } from "@/fork/keys/waiting";
+import { advanceWaiting } from "@/fork/keys/waiting";
 import { LearnedRulesWindowHost } from "./roleMemory/LearnedRules";
 import { LinkedSettingsHost } from "./links/LinkedSettingsDialog";
 import { ExternalRelaySettingsHost } from "./externalRelay/ExternalRelaySettingsDialog";
@@ -1521,7 +1521,7 @@ function ViewerApp() {
       /* Only F is listed by the bar's filter menu, so only F works with it open. */
       if (singleKeyBlocked(event, isKey(event, "f"))) return;
       if (isKey(event, "n")) {
-        const next = advanceAttentionCycle(cycleRef, waitingOrder(needsYou, project, railOrder), event.shiftKey ? -1 : 1);
+        const next = advanceWaiting(cycleRef, needsYou, project, railOrder, event.shiftKey ? -1 : 1);
         if (!next) return;
         event.preventDefault();
         /* The way a panel row steps aside: a floating panel closes for what it opened. */
