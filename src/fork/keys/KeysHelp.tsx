@@ -11,6 +11,8 @@ import { useEnterInsertsNewline } from "../prefs/enterNewline";
 import { isKey } from "./match";
 import { chordText, KEY_SCOPES, listedKeys } from "./registry";
 
+const KBD = "rounded border border-border font-sans bg-sunken px-1.5 text-[12px] font-medium text-secondary";
+
 export function KeysHelp({ onClose }: { onClose: () => void }) {
   const { t } = useLocale();
   const titleId = useId();
@@ -68,8 +70,14 @@ export function KeysHelp({ onClose }: { onClose: () => void }) {
                     <li key={entry.id} data-fork-key-id={entry.id} className="flex min-h-7 items-baseline justify-between gap-3 py-0.5 text-[13px]">
                       <span className="min-w-0 flex-1">{t(entry.label)}</span>
                       <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                        {entry.keys.map((chord, index) => (
-                          <kbd key={index} className="rounded border border-border font-sans bg-sunken px-1.5 text-[12px] font-medium text-secondary">{chordText(chord)}</kbd>
+                        {entry.sequence ? (
+                          <>
+                            <kbd className={KBD}>{chordText(entry.keys[0])}</kbd>
+                            <span className="text-[12px] text-muted">{t("fork.keys.then")}</span>
+                            <kbd className={KBD}>{chordText(entry.keys[1])}</kbd>
+                          </>
+                        ) : [...new Set(entry.keys.map((chord) => chordText(chord)))].map((text) => (
+                          <kbd key={text} className={KBD}>{text}</kbd>
                         ))}
                       </span>
                     </li>

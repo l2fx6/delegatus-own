@@ -1,0 +1,498 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
+import { Window } from "happy-dom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { installActEnv } from "@/test-helpers/actEnv";
+import type { MobileAttentionEntry } from "@/components/attention/attentionQueue";
+import type { BoardFocusController, ShellNavigator } from "@/components/attention/focusHandoffBus";
+import type { BoardTask } from "@/lib/tasks/types";
+import type { FileEntry } from "@/lib/types";
+
+const dom = new Window({ url: "http://localhost/", width: 1502, height: 806 });
+installActEnv();
+const G = globalThis as Record<string, unknown>;
+const fetched: string[] = [];
+const OVERRIDES: Record<string, unknown> = {
+  window: dom, document: dom.document, navigator: dom.navigator,
+  Node: dom.Node, Element: dom.Element, HTMLElement: dom.HTMLElement, HTMLInputElement: dom.HTMLInputElement, HTMLTextAreaElement: dom.HTMLTextAreaElement,
+  Event: dom.Event, CustomEvent: dom.CustomEvent, KeyboardEvent: dom.KeyboardEvent, MouseEvent: dom.MouseEvent,
+  localStorage: dom.localStorage, sessionStorage: dom.sessionStorage,
+  innerHeight: 806,
+  fetch: (input: RequestInfo | URL) => {
+    const url = String(input);
+    fetched.push(url);
+    if (url.endsWith("/api/keys")) return Promise.resolve(Response.json({ staging: false, owner: true, keys: [] }));
+    if (url.includes("/api/memory/settings")) return Promise.resolve(Response.json({ enabled: true, reasons: [], keySource: "file", capUsd: 5, spentUsd: 0, month: "2026-10", counts: { decisions: 0, delivered: 0, prepared: 0, noCandidates: 0, noMatches: 0, skipped: 0, failed: 0 } }));
+    if (url.includes("/api/memory/source")) return Promise.resolve(Response.json({ choice: null, phase: null }));
+    if (url.includes("/api/operator/worker-limit")) return Promise.resolve(Response.json({ machine: { value: 8 }, project: { key: "repo-alpha", value: null, effective: 8, source: "machine" }, running: { here: 1, machine: 1 } }));
+    return Promise.resolve(Response.json({}, { status: 404 }));
+  },
+  matchMedia: (q: string) => ({ matches: false, media: String(q), onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; } }),
+  requestAnimationFrame: (cb: (t: number) => void) => setTimeout(() => cb(0), 0) as unknown as number,
+  cancelAnimationFrame: (id: number) => clearTimeout(id),
+};
+const HAS: Record<string, boolean> = {};
+const SAVED: Record<string, unknown> = {};
+beforeAll(() => { for (const key of Object.keys(OVERRIDES)) { HAS[key] = key in G; SAVED[key] = G[key]; G[key] = OVERRIDES[key]; } });
+afterAll(async () => {
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  for (const key of Object.keys(OVERRIDES)) { if (HAS[key]) G[key] = SAVED[key]; else delete G[key]; }
+});
+
+const { CommandPalette } = await import("./CommandPalette");
+const { ForkKeysHost } = await import("../keys/ForkKeysHost");
+const { useForkBoardActions } = await import("./boardActions");
+const { PALETTE_EVENT } = await import("./events");
+const { takeSearchSeed } = await import("./searchSeed");
+const { focusHandoffBus } = await import("@/components/attention/focusHandoffBus");
+const { resetLocaleForTests, setLocale } = await import("@/lib/i18n");
+
+const NOW = 1_800_000_000;
+const body = () => dom.document.body as unknown as HTMLElement;
+const palette = () => dom.document.querySelector("[data-fork-palette]") as HTMLElement | null;
+const input = () => dom.document.querySelector("[data-palette-input]") as unknown as HTMLInputElement | null;
+const options = () => [...dom.document.querySelectorAll("[role='option']")] as unknown as HTMLElement[];
+const opener = () => dom.document.getElementById("opener") as unknown as HTMLElement;
+const field = () => dom.document.getElementById("field") as unknown as HTMLElement;
+const labels = () => options().map((row) => row.textContent ?? "");
+
+function task(id: string, over: Partial<BoardTask> = {}): BoardTask {
+  return {
+    id, project: "repo-alpha", status: "assigned", text: `Task ${id}`, placement: "unplaced",
+    assignments: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", ...over,
+  } as BoardTask;
+}
+function file(name: string): FileEntry {
+  return {
+    path: `/fixture/${name}.jsonl`, conversationId: `conversation_${name}`, title: name, project: "repo-alpha", cwd: "/work/alpha",
+    root: "claude-projects", kind: "session", fmt: "claude", engine: "claude", mtime: NOW - 5, size: 100, activity: "live", proc: "running",
+    pid: 1, parent: null, model: null, pendingQuestion: null, waitingInput: null,
+  } as FileEntry;
+}
+
+const calls: string[] = [];
+let shellProject: string | null = "repo-alpha";
+let tasks: BoardTask[] = [];
+let files: FileEntry[] = [];
+let needsYou: MobileAttentionEntry[] = [];
+let railHidden = false;
+const boardCalls: string[] = [];
+
+function Board() {
+  useForkBoardActions({ project: "repo-alpha", newTask: () => boardCalls.push("newTask"), newAgent: () => boardCalls.push("newAgent"), toggleSeat: () => boardCalls.push("seat") });
+  return null;
+}
+
+function Tree({ withPalette = true }: { withPalette?: boolean }) {
+  return (
+    <>
+      <button id="opener">open</button>
+      <textarea id="field" />
+      <Board />
+      <ForkKeysHost />
+      {withPalette ? (
+        <CommandPalette
+          project="repo-alpha" loaded catalog={[]} names={{ "repo-alpha": "Alpha", "repo-beta": "Beta" }} order={["repo-alpha", "repo-beta"]} archived={new Set()}
+          tasks={tasks} files={files} needsYou={needsYou} now={NOW} railHidden={railHidden} panelOpen={false}
+          onOpenEntry={(entry) => calls.push(`entry:${entry.id}`)} onToggleRail={() => calls.push("rail")} onTogglePanel={() => calls.push("panel")} onOpenSearch={() => calls.push("search")}
+        />
+      ) : null}
+    </>
+  );
+}
+
+let root: Root | null = null;
+let host: HTMLElement;
+let releaseShell = () => {};
+let releaseBoard = () => {};
+
+async function mount(withPalette = true) {
+  host = dom.document.createElement("div") as unknown as HTMLElement;
+  body().appendChild(host);
+  root = createRoot(host);
+  await act(async () => { root!.render(<Tree withPalette={withPalette} />); });
+}
+
+beforeEach(async () => {
+  resetLocaleForTests();
+  body().replaceChildren();
+  calls.length = 0; boardCalls.length = 0; fetched.length = 0;
+  tasks = []; files = []; needsYou = []; railHidden = false; shellProject = "repo-alpha";
+  const shell = {
+    get project() { return shellProject; },
+    openProject: (p: string) => { calls.push(`project:${p}`); shellProject = p; },
+    openOverview: () => calls.push("overview"),
+    openConversation: (p: string | null, path: string | null) => calls.push(`agent:${p}:${path}`),
+  } as unknown as ShellNavigator;
+  releaseShell = focusHandoffBus.setShell(shell);
+  takeSearchSeed();
+});
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null;
+  releaseShell(); releaseBoard();
+  releaseShell = () => {}; releaseBoard = () => {};
+});
+
+async function press(target: EventTarget, init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) {
+  const event = new dom.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+  await act(async () => { target.dispatchEvent(event as unknown as Event); });
+  return event;
+}
+const tick = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+async function type(text: string) {
+  const el = input()!;
+  await act(async () => {
+    /* react-dom may fall back to its focus/keydown polyfill for onChange when it was imported before any window existed. */
+    el.focus();
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(el, text);
+    el.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
+    el.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "a", bubbles: true }) as unknown as Event);
+  });
+}
+const open = async () => { await press(opener() as unknown as EventTarget, { key: "k", code: "KeyK" }); };
+async function enter() { await press(input() as unknown as EventTarget, { key: "Enter" }); await tick(); }
+
+test("K opens the palette from the page, on the Latin and the Ukrainian layout, and focuses the field", async () => {
+  await mount();
+  await press(opener() as unknown as EventTarget, { key: "k", code: "KeyK" });
+  expect(palette()).not.toBeNull();
+  expect(dom.document.activeElement as unknown).toBe(input());
+  await press(input() as unknown as EventTarget, { key: "Escape" });
+  expect(palette()).toBeNull();
+  await press(opener() as unknown as EventTarget, { key: "л", code: "KeyK" });
+  expect(palette()).not.toBeNull();
+});
+
+test("bare K is silent in a field, with Alt held, in a menu and over another dialog", async () => {
+  await mount();
+  await press(field() as unknown as EventTarget, { key: "k", code: "KeyK" });
+  await press(opener() as unknown as EventTarget, { key: "k", code: "KeyK", altKey: true });
+  expect(palette()).toBeNull();
+  const menu = dom.document.createElement("div");
+  menu.setAttribute("role", "menu");
+  const item = dom.document.createElement("button");
+  menu.appendChild(item);
+  body().appendChild(menu as unknown as Node);
+  await press(item as unknown as EventTarget, { key: "k", code: "KeyK" });
+  expect(palette()).toBeNull();
+  menu.remove();
+  const dialog = dom.document.createElement("div");
+  dialog.setAttribute("aria-modal", "true");
+  body().appendChild(dialog as unknown as Node);
+  await press(opener() as unknown as EventTarget, { key: "k", code: "KeyK" });
+  expect(palette()).toBeNull();
+});
+
+test("Cmd+K and Ctrl+K open it from inside a text field and close it again", async () => {
+  await mount();
+  const meta = await press(field() as unknown as EventTarget, { key: "k", code: "KeyK", metaKey: true });
+  expect(palette()).not.toBeNull();
+  expect(meta.defaultPrevented).toBe(true);
+  await press(input() as unknown as EventTarget, { key: "k", code: "KeyK", metaKey: true });
+  expect(palette()).toBeNull();
+  await press(field() as unknown as EventTarget, { key: "k", code: "KeyK", ctrlKey: true });
+  expect(palette()).not.toBeNull();
+  await press(input() as unknown as EventTarget, { key: "л", code: "KeyK", ctrlKey: true });
+  expect(palette()).toBeNull();
+});
+
+test("Cmd+K does nothing while the message search is up, and a held key does not toggle twice", async () => {
+  await mount();
+  const search = dom.document.createElement("div");
+  search.setAttribute("data-global-search", "");
+  body().appendChild(search as unknown as Node);
+  const event = await press(field() as unknown as EventTarget, { key: "k", code: "KeyK", metaKey: true });
+  expect(palette()).toBeNull();
+  expect(event.defaultPrevented).toBe(false);
+  search.remove();
+  await press(field() as unknown as EventTarget, { key: "k", code: "KeyK", metaKey: true });
+  await press(input() as unknown as EventTarget, { key: "k", code: "KeyK", metaKey: true, repeat: true });
+  expect(palette()).not.toBeNull();
+});
+
+test("typing filters in Ukrainian and English, arrows move, Home and End jump, Enter runs the active row", async () => {
+  tasks = [task("1", { text: "Fix the login bug" }), task("2", { text: "Виправити вхід" })];
+  await mount();
+  await open();
+  expect(options().length).toBeGreaterThan(5);
+  await type("login");
+  expect(labels().some((text) => text.includes("Fix the login bug"))).toBe(true);
+  expect(labels().some((text) => text.includes("Виправити"))).toBe(false);
+  await type("вхід");
+  expect(labels().some((text) => text.includes("Виправити вхід"))).toBe(true);
+  await type("");
+  const first = input()!.getAttribute("aria-activedescendant");
+  await press(input() as unknown as EventTarget, { key: "ArrowDown" });
+  expect(input()!.getAttribute("aria-activedescendant")).not.toBe(first);
+  await press(input() as unknown as EventTarget, { key: "End" });
+  expect(options().at(-1)!.getAttribute("aria-selected")).toBe("true");
+  await press(input() as unknown as EventTarget, { key: "Home" });
+  expect(options()[0]!.getAttribute("aria-selected")).toBe("true");
+  await press(input() as unknown as EventTarget, { key: "ArrowUp" });
+  expect(options()[0]!.getAttribute("aria-selected")).toBe("true");
+});
+
+test("Escape closes only the palette, returns the focus to the opener and is not seen by the window", async () => {
+  await mount();
+  opener().focus();
+  await open();
+  const seen: string[] = [];
+  const listener = (event: Event) => seen.push((event as KeyboardEvent).key);
+  dom.window.addEventListener("keydown", listener as never);
+  await press(input() as unknown as EventTarget, { key: "Escape" });
+  dom.window.removeEventListener("keydown", listener as never);
+  expect(palette()).toBeNull();
+  expect(seen).toEqual([]);
+  expect(dom.document.activeElement as unknown).toBe(opener());
+});
+
+test("Enter on a project opens it; on the overview, the overview", async () => {
+  await mount();
+  await open();
+  await type("beta");
+  await enter();
+  expect(calls).toEqual(["project:repo-beta"]);
+  expect(palette()).toBeNull();
+  await open();
+  await type("overview");
+  await enter();
+  expect(calls).toEqual(["project:repo-beta", "overview"]);
+});
+
+test("a click on a row runs it", async () => {
+  await mount();
+  await open();
+  await type("beta");
+  await act(async () => { options()[0]!.dispatchEvent(new dom.MouseEvent("click", { bubbles: true }) as unknown as Event); });
+  await tick();
+  expect(calls).toEqual(["project:repo-beta"]);
+});
+
+test("an agent row opens its conversation", async () => {
+  files = [file("research")];
+  await mount();
+  await open();
+  await type("research");
+  await enter();
+  expect(calls).toEqual(["agent:repo-alpha:/fixture/research.jsonl"]);
+});
+
+test("a row that waits for you opens through the shell's own entry handler", async () => {
+  needsYou = [{ kind: "update", id: "auto-update:1", decision: { id: "1", project: "repo-alpha" } } as unknown as MobileAttentionEntry];
+  await mount();
+  await open();
+  expect(options()[0]!.getAttribute("data-palette-kind")).toBe("decision");
+  await enter();
+  expect(calls).toEqual(["entry:auto-update:1"]);
+});
+
+test("a task on another project opens that project, then frames the card and focuses it", async () => {
+  tasks = [task("t9", { project: "repo-beta", text: "Ship the beta" })];
+  const moves: string[] = [];
+  const card = dom.document.createElement("button");
+  card.setAttribute("data-card", "t9");
+  await mount();
+  releaseBoard = focusHandoffBus.setBoard({
+    get project() { return shellProject ?? ""; },
+    index: {
+      rectFor: (key: string) => (shellProject === "repo-beta" && key === "task::t9" ? { x: 0, y: 0, w: 10, h: 10 } : null),
+      pulseSelectorFor: () => "[data-card='t9']",
+    },
+    moveTo: (destination: { anchorKeys?: string[] }) => { moves.push(String(destination.anchorKeys)); body().appendChild(card as unknown as Node); return true; },
+    restoreCamera: () => true,
+  } as unknown as BoardFocusController);
+  await open();
+  await type("ship the beta");
+  await enter();
+  await tick(300);
+  expect(calls).toEqual(["project:repo-beta"]);
+  expect(moves).toEqual(["task::t9"]);
+  expect(dom.document.activeElement as unknown).toBe(card);
+});
+
+test("a task the board does not show brings the palette back with a notice and the same query", async () => {
+  tasks = [task("t1", { text: "Lost task" })];
+  await mount();
+  releaseBoard = focusHandoffBus.setBoard({ project: "repo-alpha", index: { rectFor: () => null }, moveTo: () => true, restoreCamera: () => true } as unknown as BoardFocusController);
+  await open();
+  await type("lost task");
+  await enter();
+  await tick(1700);
+  expect(palette()).not.toBeNull();
+  expect(dom.document.querySelector("[role='alert']")).not.toBeNull();
+  expect(input()!.value).toBe("lost task");
+});
+
+test("actions: the rail flips with the state and runs the shell's toggle; + Task, + Agent and the seat reach the board", async () => {
+  await mount();
+  await open();
+  await type("rail");
+  expect(labels()[0]).toContain("Hide the rail");
+  await enter();
+  expect(calls).toEqual(["rail"]);
+  for (const [query, expected] of [["new task", "newTask"], ["new agent", "newAgent"], ["orchestrator seat", "seat"]] as const) {
+    await open();
+    await type(query);
+    await enter();
+    expect(boardCalls.at(-1)).toBe(expected);
+  }
+});
+
+test("the language action switches the interface and tells the server", async () => {
+  await mount();
+  await open();
+  await type("language");
+  await enter();
+  expect(fetched.some((url) => url.includes("/api/operator/settings"))).toBe(true);
+  await act(async () => { setLocale("en"); });
+});
+
+test("the keys action opens the shortcut list, which names the palette keys", async () => {
+  await mount();
+  await open();
+  await type("shortcuts");
+  await enter();
+  const help = dom.document.querySelector("[data-fork-keys-help]")!;
+  expect(help).not.toBeNull();
+  for (const id of ["palette.open", "go.overview", "go.project", "go.activity", "go.settings"]) expect(help.querySelector(`[data-fork-key-id="${id}"]`)).not.toBeNull();
+});
+
+test("the message search row hands the query over", async () => {
+  await mount();
+  await open();
+  await type("heliotrope");
+  expect(options().at(-1)!.textContent).toContain("heliotrope");
+  await press(input() as unknown as EventTarget, { key: "End" });
+  await enter();
+  expect(calls).toEqual(["search"]);
+  expect(takeSearchSeed()).toBe("heliotrope");
+});
+
+test("a settings row opens the settings in a dialog, over a hidden rail", async () => {
+  railHidden = true;
+  await mount();
+  await open();
+  await type("settings notifications");
+  expect(labels()[0]).toContain("Settings →");
+  await enter();
+  await tick(200);
+  expect(dom.document.querySelector("[data-fork-settings-dialog]")).not.toBeNull();
+});
+
+test("a long list is capped at fifty rows, the message search among them, and says how many more", async () => {
+  tasks = Array.from({ length: 2000 }, (_, index) => task(String(index), { text: `Bulk item ${index}` }));
+  await mount();
+  await open();
+  expect(options().length).toBeLessThanOrEqual(50);
+  expect(options().at(-1)!.textContent).toContain("Search");
+  expect(dom.document.querySelector("[data-palette-more]")).not.toBeNull();
+  await type("bulk");
+  expect(options().length).toBeLessThanOrEqual(50);
+});
+
+test("nothing found says so, and the search row stays", async () => {
+  await mount();
+  await open();
+  await type("qqqzzzxxx");
+  expect(dom.document.querySelector("[data-palette-notice='empty']")!.textContent).toContain("qqqzzzxxx");
+  expect(options()).toHaveLength(1);
+});
+
+test("the palette follows the interface language", async () => {
+  await mount();
+  await act(async () => { setLocale("uk"); });
+  await open();
+  expect(input()!.getAttribute("placeholder")).toContain("Перейти");
+  expect(palette()!.getAttribute("aria-label")).toBe("Палітра команд");
+});
+
+test("G then O, 1, S go to the overview, the first project and the settings; G then A announces Activity", async () => {
+  await mount(false);
+  const seen: string[] = [];
+  const record = (event: Event) => seen.push(JSON.stringify((event as CustomEvent).detail));
+  dom.window.addEventListener(PALETTE_EVENT, record as never);
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  const second = await press(body() as unknown as EventTarget, { key: "o", code: "KeyO" });
+  expect(second.defaultPrevented).toBe(true);
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "1", code: "Digit1" });
+  await press(body() as unknown as EventTarget, { key: "п", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "і", code: "KeyS" });
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "a", code: "KeyA" });
+  dom.window.removeEventListener(PALETTE_EVENT, record as never);
+  expect(seen).toEqual([
+    '{"action":"go","to":{"kind":"overview"}}',
+    '{"action":"go","to":{"kind":"project","index":0}}',
+    '{"action":"open","mode":"settings"}',
+    '{"action":"go","to":{"kind":"activity"}}',
+  ]);
+});
+
+test("the sequence keys reach the shell: G 1 opens project one, G O the overview, G S the settings mode", async () => {
+  await mount();
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "2", code: "Digit2" });
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "o", code: "KeyO" });
+  expect(calls).toEqual(["project:repo-beta", "overview"]);
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "s", code: "KeyS" });
+  expect(dom.document.querySelector("[data-palette-mode='settings']")).not.toBeNull();
+  expect(options().slice(0, -1).every((row) => row.getAttribute("data-palette-kind") === "setting")).toBe(true);
+});
+
+test("a pause after G disarms it, and another key after G is not swallowed", async () => {
+  await mount(false);
+  const seen: string[] = [];
+  const record = (event: Event) => seen.push(JSON.stringify((event as CustomEvent).detail));
+  dom.window.addEventListener(PALETTE_EVENT, record as never);
+  const real = Date.now;
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  const base = real();
+  Date.now = () => base + 1600;
+  try {
+    const late = await press(body() as unknown as EventTarget, { key: "o", code: "KeyO" });
+    expect(late.defaultPrevented).toBe(false);
+  } finally {
+    Date.now = real;
+  }
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  const seenKeys: string[] = [];
+  const listener = (event: Event) => seenKeys.push((event as KeyboardEvent).key);
+  dom.window.addEventListener("keydown", listener as never);
+  const other = await press(body() as unknown as EventTarget, { key: "x", code: "KeyX" });
+  dom.window.removeEventListener("keydown", listener as never);
+  dom.window.removeEventListener(PALETTE_EVENT, record as never);
+  expect(other.defaultPrevented).toBe(false);
+  expect(seenKeys).toEqual(["x"]);
+  expect(seen).toEqual([]);
+});
+
+test("a modifier pressed between G and the letter keeps the sequence alive; a field cancels it", async () => {
+  await mount(false);
+  const seen: string[] = [];
+  const record = (event: Event) => seen.push(JSON.stringify((event as CustomEvent).detail));
+  dom.window.addEventListener(PALETTE_EVENT, record as never);
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "Shift", code: "ShiftLeft", shiftKey: true });
+  await press(body() as unknown as EventTarget, { key: "o", code: "KeyO" });
+  expect(seen).toHaveLength(1);
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(field() as unknown as EventTarget, { key: "o", code: "KeyO" });
+  dom.window.removeEventListener(PALETTE_EVENT, record as never);
+  expect(seen).toHaveLength(1);
+});
+
+test("G is silent in a field", async () => {
+  await mount(false);
+  const seen: string[] = [];
+  const record = () => seen.push("event");
+  dom.window.addEventListener(PALETTE_EVENT, record as never);
+  await press(field() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "o", code: "KeyO" });
+  dom.window.removeEventListener(PALETTE_EVENT, record as never);
+  expect(seen).toEqual([]);
+});

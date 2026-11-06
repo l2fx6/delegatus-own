@@ -12,6 +12,7 @@ import { snippetSegments } from "@/lib/search/snippet";
 
 import { transcriptSearchRowKey, useTranscriptSearch, type TranscriptSearchRow } from "./useTranscriptSearch";
 import { Z } from "@/components/layers";
+import { takeSearchSeed } from "@/fork/palette/searchSeed";
 
 interface Props {
   /** Phone layout: the dialog takes the whole viewport and every control is a
@@ -85,7 +86,7 @@ export function GlobalSearch({ mobile, onClose, onOpen }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(takeSearchSeed);
   /* "My messages" is the primary mode and it resets on every open: a widened
      scope that silently persisted would answer the next question wrongly. */
   const [mine, setMine] = useState(true);

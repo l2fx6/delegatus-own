@@ -1,0 +1,2359 @@
+{
+  "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
+  "revision": "5cca12b61",
+  "recordedAt": "2026-11-06T03:57:25.933Z",
+  "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork palette'",
+  "sources": {
+    "src/fork/palette/CommandPalette.tsx": "f7866d4d77d574c0e240bf579fd188dbcd0c56c8caafa042d008ef05051a74bf",
+    "src/fork/palette/SettingsDialog.tsx": "ecab80b261486537637079543a3f1460cad34de94e633a5ab68b62a3fe2ee0b7",
+    "src/fork/palette/items.ts": "eb9defcdd223b412517367ac2e353a08b127c4287ba33c95b590381799429c6a",
+    "src/fork/palette/fuzzy.ts": "68d7d94c4a76f172310ea616e64dee053e7dd96692e00507a9b5481d3102bd00",
+    "src/fork/palette/boardActions.ts": "3326be60db30b80cc1e455d5f9c3b1c89fb0f1d1163019865019257bfb2b3dfd",
+    "src/fork/keys/ForkKeysHost.tsx": "25529646176aa6b8635dbc4f15be857a2a525c478ce8932bd82df81acbda71a4",
+    "src/fork/keys/registry.ts": "f9e9cbbda89834aafa351da3c0f3fa26ac490ffe66249c9ea1f66b39294baaa9"
+  },
+  "readings": [
+    {
+      "tag": "en-light-1502",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-light-1251",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-light-1000",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-light-700",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-light-390",
+      "paletteOpened": false
+    },
+    {
+      "tag": "en-dark-1502",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-dark-1251",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-dark-1000",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-dark-700",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "6 more — refine the query",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 7,
+        "kinds": [
+          "setting",
+          "action",
+          "task",
+          "agent"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111mriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 17,
+        "kinds": [
+          "setting",
+          "task",
+          "agent",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "en-dark-390",
+      "paletteOpened": false
+    },
+    {
+      "tag": "uk-light-1502",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-light-1251",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-light-1000",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-light-700",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-light-390",
+      "paletteOpened": false
+    },
+    {
+      "tag": "uk-dark-1502",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-dark-1251",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-dark-1000",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-dark-700",
+      "empty": {
+        "fits": true,
+        "rows": 50,
+        "kinds": [
+          "waiting",
+          "decision",
+          "overview",
+          "project",
+          "agent",
+          "task",
+          "action",
+          "setting"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": true,
+        "more": "Ще 6 — уточніть запит",
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "latin": {
+        "fits": true,
+        "rows": 6,
+        "kinds": [
+          "project",
+          "agent",
+          "task",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 1,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "cyrillicOrNew": {
+        "fits": true,
+        "rows": 4,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      },
+      "none": {
+        "fits": true,
+        "rows": 1,
+        "kinds": [
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": false,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": [
+          "empty"
+        ]
+      },
+      "fromField": true,
+      "settingsMode": {
+        "fits": true,
+        "rows": 13,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": "settings",
+        "notices": []
+      },
+      "openedTask": "111 хвriver-mesh",
+      "railHidden": {
+        "fits": true,
+        "rows": 15,
+        "kinds": [
+          "setting",
+          "action"
+        ],
+        "sliced": 0,
+        "spill": 0,
+        "overlap": 0,
+        "truncated": 0,
+        "scrolls": true,
+        "more": null,
+        "legendInside": true,
+        "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+        "kbdFont": null,
+        "inputFocused": true,
+        "mode": null,
+        "notices": []
+      }
+    },
+    {
+      "tag": "uk-dark-390",
+      "paletteOpened": false
+    },
+    {
+      "tag": "many-1502",
+      "fits": true,
+      "rows": 50,
+      "kinds": [
+        "waiting",
+        "decision",
+        "overview",
+        "project",
+        "agent",
+        "task",
+        "action"
+      ],
+      "sliced": 0,
+      "spill": 0,
+      "overlap": 0,
+      "truncated": 0,
+      "scrolls": true,
+      "more": "93 more — refine the query",
+      "legendInside": true,
+      "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+      "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+      "kbdFont": null,
+      "inputFocused": true,
+      "mode": null,
+      "notices": []
+    },
+    {
+      "tag": "many-1000",
+      "fits": true,
+      "rows": 50,
+      "kinds": [
+        "waiting",
+        "decision",
+        "overview",
+        "project",
+        "agent",
+        "task",
+        "action"
+      ],
+      "sliced": 0,
+      "spill": 0,
+      "overlap": 0,
+      "truncated": 0,
+      "scrolls": true,
+      "more": "93 more — refine the query",
+      "legendInside": true,
+      "rowFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+      "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
+      "kbdFont": null,
+      "inputFocused": true,
+      "mode": null,
+      "notices": []
+    }
+  ]
+}
