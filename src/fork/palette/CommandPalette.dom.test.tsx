@@ -46,6 +46,7 @@ const { ForkKeysHost } = await import("../keys/ForkKeysHost");
 const { useForkBoardActions } = await import("./boardActions");
 const { PALETTE_EVENT } = await import("./events");
 const { paletteClock } = await import("./waits");
+const { BOARD_WAIT_MS } = await import("@/components/attention/navigate");
 const { takeSearchSeed } = await import("./searchSeed");
 const { useDecisionSurface, resetDecisionSurfacesForTests } = await import("@/components/decisions/decisionSurface");
 const { focusHandoffBus } = await import("@/components/attention/focusHandoffBus");
@@ -575,13 +576,32 @@ test("A opens the oldest decision of the project and puts the focus on its first
   expect(dom.document.activeElement as unknown).toBe(dom.document.getElementById("first-answer"));
 });
 
-test("A on the overview opens the oldest decision of any project; the palette row does the same", async () => {
+test("A on the overview opens the oldest decision of any project", async () => {
   surfaceProject = "repo-beta";
   treeProject = "__overview__";
   needsYou = [decision("repo-alpha", "pr_new", "2026-10-12T10:00:00Z"), decision("repo-beta", "pr_old", "2026-10-01T10:00:00Z")];
   await mount();
   await press(opener() as unknown as EventTarget, { key: "ф", code: "KeyA" });
   await tick();
+  expect(surfaced).toEqual(["repo-beta:pr_old"]);
+  expect(dom.document.activeElement as unknown).toBe(dom.document.getElementById("first-answer"));
+});
+
+test("the palette row opens the oldest decision of any project and the focus survives the palette closing", async () => {
+  surfaceProject = "repo-beta";
+  treeProject = "__overview__";
+  needsYou = [decision("repo-alpha", "pr_new", "2026-10-12T10:00:00Z"), decision("repo-beta", "pr_old", "2026-10-01T10:00:00Z")];
+  await mount();
+  /* The run starts from a frame callback outside act: the wait must give React a task to draw the form in. */
+  let virtual = 0;
+  paletteClock.now = () => 1_000_000 + virtual;
+  paletteClock.sleep = async (ms: number) => { virtual += ms; await new Promise((r) => setTimeout(r, 0)); };
+  await open();
+  await type("найстаріше");
+  expect(labels().some((row) => row.includes("Відкрити найстаріше рішення"))).toBe(true);
+  await enter();
+  await tick();
+  expect(palette()).toBeNull();
   expect(surfaced).toEqual(["repo-beta:pr_old"]);
   expect(dom.document.activeElement as unknown).toBe(dom.document.getElementById("first-answer"));
 });
@@ -596,12 +616,27 @@ test("A with no decision waiting does nothing", async () => {
   expect(surfaced).toEqual([]);
 });
 
-test("a form that never appears ends the wait on the budget, without a real wait", async () => {
+test("a form that never appears ends the wait on the budget", async () => {
   needsYou = [decision("repo-alpha", "pr_old", "2026-10-10T10:00:00Z")];
   await mount();
-  const started = Date.now();
+  /* The form turns up only after the budget: a wait that ran past it would find the form and focus it. */
+  let virtual = 0;
+  let late: HTMLElement | null = null;
+  paletteClock.now = () => 1_000_000 + virtual;
+  paletteClock.sleep = async (ms: number) => {
+    virtual += ms;
+    if (virtual > BOARD_WAIT_MS && !late) {
+      late = dom.document.createElement("div") as unknown as HTMLElement;
+      late.setAttribute("data-decision-card", "open");
+      late.setAttribute("data-decision-review", "pr_old");
+      late.innerHTML = '<fieldset data-prototype-question="q"><button id="first-answer" data-prototype-option="q:0" tabindex="0">A</button></fieldset>';
+      body().appendChild(late);
+    }
+    await Promise.resolve();
+  };
   await press(opener() as unknown as EventTarget, { key: "a", code: "KeyA" });
   await tick();
-  expect(Date.now() - started).toBeLessThan(2000);
+  expect(late).toBeNull();
+  expect(virtual).toBeLessThanOrEqual(BOARD_WAIT_MS + 50);
   expect(dom.document.activeElement as unknown).not.toBe(dom.document.getElementById("first-answer"));
 });
