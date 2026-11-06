@@ -7,7 +7,8 @@ explicitly named service. Capture comes from the target release's read-only
 census; post-switch stage reconciliation uses read-only MCP tools.
 
 Build the exact approved target in its release directory first. Use private
-state for the build and both rehearsals described in AGENTS.md. Save a private
+state for the build and both rehearsals described in
+docs/agents/runtime-host.md and docs/agents/candidate-gate.md. Save a private
 verification JSON file containing the full `sha`, `viewer: "pass"` and
 `runtimeHost: "pass"`. Preserve the baseline release. The procedure verifies
 the clean target HEAD and `.next/BUILD_ID`, the install checkout HEAD, the

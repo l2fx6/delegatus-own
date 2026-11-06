@@ -5,7 +5,7 @@ Linked worktrees seen alive by a scan or catalog pass are recorded in
 subdirectory. Recording happens before a warm catalog summary is reused and
 before the resolver returns its first live result. Removing the checkout with
 ordinary Git commands preserves its repository grouping across a restart.
-The recognizer order remains the one in AGENTS.md.
+The recognizer order remains the one in docs/agents/worktree-grouping.md.
 
 Older directory projects recover automatically at Viewer startup, after
 hot-state activation and under the release fence, and after each complete
