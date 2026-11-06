@@ -42,21 +42,31 @@ export function EntityFragmentHost({ loaded, tasks, pipelines, bus = focusHandof
   const hash = useSyncExternalStore(subscribe, readHash, serverHash);
   const ref = useMemo(() => parseEntityFragment(hash), [hash]);
   const target = ref ? (ref.kind === "task" ? tasks : pipelines).find((entity) => entity.id === ref.id) ?? null : null;
-  const handled = useRef<string | null>(null);
+  const visited = useRef<string | null>(null);
+  const handled = useRef(false);
   const turn = useRef(0);
   const [failed, setFailed] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  /* Every move to another address starts the notice's state afresh: coming back
+     to an address, even one that could not be opened, opens it again. */
+  const [seen, setSeen] = useState(hash);
+  if (seen !== hash) {
+    setSeen(hash);
+    setFailed(null);
+    setDismissed(null);
+  }
 
   useEffect(() => () => { turn.current += 1; }, []);
 
   useEffect(() => {
-    if (!ref) {
-      /* Any other address ends the previous one, so coming back to it opens it again. */
-      handled.current = hash;
-      return;
+    if (visited.current !== hash) {
+      visited.current = hash;
+      handled.current = false;
+      /* A reveal still waiting for the previous address is no longer wanted. */
+      turn.current += 1;
     }
-    if (handled.current === hash || !target) return;
-    handled.current = hash;
+    if (!ref || handled.current || !target) return;
+    handled.current = true;
     const mine = ++turn.current;
     void revealEntity(ref, target.project, { bus, clock, current: () => turn.current === mine }).then((result) => {
       if (result === "missing" && turn.current === mine) setFailed(hash);
@@ -66,9 +76,9 @@ export function EntityFragmentHost({ loaded, tasks, pipelines, bus = focusHandof
   const gone = ref !== null && ((loaded && !target) || failed === hash) && dismissed !== hash;
   if (!gone || !ref) return null;
   return (
-    <div className="pointer-events-none fixed left-1/2 top-10 z-40 -translate-x-1/2" role="status" data-entity-fragment-notice={ref.kind}>
-      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-warning/45 bg-warning-soft py-1.5 pl-3.5 pr-2 text-[12px] font-semibold text-warning shadow-1 backdrop-blur">
-        {t(ref.kind === "task" ? "fork.addresses.taskMissing" : "fork.addresses.pipelineMissing")}
+    <div className="pointer-events-none fixed bottom-6 right-4 z-40 w-max max-w-[min(520px,calc(100vw-288px))]" role="status" data-entity-fragment-notice={ref.kind}>
+      <div className="pointer-events-auto flex items-start gap-2 rounded-[12px] border border-warning/45 bg-warning-soft py-2 pl-3.5 pr-2 text-[12px] font-semibold leading-snug text-warning shadow-1 backdrop-blur">
+        <span className="min-w-0 flex-1">{t(ref.kind === "task" ? "fork.addresses.taskMissing" : "fork.addresses.pipelineMissing")}</span>
         <button
           type="button"
           onClick={() => setDismissed(hash)}

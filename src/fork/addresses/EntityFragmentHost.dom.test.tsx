@@ -51,11 +51,11 @@ const waitFor = async (ready: () => boolean) => {
 const go = async (hash: string) => { await act(async () => { dom.location.hash = hash; }); await settle(); };
 const notice = () => dom.document.querySelector("[data-entity-fragment-notice]");
 
-async function mount(props: Omit<Props, "clock">) {
+async function mount(props: Omit<Props, "clock">, withClock: Props["clock"] = clock) {
   const host = dom.document.createElement("div");
   dom.document.body.appendChild(host);
   root = createRoot(host as unknown as HTMLElement);
-  await act(async () => { root!.render(<EntityFragmentHost {...props} clock={clock} />); });
+  await act(async () => { root!.render(<EntityFragmentHost {...props} clock={withClock} />); });
   await settle();
 }
 
@@ -117,4 +117,33 @@ test("fragments of other kinds are left alone", async () => {
   await go("#p=-p");
   expect(rig.moves).toEqual([]);
   expect(notice()).toBeNull();
+});
+
+test("an address that cannot be opened does not stop the one before it opening again", async () => {
+  const rig = bus("-p", ["task::t1"]);
+  await mount({ loaded: true, tasks: [{ id: "t1", project: "-p" }], pipelines: [], bus: rig.bus });
+  await go("#task=t1");
+  await go("#task=ghost");
+  expect(notice()).not.toBeNull();
+  await act(async () => { (dom.document.querySelector("[data-entity-fragment-dismiss]") as unknown as HTMLElement).click(); });
+  await go("#task=t1");
+  expect(rig.moves).toEqual([["task::t1"], ["task::t1"]]);
+  expect(notice()).toBeNull();
+  await go("#task=ghost");
+  expect(notice()).not.toBeNull();
+});
+
+test("a reveal still waiting is dropped when the address moves on", async () => {
+  const rig = bus("-p", []);
+  let release: (() => void) | null = null;
+  const gated = { now: () => virtualNow, sleep: () => new Promise<void>((resolve) => { release = () => { virtualNow += 50; resolve(); }; }) };
+  await mount({ loaded: true, tasks: [{ id: "t1", project: "-p" }], pipelines: [], bus: rig.bus }, gated);
+  await go("#task=t1");
+  expect(release).not.toBeNull();
+  const board = rig.bus.board() as unknown as { index: { rectFor: (key: string) => unknown } };
+  board.index.rectFor = (key) => (key === "task::t1" ? { x: 0, y: 0, width: 1, height: 1 } : null);
+  await go("#c=conversation-1");
+  await act(async () => { release!(); });
+  await settle();
+  expect(rig.moves).toEqual([]);
 });

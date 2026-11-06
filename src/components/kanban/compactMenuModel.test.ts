@@ -18,7 +18,7 @@ function cardItems(status: string, lanes: number): KanbanMenuItem[] {
     { type: "sep" }, { type: "head", label: "Colour" },
     { type: "swatches", id: "colour", label: "Colour", value: null, names: (color) => color ?? "none", hex: {} as never, onPick: () => {} },
     { type: "sep" },
-    act("icon"), act("collapse"), act("rename"), act("describe"), act("links"),
+    act("icon"), act("collapse"), act("rename"), act("describe"), act("links"), act("copyEntityLink"),
     ...Array.from({ length: lanes }, (_, lane): KanbanMenuItem[] => [
       { type: "sep" }, { type: "head", label: `Lane ${lane}`, group: `lane:${lane}`, note: "Running" },
       ...["expand", "attach", "pause", "retry", "skip"].map((name): KanbanMenuItem => ({ type: "item", label: `${name} ${lane}`, group: `lane:${lane}`, onSelect: () => {} })),
@@ -54,7 +54,7 @@ describe("compact menu layouts", () => {
     const quick = layout.nodes.find((node) => node.node === "quick");
     expect(quick?.node === "quick" ? quick.actions.map((action) => action.id) : []).toEqual(["rename", "describe", "links", "hide"]);
     expect(sectionAt(layout, ["appearance"])!.entries.map((entry) => (entry.type === "swatches" ? "colour" : "id" in entry ? entry.id : entry.type))).toEqual(["colour", "icon"]);
-    expect(sectionAt(layout, ["more"])!.entries.map((entry) => ("id" in entry ? entry.id : entry.type))).toEqual(["hold", "collapse"]);
+    expect(sectionAt(layout, ["more"])!.entries.map((entry) => ("id" in entry ? entry.id : entry.type))).toEqual(["hold", "collapse", "copyEntityLink"]);
   });
 
   test("a column's and a conversation's menus keep their entries or name where one went", () => {
