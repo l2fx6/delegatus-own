@@ -43733,6 +43733,7 @@ describe("fork palette: command palette and go-to", () => {
         legendInside: legendBox.left >= box.left - 0.5 && legendBox.right <= box.right + 0.5 && legendBox.bottom <= box.bottom + 0.5,
         rowFont: first ? getComputedStyle(first).fontFamily : null, inputFont: getComputedStyle(input).fontFamily,
         kbdFont: first?.querySelector("kbd") ? getComputedStyle(first.querySelector("kbd")!).fontFamily : null,
+        ids: rows.map((row) => row.dataset.paletteId ?? ""), tasks: rows.filter((row) => row.dataset.paletteKind === "task").length,
         inputFocused: document.activeElement === input, mode: dialog.querySelector("[data-palette-mode]")?.getAttribute("data-palette-mode") ?? null,
         notices: [...dialog.querySelectorAll("[data-palette-notice]")].map((element) => (element as HTMLElement).dataset.paletteNotice),
       };
@@ -43766,7 +43767,9 @@ describe("fork palette: command palette and go-to", () => {
           reading.empty = empty;
           expect(empty).toMatchObject({ fits: true, spill: 0, overlap: 0, legendInside: true, inputFocused: true });
           if (!empty.scrolls) expect(empty.sliced).toBe(0);
-          expect(empty.kinds).toEqual(expect.arrayContaining(["project", "task", "action"]));
+          expect(empty.kinds).toEqual(expect.arrayContaining(["project", "task", "action", "setting"]));
+          expect(empty.ids).toEqual(expect.arrayContaining(["action:rail", "action:panel", "action:language", "action:activity", "action:update", "action:guide", "action:keys", "setting:page", "setting:enter"]));
+          expect(empty.tasks).toBeLessThanOrEqual(8);
           expect(empty.rowFont).toBe(empty.inputFont);
           expect(empty.kbdFont ?? "").not.toMatch(/mono/i);
           await page.screenshot({ path: path.join(out, `${tag}-empty.png`) });
@@ -43849,7 +43852,7 @@ describe("fork palette: command palette and go-to", () => {
         } finally { await context.close(); }
       }
 
-      /* Many tasks: the list is capped and says how many it holds back. */
+      /* Many tasks: only tasks are held back, every action and settings page stays. */
       for (const [width, height] of [[1502, 806], [1000, 700]] as const) {
         const { context, page, pageErrors } = await openFixture(browser, `${server.base}?scenario=orchestrator-arrows&many=1&lang=en`, { width, height }, "light", "en", "reduce");
         try {
@@ -43858,7 +43861,8 @@ describe("fork palette: command palette and go-to", () => {
           await page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
           await open(page);
           const many = await measure(page);
-          expect(many.rows).toBeLessThanOrEqual(50);
+          expect(many.tasks).toBeLessThanOrEqual(8);
+          expect(many.ids).toEqual(expect.arrayContaining(["action:rail", "action:panel", "action:language", "action:activity", "action:update", "action:guide", "action:keys", "setting:page", "setting:enter"]));
           expect(many.more).not.toBeNull();
           expect(many).toMatchObject({ fits: true, spill: 0, overlap: 0, legendInside: true });
           await page.keyboard.press("End");

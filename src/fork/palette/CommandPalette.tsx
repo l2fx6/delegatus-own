@@ -25,7 +25,7 @@ import { openForkKeysHelp } from "../keys/ForkKeysHost";
 import { paletteClock } from "./waits";
 import { forkBoardActions } from "./boardActions";
 import { PALETTE_EVENT, type PaletteEvent } from "./events";
-import { filterItems, goTargets, KIND_KEY, paletteItems, searchItem, type PaletteInput, type PaletteItem, type PaletteMode, type PaletteRun, type SettingsTarget } from "./items";
+import { EMPTY_TASK_ROWS, filterItems, goTargets, KIND_KEY, paletteItems, searchItem, type PaletteInput, type PaletteItem, type PaletteMode, type PaletteRun, type SettingsTarget } from "./items";
 import { SettingsDialog } from "./SettingsDialog";
 import { setSearchSeed } from "./searchSeed";
 
@@ -222,9 +222,14 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
 
   const all = useMemo(() => paletteItems(input, t, mode), [input, t, mode]);
   const filtered = useMemo(() => filterItems(all, query), [all, query]);
-  const visibleCount = MAX_ROWS - 1;
-  const rows = useMemo(() => [...filtered.slice(0, visibleCount), searchItem(query, t)], [filtered, visibleCount, query, t]);
-  const more = Math.max(0, filtered.length - visibleCount);
+  const trimmed = query.trim();
+  const shown = useMemo(() => {
+    if (trimmed) return filtered.slice(0, MAX_ROWS - 1);
+    let tasks = 0;
+    return filtered.filter((item) => item.kind !== "task" || ++tasks <= EMPTY_TASK_ROWS);
+  }, [filtered, trimmed]);
+  const rows = useMemo(() => [...shown, searchItem(query, t)], [shown, query, t]);
+  const more = filtered.length - shown.length;
 
   const scope = `${mode} ${query}`;
   const [activeOption, setActiveOption] = useState({ scope, index: 0 });
@@ -234,7 +239,6 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
     listRef.current?.querySelector<HTMLElement>(`[data-palette-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
 
-  const trimmed = query.trim();
   const notices: Array<{ key: string; role: "alert" | "status"; text: string }> = [];
   if (initial.notice === "taskMissing") notices.push({ key: "missing", role: "alert", text: t("fork.palette.taskMissing") });
   if (!props.loaded && mode === "all") notices.push({ key: "loading", role: "status", text: t("fork.palette.loading") });
@@ -296,7 +300,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={t("fork.palette.placeholder")}
+            placeholder={t(mode === "settings" ? "fork.palette.placeholderSettings" : "fork.palette.placeholder")}
             aria-label={t("fork.palette.aria")}
             role="combobox"
             aria-expanded
@@ -322,7 +326,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
                 item={item}
                 active={index === active}
                 current={item.current ? t("fork.palette.current") : null}
-                kindWord={t(KIND_KEY[item.kind])}
+                kindWord={mode === "settings" ? null : t(KIND_KEY[item.kind])}
                 onHover={() => moveActive(index)}
                 onRun={() => onRun(item, query)}
               />
@@ -340,7 +344,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
 }
 
 function PaletteRow({ id, index, item, active, current, kindWord, onHover, onRun }: {
-  id: string; index: number; item: PaletteItem; active: boolean; current: string | null; kindWord: string; onHover: () => void; onRun: () => void;
+  id: string; index: number; item: PaletteItem; active: boolean; current: string | null; kindWord: string | null; onHover: () => void; onRun: () => void;
 }) {
   const detail = [current, item.detail].filter(Boolean).join(" · ");
   return (
@@ -358,7 +362,7 @@ function PaletteRow({ id, index, item, active, current, kindWord, onHover, onRun
       className={`flex w-full min-w-0 items-center gap-2 px-3 text-left text-[13px] focus-visible:outline-none ${active ? "bg-accent/10" : ""}`}
       style={{ height: ROW_HEIGHT }}
     >
-      <span className="shrink-0 whitespace-nowrap rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-muted">{kindWord}</span>
+      {kindWord ? <span className="shrink-0 whitespace-nowrap rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-muted">{kindWord}</span> : null}
       <span className="min-w-0 flex-1 truncate" title={item.label}>{item.label}</span>
       {detail ? <span className="min-w-0 max-w-[42%] shrink truncate text-[12px] text-secondary" title={detail}>{detail}</span> : null}
       {item.hint ? <kbd className="shrink-0 rounded border border-border bg-sunken px-1.5 font-sans text-[12px] font-medium text-secondary">{item.hint}</kbd> : null}

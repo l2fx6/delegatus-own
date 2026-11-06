@@ -135,3 +135,18 @@ test("G 1…9 targets the first nine projects of the rail, archived and the over
   expect(targets).not.toContain("repo-1");
   expect(targets).not.toContain("__overview__");
 });
+
+test("an empty query lists tasks last, and a settings row carries its page name only", () => {
+  const rows = paletteItems(input({ tasks: [task("a")] }), tFor("en"));
+  expect(rows.at(-1)!.kind).toBe("task");
+  expect(rows.findIndex((row) => row.kind === "action")).toBeLessThan(rows.findIndex((row) => row.kind === "task"));
+  const settings = rows.filter((row) => row.kind === "setting");
+  expect(settings.some((row) => row.label.includes("→") || row.label.toLowerCase().includes("settings"))).toBe(false);
+  expect(filterItems(rows, "settings").filter((row) => row.kind === "setting")).toHaveLength(settings.length);
+});
+
+test("a decision row repeats neither the chip nor its title in the detail", () => {
+  const entry = { kind: "update", id: "auto-update:1", decision: { id: "1", project: "repo-alpha" } } as unknown as MobileAttentionEntry;
+  const row = paletteItems(input({ needsYou: [entry] }), tFor("en"))[0]!;
+  expect(row.detail).toBe("Alpha");
+});

@@ -386,7 +386,8 @@ test("a settings row opens the settings in a dialog, over a hidden rail", async 
   await mount();
   await open();
   await type("settings notifications");
-  expect(labels()[0]).toContain("Settings →");
+  expect(options()[0]!.querySelector("span.truncate")!.textContent).toBe("Notifications on this device");
+  expect(labels()[0]).toBe("SettingsNotifications on this device");
   await enter();
   await tick(200);
   expect(dom.document.querySelector("[data-fork-settings-dialog]")).not.toBeNull();
@@ -401,6 +402,29 @@ test("a long list is capped at fifty rows, the message search among them, and sa
   expect(dom.document.querySelector("[data-palette-more]")).not.toBeNull();
   await type("bulk");
   expect(options().length).toBeLessThanOrEqual(50);
+});
+
+test("an empty query keeps every action and settings page whatever the number of tasks, and holds back only tasks", async () => {
+  tasks = Array.from({ length: 2000 }, (_, index) => task(String(index), { text: `Bulk item ${index}` }));
+  await mount();
+  await open();
+  const rows = options();
+  const kinds = (kind: string) => rows.filter((row) => row.getAttribute("data-palette-kind") === kind).length;
+  expect(kinds("task")).toBe(8);
+  expect(kinds("action")).toBeGreaterThanOrEqual(9);
+  expect(kinds("setting")).toBeGreaterThanOrEqual(8);
+  expect(rows.some((row) => row.getAttribute("data-palette-id") === "setting:enter")).toBe(true);
+  expect(dom.document.querySelector("[data-palette-more]")!.textContent).toContain("1992");
+});
+
+test("the settings mode names its list once: no kind chip on the rows, a placeholder for pages", async () => {
+  await mount();
+  await press(body() as unknown as EventTarget, { key: "g", code: "KeyG" });
+  await press(body() as unknown as EventTarget, { key: "s", code: "KeyS" });
+  expect(input()!.getAttribute("placeholder")).toBe("Find a settings page…");
+  expect(dom.document.querySelectorAll("[data-palette-mode]")).toHaveLength(1);
+  expect(options().length).toBeGreaterThan(5);
+  expect(options().some((row) => row.querySelector("span.rounded-full"))).toBe(false);
 });
 
 test("nothing found says so, and the search row stays", async () => {

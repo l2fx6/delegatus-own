@@ -78,6 +78,9 @@ export const KIND_KEY: Record<PaletteKind, MessageKey> = {
   setting: "fork.palette.kind.setting",
 };
 
+/** An empty query lists this many tasks (the recent ones); the actions and settings pages are always all there. */
+export const EMPTY_TASK_ROWS = 8;
+
 export const KIND_ORDER: PaletteKind[] = ["decision", "waiting", "overview", "project", "agent", "task", "action", "setting"];
 
 const both = (key: MessageKey, params?: Record<string, string | number>) => [translate("en", key, params), translate("uk", key, params)];
@@ -138,16 +141,15 @@ function target(action: SettingsTarget["action"], selector: string): PaletteRun 
 }
 
 function settingItems(input: PaletteInput, t: TFunction): PaletteItem[] {
-  const settings = t("headerMenu.settings");
   const base = (label: string, extra: string[]): { label: string; haystacks: string[] } => ({
-    label: t("fork.palette.settingsItem", { label }),
+    label,
     haystacks: [...extra, ...both("headerMenu.settings"), ...both("fork.palette.kind.setting")],
   });
   const rows: PaletteItem[] = [{
     id: "setting:page",
     kind: "setting",
-    label: settings,
-    haystacks: both("headerMenu.settings"),
+    label: t("fork.palette.settings.page"),
+    haystacks: [...both("fork.palette.settings.page"), ...both("headerMenu.settings")],
     run: { type: "settings", page: "settings" },
   }];
   const items = HEADER_LAYOUTS.desktop.rows.flatMap((row) => (row.kind === "page" ? row.items : []));
@@ -197,14 +199,16 @@ function actionItems(input: PaletteInput, t: TFunction): PaletteItem[] {
 function waitingItems(input: PaletteInput, t: TFunction, name: Labeler): PaletteItem[] {
   return input.needsYou.map((entry) => {
     const text = needsYouRowText(t, entry);
-    const decision = entry.kind === "prototype" || entry.kind === "update" || entry.kind === "pipeline" || (entry.kind === "conversation" && entry.item.reason.kind === "decision");
+    const asksConversation = entry.kind === "conversation" && entry.item.reason.kind === "decision";
+    const decision = entry.kind === "prototype" || entry.kind === "update" || entry.kind === "pipeline" || asksConversation;
     const project = name(attentionEntryProject(entry));
     const kind: PaletteKind = decision ? "decision" : "waiting";
     return {
       id: `entry:${entry.id}`,
       kind,
       label: text.title,
-      detail: [text.label, project].filter(Boolean).join(" · "),
+      // «needs a decision» only repeats the chip, and the update's label repeats its title
+      detail: [asksConversation || entry.kind === "update" ? "" : text.label, project].filter(Boolean).join(" · "),
       haystacks: [text.title, text.label, project],
       run: { type: "entry", entry },
     };
@@ -277,7 +281,7 @@ function taskItems(input: PaletteInput, t: TFunction, label: Labeler): PaletteIt
   });
 }
 
-/** The rows of the palette, in the order an empty query shows them. */
+/** The rows of the palette, in the order an empty query shows them: tasks last, because they are the unbounded kind. */
 export function paletteItems(input: PaletteInput, t: TFunction, mode: PaletteMode = "all"): PaletteItem[] {
   if (mode === "settings") return settingItems(input, t);
   const label = labeler(input);
@@ -285,9 +289,9 @@ export function paletteItems(input: PaletteInput, t: TFunction, mode: PaletteMod
     ...waitingItems(input, t, label),
     ...projectItems(input, t, label),
     ...agentItems(input, t, label),
-    ...taskItems(input, t, label),
     ...actionItems(input, t),
     ...settingItems(input, t),
+    ...taskItems(input, t, label),
   ];
 }
 
