@@ -59,6 +59,8 @@ import { useDrainDecisionsLeaving } from "./selfUpdate/AutoDrainDecision";
 import { TelemetrySettingsHost } from "./telemetry/TelemetrySettings";
 import { ForkKeysHost } from "@/fork/keys/ForkKeysHost";
 import { CommandPalette } from "@/fork/palette/CommandPalette";
+import { EntityFragmentHost } from "@/fork/addresses/EntityFragmentHost";
+import { parseEntityFragment } from "@/fork/addresses/entityFragment";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
 import { advanceWaiting } from "@/fork/keys/waiting";
@@ -149,6 +151,8 @@ export function catalogHoldsWithoutPin(file: FileEntry, unpinnedPaths: ReadonlyS
     on the default view read as a broken deployment, so the shell says so. */
 export function recognizedFragment(hash: string, { phone = false }: { phone?: boolean } = {}): boolean {
   if (hash === "" || /^#(?:c|f|p|a)=./.test(hash)) return true;
+  /* A task's or a pipeline's address opens on the desktop too (src/fork/addresses). */
+  if (parseEntityFragment(hash)) return true;
   return phone && /^#(?:(?:task|pipeline)=.|(?:pipelines|accounts)$)/.test(hash);
 }
 
@@ -2075,6 +2079,7 @@ function ViewerApp() {
       <LinkedSettingsHost />
       <TelemetrySettingsHost />
       {isMobile ? null : <ForkKeysHost />}
+      {isMobile ? null : <EntityFragmentHost loaded={loaded} tasks={tasks} pipelines={pipelines} />}
       {isMobile ? null : <CommandPalette project={project} loaded={loaded} catalog={railCatalog} names={projectDisplayNames} order={railOrder} archived={archivedProjects} tasks={tasks} files={files} needsYou={needsYou} now={clock} railHidden={railHidden} panelOpen={panelOpen} onOpenEntry={openAttentionEntry} onToggleRail={toggleRail} onTogglePanel={() => setPanelOpen((v) => !v)} onOpenSearch={openSearch} />}
       {/* Role memory's rules window, opened from the board's ⋯ and from a stage report's rule line. */}
       <LearnedRulesWindowHost />

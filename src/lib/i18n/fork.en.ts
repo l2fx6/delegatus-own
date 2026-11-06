@@ -97,4 +97,10 @@ export const forkEn = {
   "fork.palette.loading": "Still loading — more will appear",
   "fork.palette.taskMissing": "This task is not on its board: it is hidden or finished.",
   "fork.palette.legend": "↑↓ move · ↩ open · Esc close",
+  "fork.addresses.taskMissing": "This link points to a task that is not on the board: it is hidden, finished or deleted.",
+  "fork.addresses.pipelineMissing": "This link points to a pipeline that is not on the board: it is hidden, finished or deleted.",
+  "fork.addresses.copyTaskLink": "Copy link to task",
+  "fork.addresses.copyPipelineLink": "Copy link to pipeline",
+  "fork.addresses.linkCopied": "Link copied",
+  "fork.addresses.linkNotCopied": "The link could not be copied",
 } satisfies Dictionary;

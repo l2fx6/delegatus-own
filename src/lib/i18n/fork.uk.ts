@@ -97,4 +97,10 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.palette.loading": "Ще завантажується — з'являться інші",
   "fork.palette.taskMissing": "Цієї задачі немає на її дошці: її приховано або завершено.",
   "fork.palette.legend": "↑↓ рух · ↩ відкрити · Esc закрити",
+  "fork.addresses.taskMissing": "Це посилання веде на задачу, якої немає на дошці: її приховано, завершено або видалено.",
+  "fork.addresses.pipelineMissing": "Це посилання веде на конвеєр, якого немає на дошці: його приховано, завершено або видалено.",
+  "fork.addresses.copyTaskLink": "Копіювати посилання на задачу",
+  "fork.addresses.copyPipelineLink": "Копіювати посилання на конвеєр",
+  "fork.addresses.linkCopied": "Посилання скопійовано",
+  "fork.addresses.linkNotCopied": "Не вдалося скопіювати посилання",
 };
