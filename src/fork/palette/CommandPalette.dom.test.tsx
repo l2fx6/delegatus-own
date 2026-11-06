@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { installActEnv } from "@/test-helpers/actEnv";
@@ -651,7 +651,7 @@ const seatNow = { rail: false, panel: false };
 function FocusTree({ project, panelStart }: { project: string; panelStart: boolean }) {
   const [rail, setRail] = useState(false);
   const [panel, setPanel] = useState(panelStart);
-  seatNow.rail = rail; seatNow.panel = panel;
+  useEffect(() => { seatNow.rail = rail; seatNow.panel = panel; }, [rail, panel]);
   return (
     <>
       <button id="opener">open</button>
