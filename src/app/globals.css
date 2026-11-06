@@ -13,6 +13,8 @@
 @import "../components/kanban/kanbanBoard.css";
 /* The fork's seat height (src/fork/layout/seat.css), after the board so it wins. */
 @import "../fork/layout/seat.css";
+/* Tabs mode on a narrow mouse-and-keyboard window (src/fork/layout/narrowBoard.css). */
+@import "../fork/layout/narrowBoard.css";
 @import "../components/workLinks/workLinks.css";
 /* The one pipeline block and the one tone map (#2072), desktop and phone. */
 @import "../components/pipelines/pipelineBlock.css";

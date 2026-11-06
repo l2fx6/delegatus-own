@@ -9,6 +9,7 @@ import { KeysHelp } from "./KeysHelp";
 import { sendPaletteEvent, togglePalette } from "../palette/events";
 import { isKey, isModKey } from "./match";
 import { FORK_KEYS, type KeyEntry } from "./registry";
+import { useToastClearance } from "../layout/toastClearance";
 
 const HELP_EVENT = "delegatus:fork-keys-help";
 export const openForkKeysHelp = () => window.dispatchEvent(new Event(HELP_EVENT));
@@ -29,6 +30,7 @@ function digitOf(event: KeyboardEvent): number | null {
    condition lives here; the overlay is the entry "help.toggle". */
 export function ForkKeysHost() {
   const [help, setHelp] = useState(false);
+  useToastClearance();
 
   useEffect(() => {
     const runs = new Map<string, (e: KeyboardEvent) => void>([

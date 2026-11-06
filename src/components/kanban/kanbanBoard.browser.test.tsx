@@ -44091,6 +44091,40 @@ describe("fork screen space: seat defaults, focus mode and the desktop shell by 
     return { visible: text.width > 0 && text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5 && text.left >= box.left - 0.5 && text.right <= box.right + 0.5, text: target.textContent, label: label ? Math.round(label.left) : null };
   }, [rowSelector, edgeSelector] as const);
 
+  /* The arrival toast hangs where the seat's bar is: the folded seat's name, its unfold word and the board's tabs are text ranges, and none may sit under the toast. */
+  const seatClearOfToast = (page: Page) => page.evaluate(() => {
+    const toast = document.querySelector<HTMLElement>("[data-attention-toast]");
+    const seat = document.querySelector<HTMLElement>('[data-walk-anchor="seat"][data-collapsed="1"]');
+    if (!toast || !seat) return { toast: Boolean(toast), seat: Boolean(seat), covered: [] as string[] };
+    const box = toast.getBoundingClientRect();
+    const covered: string[] = [];
+    for (const target of [...seat.querySelectorAll<HTMLElement>("[data-seat-head] strong, [data-seat-collapse]"), ...document.querySelectorAll<HTMLElement>(".tabs-nav button")]) {
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      for (const text of range.getClientRects()) {
+        if (text.width > 0 && text.left < box.right && text.right > box.left && text.top < box.bottom && text.bottom > box.top) covered.push(target.textContent ?? "");
+      }
+    }
+    return { toast: true, seat: true, covered };
+  });
+  /* In tabs mode every tab label is one line of one height, and each column counter is whole text or a sign with its number. */
+  const tabsWhole = (page: Page) => page.evaluate(() => {
+    const tabs = [...document.querySelectorAll<HTMLElement>(".tabs-nav:not(.jump) button")];
+    if (!tabs.length) return null;
+    const lines = tabs.map((tab) => {
+      const range = document.createRange();
+      range.selectNodeContents(tab);
+      return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size;
+    });
+    const heights = tabs.map((tab) => Math.round(tab.getBoundingClientRect().height));
+    const counters = [...document.querySelectorAll<HTMLElement>(".col-head :is(.live, .needs)")].filter((element) => element.getBoundingClientRect().width > 0).map((element) => {
+      const ct = element.querySelector<HTMLElement>(".ct");
+      const full = ct && getComputedStyle(ct).display !== "none";
+      return { text: element.textContent, cut: full ? ct.scrollWidth > ct.clientWidth + 0.5 : false, shortNumber: full ? null : getComputedStyle(element, "::after").content };
+    });
+    return { lines, heights, counters };
+  });
+
   browserTest("the seat starts folded on a window under 900 px and at 45 % otherwise, a saved choice wins, and \\ hides and restores the chrome", async () => {
     const out = path.resolve(".artifacts/fork-screen"); fs.mkdirSync(out, { recursive: true });
     const server = await serveEvidenceFixture(out, "src/components/attention/needsYouPanel.fixture.tsx");
@@ -44114,6 +44148,18 @@ describe("fork screen space: seat defaults, focus mode and the desktop shell by 
             reading.initial = first;
             expect(first.collapsed).toBe(height < 900 ? "1" : "0");
             await page.screenshot({ path: path.join(out, `${tag}-initial.png`) });
+            if (first.collapsed === "1") {
+              reading.toastClearance = await seatClearOfToast(page);
+              expect((reading.toastClearance as { toast: boolean }).toast).toBe(true);
+              expect((reading.toastClearance as { covered: string[] }).covered).toEqual([]);
+            }
+            const tabs = await tabsWhole(page);
+            reading.tabs = tabs;
+            if (tabs) {
+              expect(Math.max(...tabs.lines)).toBe(1);
+              expect(new Set(tabs.heights).size).toBe(1);
+              for (const counter of tabs.counters) expect(counter.cut).toBe(false);
+            }
             if (first.collapsed === "0") {
               expect(Math.abs(first.height! - Math.max(height * 0.45, 340))).toBeLessThanOrEqual(1);
             } else {
@@ -44203,6 +44249,8 @@ describe("fork screen space: seat defaults, focus mode and the desktop shell by 
             const focused = await shape(page);
             reading.focused = focused;
             expect(focused).toMatchObject({ rail: 0, restore: 1, panel: 0, seat: "1" });
+            reading.focusToastClearance = await seatClearOfToast(page);
+            expect((reading.focusToastClearance as { covered: string[] }).covered).toEqual([]);
             await page.screenshot({ path: path.join(out, `${tag}-focus.png`) });
             await page.keyboard.press("Backslash");
             await page.waitForFunction(() => document.querySelector("[data-needs-you-panel]") !== null && document.querySelector("[data-rail-restore]") === null);
@@ -44275,7 +44323,7 @@ describe("fork screen space: seat defaults, focus mode and the desktop shell by 
       fs.writeFileSync("evidence/fork/screen.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx",
         revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
         command: "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork screen space'",
-        sources: readSources(["src/fork/layout/seat.ts", "src/fork/layout/seat.css", "src/fork/layout/shell.ts", "src/fork/layout/focusMode.ts", "src/fork/palette/CommandPalette.tsx", "src/fork/keys/ForkKeysHost.tsx", "src/components/kanban/kanbanSeatStore.ts"]),
+        sources: readSources(["src/fork/layout/seat.ts", "src/fork/layout/seat.css", "src/fork/layout/narrowBoard.css", "src/fork/layout/toastClearance.ts", "src/fork/layout/shell.ts", "src/fork/layout/focusMode.ts", "src/fork/palette/CommandPalette.tsx", "src/fork/keys/ForkKeysHost.tsx", "src/components/kanban/kanbanSeatStore.ts"]),
         readings }, null, 2) + "\n");
     } finally { await browser.close(); server.stop(); }
   }, 1_800_000);

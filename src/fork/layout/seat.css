@@ -2,3 +2,7 @@
 .kb {
   --seat-default-h: max(45dvh, 340px);
 }
+/* While a desktop toast is up over the folded seat, the page starts below it (src/fork/layout/toastClearance.ts). */
+.kb .kb-page {
+  padding-top: var(--fork-toast-room, 0px);
+}
