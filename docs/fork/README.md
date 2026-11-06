@@ -32,11 +32,12 @@
 
 Клавіша `\` (фізичний Backslash, без модифікаторів) — запис `focus.toggle` у `FORK_KEYS`; дія палітри «Режим фокусу» викликає той самий шлях. Точки монтування: `src/components/kanban/kanbanSeatStore.ts` (поріг із форку, `kanbanSeatChoice`/`setKanbanSeatChoice`), `src/lib/attention/eligibility.ts` (запит оболонки збирає `forkMobileLayoutQuery`), `src/app/globals.css` (імпорт `seat.css`).
 
+Сервер вирішує за тим самим правилом: heartbeat присутності несе `pointer` (`fine`/`coarse`/`none`), а `mobileLayoutViewport` викликає `forkMobileLayout`, тож fine-вікно 560–639 × 420–599 лишається придатним для передачі уваги, а не для сповіщення. Старий heartbeat без поля читається як `none`, тобто 640 × 600.
+
 Докази: `evidence/fork/screen.json` (дошка, `kanbanBoard.browser.test.tsx -t 'fork screen space'`) і `evidence/fork/shell.json` (оболонка за вказівником, `issue1671Evidence.browser.test.tsx -t 'fork screen space'`).
 
 ### Відкладено
 
-- Сервер не знає вказівника: `attentionCapablePresence`, `noticeCapablePresence` і `mobileLayoutViewport` лишаються на 640 × 600, тож сповіщення про увагу для вікна 560–639 × 420–599 на десктопі ще йде як для телефону.
 - Fine-вікно менше 560 × 420 отримує телефонну оболонку без клавіш форку.
 - Налаштування 900 px і 45 % у UI; автоприховування рейки на вузьких вікнах; вікно агента в режимі фокусу.
 - Upstream-випадки драйвера дошки на висотах 800–899 тепер бачать згорнуте «місце»; вони не запускаються в CI.

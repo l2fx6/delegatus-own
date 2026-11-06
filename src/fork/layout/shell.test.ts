@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 
 import { MOBILE_LAYOUT_QUERY } from "@/lib/attention/eligibility";
 
-import { FORK_FINE_MIN_HEIGHT, FORK_FINE_MIN_WIDTH, forkMobileLayout, forkMobileLayoutQuery, type PrimaryPointer } from "./shell";
+import { evaluateShellQuery } from "./evaluateQuery";
+import { FORK_FINE_MIN_HEIGHT, FORK_FINE_MIN_WIDTH, forkMobileLayout, forkMobileLayoutQuery, readPrimaryPointer, type PrimaryPointer } from "./shell";
 
 const layout = (width: number, height: number, pointer: PrimaryPointer) => forkMobileLayout({ width, height, pointer }, 640, 600);
 
@@ -38,30 +39,27 @@ test("the query spells the five-part rule with no `not (…)`", () => {
   expect(query).not.toContain("not ");
 });
 
-/* A browser's reading of the query: a comma is OR, `and` joins conditions, max-* is inclusive. */
-function evaluate(query: string, v: { width: number; height: number; pointer: PrimaryPointer }): boolean {
-  return query.split(",").some((part) => part.split(" and ").every((condition) => {
-    const pointer = /^\(pointer:\s*(fine|coarse|none)\)$/.exec(condition.trim());
-    if (pointer) return v.pointer === pointer[1];
-    const max = /^\(max-(width|height):\s*(\d+)px\)$/.exec(condition.trim());
-    if (!max) throw new Error(`unreadable condition ${condition}`);
-    return v[max[1] as "width" | "height"] <= Number(max[2]);
-  }));
-}
-
 test("the query and the predicate agree on a 300–1600 × 300–1000 grid for every pointer", () => {
   const query = forkMobileLayoutQuery(640, 600);
   let cells = 0;
   for (const pointer of ["fine", "coarse", "none"] as const) {
     for (let width = 300; width <= 1600; width += 20) {
       for (let height = 300; height <= 1000; height += 20) {
-        expect(evaluate(query, { width, height, pointer })).toBe(forkMobileLayout({ width, height, pointer }, 640, 600));
+        expect(evaluateShellQuery(query, { width, height, pointer })).toBe(forkMobileLayout({ width, height, pointer }, 640, 600));
         cells += 1;
       }
     }
   }
   expect(cells).toBe(3 * 66 * 36);
   for (const [width, height] of [[559, 420], [560, 419], [560, 420], [639, 599]]) {
-    for (const pointer of ["fine", "coarse"] as const) expect(evaluate(query, { width, height, pointer })).toBe(forkMobileLayout({ width, height, pointer }, 640, 600));
+    for (const pointer of ["fine", "coarse"] as const) expect(evaluateShellQuery(query, { width, height, pointer })).toBe(forkMobileLayout({ width, height, pointer }, 640, 600));
   }
+});
+
+test("the primary pointer is read from the same three media queries the shell asks", () => {
+  const answers = (pointer: PrimaryPointer | null) => (query: string) => query === `(pointer: ${pointer})`;
+  expect(readPrimaryPointer(answers("fine"))).toBe("fine");
+  expect(readPrimaryPointer(answers("coarse"))).toBe("coarse");
+  expect(readPrimaryPointer(answers("none"))).toBe("none");
+  expect(readPrimaryPointer(answers(null))).toBeUndefined();
 });

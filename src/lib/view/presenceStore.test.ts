@@ -267,6 +267,7 @@ test("a record whose nested shape is incomplete is discarded, however plausible 
     { ...stored({ viewSessionId: "device-unknown-browser" }), device: { kind: "desktop", browser: "netscape" } },
     { ...stored({ viewSessionId: "no-viewport" }), viewport: undefined },
     { ...stored({ viewSessionId: "viewport-half" }), viewport: { width: 1_600 } },
+    { ...stored({ viewSessionId: "pointer-unknown" }), pointer: "stylus" },
     { ...stored({ viewSessionId: "camera-half" }), camera: { x: 1, y: 2, zoom: 3 } },
     { ...stored({ viewSessionId: "camera-world-half" }), camera: { x: 1, y: 2, zoom: 3, worldRect: { x: 0, y: 0 } } },
     { ...stored({ viewSessionId: "no-board" }), board: undefined },
@@ -278,6 +279,14 @@ test("a record whose nested shape is incomplete is discarded, however plausible 
   mirror([...cases, stored({ viewSessionId: "whole" })]);
 
   expect(anotherProcess(() => listPresence(T0)).map((session) => session.viewSessionId)).toEqual(["whole"]);
+});
+
+test("a session that carries its primary pointer survives the mirror with it", () => {
+  mirror([{ ...stored({ viewSessionId: "fine" }), pointer: "fine" }, stored({ viewSessionId: "old" })]);
+
+  const seen = anotherProcess(() => listPresence(T0));
+  expect(seen.find((session) => session.viewSessionId === "fine")?.pointer).toBe("fine");
+  expect(seen.find((session) => session.viewSessionId === "old")?.pointer).toBeUndefined();
 });
 
 test("a session with no device never reaches the code that dereferences it", () => {

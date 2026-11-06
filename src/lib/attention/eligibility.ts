@@ -1,4 +1,4 @@
-import { forkMobileLayoutQuery } from "@/fork/layout/shell";
+import { forkMobileLayout, forkMobileLayoutQuery, type PrimaryPointer } from "@/fork/layout/shell";
 import type { StoredViewSession, ViewFreshness, ViewMode } from "@/lib/view/types";
 
 /**
@@ -27,9 +27,11 @@ export const ATTENTION_MIN_BOARD_WIDTH = 640;
 export const ATTENTION_MIN_BOARD_HEIGHT = 600;
 
 /** Whether a viewport of this size renders the phone layout. `useIsMobile`
-    watches the media-query form of this same test. */
-export function mobileLayoutViewport(viewport: { width: number; height: number }): boolean {
-  return viewport.width < ATTENTION_MIN_BOARD_WIDTH || viewport.height < ATTENTION_MIN_BOARD_HEIGHT;
+    watches the media-query form of this same test, so a fine pointer's lower
+    floor applies here too. A heartbeat without a pointer is read as "none":
+    the upstream 640 × 600 limits. */
+export function mobileLayoutViewport(viewport: { width: number; height: number; pointer?: PrimaryPointer }): boolean {
+  return forkMobileLayout({ width: viewport.width, height: viewport.height, pointer: viewport.pointer ?? "none" }, ATTENTION_MIN_BOARD_WIDTH, ATTENTION_MIN_BOARD_HEIGHT);
 }
 
 /** The media query the shell's mobile switch watches — derived from the same
@@ -59,6 +61,7 @@ export const FOLLOWABLE_MODES: ReadonlySet<ViewMode> = new Set<ViewMode>([
 export type AttentionPresenceFacts = Pick<StoredViewSession, "visibility" | "mode"> & {
   device: { kind: StoredViewSession["device"]["kind"] };
   viewport: { width: number; height: number };
+  pointer?: PrimaryPointer;
   freshness: ViewFreshness;
 };
 
@@ -79,7 +82,7 @@ export function attentionCapablePresence(facts: AttentionPresenceFacts): boolean
   if (facts.device.kind === "mobile") return false;
   if (!FOLLOWABLE_MODES.has(facts.mode)) return false;
   if (facts.visibility !== "visible" || facts.freshness !== "active") return false;
-  return !mobileLayoutViewport(facts.viewport);
+  return !mobileLayoutViewport({ ...facts.viewport, pointer: facts.pointer });
 }
 
 /**
@@ -91,5 +94,5 @@ export function attentionCapablePresence(facts: AttentionPresenceFacts): boolean
  */
 export function noticeCapablePresence(facts: Omit<AttentionPresenceFacts, "mode">): boolean {
   if (facts.visibility !== "visible" || facts.freshness !== "active") return false;
-  return facts.device.kind === "mobile" || mobileLayoutViewport(facts.viewport);
+  return facts.device.kind === "mobile" || mobileLayoutViewport({ ...facts.viewport, pointer: facts.pointer });
 }

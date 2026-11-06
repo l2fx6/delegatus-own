@@ -5,6 +5,12 @@ export const FORK_FINE_MIN_WIDTH = 560;
 export const FORK_FINE_MIN_HEIGHT = 420;
 
 export type PrimaryPointer = "fine" | "coarse" | "none";
+export const PRIMARY_POINTERS: readonly PrimaryPointer[] = ["fine", "coarse", "none"];
+
+/* The primary pointer as the shell's own media query sees it; undefined when the browser answers none of the three. */
+export function readPrimaryPointer(matches: (query: string) => boolean): PrimaryPointer | undefined {
+  return PRIMARY_POINTERS.find((pointer) => matches(`(pointer: ${pointer})`));
+}
 
 /* The phone layout's media query. Only the primary pointer is asked, not any-pointer, and no
    `not (…)` is used, so older Safari reads it. A coarse or absent pointer keeps upstream's limits. */

@@ -129,6 +129,11 @@ test("buildPresencePayload stamps identity, counters and visibility onto the vie
   expect(payload.project).toBe("proj");
 });
 
+test("buildPresencePayload carries the primary pointer when the identity knows it and omits it otherwise", () => {
+  expect(buildPresencePayload(view(), { ...identity, pointer: "fine" }, 1, 0, "visible").pointer).toBe("fine");
+  expect("pointer" in buildPresencePayload(view(), identity, 1, 0, "visible")).toBe(false);
+});
+
 test("sequence is monotonic and inputSequence only advances after an interaction", async () => {
   const clock = fakeScheduler();
   const net = recordingFetcher();

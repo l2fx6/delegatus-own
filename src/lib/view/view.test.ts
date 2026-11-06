@@ -188,6 +188,9 @@ test("validators bound membership and scope", () => {
   expect(() => validatePresence({ ...presence(), project: "p".repeat(257) })).toThrow(ViewValidationError);
   expect(() => validatePresence({ ...presence(), mode: "list", camera: { x: 0, y: 0, zoom: 1, worldRect: { x: 0, y: 0, width: 1, height: 1 } } })).toThrow(ViewValidationError);
   expect(() => validatePresence({ ...presence(), extra: true })).toThrow(ViewValidationError);
+  expect(() => validatePresence({ ...presence(), pointer: "stylus" })).toThrow(ViewValidationError);
+  for (const pointer of ["fine", "coarse", "none"] as const) expect(validatePresence({ ...presence(), pointer }).pointer).toBe(pointer);
+  expect("pointer" in validatePresence(presence())).toBe(false);
   expect(() => validateSnapshotRequest({ schemaVersion: 1, text: { lastMessages: 1.5 } })).toThrow(ViewValidationError);
   expect(() => validateSnapshotRequest({ schemaVersion: 1, unknown: true })).toThrow(ViewValidationError);
 });
