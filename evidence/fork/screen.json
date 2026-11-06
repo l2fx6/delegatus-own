@@ -1,15 +1,17 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "1fdc8d4917958f9b9971118036483d2a2af292f6",
-  "recordedAt": "2026-11-06T10:28:04.842Z",
+  "revision": "efbd52be7be4ec1addde9419442178efac218bdb",
+  "recordedAt": "2026-11-06T11:19:19.967Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork screen space'",
   "sources": {
     "src/fork/layout/seat.ts": "d53c33c2b83f160d74678a1c6750419aedeffdb7239d69c7c18043bfa7009092",
-    "src/fork/layout/seat.css": "1bc8cd06e47cde3b910461d156ec531f19d4328fdf22f1be783775f0355573da",
+    "src/fork/layout/seat.css": "c7451865af2f2e03d1931f8586ff90b514b0d33e81b7e154c1e92e9c0b5d1473",
+    "src/fork/layout/narrowBoard.css": "e7e7226fc0b63aae47794def389bf3ea026aaa21c59c081d1e0d62eac7ff45c9",
+    "src/fork/layout/toastClearance.ts": "f4de5f7348161d471e22ff7cc0888c2491f2f90b613d9d4355a11fdf2cdf608c",
     "src/fork/layout/shell.ts": "647acaa7edf040b8a9ed9d30ca61c6e4c2854fecbff14d4c5e14373789e74221",
     "src/fork/layout/focusMode.ts": "0437d11d9ad800858e508bf6416f5af366b5d93e6aa57ede57c1f4eff553028f",
     "src/fork/palette/CommandPalette.tsx": "0936e1cc76c93602eef991aa0e6a7ffc63b2eff4f0f0af74530c071419957227",
-    "src/fork/keys/ForkKeysHost.tsx": "bd81d58b0d3759afac709a23cf79aa08ff36386727e27840b89eded860936d90",
+    "src/fork/keys/ForkKeysHost.tsx": "186f151778141ee8c9f1fd1fae0e0e1ffe6535994d5099570b3408b07af98f3b",
     "src/components/kanban/kanbanSeatStore.ts": "5a3aa1add1a4f75a7749efc7fe1dfe1f67039375ccdb649b04a6d8173fa28291"
   },
   "readings": [
@@ -20,6 +22,7 @@
         "height": 450,
         "innerHeight": 1000
       },
+      "tabs": null,
       "seatContent": {
         "seatBottom": 510,
         "lowestControl": 505,
@@ -47,6 +50,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -70,6 +78,12 @@
         "height": 42,
         "innerHeight": 806
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 362.7,
@@ -102,6 +116,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -125,6 +144,12 @@
         "height": 42,
         "innerHeight": 760
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 342,
@@ -157,6 +182,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -179,6 +209,37 @@
         "collapsed": "1",
         "height": 42,
         "innerHeight": 700
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 working",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 need you",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -211,6 +272,11 @@
         "restore": 1,
         "panel": 0,
         "seat": "1"
+      },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
       },
       "restored": {
         "rail": 248,
@@ -235,6 +301,37 @@
         "height": 42,
         "innerHeight": 600
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 working",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 need you",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
+      },
       "afterO": {
         "collapsed": "0",
         "height": 340,
@@ -267,6 +364,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -289,6 +391,37 @@
         "collapsed": "1",
         "height": 70,
         "innerHeight": 500
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 working",
+            "cut": false,
+            "shortNumber": "\"2\""
+          },
+          {
+            "text": "4 need you",
+            "cut": false,
+            "shortNumber": "\"4\""
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -321,6 +454,11 @@
         "restore": 1,
         "panel": 0,
         "seat": "1"
+      },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
       },
       "restored": {
         "rail": 248,
@@ -346,6 +484,7 @@
         "height": 450,
         "innerHeight": 1000
       },
+      "tabs": null,
       "seatContent": {
         "seatBottom": 510,
         "lowestControl": 505,
@@ -373,6 +512,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -396,6 +540,12 @@
         "height": 42,
         "innerHeight": 806
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 362.7,
@@ -428,6 +578,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -451,6 +606,12 @@
         "height": 42,
         "innerHeight": 760
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 342,
@@ -483,6 +644,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -505,6 +671,37 @@
         "collapsed": "1",
         "height": 42,
         "innerHeight": 700
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 working",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 need you",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -537,6 +734,11 @@
         "restore": 1,
         "panel": 0,
         "seat": "1"
+      },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
       },
       "restored": {
         "rail": 248,
@@ -561,6 +763,37 @@
         "height": 42,
         "innerHeight": 600
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 working",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 need you",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
+      },
       "afterO": {
         "collapsed": "0",
         "height": 340,
@@ -593,6 +826,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -615,6 +853,37 @@
         "collapsed": "1",
         "height": 70,
         "innerHeight": 500
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 working",
+            "cut": false,
+            "shortNumber": "\"2\""
+          },
+          {
+            "text": "4 need you",
+            "cut": false,
+            "shortNumber": "\"4\""
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -648,6 +917,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -672,6 +946,7 @@
         "height": 450,
         "innerHeight": 1000
       },
+      "tabs": null,
       "seatContent": {
         "seatBottom": 510,
         "lowestControl": 505,
@@ -699,6 +974,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -722,6 +1002,12 @@
         "height": 42,
         "innerHeight": 806
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 362.7,
@@ -754,6 +1040,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -777,6 +1068,12 @@
         "height": 42,
         "innerHeight": 760
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 342,
@@ -809,6 +1106,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -831,6 +1133,37 @@
         "collapsed": "1",
         "height": 42,
         "innerHeight": 700
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 працюють",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 чекають на вас",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -863,6 +1196,11 @@
         "restore": 1,
         "panel": 0,
         "seat": "1"
+      },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
       },
       "restored": {
         "rail": 248,
@@ -887,6 +1225,37 @@
         "height": 42,
         "innerHeight": 600
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 працюють",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 чекають на вас",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
+      },
       "afterO": {
         "collapsed": "0",
         "height": 340,
@@ -919,6 +1288,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -941,6 +1315,37 @@
         "collapsed": "1",
         "height": 70,
         "innerHeight": 500
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 працюють",
+            "cut": false,
+            "shortNumber": "\"2\""
+          },
+          {
+            "text": "4 чекають на вас",
+            "cut": false,
+            "shortNumber": "\"4\""
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -973,6 +1378,11 @@
         "restore": 1,
         "panel": 0,
         "seat": "1"
+      },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
       },
       "restored": {
         "rail": 248,
@@ -998,6 +1408,7 @@
         "height": 450,
         "innerHeight": 1000
       },
+      "tabs": null,
       "seatContent": {
         "seatBottom": 510,
         "lowestControl": 505,
@@ -1025,6 +1436,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -1048,6 +1464,12 @@
         "height": 42,
         "innerHeight": 806
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 362.7,
@@ -1080,6 +1502,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -1103,6 +1530,12 @@
         "height": 42,
         "innerHeight": 760
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": null,
       "afterO": {
         "collapsed": "0",
         "height": 342,
@@ -1135,6 +1568,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -1157,6 +1595,37 @@
         "collapsed": "1",
         "height": 42,
         "innerHeight": 700
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 працюють",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 чекають на вас",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -1189,6 +1658,11 @@
         "restore": 1,
         "panel": 0,
         "seat": "1"
+      },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
       },
       "restored": {
         "rail": 248,
@@ -1213,6 +1687,37 @@
         "height": 42,
         "innerHeight": 600
       },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 працюють",
+            "cut": false,
+            "shortNumber": null
+          },
+          {
+            "text": "4 чекають на вас",
+            "cut": false,
+            "shortNumber": null
+          }
+        ]
+      },
       "afterO": {
         "collapsed": "0",
         "height": 340,
@@ -1245,6 +1750,11 @@
         "panel": 0,
         "seat": "1"
       },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
       "restored": {
         "rail": 248,
         "restore": 0,
@@ -1267,6 +1777,37 @@
         "collapsed": "1",
         "height": 70,
         "innerHeight": 500
+      },
+      "toastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
+      },
+      "tabs": {
+        "lines": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "heights": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "counters": [
+          {
+            "text": "2 працюють",
+            "cut": false,
+            "shortNumber": "\"2\""
+          },
+          {
+            "text": "4 чекають на вас",
+            "cut": false,
+            "shortNumber": "\"4\""
+          }
+        ]
       },
       "afterO": {
         "collapsed": "0",
@@ -1299,6 +1840,11 @@
         "restore": 1,
         "panel": 0,
         "seat": "1"
+      },
+      "focusToastClearance": {
+        "toast": true,
+        "seat": true,
+        "covered": []
       },
       "restored": {
         "rail": 248,
