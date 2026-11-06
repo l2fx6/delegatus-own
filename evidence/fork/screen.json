@@ -1,12 +1,12 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "working-tree",
-  "recordedAt": "2026-11-06T09:27:07.436Z",
+  "revision": "1fdc8d4917958f9b9971118036483d2a2af292f6",
+  "recordedAt": "2026-11-06T10:28:04.842Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork screen space'",
   "sources": {
     "src/fork/layout/seat.ts": "d53c33c2b83f160d74678a1c6750419aedeffdb7239d69c7c18043bfa7009092",
     "src/fork/layout/seat.css": "1bc8cd06e47cde3b910461d156ec531f19d4328fdf22f1be783775f0355573da",
-    "src/fork/layout/shell.ts": "d7d34a262332e91c1a7e08bfe673c92296d76de45ce5447ac02292ffe770e6e9",
+    "src/fork/layout/shell.ts": "647acaa7edf040b8a9ed9d30ca61c6e4c2854fecbff14d4c5e14373789e74221",
     "src/fork/layout/focusMode.ts": "0437d11d9ad800858e508bf6416f5af366b5d93e6aa57ede57c1f4eff553028f",
     "src/fork/palette/CommandPalette.tsx": "0936e1cc76c93602eef991aa0e6a7ffc63b2eff4f0f0af74530c071419957227",
     "src/fork/keys/ForkKeysHost.tsx": "bd81d58b0d3759afac709a23cf79aa08ff36386727e27840b89eded860936d90",

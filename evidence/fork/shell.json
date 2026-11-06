@@ -1,11 +1,11 @@
 {
   "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
-  "revision": "working-tree",
-  "recordedAt": "2026-11-06T09:41:21.544Z",
+  "revision": "1fdc8d4917958f9b9971118036483d2a2af292f6",
+  "recordedAt": "2026-11-06T10:30:10.598Z",
   "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'fork screen space'",
   "sources": {
-    "src/fork/layout/shell.ts": "5f96ec22b51f483bb38461a467328cd65cccd5ecb60c8bdebcb390c822c2ec96",
-    "src/lib/attention/eligibility.ts": "2922e2fe2ade1dc0a96c019dad14b08f84b24e68ac136547eb55c5ea53326afb",
+    "src/fork/layout/shell.ts": "647acaa7edf040b8a9ed9d30ca61c6e4c2854fecbff14d4c5e14373789e74221",
+    "src/lib/attention/eligibility.ts": "53dd5e6cc1348d848b8c284d9af4c35af9cfdaf73cb254c19f9a1ed1bd345a44",
     "src/hooks/useIsMobile.ts": "ada0b220c4145da74401dfb26ae67d9d3dbe81cb28db4bfd3e855a832bdc9d90",
     "src/fork/keys/ForkKeysHost.tsx": "bd81d58b0d3759afac709a23cf79aa08ff36386727e27840b89eded860936d90"
   },
