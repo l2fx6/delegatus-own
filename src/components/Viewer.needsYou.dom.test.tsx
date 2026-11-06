@@ -374,6 +374,24 @@ test("desktop: the N key walks the same list and reaches the lane", async () => 
   await until(() => focused(host, LEDGER_CARD));
 });
 
+test("desktop: the N key reaches the lane on the Ukrainian layout and from a focused button", async () => {
+  const host = await mountOn(LEDGER);
+  const press = async (target: EventTarget, init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) => {
+    await act(async () => {
+      target.dispatchEvent(new dom.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }) as unknown as Event);
+    });
+  };
+  /* «т» sits on the physical N key of the Ukrainian layout. */
+  await press(dom.document.body as unknown as EventTarget, { key: "т", code: "KeyN" });
+  await until(() => focused(host, LEDGER_CARD));
+
+  (dom.document.activeElement as unknown as HTMLElement | null)?.blur?.();
+  const button = host.querySelector("[data-attention-count]") as HTMLElement;
+  expect(button.tagName).toBe("BUTTON");
+  await press(button as unknown as EventTarget, { key: "n", code: "KeyN" });
+  await until(() => focused(host, LEDGER_CARD));
+});
+
 test("desktop: after a jump to the lane the board still seeds a conversation the next scan brings", async () => {
   const host = await mountOn(LEDGER);
   await openPanel(host);

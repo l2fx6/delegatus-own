@@ -57,6 +57,9 @@ import { openSelfUpdate } from "./selfUpdate/openSelfUpdate";
 import { SelfUpdateHost } from "./selfUpdate/SelfUpdateDialog";
 import { useDrainDecisionsLeaving } from "./selfUpdate/AutoDrainDecision";
 import { TelemetrySettingsHost } from "./telemetry/TelemetrySettings";
+import { ForkKeysHost } from "@/fork/keys/ForkKeysHost";
+import { singleKeyBlocked } from "@/fork/keys/guard";
+import { isKey } from "@/fork/keys/match";
 import { LearnedRulesWindowHost } from "./roleMemory/LearnedRules";
 import { LinkedSettingsHost } from "./links/LinkedSettingsDialog";
 import { ExternalRelaySettingsHost } from "./externalRelay/ExternalRelaySettingsDialog";
@@ -1510,34 +1513,28 @@ function ViewerApp() {
     /* N and F are desktop keys (D4/D6): a phone has no hardware keys, and the
        filter has its own funnel in the ⚠ sheet there. */
     if (isMobile) return;
-    /* Same guard as useSchemeCamera: hotkeys stay quiet while a composer or
-       any form control is focused. */
-    const typing = (target: EventTarget | null) => {
-      const el = target as HTMLElement | null;
-      if (!el || !el.tagName) return false;
-      return ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(el.tagName) || el.isContentEditable;
-    };
+    /* One guard for the single keys, shared with the board: src/fork/keys/guard.ts.
+       A focused button does not silence them; a field, a dialog or an open menu does. */
     const onDown = (event: KeyboardEvent) => {
-      if (typing(event.target)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === "n" || event.key === "N") {
+      if (singleKeyBlocked(event)) return;
+      if (isKey(event, "n")) {
         const next = advanceAttentionCycle(cycleRef, projectEntries, event.shiftKey ? -1 : 1);
         if (!next) return;
         event.preventDefault();
         openAttentionEntry(next);
-      } else if (event.key === "f" || event.key === "F") {
+      } else if (isKey(event, "f")) {
         if (!needsOnlyAvailable) return;
         event.preventDefault();
         setNeedsOnly((value) => !value);
-      } else if (event.key === "b" || event.key === "B") {
+      } else if (isKey(event, "b")) {
         /* B for the rail (issue #1819). Free on both sides: the Viewer binds
            only N, F and / at window level, the kanban board U and /, and the
            browser binds no bare letter. */
         event.preventDefault();
         toggleRail();
-      } else if (event.key === "/") {
-        /* No Ctrl/Cmd chord: this app has none, and the `typing()` guard above
-           already keeps the key quiet inside the search field itself. */
+      } else if (isKey(event, "/")) {
+        /* No Ctrl/Cmd chord: this app has none, and the shared guard already
+           keeps the key quiet inside the search field itself. */
         event.preventDefault();
         openSearch();
       }
@@ -2072,6 +2069,7 @@ function ViewerApp() {
       <SelfUpdateHost />
       <LinkedSettingsHost />
       <TelemetrySettingsHost />
+      {isMobile ? null : <ForkKeysHost />}
       {/* Role memory's rules window, opened from the board's ⋯ and from a stage report's rule line. */}
       <LearnedRulesWindowHost />
       {/* #2519: the voice companion's settings, from the desktop menu's Settings page and the companion's own notice. */}

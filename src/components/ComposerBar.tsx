@@ -17,6 +17,8 @@ import { useMicPermissionHint } from "@/hooks/useMicPermissionHint";
 
 import { recallHistory } from "./composerHistory";
 import { Hint } from "./Hint";
+import { useEnterInsertsNewline } from "@/fork/prefs/enterNewline";
+import { modSymbol } from "@/fork/keys/match";
 import { ImagePickerButton, ImagePreviewStrip } from "./imageAttachments";
 import { MicButtonView } from "./MicButton";
 import { Z } from "@/components/layers";
@@ -406,6 +408,7 @@ export function ComposerBar({
   } = composer;
   const { t } = useLocale();
   const isMobile = useIsMobile();
+  const enterNewline = useEnterInsertsNewline();
   /* A slow keystroke is recorded (numbers only) for the Viewer's journal. The
      matching pause of the main-thread attention animations while a field has
      the focus is registered by the field itself, per document. */
@@ -503,7 +506,7 @@ export function ComposerBar({
         toggleSendMenu();
       }}
     >
-      <Hint label={slotKind === "send" && !sendBlocked && dictationRecording ? (sendTitleRecording ?? sendLabelRecording) : slotLabel} align="right">
+      <Hint label={slotKind === "send" && !sendBlocked && dictationRecording ? (sendTitleRecording ?? sendLabelRecording) : slotKind === "send" && !sendBlocked && !isMobile ? t(enterNewline ? "fork.composer.sendKeys.mod" : "fork.composer.sendKeys.enter", { label: slotLabel, mod: modSymbol() }) : slotLabel} align="right">
         <button
           type={slotActs || (dictationRecording && !sendBlocked) ? "button" : "submit"}
           data-mobile2-send={isMobile ? slotKind : undefined}
@@ -528,6 +531,7 @@ export function ComposerBar({
           disabled={slotActs ? slotBusy : sendDisabled}
           aria-disabled={slotActs ? slotBusy : sendBlocked || !effectiveCanSend || imageSendBlocked}
           aria-label={slotLabel}
+          aria-keyshortcuts={slotKind === "send" ? (enterNewline ? "Meta+Enter Control+Enter" : "Enter Meta+Enter Control+Enter") : undefined}
           /* The caller's engine tint paints the CONTROL. On the phone the
              control is the 32 px visual inside the 44 px target, so the tint
              goes on that span and never on the whole block. */
@@ -852,6 +856,8 @@ export function ComposerBar({
                 return;
               }
               if (event.key === "Enter" && !event.shiftKey && !event.altKey && !event.nativeEvent.isComposing) {
+                /* The fork's «Enter inserts a new line»: a bare Enter is left to the textarea. */
+                if (enterNewline && !event.metaKey && !event.ctrlKey) return;
                 event.preventDefault();
                 if (sendBlocked || !effectiveCanSend || imageSendBlocked) return;
                 setHistoryIndex(-1);

@@ -13,6 +13,7 @@ import { PrototypeTelegramActions } from "@/components/prototypeReview/Prototype
 import { useDictation } from "@/hooks/useDictation";
 import { openPrototypeReview } from "@/hooks/usePrototypeReview";
 import { useLocale, type TFunction } from "@/lib/i18n";
+import { modSymbol } from "@/fork/keys/match";
 import { normalizePrototypeAnswers } from "@/lib/prototypeReview/questions";
 import type { OperatorDecisionView } from "@/lib/prototypeReview/types";
 
@@ -256,7 +257,7 @@ export function DecisionCard({ decision, narrow = false, columns = 1, onAnswer, 
                 <MicButtonView {...dictation} start={dictation.start} busy={sending} onText={insertSpoken} anchored />
               </span>
             </div>
-            <button type="button" data-decision-send="" className={reject ? PRIMARY.replace("bg-accent", "bg-warning").replace("text-white", "text-canvas").replace("ring-accent", "ring-warning") : PRIMARY} disabled={!savable} onClick={() => void send()}>
+            <button type="button" data-decision-send="" title={t("fork.form.sendKeys", { mod: modSymbol() })} aria-keyshortcuts="Meta+Enter Control+Enter" className={reject ? PRIMARY.replace("bg-accent", "bg-warning").replace("text-white", "text-canvas").replace("ring-accent", "ring-warning") : PRIMARY} disabled={!savable} onClick={() => void send()}>
               {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
               {t(reject ? "proto.reject.save" : "proto.answer")}
             </button>

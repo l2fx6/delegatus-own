@@ -87,6 +87,8 @@ import { useBands } from "./useBands";
 import { BoardTimeline, BoardTimelineToggle } from "./BoardTimeline";
 import { resolvedTimelineMembers } from "@/lib/board/taskTimelineMembers";
 import { useBoardTimeline } from "./boardTimelineStore";
+import { singleKeyBlocked } from "@/fork/keys/guard";
+import { isKey } from "@/fork/keys/match";
 
 /**
  * The desktop kanban board (#1695 K2): the approved prototype's columns and
@@ -1942,27 +1944,27 @@ export function KanbanBoard(props: KanbanBoardProps) {
     if (event.target !== event.currentTarget) return;
     const element = event.currentTarget;
     const key = event.key;
-    if (key === "[" && card.task) { event.preventDefault(); shift(card, -1); }
-    else if (key === "]" && card.task) { event.preventDefault(); shift(card, 1); }
+    if (isKey(event.nativeEvent, "[") && card.task) { event.preventDefault(); shift(card, -1); }
+    else if (isKey(event.nativeEvent, "]") && card.task) { event.preventDefault(); shift(card, 1); }
     else if (key === "Enter" && card.task) { event.preventDefault(); startEdit(card, "title"); }
-    else if ((key === "e" || key === "E") && card.task) { event.preventDefault(); startEdit(card, "description"); }
-    else if ((key === "h" || key === "H") && card.task) { event.preventDefault(); hideCard(card); }
-    else if ((key === "c" || key === "C") && card.task) {
+    else if (isKey(event.nativeEvent, "e") && card.task) { event.preventDefault(); startEdit(card, "description"); }
+    else if (isKey(event.nativeEvent, "h") && card.task) { event.preventDefault(); hideCard(card); }
+    else if (isKey(event.nativeEvent, "c") && card.task) {
       event.preventDefault();
       const more = element.querySelector<HTMLElement>("[data-menu]");
       if (more) menu.setOpen({ anchor: more, value: { kind: "colour", cardId: card.id } });
     }
-    else if ((key === "i" || key === "I") && card.task) {
+    else if (isKey(event.nativeEvent, "i") && card.task) {
       event.preventDefault();
       const icon = element.querySelector<HTMLElement>("[data-icon-menu]");
       if (icon) openIconMenu(card, icon);
     }
-    else if ((key === "s" || key === "S") && card.task) {
+    else if (isKey(event.nativeEvent, "s") && card.task) {
       /* The column names the status, so its menu opens from the card's ⋯. */
       event.preventDefault();
       const more = element.querySelector<HTMLElement>("[data-menu]");
       if (more) openStatusMenu(card, more);
-    } else if ((key === "m" || key === "M") && (card.task || element.querySelector("[data-menu]"))) {
+    } else if (isKey(event.nativeEvent, "m") && (card.task || element.querySelector("[data-menu]"))) {
       event.preventDefault();
       const more = element.querySelector<HTMLElement>("[data-menu]");
       if (more) openCardMenu(card, more);
@@ -2039,13 +2041,12 @@ export function KanbanBoard(props: KanbanBoardProps) {
         if (step(direction)) event.preventDefault();
         return;
       }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (singleKeyBlocked(event)) return;
       /* The bar's two ends and the island slot hold the Viewer's own controls (the project, its
          accounts, the orchestrator toggle, ⋯ and the attention island): the board's keys stay out
          of them, so `/` and `u` mean there what they mean outside. */
       const inBoard = Boolean(target && rootRef.current?.contains(target) && !target.closest(VIEWER_OWNED));
-      if (event.key === "/") {
+      if (isKey(event, "/")) {
         /* Outside the board `/` stays the Viewer's global search. Inside it,
            it finds a task, and the Viewer's window listener must not open
            the search palette over the field it just focused. Under the open
@@ -2054,7 +2055,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
         event.preventDefault();
         event.stopPropagation();
         if (!sheetOpen.current) rootRef.current?.querySelector<HTMLInputElement>("[data-kanban-search]")?.focus();
-      } else if (event.key === "o" || event.key === "O") {
+      } else if (isKey(event, "o")) {
         /* `O` collapses and expands the orchestrator seat (#1841), in either
            placement, unless a sheet, a menu or a popover holds the keys. */
         if (!seatToggleRef.current || sheetOpen.current || menuOpenRef.current) return;
@@ -2062,7 +2063,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
         if (target?.closest("[role='dialog'], [role='menu']")) return;
         event.preventDefault();
         seatToggleRef.current();
-      } else if (event.key === "u" || event.key === "U") {
+      } else if (isKey(event, "u")) {
         /* The single-key alias of Ctrl+Z, kept from before the history. */
         if (sheetOpen.current || menuOpenRef.current) return;
         if (!inBoard && target !== document.body) return;
