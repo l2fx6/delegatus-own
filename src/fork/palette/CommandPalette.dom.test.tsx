@@ -44,6 +44,7 @@ const { CommandPalette } = await import("./CommandPalette");
 const { ForkKeysHost } = await import("../keys/ForkKeysHost");
 const { useForkBoardActions } = await import("./boardActions");
 const { PALETTE_EVENT } = await import("./events");
+const { paletteClock } = await import("./waits");
 const { takeSearchSeed } = await import("./searchSeed");
 const { focusHandoffBus } = await import("@/components/attention/focusHandoffBus");
 const { resetLocaleForTests, setLocale } = await import("@/lib/i18n");
@@ -106,6 +107,14 @@ let root: Root | null = null;
 let host: HTMLElement;
 let releaseShell = () => {};
 let releaseBoard = () => {};
+const realClock = { now: paletteClock.now, sleep: paletteClock.sleep };
+
+/* The palette's waits run on virtual time: a sleep advances it at once, so no test lasts as long as a wait budget. */
+function useVirtualClock() {
+  let virtual = 0;
+  paletteClock.now = () => 1_000_000 + virtual;
+  paletteClock.sleep = async (ms: number) => { virtual += ms; await Promise.resolve(); };
+}
 
 async function mount(withPalette = true) {
   host = dom.document.createElement("div") as unknown as HTMLElement;
@@ -127,12 +136,14 @@ beforeEach(async () => {
   } as unknown as ShellNavigator;
   releaseShell = focusHandoffBus.setShell(shell);
   takeSearchSeed();
+  useVirtualClock();
 });
 afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = null;
   releaseShell(); releaseBoard();
   releaseShell = () => {}; releaseBoard = () => {};
+  paletteClock.now = realClock.now; paletteClock.sleep = realClock.sleep;
 });
 
 async function press(target: EventTarget, init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) {
@@ -306,7 +317,7 @@ test("a task on another project opens that project, then frames the card and foc
   await open();
   await type("ship the beta");
   await enter();
-  await tick(300);
+  await tick();
   expect(calls).toEqual(["project:repo-beta"]);
   expect(moves).toEqual(["task::t9"]);
   expect(dom.document.activeElement as unknown).toBe(card);
@@ -319,7 +330,7 @@ test("a task the board does not show brings the palette back with a notice and t
   await open();
   await type("lost task");
   await enter();
-  await tick(1700);
+  await tick();
   expect(palette()).not.toBeNull();
   expect(dom.document.querySelector("[role='alert']")).not.toBeNull();
   expect(input()!.value).toBe("lost task");

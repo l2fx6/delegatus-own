@@ -22,6 +22,7 @@ import type { BoardTask } from "@/lib/tasks/types";
 import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 
 import { openForkKeysHelp } from "../keys/ForkKeysHost";
+import { paletteClock } from "./waits";
 import { forkBoardActions } from "./boardActions";
 import { PALETTE_EVENT, type PaletteEvent } from "./events";
 import { filterItems, goTargets, KIND_KEY, paletteItems, searchItem, type PaletteInput, type PaletteItem, type PaletteMode, type PaletteRun, type SettingsTarget } from "./items";
@@ -58,8 +59,6 @@ const MAX_ROWS = 50;
 const RECT_WAIT_MS = 1_500;
 const POLL_MS = 50;
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 /** Whole rows only, so no row is ever cut by the list's edge. */
 export function listCapacity(innerHeight: number): number {
   return Math.min(14, Math.max(5, Math.floor((innerHeight * 0.76 - INPUT_HEIGHT - FOOTER_HEIGHT) / ROW_HEIGHT)));
@@ -93,18 +92,18 @@ export function CommandPalette(props: CommandPaletteProps) {
     const shell = focusHandoffBus.shell();
     if (!shell) return missing();
     if (shell.project !== project) shell.openProject(project);
-    const boardUntil = Date.now() + BOARD_WAIT_MS;
+    const boardUntil = paletteClock.now() + BOARD_WAIT_MS;
     let board = focusHandoffBus.board();
-    while ((!board || board.project !== project) && Date.now() < boardUntil) {
-      await sleep(POLL_MS);
+    while ((!board || board.project !== project) && paletteClock.now() < boardUntil) {
+      await paletteClock.sleep(POLL_MS);
       if (!current()) return;
       board = focusHandoffBus.board();
     }
     if (!board || board.project !== project) return missing();
-    const rectUntil = Date.now() + RECT_WAIT_MS;
+    const rectUntil = paletteClock.now() + RECT_WAIT_MS;
     let rect = board.index.rectFor(key);
-    while (!rect && Date.now() < rectUntil) {
-      await sleep(POLL_MS);
+    while (!rect && paletteClock.now() < rectUntil) {
+      await paletteClock.sleep(POLL_MS);
       if (!current()) return;
       board = focusHandoffBus.board();
       if (!board || board.project !== project) return missing();
@@ -113,9 +112,9 @@ export function CommandPalette(props: CommandPaletteProps) {
     if (!rect || !board.moveTo({ rect, zoom: "situate", anchorKeys: [key], intent: "show" })) return missing();
     const selector = board.index.pulseSelectorFor?.(key);
     if (!selector) return;
-    const focusUntil = Date.now() + RECT_WAIT_MS;
-    while (current() && Date.now() < focusUntil) {
-      await sleep(POLL_MS);
+    const focusUntil = paletteClock.now() + RECT_WAIT_MS;
+    while (current() && paletteClock.now() < focusUntil) {
+      await paletteClock.sleep(POLL_MS);
       const card = document.querySelector<HTMLElement>(selector);
       if (card) { card.focus({ preventScroll: true }); return; }
     }
