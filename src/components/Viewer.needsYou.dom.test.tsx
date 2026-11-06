@@ -359,12 +359,46 @@ test("desktop: the header offers no Next; from another project's board the panel
   expect(dom.localStorage.getItem("llvProject")).toBe(LEDGER);
 });
 
-test("desktop: the N key on another project's board stays on that board", async () => {
+test("desktop: the N key on another project's board walks to the lane and switches to its project", async () => {
   const host = await mountOn(ATLAS);
-  await press("n");
-  await act(async () => { await Bun.sleep(60); });
   expect(dom.localStorage.getItem("llvProject")).toBe(ATLAS);
-  expect(host.querySelector("[data-kanban-board]")).not.toBeNull();
+  await press("n");
+  await until(() => dom.localStorage.getItem("llvProject") === LEDGER);
+  await until(() => focused(host, LEDGER_CARD));
+});
+
+test("desktop: the N key on the overview reaches the lane, and Shift+N with one item goes to the same one", async () => {
+  dom.localStorage.setItem("llvProject", "__overview__");
+  const hostElement = dom.document.createElement("div");
+  dom.document.body.append(hostElement);
+  const host = hostElement as unknown as HTMLElement;
+  const root = createRoot(host);
+  mounted = root;
+  await act(async () => { root.render(<Viewer />); });
+  await until(() => filterControl(host) !== null);
+  await press("n");
+  await until(() => dom.localStorage.getItem("llvProject") === LEDGER);
+  await until(() => focused(host, LEDGER_CARD));
+
+  (dom.document.activeElement as unknown as HTMLElement | null)?.blur?.();
+  await act(async () => {
+    (dom.document.body as unknown as HTMLElement).dispatchEvent(new dom.KeyboardEvent("keydown", { key: "N", shiftKey: true, bubbles: true }) as unknown as Event);
+  });
+  await until(() => focused(host, LEDGER_CARD));
+});
+
+test("desktop: P opens and closes the waiting-for-you panel, also on the Ukrainian layout", async () => {
+  const host = await mountOn(LEDGER);
+  const send = async (init: ConstructorParameters<typeof dom.KeyboardEvent>[1]) => {
+    await act(async () => {
+      (dom.document.body as unknown as HTMLElement).dispatchEvent(new dom.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }) as unknown as Event);
+    });
+  };
+  expect(host.querySelector("[data-needs-you-panel]")).toBeNull();
+  await send({ key: "p" });
+  await until(() => Boolean(host.querySelector("[data-needs-you-panel]")));
+  await send({ key: "з", code: "KeyP" });
+  await until(() => !host.querySelector("[data-needs-you-panel]"));
 });
 
 test("desktop: the N key walks the same list and reaches the lane", async () => {
@@ -461,7 +495,7 @@ test("desktop: with the bar's filter menu open only F acts; N, B and / stay sile
     });
   };
   for (const target of [row as unknown as EventTarget, dom.document.body as unknown as EventTarget]) {
-    for (const init of [{ key: "n" }, { key: "N", shiftKey: true }, { key: "b" }, { key: "/" }, { key: "?", shiftKey: true }]) await send(target, init);
+    for (const init of [{ key: "n" }, { key: "N", shiftKey: true }, { key: "b" }, { key: "/" }, { key: "?", shiftKey: true }, { key: "p" }, { key: "a" }]) await send(target, init);
   }
   await act(async () => { await Bun.sleep(60); });
   expect(focused(host, LEDGER_CARD)).toBe(false);

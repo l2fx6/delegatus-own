@@ -1,4 +1,4 @@
-import type { PaletteMode } from "./items";
+import type { PaletteCommand, PaletteMode } from "./items";
 
 /* The window event the key host and the menus use to reach the palette. */
 export const PALETTE_EVENT = "delegatus:fork-palette";
@@ -6,6 +6,7 @@ export const PALETTE_EVENT = "delegatus:fork-palette";
 export type PaletteEvent =
   | { action: "toggle" }
   | { action: "open"; mode?: PaletteMode; query?: string }
+  | { action: "command"; id: Extract<PaletteCommand, "panel" | "oldestDecision"> }
   | { action: "go"; to: { kind: "overview" } | { kind: "project"; index: number } | { kind: "activity" } };
 
 export function sendPaletteEvent(detail: PaletteEvent): void {

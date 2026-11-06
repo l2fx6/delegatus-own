@@ -43884,3 +43884,183 @@ describe("fork palette: command palette and go-to", () => {
     } finally { await browser.close(); server.stop(); }
   }, 900_000);
 });
+
+describe("fork waiting: N across projects, P, A and form digits", () => {
+  const readSources = (sources: string[]) => Object.fromEntries(sources.map((source) => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")]));
+  const where = (page: Page) => page.evaluate(() => document.querySelector("[data-rail-project][aria-current=page]")?.getAttribute("data-rail-project") ?? (document.querySelector("[data-rail-overview][aria-current=page]") ? "__overview__" : null));
+  const sections = (page: Page) => page.evaluate(() => [...document.querySelectorAll("[data-needs-you-panel] [data-needs-you-section]")].map((section) => [section.getAttribute("data-needs-you-section")!, Number(section.querySelector("[data-needs-you-section-count]")?.textContent ?? "0")] as const));
+  const calm = async (page: Page) => { await page.keyboard.press("Escape"); await page.waitForTimeout(250); };
+  /* The board lets go of the focus to nothing in particular: a click on an empty corner is where a key press starts. */
+  const rest = (page: Page) => page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
+
+  browserTest("N and Shift+N walk the whole queue across projects, on the board and on the Overview; P opens and closes the panel; the phone opens nothing", async () => {
+    const out = path.resolve(".artifacts/fork-waiting"); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out, "src/components/attention/needsYouPanel.fixture.tsx");
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const readings: unknown[] = [];
+    try {
+      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) for (const [width, height] of [[1502, 806], [1000, 700], [390, 844]] as const) {
+        const phone = width === 390;
+        const tag = `${lang}-${theme}-${width}`;
+        for (const overview of [false, true]) {
+          if (phone && overview) continue;
+          const { context, page, pageErrors } = await openFixture(browser, `${server.base}?lang=${lang}${overview ? "&overview=1" : ""}`, { width, height }, theme, lang, "reduce", phone);
+          try {
+            await page.waitForSelector(phone ? "[data-mobile2-bar]" : "[data-attention-count]", { timeout: 20_000 });
+            await page.waitForTimeout(700);
+            const reading: Record<string, unknown> = { tag, overview };
+            await rest(page);
+            if (phone) {
+              const before = await where(page);
+              for (const key of ["n", "Shift+N", "p", "a"]) await page.keyboard.press(key);
+              await page.waitForTimeout(400);
+              expect(await page.locator("[data-needs-you-panel]").count()).toBe(0);
+              expect(await where(page)).toBe(before);
+              readings.push({ ...reading, phoneSilent: true });
+              continue;
+            }
+
+            /* P opens the panel, again closes it; the Ukrainian layout's «з» is the same key. */
+            const panel = page.locator("[data-needs-you-panel]");
+            await page.keyboard.press("p");
+            await panel.waitFor();
+            await page.waitForFunction(() => [...document.querySelectorAll("[data-needs-you-panel] [data-needs-you-section-count]")].filter((count) => Number(count.textContent) > 0).length >= 3, undefined, { timeout: 20_000 });
+            const queue = await sections(page);
+            reading.sections = queue;
+            const total = queue.reduce((sum, [, count]) => sum + count, 0);
+            expect(queue.filter(([, count]) => count > 0).length).toBeGreaterThanOrEqual(3);
+            await page.screenshot({ path: path.join(out, `${tag}${overview ? "-overview" : ""}-panel.png`) });
+            await page.keyboard.press("p");
+            await panel.waitFor({ state: "detached" });
+            await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "з", code: "KeyP", bubbles: true, cancelable: true })));
+            await panel.waitFor();
+            await page.keyboard.press("p");
+            await panel.waitFor({ state: "detached" });
+            reading.panelToggles = true;
+
+            /* N walks every row of the queue: the open project first, then the others, then round again. */
+            const walk = async (key: string, steps: number) => {
+              const seen: Array<string | null> = [];
+              for (let step = 0; step < steps; step += 1) {
+                await page.keyboard.press(key);
+                await page.waitForTimeout(700);
+                seen.push(await where(page));
+                if (step === 0) await page.screenshot({ path: path.join(out, `${tag}${overview ? "-overview" : ""}-after-${key === "n" ? "n" : "shift-n"}.png`) });
+                await calm(page);
+              }
+              return seen;
+            };
+            const forward = await walk("n", total + 1);
+            reading.forward = forward;
+            const projects = [...new Set(forward.slice(0, total))];
+            expect(projects.length).toBeGreaterThanOrEqual(3);
+            expect(forward[total]).toBe(forward[0]);
+            const runs = forward.slice(0, total).filter((project, at, all) => at === 0 || project !== all[at - 1]);
+            expect(new Set(runs).size).toBe(runs.length);
+            if (!overview) expect(forward[0]).toBe("delegatus");
+            await rest(page);
+            const backward = await walk("Shift+N", total);
+            reading.backward = backward;
+            expect(new Set(backward).size).toBeGreaterThanOrEqual(3);
+            expect(backward[0]).not.toBe(forward[0]);
+            expect(pageErrors).toEqual([]);
+            readings.push(reading);
+          } finally { await context.close(); }
+        }
+      }
+      fs.mkdirSync("evidence/fork", { recursive: true });
+      fs.writeFileSync("evidence/fork/waiting.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx",
+        revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
+        command: "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork waiting'",
+        sources: readSources(["src/fork/keys/waiting.ts", "src/fork/keys/formDigits.ts", "src/fork/keys/ForkKeysHost.tsx", "src/fork/palette/CommandPalette.tsx", "src/components/Viewer.tsx"]),
+        queue: readings }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
+
+  browserTest("A opens the oldest decision with the focus on its first answer; digits choose answers in a form with no variants and wait for Option when thumbnails are shown", async () => {
+    const out = path.resolve(".artifacts/fork-waiting"); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const readings: unknown[] = [];
+    try {
+      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) for (const [width, height] of [[1502, 806], [1000, 700], [390, 844]] as const) {
+        const phone = width === 390;
+        const tag = `${lang}-${theme}-${width}`;
+        const { context, page, pageErrors } = await openFixture(browser, `${server.base}?decisions=1&lang=${lang}`, { width, height }, theme, lang, "reduce", phone);
+        try {
+          await page.waitForSelector(phone ? "[data-mobile2-bar]" : "[data-attention-count]", { timeout: 20_000 });
+          await page.waitForTimeout(2500);
+          await rest(page);
+          if (phone) {
+            await page.keyboard.press("a");
+            await page.waitForTimeout(400);
+            expect(await page.locator("[data-decision-card]").count()).toBe(0);
+            readings.push({ tag, phoneSilent: true });
+            continue;
+          }
+          const reading: Record<string, unknown> = { tag };
+          await page.keyboard.press("a");
+          await page.locator('[data-decision-card="open"]').first().waitFor();
+          await page.waitForFunction(() => document.activeElement?.hasAttribute("data-prototype-option") ?? false, undefined, { timeout: 8000 });
+          const first = await page.evaluate(() => {
+            const focus = document.activeElement as HTMLElement;
+            const card = focus.closest("[data-decision-card]") as HTMLElement;
+            const box = focus.getBoundingClientRect();
+            return { option: focus.getAttribute("data-prototype-option"), thumbs: card.querySelector("[data-decision-thumbs]") !== null, inView: box.top >= 0 && box.bottom <= innerHeight, checked: focus.getAttribute("aria-checked") };
+          });
+          reading.afterA = first;
+          expect(first.option).toMatch(/:0$/);
+          expect(first.inView).toBe(true);
+          await page.screenshot({ path: path.join(out, `${tag}-after-a.png`) });
+
+          /* With thumbnails shown a plain digit stays with the variants; Option and the same digit choose the answer. */
+          if (first.thumbs) {
+            const question = first.option!.split(":")[0]!;
+            const state = (n: number) => page.locator(`[data-prototype-option="${question}:${n}"]`).first().getAttribute("aria-checked");
+            await page.keyboard.press("2");
+            await page.waitForTimeout(200);
+            reading.plainDigitWithThumbs = [await state(0), await state(1)];
+            expect(await state(1)).toBe("false");
+            await page.keyboard.press("Alt+2");
+            await page.waitForFunction((id) => document.querySelector(`[data-prototype-option="${id}:1"]`)?.getAttribute("aria-checked") === "true", question);
+            expect(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("data-prototype-option"))).toBe(`${question}:1`);
+            await page.screenshot({ path: path.join(out, `${tag}-option-digit.png`) });
+          }
+
+          /* A form with nothing to compare: the digit alone chooses, in either layout. */
+          const bare = page.locator('[data-decision-card="open"]:not(:has([data-decision-thumbs]))').first();
+          for (let row = 0; row < 3 && !(await bare.count()); row += 1) {
+            const folded = page.locator("[data-decision-row]");
+            if (!(await folded.count())) break;
+            await folded.nth(row % (await folded.count())).click();
+            await page.waitForTimeout(400);
+          }
+          expect(await bare.count()).toBe(1);
+          reading.bareForm = true;
+          {
+            await bare.scrollIntoViewIfNeeded();
+            const answer = bare.locator("[data-prototype-question]").first().locator("[data-prototype-option]");
+            await answer.first().focus();
+            await page.keyboard.press("2");
+            await page.waitForFunction(() => { const focus = document.activeElement as HTMLElement | null; return focus?.getAttribute("aria-checked") === "true" && /:1$/.test(focus.getAttribute("data-prototype-option") ?? ""); });
+            reading.bareDigit = true;
+            await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "1", code: "Digit1", bubbles: true, cancelable: true })));
+            reading.digitOneBack = await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("data-prototype-option"));
+            expect(String(reading.digitOneBack)).toMatch(/:0$/);
+            await page.screenshot({ path: path.join(out, `${tag}-bare-digit.png`) });
+            const comment = bare.locator("textarea").first();
+            if (await comment.count()) {
+              await comment.focus();
+              await page.keyboard.type("2");
+              expect(await comment.inputValue()).toContain("2");
+            }
+          }
+          expect(pageErrors).toEqual([]);
+          readings.push(reading);
+        } finally { await context.close(); }
+      }
+      const written = JSON.parse(fs.readFileSync("evidence/fork/waiting.json", "utf8")) as Record<string, unknown>;
+      fs.writeFileSync("evidence/fork/waiting.json", JSON.stringify({ ...written, decisions: readings }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
+});

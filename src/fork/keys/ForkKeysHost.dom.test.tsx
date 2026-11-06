@@ -11,7 +11,7 @@ const G = globalThis as Record<string, unknown>;
 const OVERRIDES: Record<string, unknown> = {
   window: dom, document: dom.document, navigator: dom.navigator,
   Node: dom.Node, Element: dom.Element, HTMLElement: dom.HTMLElement, HTMLInputElement: dom.HTMLInputElement, HTMLTextAreaElement: dom.HTMLTextAreaElement,
-  Event: dom.Event, KeyboardEvent: dom.KeyboardEvent, MouseEvent: dom.MouseEvent,
+  Event: dom.Event, CustomEvent: dom.CustomEvent, KeyboardEvent: dom.KeyboardEvent, MouseEvent: dom.MouseEvent,
   localStorage: dom.localStorage, sessionStorage: dom.sessionStorage,
   matchMedia: (q: string) => ({ matches: false, media: String(q), onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; } }),
   requestAnimationFrame: (cb: (t: number) => void) => setTimeout(() => cb(0), 0) as unknown as number,
@@ -117,4 +117,52 @@ test("the composer rows follow the Enter setting", () => {
   expect(off["composer.newline"]).toEqual(["⇧↩"]);
   expect(on["composer.send"]).toEqual(["⌘↩"]);
   expect(on["composer.newline"]).toEqual(["↩"]);
+});
+
+const { PALETTE_EVENT } = await import("../palette/events");
+
+function listen() {
+  const seen: unknown[] = [];
+  const on = (event: Event) => seen.push((event as CustomEvent).detail);
+  dom.addEventListener(PALETTE_EVENT, on as never);
+  return { seen, stop: () => dom.removeEventListener(PALETTE_EVENT, on as never) };
+}
+
+test("P asks the palette for the waiting panel and A for the oldest decision, on the US and the Ukrainian layout, from the page and from a button", async () => {
+  const { seen, stop } = listen();
+  await press(body() as unknown as EventTarget, { key: "p", code: "KeyP" });
+  await press(opener() as unknown as EventTarget, { key: "з", code: "KeyP" });
+  await press(body() as unknown as EventTarget, { key: "a", code: "KeyA" });
+  await press(opener() as unknown as EventTarget, { key: "ф", code: "KeyA" });
+  stop();
+  expect(seen).toEqual([
+    { action: "command", id: "panel" }, { action: "command", id: "panel" },
+    { action: "command", id: "oldestDecision" }, { action: "command", id: "oldestDecision" },
+  ]);
+});
+
+test("P and A are silent in a field, with Alt held, on a held key and while a dialog is open", async () => {
+  const { seen, stop } = listen();
+  const field = dom.document.getElementById("field") as unknown as EventTarget;
+  for (const key of ["p", "a"]) {
+    await press(field, { key });
+    await press(opener() as unknown as EventTarget, { key, altKey: true });
+    await press(opener() as unknown as EventTarget, { key, repeat: true });
+  }
+  const dialog = dom.document.createElement("div");
+  dialog.setAttribute("aria-modal", "true");
+  body().appendChild(dialog as unknown as Node);
+  await press(opener() as unknown as EventTarget, { key: "p" });
+  await press(opener() as unknown as EventTarget, { key: "a" });
+  dialog.remove();
+  stop();
+  expect(seen).toEqual([]);
+});
+
+test("G then A goes to Activity, not to the oldest decision", async () => {
+  const { seen, stop } = listen();
+  await press(body() as unknown as EventTarget, { key: "g" });
+  await press(body() as unknown as EventTarget, { key: "a" });
+  stop();
+  expect(seen).toEqual([{ action: "go", to: { kind: "activity" } }]);
 });

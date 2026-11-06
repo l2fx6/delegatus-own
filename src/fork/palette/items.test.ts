@@ -150,3 +150,26 @@ test("a decision row repeats neither the chip nor its title in the detail", () =
   const row = paletteItems(input({ needsYou: [entry] }), tFor("en"))[0]!;
   expect(row.detail).toBe("Alpha");
 });
+
+function decision(project: string, id: string): MobileAttentionEntry {
+  const notice = { id: `prototype:${id}`, project, taskId: null, reviewId: id, title: id, createdAt: "2026-01-01T00:00:00Z", target: { kind: "seat-decision", project, reviewId: id } };
+  return { kind: "prototype", id: notice.id, notice } as unknown as MobileAttentionEntry;
+}
+
+test("the oldest-decision row carries A and shows only when a decision stands in scope: the project, or any on the overview", () => {
+  const needsYou = [decision("repo-beta", "pr_b")];
+  for (const locale of ["en", "uk"] as const) {
+    const row = (over: Partial<PaletteInput>) => paletteItems(input({ locale, ...over }), tFor(locale)).find((item) => item.id === "action:oldestDecision");
+    expect(row({ needsYou, project: "repo-alpha" })).toBeUndefined();
+    expect(row({ needsYou, project: "repo-beta" })?.hint).toBe("A");
+    expect(row({ needsYou, project: "__overview__" })?.run).toEqual({ type: "command", id: "oldestDecision" });
+    expect(row({ needsYou: [], project: "__overview__" })).toBeUndefined();
+  }
+  expect(paletteItems(input({ needsYou, project: "repo-beta", locale: "uk" }), tFor("uk")).find((item) => item.id === "action:oldestDecision")!.label).toBe("Відкрити найстаріше рішення");
+});
+
+test("the panel row carries P in both states", () => {
+  for (const panelOpen of [false, true]) {
+    expect(paletteItems(input({ panelOpen }), tFor("en")).find((item) => item.id === "action:panel")!.hint).toBe("P");
+  }
+});

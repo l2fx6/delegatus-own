@@ -34,6 +34,22 @@ export function singleKeyBlocked(e: KeyboardEvent, filterMenuKey = false): boole
   return typeof document !== "undefined" && document.querySelector(filterMenuKey ? openOverlay(MENU_EXCEPT_FILTER) : OPEN_OVERLAY) !== null;
 }
 
+/**
+ * The guard for keys that work inside a decision form, which sits in a dialog: like
+ * `singleKeyBlocked`, but a dialog or menu that holds the target does not silence it, and Alt
+ * is left to the caller. Something else open on top (the palette, the key overlay) does.
+ */
+export function formKeyBlocked(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented) return true;
+  if (e.isComposing || e.keyCode === 229) return true;
+  if (e.ctrlKey || e.metaKey) return true;
+  const target = e.target as HTMLElement | null;
+  if (closest(target, FIELD)) return true;
+  if (target?.isContentEditable) return true;
+  if (typeof document === "undefined") return false;
+  return [...document.querySelectorAll(OPEN_OVERLAY)].some((overlay) => !(target && overlay.contains(target)));
+}
+
 /** Is this a text field with something typed in it (where the platform's own caret keys apply)? */
 export function holdsText(el: Element | null): boolean {
   if (!el) return false;

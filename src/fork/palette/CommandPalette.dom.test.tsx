@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
+import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { installActEnv } from "@/test-helpers/actEnv";
@@ -46,6 +47,7 @@ const { useForkBoardActions } = await import("./boardActions");
 const { PALETTE_EVENT } = await import("./events");
 const { paletteClock } = await import("./waits");
 const { takeSearchSeed } = await import("./searchSeed");
+const { useDecisionSurface, resetDecisionSurfacesForTests } = await import("@/components/decisions/decisionSurface");
 const { focusHandoffBus } = await import("@/components/attention/focusHandoffBus");
 const { resetLocaleForTests, setLocale } = await import("@/lib/i18n");
 
@@ -85,16 +87,31 @@ function Board() {
   return null;
 }
 
+let treeProject = "repo-alpha";
+let surfaceProject: string | null = null;
+const surfaced: string[] = [];
+/* A seat panel: it draws a decision form with one answer only once the request reaches it. */
+function SeatPanel({ project }: { project: string }) {
+  const [review, setReview] = useState<string | null>(null);
+  useDecisionSurface(project, true, (request) => { surfaced.push(`${request.project}:${request.reviewId}`); setReview(request.reviewId ?? null); });
+  return review ? (
+    <div data-decision-card="open" data-decision-review={review}>
+      <fieldset data-prototype-question="q"><button id="first-answer" data-prototype-option="q:0" tabIndex={0}>A</button><button data-prototype-option="q:1" tabIndex={-1}>B</button></fieldset>
+    </div>
+  ) : null;
+}
+
 function Tree({ withPalette = true }: { withPalette?: boolean }) {
   return (
     <>
       <button id="opener">open</button>
       <textarea id="field" />
       <Board />
+      {surfaceProject ? <SeatPanel project={surfaceProject} /> : null}
       <ForkKeysHost />
       {withPalette ? (
         <CommandPalette
-          project="repo-alpha" loaded catalog={[]} names={{ "repo-alpha": "Alpha", "repo-beta": "Beta" }} order={["repo-alpha", "repo-beta"]} archived={new Set()}
+          project={treeProject} loaded catalog={[]} names={{ "repo-alpha": "Alpha", "repo-beta": "Beta" }} order={["repo-alpha", "repo-beta"]} archived={new Set()}
           tasks={tasks} files={files} needsYou={needsYou} now={NOW} railHidden={railHidden} panelOpen={false}
           onOpenEntry={(entry) => calls.push(`entry:${entry.id}`)} onToggleRail={() => calls.push("rail")} onTogglePanel={() => calls.push("panel")} onOpenSearch={() => calls.push("search")}
         />
@@ -128,6 +145,7 @@ beforeEach(async () => {
   body().replaceChildren();
   calls.length = 0; boardCalls.length = 0; fetched.length = 0;
   tasks = []; files = []; needsYou = []; railHidden = false; shellProject = "repo-alpha";
+  surfaceProject = null; surfaced.length = 0; treeProject = "repo-alpha";
   const shell = {
     get project() { return shellProject; },
     openProject: (p: string) => { calls.push(`project:${p}`); shellProject = p; },
@@ -143,6 +161,7 @@ afterEach(async () => {
   root = null;
   releaseShell(); releaseBoard();
   releaseShell = () => {}; releaseBoard = () => {};
+  resetDecisionSurfacesForTests();
   paletteClock.now = realClock.now; paletteClock.sleep = realClock.sleep;
 });
 
@@ -530,4 +549,59 @@ test("G is silent in a field", async () => {
   await press(body() as unknown as EventTarget, { key: "o", code: "KeyO" });
   dom.window.removeEventListener(PALETTE_EVENT, record as never);
   expect(seen).toEqual([]);
+});
+
+function decision(project: string, id: string, createdAt: string): MobileAttentionEntry {
+  const notice = { id: `prototype:${id}`, project, taskId: null, reviewId: id, title: id, createdAt, target: { kind: "seat-decision", project, reviewId: id } };
+  return { kind: "prototype", id: notice.id, notice } as unknown as MobileAttentionEntry;
+}
+
+test("P toggles the needs-you panel, on the Latin and the Ukrainian layout, and is silent in a field", async () => {
+  await mount();
+  await press(opener() as unknown as EventTarget, { key: "p", code: "KeyP" });
+  await press(opener() as unknown as EventTarget, { key: "з", code: "KeyP" });
+  expect(calls).toEqual(["panel", "panel"]);
+  await press(field() as unknown as EventTarget, { key: "p", code: "KeyP" });
+  expect(calls).toEqual(["panel", "panel"]);
+});
+
+test("A opens the oldest decision of the project and puts the focus on its first answer", async () => {
+  surfaceProject = "repo-alpha";
+  needsYou = [decision("repo-alpha", "pr_new", "2026-10-12T10:00:00Z"), decision("repo-beta", "pr_other", "2026-10-01T10:00:00Z"), decision("repo-alpha", "pr_old", "2026-10-10T10:00:00Z")];
+  await mount();
+  await press(opener() as unknown as EventTarget, { key: "a", code: "KeyA" });
+  await tick();
+  expect(surfaced).toEqual(["repo-alpha:pr_old"]);
+  expect(dom.document.activeElement as unknown).toBe(dom.document.getElementById("first-answer"));
+});
+
+test("A on the overview opens the oldest decision of any project; the palette row does the same", async () => {
+  surfaceProject = "repo-beta";
+  treeProject = "__overview__";
+  needsYou = [decision("repo-alpha", "pr_new", "2026-10-12T10:00:00Z"), decision("repo-beta", "pr_old", "2026-10-01T10:00:00Z")];
+  await mount();
+  await press(opener() as unknown as EventTarget, { key: "ф", code: "KeyA" });
+  await tick();
+  expect(surfaced).toEqual(["repo-beta:pr_old"]);
+  expect(dom.document.activeElement as unknown).toBe(dom.document.getElementById("first-answer"));
+});
+
+test("A with no decision waiting does nothing", async () => {
+  surfaceProject = "repo-alpha";
+  needsYou = [decision("repo-beta", "pr_other", "2026-10-01T10:00:00Z")];
+  await mount();
+  const event = await press(opener() as unknown as EventTarget, { key: "a", code: "KeyA" });
+  await tick();
+  expect(event.defaultPrevented).toBe(true);
+  expect(surfaced).toEqual([]);
+});
+
+test("a form that never appears ends the wait on the budget, without a real wait", async () => {
+  needsYou = [decision("repo-alpha", "pr_old", "2026-10-10T10:00:00Z")];
+  await mount();
+  const started = Date.now();
+  await press(opener() as unknown as EventTarget, { key: "a", code: "KeyA" });
+  await tick();
+  expect(Date.now() - started).toBeLessThan(2000);
+  expect(dom.document.activeElement as unknown).not.toBe(dom.document.getElementById("first-answer"));
 });
