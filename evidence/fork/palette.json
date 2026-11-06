@@ -1,23 +1,23 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "3824d9c75ea90de0431036411249918672991ff1",
-  "recordedAt": "2026-11-06T06:08:59.175Z",
+  "revision": "working-tree",
+  "recordedAt": "2026-11-06T09:46:30.621Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork palette'",
   "sources": {
-    "src/fork/palette/CommandPalette.tsx": "0541cf401ed7f0dcbc69e673d5b25b9e0ca1488ad52a268f85d76b3173b724f4",
+    "src/fork/palette/CommandPalette.tsx": "0936e1cc76c93602eef991aa0e6a7ffc63b2eff4f0f0af74530c071419957227",
     "src/fork/palette/SettingsDialog.tsx": "ecab80b261486537637079543a3f1460cad34de94e633a5ab68b62a3fe2ee0b7",
-    "src/fork/palette/items.ts": "dabf5261e669ab0ac505a57b68d13883f5cdbbf2abd6ae6b91e226c225343d2d",
+    "src/fork/palette/items.ts": "6478fe10fcc0f586e595f785cedd28cf354121b86b18ffcbff2c6fc3794043c9",
     "src/fork/palette/fuzzy.ts": "68d7d94c4a76f172310ea616e64dee053e7dd96692e00507a9b5481d3102bd00",
     "src/fork/palette/boardActions.ts": "3326be60db30b80cc1e455d5f9c3b1c89fb0f1d1163019865019257bfb2b3dfd",
-    "src/fork/keys/ForkKeysHost.tsx": "d405034b9d940203f918ad7c49316e0ff4e79764c2b17e0e8dc0e2f89fdaf145",
-    "src/fork/keys/registry.ts": "59de981d54da78924e72933b24521482b40aa2212d80e6e5f63b9243ec90ca6c"
+    "src/fork/keys/ForkKeysHost.tsx": "bd81d58b0d3759afac709a23cf79aa08ff36386727e27840b89eded860936d90",
+    "src/fork/keys/registry.ts": "a771364fb611099b268dfd8afbe0d2939e18b7ed95c9623e3816c361273b1e51"
   },
   "readings": [
     {
       "tag": "en-light-1502",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -39,8 +39,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944285",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944645",
+          "entry:/repo/links-impl.jsonl:waiting:1793957333",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957693",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -55,6 +55,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -267,7 +268,7 @@
       "tag": "en-light-1251",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -289,8 +290,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944287",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944647",
+          "entry:/repo/links-impl.jsonl:waiting:1793957335",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957695",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -305,6 +306,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -517,7 +519,7 @@
       "tag": "en-light-1000",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -539,8 +541,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944288",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944648",
+          "entry:/repo/links-impl.jsonl:waiting:1793957337",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957697",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -555,6 +557,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -767,7 +770,7 @@
       "tag": "en-light-700",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -789,8 +792,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944290",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944650",
+          "entry:/repo/links-impl.jsonl:waiting:1793957338",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957698",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -805,6 +808,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -1021,7 +1025,7 @@
       "tag": "en-dark-1502",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -1043,8 +1047,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944293",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944653",
+          "entry:/repo/links-impl.jsonl:waiting:1793957341",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957701",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1059,6 +1063,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -1271,7 +1276,7 @@
       "tag": "en-dark-1251",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -1293,8 +1298,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944294",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944654",
+          "entry:/repo/links-impl.jsonl:waiting:1793957344",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957704",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1309,6 +1314,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -1468,7 +1474,7 @@
           "search"
         ],
         "tasks": 0,
-        "inputFocused": false,
+        "inputFocused": true,
         "mode": "settings",
         "notices": []
       },
@@ -1521,7 +1527,7 @@
       "tag": "en-dark-1000",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -1543,8 +1549,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944296",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944656",
+          "entry:/repo/links-impl.jsonl:waiting:1793957346",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957706",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1559,6 +1565,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -1771,7 +1778,7 @@
       "tag": "en-dark-700",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -1793,8 +1800,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944298",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944658",
+          "entry:/repo/links-impl.jsonl:waiting:1793957347",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957707",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1809,6 +1816,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -2025,7 +2033,7 @@
       "tag": "uk-light-1502",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -2047,8 +2055,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944301",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944661",
+          "entry:/repo/links-impl.jsonl:waiting:1793957350",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957710",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2063,6 +2071,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -2266,7 +2275,7 @@
       "tag": "uk-light-1251",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -2288,8 +2297,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944303",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944663",
+          "entry:/repo/links-impl.jsonl:waiting:1793957353",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957713",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2304,6 +2313,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -2507,7 +2517,7 @@
       "tag": "uk-light-1000",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -2529,8 +2539,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944304",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944664",
+          "entry:/repo/links-impl.jsonl:waiting:1793957355",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957715",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2545,6 +2555,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -2748,7 +2759,7 @@
       "tag": "uk-light-700",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -2770,8 +2781,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944306",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944666",
+          "entry:/repo/links-impl.jsonl:waiting:1793957356",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957716",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2786,6 +2797,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -2993,7 +3005,7 @@
       "tag": "uk-dark-1502",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -3015,8 +3027,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944309",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944669",
+          "entry:/repo/links-impl.jsonl:waiting:1793957359",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957719",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3031,6 +3043,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -3234,7 +3247,7 @@
       "tag": "uk-dark-1251",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -3256,8 +3269,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944311",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944671",
+          "entry:/repo/links-impl.jsonl:waiting:1793957362",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957722",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3272,6 +3285,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -3475,7 +3489,7 @@
       "tag": "uk-dark-1000",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -3497,8 +3511,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944312",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944672",
+          "entry:/repo/links-impl.jsonl:waiting:1793957364",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957724",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3513,6 +3527,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -3716,7 +3731,7 @@
       "tag": "uk-dark-700",
       "empty": {
         "fits": true,
-        "rows": 44,
+        "rows": 45,
         "kinds": [
           "waiting",
           "decision",
@@ -3738,8 +3753,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793944314",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793944674",
+          "entry:/repo/links-impl.jsonl:waiting:1793957365",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793957725",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3754,6 +3769,7 @@
           "agent:/repo/ledger-build.jsonl",
           "action:rail",
           "action:panel",
+          "action:focus",
           "action:language",
           "action:activity",
           "action:team",
@@ -3960,7 +3976,7 @@
     {
       "tag": "many-1502",
       "fits": true,
-      "rows": 50,
+      "rows": 51,
       "kinds": [
         "waiting",
         "decision",
@@ -3982,7 +3998,7 @@
       "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
       "kbdFont": null,
       "ids": [
-        "entry:/repo/links-impl.jsonl:waiting:1793944317",
+        "entry:/repo/links-impl.jsonl:waiting:1793957368",
         "entry:p-links",
         "entry:p-limits",
         "entry:p-bulk-60",
@@ -4003,6 +4019,7 @@
         "action:rail",
         "action:seat",
         "action:panel",
+        "action:focus",
         "action:language",
         "action:activity",
         "action:team",
@@ -4041,7 +4058,7 @@
     {
       "tag": "many-1000",
       "fits": true,
-      "rows": 50,
+      "rows": 51,
       "kinds": [
         "waiting",
         "decision",
@@ -4063,7 +4080,7 @@
       "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
       "kbdFont": null,
       "ids": [
-        "entry:/repo/links-impl.jsonl:waiting:1793944318",
+        "entry:/repo/links-impl.jsonl:waiting:1793957369",
         "entry:p-links",
         "entry:p-limits",
         "entry:p-bulk-60",
@@ -4084,6 +4101,7 @@
         "action:rail",
         "action:seat",
         "action:panel",
+        "action:focus",
         "action:language",
         "action:activity",
         "action:team",

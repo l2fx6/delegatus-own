@@ -35,6 +35,7 @@ export function ForkKeysHost() {
       ["help.toggle", (e) => { e.preventDefault(); setHelp(true); }],
       ["palette.open", (e) => { e.preventDefault(); togglePalette(); }],
       ["waiting.panel", (e) => { if (e.repeat) return; e.preventDefault(); sendPaletteEvent({ action: "command", id: "panel" }); }],
+      ["focus.toggle", (e) => { if (e.repeat) return; e.preventDefault(); sendPaletteEvent({ action: "command", id: "focus" }); }],
       ["decision.oldest", (e) => { if (e.repeat) return; e.preventDefault(); sendPaletteEvent({ action: "command", id: "oldestDecision" }); }],
     ]);
     const entries: KeyEntry[] = FORK_KEYS.map((entry) => ({ ...entry, run: runs.get(entry.id) }));

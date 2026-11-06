@@ -173,3 +173,18 @@ test("the panel row carries P in both states", () => {
     expect(paletteItems(input({ panelOpen }), tFor("en")).find((item) => item.id === "action:panel")!.hint).toBe("P");
   }
 });
+
+test("the focus row carries \\ in both states and is found by its English and Ukrainian name", () => {
+  for (const locale of ["en", "uk"] as const) {
+    for (const focusActive of [false, true]) {
+      const rows = paletteItems(input({ locale, focusActive }), tFor(locale));
+      const row = rows.find((item) => item.id === "action:focus")!;
+      expect(row.hint).toBe("\\");
+      expect(row.run).toEqual({ type: "command", id: "focus" });
+      const expected = { en: ["Focus mode", "Leave focus mode"], uk: ["Режим фокусу", "Вийти з режиму фокусу"] }[locale][focusActive ? 1 : 0];
+      expect(row.label).toBe(expected);
+      for (const query of ["focus", "фокус"]) expect(filterItems(rows, query).map((item) => item.id)).toContain("action:focus");
+    }
+  }
+  expect(paletteItems(input(), tFor("en")).find((item) => item.id === "action:focus")!.label).toBe("Focus mode");
+});

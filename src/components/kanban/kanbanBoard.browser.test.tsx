@@ -44064,3 +44064,219 @@ describe("fork waiting: N across projects, P, A and form digits", () => {
     } finally { await browser.close(); server.stop(); }
   }, 900_000);
 });
+
+describe("fork screen space: seat defaults, focus mode and the desktop shell by pointer", () => {
+  const readSources = (sources: string[]) => Object.fromEntries(sources.map((source) => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")]));
+  const rest = (page: Page) => page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
+  const seatState = (page: Page) => page.evaluate(() => {
+    const seat = document.querySelector<HTMLElement>('[data-walk-anchor="seat"]');
+    return { collapsed: seat?.getAttribute("data-collapsed") ?? null, height: seat ? Math.round(seat.getBoundingClientRect().height * 10) / 10 : null, innerHeight };
+  });
+  const shape = (page: Page) => page.evaluate(() => ({
+    rail: document.querySelector("[data-project-rail]")?.getBoundingClientRect().width ?? 0,
+    restore: document.querySelectorAll("[data-rail-restore]").length,
+    panel: document.querySelectorAll("[data-needs-you-panel]").length,
+    seat: document.querySelector('[data-walk-anchor="seat"]')?.getAttribute("data-collapsed") ?? null,
+  }));
+  /* The text of a row may be cut by its scroller; the range, not the box, is what a reader sees. */
+  const rowWhole = (page: Page, rowSelector: string, edgeSelector: string) => page.evaluate(([row, edge]) => {
+    const target = document.querySelector(row!);
+    const scroller = document.querySelector(edge!) as HTMLElement | null;
+    if (!target || !scroller) return null;
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    const text = range.getBoundingClientRect();
+    const box = scroller.getBoundingClientRect();
+    const label = target.querySelector("span, div")?.getBoundingClientRect();
+    return { visible: text.width > 0 && text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5 && text.left >= box.left - 0.5 && text.right <= box.right + 0.5, text: target.textContent, label: label ? Math.round(label.left) : null };
+  }, [rowSelector, edgeSelector] as const);
+
+  browserTest("the seat starts folded on a window under 900 px and at 45 % otherwise, a saved choice wins, and \\ hides and restores the chrome", async () => {
+    const out = path.resolve(".artifacts/fork-screen"); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out, "src/components/attention/needsYouPanel.fixture.tsx");
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const readings: unknown[] = [];
+    const sizes = [[1502, 1000], [1502, 806], [1250, 760], [1000, 700], [800, 600], [600, 500]] as const;
+    try {
+      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) for (const [width, height] of sizes) {
+        const tag = `${lang}-${theme}-${width}x${height}`;
+        const reading: Record<string, unknown> = { tag };
+        const open = (query: string) => openFixture(browser, `${server.base}?lang=${lang}&${query}`, { width, height }, theme, lang, "reduce", false);
+
+        /* No stored choice: the window decides. */
+        {
+          const { context, page, pageErrors } = await open("seat=default");
+          try {
+            await page.waitForSelector("[data-rail-menu]", { timeout: 20_000 });
+            await page.waitForSelector('[data-walk-anchor="seat"]', { timeout: 20_000 }).catch(async (error) => { await page.screenshot({ path: path.join(out, `${tag}-missing-seat.png`) }); throw error; });
+            await page.waitForTimeout(700);
+            const first = await seatState(page);
+            reading.initial = first;
+            expect(first.collapsed).toBe(height < 900 ? "1" : "0");
+            await page.screenshot({ path: path.join(out, `${tag}-initial.png`) });
+            if (first.collapsed === "0") {
+              expect(Math.abs(first.height! - Math.max(height * 0.45, 340))).toBeLessThanOrEqual(1);
+            } else {
+              await rest(page);
+              await page.keyboard.press("o");
+              await page.waitForFunction(() => document.querySelector('[data-walk-anchor="seat"]')?.getAttribute("data-collapsed") === "0");
+              await page.waitForTimeout(500);
+              const opened = await seatState(page);
+              reading.afterO = opened;
+              expect(Math.abs(opened.height! - Math.max(height * 0.45, 340))).toBeLessThanOrEqual(1);
+              await page.screenshot({ path: path.join(out, `${tag}-after-o.png`) });
+              /* The choice the operator just made is kept across a reload, even on a short window. */
+              await page.reload();
+              await page.waitForSelector('[data-walk-anchor="seat"]', { timeout: 20_000 });
+              await page.waitForTimeout(500);
+              expect((await seatState(page)).collapsed).toBe("0");
+            }
+
+            /* A dragged height beats the default after a reload. */
+            await page.waitForFunction(() => document.querySelector('[data-walk-anchor="seat"]')?.getAttribute("data-collapsed") === "0");
+            const start = (await seatState(page)).height!;
+            reading.seatContent = await page.evaluate(() => {
+              const seat = document.querySelector<HTMLElement>('[data-walk-anchor="seat"]')!;
+              const edge = seat.getBoundingClientRect().bottom;
+              const controls = [...seat.querySelectorAll<HTMLElement>("button, textarea")].filter((element) => element.getBoundingClientRect().width > 0);
+              const lowest = Math.max(...controls.map((element) => element.getBoundingClientRect().bottom));
+              const grip = seat.querySelector<HTMLElement>('[data-seat-grip=""]')!.getBoundingClientRect();
+              const hit = document.elementFromPoint(grip.x + grip.width / 2, grip.y + grip.height / 2);
+              return { seatBottom: Math.round(edge), lowestControl: Math.round(lowest), gripHit: hit?.getAttribute("data-seat-grip") ?? hit?.tagName ?? null };
+            });
+            expect((reading.seatContent as { lowestControl: number; seatBottom: number }).lowestControl).toBeLessThanOrEqual((reading.seatContent as { seatBottom: number }).seatBottom + 1);
+            let dragged = start;
+            for (const delta of [-40, 40]) {
+              const grip = await page.locator('[data-seat-grip=""]').first().boundingBox();
+              if (!grip) break;
+              await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+              await page.mouse.down();
+              await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + delta, { steps: 6 });
+              await page.mouse.up();
+              await page.waitForTimeout(400);
+              dragged = (await seatState(page)).height!;
+              if (Math.abs(dragged - start) > 5) break;
+            }
+            await page.reload();
+            await page.waitForSelector('[data-walk-anchor="seat"]', { timeout: 20_000 });
+            await page.waitForTimeout(500);
+            const after = await seatState(page);
+            reading.dragged = { start, dragged, afterReload: after.height };
+            expect(Math.abs(dragged - start)).toBeGreaterThan(5);
+            expect(Math.abs(after.height! - dragged)).toBeLessThanOrEqual(1);
+            expect(pageErrors).toEqual([]);
+          } finally { await context.close(); }
+        }
+
+        /* A saved «expanded» wins over the short-window fold. */
+        {
+          const { context, page, pageErrors } = await open("seat=open");
+          try {
+            await page.waitForSelector('[data-walk-anchor="seat"]', { timeout: 20_000 });
+            await page.waitForTimeout(500);
+            reading.savedOpen = await seatState(page);
+            expect(String((reading.savedOpen as { collapsed: string }).collapsed)).toBe("0");
+            expect(pageErrors).toEqual([]);
+          } finally { await context.close(); }
+        }
+
+        /* \ is the focus mode: rail, panel and seat go, and the second press brings back exactly what was there. */
+        {
+          const { context, page, pageErrors } = await open("seat=open&open=1");
+          try {
+            await page.waitForSelector("[data-rail-menu]", { timeout: 20_000 });
+            await page.waitForSelector("[data-needs-you-panel]", { timeout: 20_000 });
+            await page.waitForTimeout(700);
+            await rest(page);
+            await page.waitForTimeout(300);
+            /* A click outside closes a floating panel; the focus mode is judged from a state with the panel up. */
+            if (!(await page.locator("[data-needs-you-panel]").count())) { await page.keyboard.press("p"); await page.locator("[data-needs-you-panel]").waitFor(); await page.waitForTimeout(400); }
+            await page.screenshot({ path: path.join(out, `${tag}-before-focus.png`) });
+            const before = await shape(page);
+            reading.beforeFocus = before;
+            expect(before.rail).toBeGreaterThan(0);
+            expect(before.panel).toBe(1);
+            expect(before.seat).toBe("0");
+            await page.keyboard.press("Backslash");
+            await page.waitForFunction(() => !document.querySelector("[data-needs-you-panel]") && document.querySelector("[data-rail-restore]") !== null && document.querySelector('[data-walk-anchor="seat"]')?.getAttribute("data-collapsed") === "1");
+            await page.waitForTimeout(500);
+            const focused = await shape(page);
+            reading.focused = focused;
+            expect(focused).toMatchObject({ rail: 0, restore: 1, panel: 0, seat: "1" });
+            await page.screenshot({ path: path.join(out, `${tag}-focus.png`) });
+            await page.keyboard.press("Backslash");
+            await page.waitForFunction(() => document.querySelector("[data-needs-you-panel]") !== null && document.querySelector("[data-rail-restore]") === null);
+            await page.waitForTimeout(500);
+            const restored = await shape(page);
+            reading.restored = restored;
+            expect(restored.restore).toBe(0);
+            expect(restored.panel).toBe(before.panel);
+            expect(restored.seat).toBe(before.seat);
+            expect(Math.abs(restored.rail - before.rail)).toBeLessThanOrEqual(1);
+            await page.screenshot({ path: path.join(out, `${tag}-focus-restored.png`) });
+
+            /* The key is listed in the ? overlay and in the palette, whole. */
+            await rest(page);
+            await page.keyboard.press("Shift+Slash");
+            const help = page.locator("[data-fork-keys-help]");
+            await help.waitFor();
+            const line = await help.evaluate((element) => {
+              const row = element.querySelector('[data-fork-key-id="focus.toggle"]') as HTMLElement | null;
+              const body = element.querySelector("[data-fork-keys-body]") as HTMLElement;
+              if (!row) return null;
+              row.scrollIntoView({ block: "nearest" });
+              const range = document.createRange();
+              range.selectNodeContents(row);
+              const text = range.getBoundingClientRect();
+              const edge = body.getBoundingClientRect();
+              return { text: row.textContent, whole: text.width > 0 && text.top >= edge.top - 0.5 && text.bottom <= edge.bottom + 0.5 && text.right <= edge.right + 0.5 };
+            });
+            reading.helpRow = line;
+            expect(line).not.toBeNull();
+            expect(line!.whole).toBe(true);
+            expect(line!.text).toContain("\\");
+            await page.screenshot({ path: path.join(out, `${tag}-help.png`) });
+            await help.getByRole("button").first().click();
+            await page.waitForFunction(() => !document.querySelector("[data-fork-keys-help]"));
+            await rest(page);
+
+            await page.keyboard.press("k");
+            await page.locator("[data-fork-palette]").waitFor();
+            await page.keyboard.type(lang === "en" ? "focus" : "фокус");
+            await page.locator('[data-palette-id="action:focus"]').waitFor();
+            const palette = await rowWhole(page, '[data-palette-id="action:focus"]', "[data-palette-list]");
+            reading.paletteRow = palette;
+            expect(palette?.visible).toBe(true);
+            await page.screenshot({ path: path.join(out, `${tag}-palette.png`) });
+            await page.keyboard.press("Enter");
+            await page.waitForFunction(() => document.querySelector("[data-rail-restore]") !== null && document.querySelector("[data-fork-palette]") === null);
+            await page.keyboard.press("Backslash");
+            await page.waitForFunction(() => document.querySelector("[data-rail-restore]") === null);
+
+            /* No control leaves the window on the smallest desktop. */
+            if (width <= 600) {
+              const outside = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button, a[href], input, textarea, [role=button]")].filter((element) => {
+                const box = element.getBoundingClientRect();
+                if (box.width === 0 || box.height === 0) return false;
+                const style = getComputedStyle(element);
+                if (style.visibility === "hidden" || style.display === "none") return false;
+                return box.right > innerWidth + 1 && !element.closest("[data-board-scroll], [data-kanban-scroll], .col-body, [style*='overflow']");
+              }).length);
+              reading.controlsOutside = outside;
+              expect(outside).toBe(0);
+              expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+            }
+            expect(pageErrors).toEqual([]);
+          } finally { await context.close(); }
+        }
+        readings.push(reading);
+      }
+      fs.mkdirSync("evidence/fork", { recursive: true });
+      fs.writeFileSync("evidence/fork/screen.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx",
+        revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
+        command: "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork screen space'",
+        sources: readSources(["src/fork/layout/seat.ts", "src/fork/layout/seat.css", "src/fork/layout/shell.ts", "src/fork/layout/focusMode.ts", "src/fork/palette/CommandPalette.tsx", "src/fork/keys/ForkKeysHost.tsx", "src/components/kanban/kanbanSeatStore.ts"]),
+        readings }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 1_800_000);
+});

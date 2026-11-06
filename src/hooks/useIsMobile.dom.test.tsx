@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MOBILE_LAYOUT_QUERY } from "@/lib/attention/eligibility";
+import { FORK_FINE_MIN_HEIGHT, FORK_FINE_MIN_WIDTH } from "@/fork/layout/shell";
 
 import { useIsMobile } from "./useIsMobile";
 
@@ -30,20 +31,22 @@ const HAD: Record<string, boolean> = {};
 const SAVED: Record<string, unknown> = {};
 for (const key of Object.keys(OVERRIDES)) { HAD[key] = key in G; SAVED[key] = G[key]; G[key] = OVERRIDES[key]; }
 
-const viewport = { width: 1_280, height: 800 };
+const viewport: { width: number; height: number; pointer: "fine" | "coarse" | "none" } = { width: 1_280, height: 800, pointer: "coarse" };
 const listeners = new Set<() => void>();
 const asked: string[] = [];
 
 /** A browser's reading of a media-query list: any comma-separated alternative
-    matches; `max-*` is inclusive. */
+    matches; an alternative is `and`-joined conditions; `max-*` is inclusive. */
 function evaluate(query: string): boolean {
-  return query.split(",").some((part) => {
-    const match = /^\((max|min)-(width|height):\s*(\d+)px\)$/.exec(part.trim());
+  return query.split(",").some((part) => part.split(" and ").every((condition) => {
+    const pointer = /^\(pointer:\s*(fine|coarse|none)\)$/.exec(condition.trim());
+    if (pointer) return viewport.pointer === pointer[1];
+    const match = /^\((max|min)-(width|height):\s*(\d+)px\)$/.exec(condition.trim());
     if (!match) return false;
     const value = viewport[match[2] as "width" | "height"];
     const limit = Number(match[3]);
     return match[1] === "max" ? value <= limit : value >= limit;
-  });
+  }));
 }
 (dom as unknown as { matchMedia: (query: string) => unknown }).matchMedia = (query: string) => {
   asked.push(query);
@@ -76,9 +79,10 @@ function Reader() {
   return <span data-mobile={mobile ? "1" : "0"} />;
 }
 
-function mount(width: number, height: number): HTMLElement {
+function mount(width: number, height: number, pointer: "fine" | "coarse" | "none" = "coarse"): HTMLElement {
   viewport.width = width;
   viewport.height = height;
+  viewport.pointer = pointer;
   const element = dom.document.createElement("div");
   dom.document.body.append(element);
   const host = element as unknown as HTMLElement;
@@ -97,7 +101,9 @@ const resize = (width: number, height: number) => {
 test("the hook watches the shared breakpoint query, and it is a two-axis media-query list", () => {
   mount(1_280, 800);
   expect(asked[0]).toBe(MOBILE_LAYOUT_QUERY);
-  expect(MOBILE_LAYOUT_QUERY).toBe("(max-width: 639px), (max-height: 599px)");
+  expect(MOBILE_LAYOUT_QUERY).toBe(
+    "(max-width: 559px), (max-height: 419px), (pointer: coarse) and (max-width: 639px), (pointer: coarse) and (max-height: 599px), (pointer: none) and (max-width: 639px), (pointer: none) and (max-height: 599px)",
+  );
 });
 
 test("phone portrait frames render the shell; a desktop window does not", () => {
@@ -124,4 +130,31 @@ test("the switch flips live when the viewport crosses the line, in both directio
   expect(reading(host)).toBe(false);
   resize(600, 900);
   expect(reading(host)).toBe(true);
+});
+
+test("a fine pointer keeps the desktop shell down to 560 × 420, and a coarse one keeps upstream's 640 × 600", () => {
+  expect(FORK_FINE_MIN_WIDTH).toBe(560);
+  expect(FORK_FINE_MIN_HEIGHT).toBe(420);
+  expect(reading(mount(600, 500, "fine"))).toBe(false);
+  expect(reading(mount(844, 450, "fine"))).toBe(false);
+  expect(reading(mount(560, 420, "fine"))).toBe(false);
+  expect(reading(mount(559, 800, "fine"))).toBe(true);
+  expect(reading(mount(800, 419, "fine"))).toBe(true);
+  expect(reading(mount(600, 500, "coarse"))).toBe(true);
+  expect(reading(mount(844, 390, "coarse"))).toBe(true);
+  expect(reading(mount(600, 500, "none"))).toBe(true);
+  expect(reading(mount(640, 600, "coarse"))).toBe(false);
+});
+
+test("the switch follows a window resized with a mouse across 560 × 420 live", () => {
+  const host = mount(1_000, 700, "fine");
+  expect(reading(host)).toBe(false);
+  resize(600, 500);
+  expect(reading(host)).toBe(false);
+  resize(559, 500);
+  expect(reading(host)).toBe(true);
+  resize(800, 419);
+  expect(reading(host)).toBe(true);
+  resize(800, 420);
+  expect(reading(host)).toBe(false);
 });

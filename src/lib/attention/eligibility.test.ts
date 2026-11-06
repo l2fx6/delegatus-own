@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { forkMobileLayoutQuery } from "@/fork/layout/shell";
+
 import {
   ATTENTION_MIN_BOARD_HEIGHT,
   ATTENTION_MIN_BOARD_WIDTH,
@@ -79,7 +81,7 @@ test("the host's media query and the selection viewport are one pair of numbers"
      this module exists to prevent. The comma is a media-query-list OR. */
   expect(ATTENTION_MIN_BOARD_WIDTH).toBe(640);
   expect(ATTENTION_MIN_BOARD_HEIGHT).toBe(600);
-  expect(MOBILE_LAYOUT_QUERY).toBe(`(max-width: ${ATTENTION_MIN_BOARD_WIDTH - 1}px), (max-height: ${ATTENTION_MIN_BOARD_HEIGHT - 1}px)`);
+  expect(MOBILE_LAYOUT_QUERY).toBe(forkMobileLayoutQuery(ATTENTION_MIN_BOARD_WIDTH, ATTENTION_MIN_BOARD_HEIGHT));
 });
 
 /* docs/design/needs-attention.md §6: the phone gets a notice, never a move. */

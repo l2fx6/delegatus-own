@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { FORK_SEAT_SHORT_WINDOW } from "@/fork/layout/seat";
 
 /**
  * The orchestrator seat above the kanban board (#1695 K3), as this device
@@ -37,7 +38,7 @@ export const SEAT_TOP_MIN_WIDTH = 560;
 export type SeatPlacement = "top" | "side";
 export const SEAT_KEY_STEP = 40;
 /** Below this window height a project the operator never set starts collapsed. */
-export const SEAT_SHORT_WINDOW = 800;
+export const SEAT_SHORT_WINDOW = FORK_SEAT_SHORT_WINDOW;
 
 interface SeatRecord {
   /** Pixel height of the expanded seat, or null for the default. */
@@ -189,6 +190,21 @@ export function expandKanbanSeat(project: string): void {
   if (typeof window === "undefined") return;
   const current = read();
   write({ ...current, collapsed: { ...current.collapsed, [project]: false } });
+}
+
+/** The fork's focus mode (src/fork/layout/focusMode.ts): a project's own collapse choice, undefined while it follows the window height. */
+export function kanbanSeatChoice(project: string): boolean | undefined {
+  return read().collapsed[project];
+}
+
+/** …and putting one back; undefined clears it. */
+export function setKanbanSeatChoice(project: string, choice: boolean | undefined): void {
+  if (typeof window === "undefined") return;
+  const current = read();
+  const collapsed = { ...current.collapsed };
+  if (choice === undefined) delete collapsed[project];
+  else collapsed[project] = choice;
+  write({ ...current, collapsed });
 }
 
 export function useKanbanSeat(project: string): KanbanSeatState {

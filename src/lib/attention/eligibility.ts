@@ -1,3 +1,4 @@
+import { forkMobileLayoutQuery } from "@/fork/layout/shell";
 import type { StoredViewSession, ViewFreshness, ViewMode } from "@/lib/view/types";
 
 /**
@@ -34,7 +35,7 @@ export function mobileLayoutViewport(viewport: { width: number; height: number }
 /** The media query the shell's mobile switch watches — derived from the same
     two numbers the selection predicate enforces, so the two are one fact. The
     comma is a media-query-list OR: the phone layout when either axis is short. */
-export const MOBILE_LAYOUT_QUERY = `(max-width: ${ATTENTION_MIN_BOARD_WIDTH - 1}px), (max-height: ${ATTENTION_MIN_BOARD_HEIGHT - 1}px)`;
+export const MOBILE_LAYOUT_QUERY = forkMobileLayoutQuery(ATTENTION_MIN_BOARD_WIDTH, ATTENTION_MIN_BOARD_HEIGHT);
 
 /**
  * Modes a desktop can actually BE moved in.

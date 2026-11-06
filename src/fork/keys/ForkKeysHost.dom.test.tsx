@@ -166,3 +166,41 @@ test("G then A goes to Activity, not to the oldest decision", async () => {
   stop();
   expect(seen).toEqual([{ action: "go", to: { kind: "activity" } }]);
 });
+
+test("\\ asks the palette for focus mode on the US, Ukrainian and German layout, from the page and from a button", async () => {
+  const { seen, stop } = listen();
+  await press(body() as unknown as EventTarget, { key: "\\", code: "Backslash" });
+  await press(opener() as unknown as EventTarget, { key: "ґ", code: "Backslash" });
+  await press(opener() as unknown as EventTarget, { key: "#", code: "Backslash" });
+  stop();
+  expect(seen).toEqual([{ action: "command", id: "focus" }, { action: "command", id: "focus" }, { action: "command", id: "focus" }]);
+});
+
+test("\\ is silent in a field, with Alt, Meta or Shift held, on a held key and while a dialog is open", async () => {
+  const { seen, stop } = listen();
+  const field = dom.document.getElementById("field") as unknown as EventTarget;
+  await press(field, { key: "\\", code: "Backslash" });
+  await press(opener() as unknown as EventTarget, { key: "\\", code: "Backslash", altKey: true });
+  await press(opener() as unknown as EventTarget, { key: "\\", code: "Backslash", metaKey: true });
+  await press(opener() as unknown as EventTarget, { key: "|", code: "Backslash", shiftKey: true });
+  await press(opener() as unknown as EventTarget, { key: "\\", code: "Backslash", repeat: true });
+  const dialog = dom.document.createElement("div");
+  dialog.setAttribute("aria-modal", "true");
+  body().appendChild(dialog as unknown as Node);
+  await press(opener() as unknown as EventTarget, { key: "\\", code: "Backslash" });
+  dialog.remove();
+  stop();
+  expect(seen).toEqual([]);
+});
+
+test("the overlay lists the focus key as \\ in both languages", async () => {
+  for (const locale of ["en", "uk"] as const) {
+    setLocale(locale);
+    await act(async () => { openForkKeysHelp(); });
+    const row = overlay()!.querySelector('[data-fork-key-id="focus.toggle"]') as HTMLElement | null;
+    expect(row).not.toBeNull();
+    expect(row!.textContent).toContain("\\");
+    expect(row!.textContent).toContain(locale === "en" ? "Focus mode" : "Режим фокусу");
+    await act(async () => { overlay()!.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event); });
+  }
+});
