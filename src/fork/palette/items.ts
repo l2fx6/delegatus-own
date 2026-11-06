@@ -29,7 +29,7 @@ export type PaletteRun =
   | { type: "search" };
 
 export type PaletteCommand =
-  | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "oldestDecision" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
+  | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "oldestDecision" | "focus" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
   | "mapping" | "dictation" | "voice" | "linked" | "relay" | "ping";
 
 /** The row of the settings panel a dialog opens on (and what it does there). */
@@ -64,6 +64,8 @@ export interface PaletteInput {
   locale: Locale;
   railHidden: boolean;
   panelOpen: boolean;
+  /** Focus mode is on (src/fork/layout/focusMode.ts); absent counts as off. */
+  focusActive?: boolean;
   board: { project: string; newTask: boolean; newAgent: boolean; toggleSeat: boolean } | null;
 }
 
@@ -180,6 +182,8 @@ function actionItems(input: PaletteInput, t: TFunction): PaletteItem[] {
   if (input.board?.toggleSeat) rows.push(action("seat", "seat", t("fork.keys.action.seat"), ["fork.keys.action.seat"], "O"));
   const panelKey = input.panelOpen ? "fork.palette.action.panelClose" : "fork.palette.action.panelOpen";
   rows.push(action("panel", "panel", t(panelKey), [panelKey], "P"));
+  const focusKey = input.focusActive ? "fork.palette.action.focusOff" : "fork.palette.action.focusOn";
+  rows.push(action("focus", "focus", t(focusKey), ["fork.palette.action.focusOn", "fork.palette.action.focusOff"], "\\"));
   if (oldestDecision(input.needsYou, input.project)) rows.push(action("oldestDecision", "oldestDecision", t("fork.palette.action.oldestDecision"), ["fork.palette.action.oldestDecision"], "A"));
   const target = input.locale === "en" ? "uk" : "en";
   rows.push({

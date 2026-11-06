@@ -156,6 +156,7 @@ function isStoredSession(value: unknown, now: number): value is StoredViewSessio
   if (!stringArray(session.selectedPaths) || !stringArray(session.visiblePaths)) return false;
   if (!validDevice(session.device)) return false;
   if (!validViewport(session.viewport)) return false;
+  if (session.pointer !== undefined && session.pointer !== "fine" && session.pointer !== "coarse" && session.pointer !== "none") return false;
   if (!validCamera(session.camera)) return false;
   if (!validBoard(session.board)) return false;
   if (!finiteNumber(session.sequence) || !finiteNumber(session.inputSequence)) return false;

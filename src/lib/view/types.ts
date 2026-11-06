@@ -41,6 +41,8 @@ export interface PresencePayloadV1 {
   project: string | null;
   mode: ViewMode;
   viewport: { width: number; height: number; dpr: number };
+  /** The primary pointer behind the shell choice. Absent from older heartbeats, which the server reads as the upstream 640 × 600 limits. */
+  pointer?: "fine" | "coarse" | "none";
   camera: { x: number; y: number; zoom: number; worldRect: { x: number; y: number; width: number; height: number } } | null;
   focusedPath: string | null;
   selectedPaths: string[];

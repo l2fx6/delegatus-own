@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 
+import { evaluateShellQuery } from "@/fork/layout/evaluateQuery";
+import { PRIMARY_POINTERS } from "@/fork/layout/shell";
+
 import {
   ATTENTION_MIN_BOARD_HEIGHT,
   ATTENTION_MIN_BOARD_WIDTH,
@@ -79,7 +82,38 @@ test("the host's media query and the selection viewport are one pair of numbers"
      this module exists to prevent. The comma is a media-query-list OR. */
   expect(ATTENTION_MIN_BOARD_WIDTH).toBe(640);
   expect(ATTENTION_MIN_BOARD_HEIGHT).toBe(600);
-  expect(MOBILE_LAYOUT_QUERY).toBe(`(max-width: ${ATTENTION_MIN_BOARD_WIDTH - 1}px), (max-height: ${ATTENTION_MIN_BOARD_HEIGHT - 1}px)`);
+});
+
+test("the server predicate and the shell's media query decide the same on a grid for every pointer, and a missing pointer reads as none", () => {
+  for (const pointer of PRIMARY_POINTERS) {
+    for (let width = 300; width <= 1_600; width += 20) {
+      for (let height = 300; height <= 1_000; height += 20) {
+        expect(mobileLayoutViewport({ width, height, pointer })).toBe(evaluateShellQuery(MOBILE_LAYOUT_QUERY, { width, height, pointer }));
+      }
+    }
+  }
+  for (const [width, height] of [[559, 420], [560, 419], [560, 420], [639, 599], [640, 600], [600, 500]]) {
+    expect(mobileLayoutViewport({ width, height })).toBe(evaluateShellQuery(MOBILE_LAYOUT_QUERY, { width, height, pointer: "none" }));
+  }
+});
+
+test("a fine-pointer desktop at 600 × 500 and 620 × 580 renders the shell, so it takes the move and not a notice", () => {
+  for (const viewport of [{ width: 600, height: 500 }, { width: 620, height: 580 }, { width: 560, height: 420 }]) {
+    expect(attentionCapablePresence(facts({ viewport, pointer: "fine" }))).toBe(true);
+    expect(noticeCapablePresence(facts({ viewport, pointer: "fine" }))).toBe(false);
+  }
+  expect(attentionCapablePresence(facts({ viewport: { width: 559, height: 700 }, pointer: "fine" }))).toBe(false);
+  expect(noticeCapablePresence(facts({ viewport: { width: 559, height: 700 }, pointer: "fine" }))).toBe(true);
+  expect(attentionCapablePresence(facts({ viewport: { width: 700, height: 419 }, pointer: "fine" }))).toBe(false);
+});
+
+test("a coarse or absent pointer at 600 × 500 keeps the phone layout, and so does an old heartbeat without the field", () => {
+  for (const pointer of ["coarse", "none", undefined] as const) {
+    const viewport = { width: 600, height: 500 };
+    expect(attentionCapablePresence(facts({ viewport, pointer }))).toBe(false);
+    expect(noticeCapablePresence(facts({ viewport, pointer }))).toBe(true);
+  }
+  expect(attentionCapablePresence(facts({ viewport: { width: 640, height: 600 } }))).toBe(true);
 });
 
 /* docs/design/needs-attention.md §6: the phone gets a notice, never a move. */

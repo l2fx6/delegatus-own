@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { readPrimaryPointer } from "@/fork/layout/shell";
 import { detectBrowser, detectDeviceKind } from "@/lib/view/device";
 import { VIEW_SCHEMA_VERSION, type PresencePayloadV1 } from "@/lib/view/types";
 
@@ -31,6 +32,7 @@ export interface PresenceIdentity {
   viewSessionId: string;
   deviceId: string;
   device: PresencePayloadV1["device"];
+  pointer?: PresencePayloadV1["pointer"];
 }
 
 /** Fresh, in-memory per document — a reload or a duplicated tab is a new view
@@ -81,6 +83,7 @@ export function buildPresencePayload(
     project: view.project,
     mode: view.mode,
     viewport: view.viewport,
+    ...(identity.pointer === undefined ? {} : { pointer: identity.pointer }),
     camera: view.camera,
     focusedPath: view.focusedPath,
     selectedPaths: view.selectedPaths,
@@ -336,6 +339,7 @@ export function useViewPresence(): string | null {
         kind: detectDeviceKind(navigator.userAgent, coarse, window.innerWidth || 1),
         browser: detectBrowser(navigator.userAgent),
       },
+      pointer: typeof window.matchMedia === "function" ? readPrimaryPointer((query) => window.matchMedia(query).matches) : undefined,
     };
     const publisher = createPresencePublisher({
       identity,

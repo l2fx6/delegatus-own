@@ -1,14 +1,14 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "3824d9c75ea90de0431036411249918672991ff1",
-  "recordedAt": "2026-11-06T06:07:22.956Z",
+  "revision": "working-tree",
+  "recordedAt": "2026-11-06T09:52:28.763Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork waiting'",
   "sources": {
-    "src/fork/keys/waiting.ts": "32dddc2f973cd3c9aa4365fe84cb87e674ec91d995e74cceeebd1439a1a628a8",
+    "src/fork/keys/waiting.ts": "2800c6d3c5ee6ecd247c1eddf91787f4aed4e739bda11ed053ee85a0489e6b59",
     "src/fork/keys/formDigits.ts": "f832be83ead852ecbf30f1dea7aabeb4ae71da0679a78b20379ca6498643bed9",
-    "src/fork/keys/ForkKeysHost.tsx": "d405034b9d940203f918ad7c49316e0ff4e79764c2b17e0e8dc0e2f89fdaf145",
-    "src/fork/palette/CommandPalette.tsx": "0541cf401ed7f0dcbc69e673d5b25b9e0ca1488ad52a268f85d76b3173b724f4",
-    "src/components/Viewer.tsx": "322b6a8178979fdfbcd354041c8aa783db963955caf60e0c908e4baa052600fc"
+    "src/fork/keys/ForkKeysHost.tsx": "bd81d58b0d3759afac709a23cf79aa08ff36386727e27840b89eded860936d90",
+    "src/fork/palette/CommandPalette.tsx": "0936e1cc76c93602eef991aa0e6a7ffc63b2eff4f0f0af74530c071419957227",
+    "src/components/Viewer.tsx": "13adbfad0956801c8e0679406fb45bc56c19c17c1c9e0dcedc5228b779487fd0"
   },
   "queue": [
     {

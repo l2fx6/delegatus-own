@@ -1,15 +1,16 @@
 export type KeyName =
   | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m"
   | "n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z"
-  | "/" | "?" | "[" | "]";
+  | "/" | "?" | "[" | "]" | "\\";
 
 type KeyLike = Pick<KeyboardEvent, "key" | "code" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">;
 
-const PUNCT: Record<"/" | "?" | "[" | "]", { code: string; shift: boolean }> = {
+const PUNCT: Record<"/" | "?" | "[" | "]" | "\\", { code: string; shift: boolean }> = {
   "/": { code: "Slash", shift: false },
   "?": { code: "Slash", shift: true },
   "[": { code: "BracketLeft", shift: false },
   "]": { code: "BracketRight", shift: false },
+  "\\": { code: "Backslash", shift: false },
 };
 
 const LATIN_LETTER = /^[a-z]$/i;
@@ -25,7 +26,7 @@ export function isKey(e: KeyLike, name: KeyName): boolean {
   }
   if (e.key === name) return true;
   if (LATIN_LETTER.test(e.key)) return false;
-  const spec = PUNCT[name as "/" | "?" | "[" | "]"];
+  const spec = PUNCT[name as keyof typeof PUNCT];
   return e.code === spec.code && e.shiftKey === spec.shift;
 }
 

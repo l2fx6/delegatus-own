@@ -87,3 +87,14 @@ test("Cmd+K and Ctrl+K match on either layout, and only without Shift, Alt or co
   expect(mod({ key: "j", code: "KeyJ", metaKey: true })).toBe(false);
   expect(mod({ key: ".", code: "KeyK", metaKey: true })).toBe(false);
 });
+
+test("Backslash: US by value, Ukrainian and German by the physical key, never with Shift or a modifier", () => {
+  expect(is({ key: "\\", code: "Backslash" }, "\\")).toBe(true);
+  expect(is({ key: "ґ", code: "Backslash" }, "\\")).toBe(true);
+  expect(is({ key: "#", code: "Backslash" }, "\\")).toBe(true);
+  expect(is({ key: "|", code: "Backslash", shiftKey: true }, "\\")).toBe(false);
+  expect(is({ key: "\\", code: "Backslash", altKey: true }, "\\")).toBe(false);
+  expect(is({ key: "\\", code: "Backslash", metaKey: true }, "\\")).toBe(false);
+  expect(is({ key: "\\", code: "Backslash", ctrlKey: true }, "\\")).toBe(false);
+  expect(is({ key: "a", code: "Backslash" }, "\\")).toBe(false);
+});

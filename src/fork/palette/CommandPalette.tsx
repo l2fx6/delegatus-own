@@ -22,6 +22,8 @@ import type { BoardTask } from "@/lib/tasks/types";
 import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 
 import { openOperatorDecisions } from "@/components/decisions/decisionSurface";
+import { kanbanSeatChoice, seatCollapsed, setKanbanSeatChoice } from "@/components/kanban/kanbanSeatStore";
+import { focusActive, focusStep, readFocusRecord, writeFocusRecord } from "../layout/focusMode";
 import { openForkKeysHelp } from "../keys/ForkKeysHost";
 import { oldestDecision } from "../keys/waiting";
 import { paletteClock } from "./waits";
@@ -159,6 +161,25 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "seat": actions?.toggleSeat?.(); return;
       case "rail": p.onToggleRail(); return;
       case "panel": p.onTogglePanel(); return;
+      case "focus": {
+        const project = p.project;
+        const seatHere = project !== OVERVIEW && actions?.project === project && Boolean(actions.toggleSeat);
+        const choice = seatHere ? kanbanSeatChoice(project) : undefined;
+        const step = focusStep(
+          readFocusRecord(),
+          {
+            railHidden: p.railHidden,
+            panelOpen: p.panelOpen,
+            seat: seatHere ? { project, choice, collapsed: seatCollapsed({ collapsed: choice === undefined ? {} : { [project]: choice } }, project, window.innerHeight) } : null,
+          },
+          kanbanSeatChoice,
+        );
+        writeFocusRecord(step.record);
+        if (step.rail !== undefined && step.rail !== p.railHidden) p.onToggleRail();
+        if (step.panel !== undefined && step.panel !== p.panelOpen) p.onTogglePanel();
+        if (step.seat) setKanbanSeatChoice(step.seat.project, step.seat.choice);
+        return;
+      }
       case "oldestDecision": {
         const notice = oldestDecision(p.needsYou, p.project);
         if (notice) void openDecision(notice.reviewId, notice.project);
@@ -242,6 +263,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
     return {
       project: props.project, loaded: props.loaded, catalog: props.catalog, names: props.names, order: props.order, archived: props.archived,
       tasks: props.tasks, files: props.files, needsYou: props.needsYou, now: props.now, locale, railHidden: props.railHidden, panelOpen: props.panelOpen,
+      focusActive: focusActive(readFocusRecord(), { railHidden: props.railHidden, panelOpen: props.panelOpen }, kanbanSeatChoice),
       board: board ? { project: board.project, newTask: Boolean(board.newTask), newAgent: Boolean(board.newAgent), toggleSeat: Boolean(board.toggleSeat) } : null,
     };
   }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen]);

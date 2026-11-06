@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { installActEnv } from "@/test-helpers/actEnv";
@@ -158,6 +158,7 @@ beforeEach(async () => {
   useVirtualClock();
 });
 afterEach(async () => {
+  dom.innerHeight = 806;
   await act(async () => { root?.unmount(); });
   root = null;
   releaseShell(); releaseBoard();
@@ -639,4 +640,112 @@ test("a form that never appears ends the wait on the budget", async () => {
   expect(late).toBeNull();
   expect(virtual).toBeLessThanOrEqual(BOARD_WAIT_MS + 50);
   expect(dom.document.activeElement as unknown).not.toBe(dom.document.getElementById("first-answer"));
+});
+
+/* Focus mode: the rail and the panel are real state here, the seat's choice is the real store. */
+const { OVERVIEW } = await import("@/components/projectModel");
+const { kanbanSeatChoice, setKanbanSeatChoice } = await import("@/components/kanban/kanbanSeatStore");
+const { FOCUS_MODE_KEY } = await import("../layout/focusMode");
+const seatNow = { rail: false, panel: false };
+
+function FocusTree({ project, panelStart }: { project: string; panelStart: boolean }) {
+  const [rail, setRail] = useState(false);
+  const [panel, setPanel] = useState(panelStart);
+  useEffect(() => { seatNow.rail = rail; seatNow.panel = panel; }, [rail, panel]);
+  return (
+    <>
+      <button id="opener">open</button>
+      <Board />
+      <ForkKeysHost />
+      <CommandPalette
+        project={project} loaded catalog={[]} names={{ "repo-alpha": "Alpha", "repo-beta": "Beta" }} order={["repo-alpha", "repo-beta"]} archived={new Set()}
+        tasks={[]} files={[]} needsYou={[]} now={NOW} railHidden={rail} panelOpen={panel}
+        onOpenEntry={() => {}} onToggleRail={() => setRail((v) => !v)} onTogglePanel={() => setPanel((v) => !v)} onOpenSearch={() => {}}
+      />
+    </>
+  );
+}
+async function mountFocus(project: string, panelStart = true) {
+  dom.localStorage.clear();
+  host = dom.document.createElement("div") as unknown as HTMLElement;
+  body().appendChild(host);
+  root = createRoot(host);
+  await act(async () => { root!.render(<FocusTree project={project} panelStart={panelStart} />); });
+}
+const backslash = () => press(opener() as unknown as EventTarget, { key: "\\", code: "Backslash" });
+
+test("\\ twice hides the rail and the panel and collapses the seat, then puts back exactly what it changed", async () => {
+  dom.innerHeight = 1_000;
+  await mountFocus("repo-alpha");
+  expect(seatNow).toEqual({ rail: false, panel: true });
+  expect(kanbanSeatChoice("repo-alpha")).toBeUndefined();
+  await backslash();
+  expect(seatNow).toEqual({ rail: true, panel: false });
+  expect(kanbanSeatChoice("repo-alpha")).toBe(true);
+  expect(dom.localStorage.getItem(FOCUS_MODE_KEY)).not.toBeNull();
+  await backslash();
+  expect(seatNow).toEqual({ rail: false, panel: true });
+  expect(kanbanSeatChoice("repo-alpha")).toBeUndefined();
+  expect(dom.localStorage.getItem(FOCUS_MODE_KEY)).toBeNull();
+});
+
+test("a seat that the short window already collapses is left alone: no choice is stored and none is cleared", async () => {
+  expect(dom.innerHeight).toBe(806);
+  await mountFocus("repo-alpha");
+  await backslash();
+  expect(seatNow).toEqual({ rail: true, panel: false });
+  expect(kanbanSeatChoice("repo-alpha")).toBeUndefined();
+  await backslash();
+  expect(seatNow).toEqual({ rail: false, panel: true });
+  expect(kanbanSeatChoice("repo-alpha")).toBeUndefined();
+});
+
+test("an explicit seat choice from before the mode comes back, and a rail shown by hand stays shown", async () => {
+  await mountFocus("repo-alpha");
+  setKanbanSeatChoice("repo-alpha", false);
+  await backslash();
+  expect(kanbanSeatChoice("repo-alpha")).toBe(true);
+  await open();
+  await type("rail");
+  await enter();
+  expect(seatNow.rail).toBe(false);
+  await backslash();
+  expect(seatNow).toEqual({ rail: false, panel: true });
+  expect(kanbanSeatChoice("repo-alpha")).toBe(false);
+});
+
+test("on the overview the mode moves the rail and the panel and leaves every seat alone", async () => {
+  await mountFocus(OVERVIEW, false);
+  setKanbanSeatChoice("repo-alpha", false);
+  await backslash();
+  expect(seatNow).toEqual({ rail: true, panel: false });
+  expect(kanbanSeatChoice("repo-alpha")).toBe(false);
+  await backslash();
+  expect(seatNow).toEqual({ rail: false, panel: false });
+  expect(kanbanSeatChoice("repo-alpha")).toBe(false);
+});
+
+test("the palette row reads Focus mode, then Leave focus mode, with \\ as its hint, in both languages, and runs the same toggle", async () => {
+  await mountFocus("repo-alpha");
+  await open();
+  await type("focus");
+  expect(labels()[0]).toContain("Focus mode");
+  expect(labels()[0]).not.toContain("Leave");
+  expect(labels()[0]).toContain("\\");
+  await enter();
+  expect(seatNow).toEqual({ rail: true, panel: false });
+  await open();
+  await type("focus");
+  expect(labels()[0]).toContain("Leave focus mode");
+  await enter();
+  expect(seatNow).toEqual({ rail: false, panel: true });
+  setLocale("uk");
+  await open();
+  await type("фокус");
+  expect(labels()[0]).toContain("Режим фокусу");
+  expect(labels()[0]).toContain("\\");
+  await enter();
+  await open();
+  await type("фокус");
+  expect(labels()[0]).toContain("Вийти з режиму фокусу");
 });

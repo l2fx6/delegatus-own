@@ -48,6 +48,7 @@ export const FORK_KEYS: KeyEntry[] = [
   { id: "help.toggle", keys: [k("?")], scope: "global", label: "fork.keys.action.help", owner: "fork" },
   { id: "palette.open", keys: [k("K"), k("K", { mod: true }), k("K", { ctrl: true })], scope: "global", label: "fork.keys.action.palette", owner: "fork" },
   { id: "waiting.panel", keys: [k("P")], scope: "global", label: "fork.keys.action.waitingPanel", owner: "fork" },
+  { id: "focus.toggle", keys: [k("\\")], scope: "global", label: "fork.keys.action.focus", owner: "fork" },
   { id: "decision.oldest", keys: [k("A")], scope: "global", label: "fork.keys.action.oldestDecision", owner: "fork" },
   { id: "go.overview", keys: [k("G"), k("O")], sequence: true, scope: "global", label: "fork.keys.action.goOverview", owner: "fork" },
   { id: "go.project", keys: [k("G"), k("1–9")], sequence: true, scope: "global", label: "fork.keys.action.goProject", owner: "fork" },

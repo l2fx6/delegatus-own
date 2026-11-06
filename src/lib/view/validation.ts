@@ -52,7 +52,7 @@ function optionalRecord(value: unknown, field: string): Record<string, unknown> 
 
 export function validatePresence(value: unknown): PresencePayloadV1 {
   const body = record(value);
-  exact(body, ["schemaVersion", "viewSessionId", "deviceId", "device", "visibility", "sequence", "inputSequence", "project", "mode", "viewport", "camera", "focusedPath", "selectedPaths", "visiblePaths", "board"], "request");
+  exact(body, ["schemaVersion", "viewSessionId", "deviceId", "device", "visibility", "sequence", "inputSequence", "project", "mode", "viewport", "pointer", "camera", "focusedPath", "selectedPaths", "visiblePaths", "board"], "request");
   if (body.schemaVersion !== 1) throw new ViewValidationError("UNSUPPORTED_SCHEMA_VERSION", "schemaVersion must be 1");
   const device = record(body.device, "device"); exact(device, ["kind", "browser"], "device");
   const viewport = record(body.viewport, "viewport"); exact(viewport, ["width", "height", "dpr"], "viewport");
@@ -70,6 +70,7 @@ export function validatePresence(value: unknown): PresencePayloadV1 {
     visibility: oneOf(body.visibility, "visibility", ["visible", "hidden"] as const), sequence: integer(body.sequence, "sequence"), inputSequence: integer(body.inputSequence, "inputSequence"),
     project: string(body.project, "project", { nullable: true, max: 256 }), mode,
     viewport: { width: finite(viewport.width, "viewport.width", 1, 100_000), height: finite(viewport.height, "viewport.height", 1, 100_000), dpr: finite(viewport.dpr, "viewport.dpr", 0.1, 100) },
+    ...(body.pointer === undefined ? {} : { pointer: oneOf(body.pointer, "pointer", ["fine", "coarse", "none"] as const) }),
     camera: camera ? { x: finite(camera.x, "camera.x"), y: finite(camera.y, "camera.y"), zoom: finite(camera.zoom, "camera.zoom", 0.0001, 1000), worldRect: { x: finite(worldRect!.x, "camera.worldRect.x"), y: finite(worldRect!.y, "camera.worldRect.y"), width: finite(worldRect!.width, "camera.worldRect.width", 0, 1_000_000_000), height: finite(worldRect!.height, "camera.worldRect.height", 0, 1_000_000_000) } } : null,
     focusedPath: string(body.focusedPath, "focusedPath", { nullable: true }), selectedPaths: paths(body.selectedPaths, "selectedPaths", MAX_SELECTED_PATHS), visiblePaths: paths(body.visiblePaths, "visiblePaths", MAX_VISIBLE_PATHS),
     board: { renderedRevision: board.renderedRevision === null ? null : integer(board.renderedRevision, "board.renderedRevision"), durableRevision: board.durableRevision === null ? null : integer(board.durableRevision, "board.durableRevision"), sync: oneOf(board.sync, "board.sync", ["current", "pending", "stale", "unavailable"] as const) },

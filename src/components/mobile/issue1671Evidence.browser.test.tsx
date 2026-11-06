@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { createHash } from "node:crypto";
 import { chromium, type BrowserContext, type CDPSession, type Page } from "playwright-core";
 
 import { AgentRegistry, setAgentRegistryForTests } from "@/lib/agent/registry";
@@ -14678,4 +14679,75 @@ describe("a task card without inline conversations, on the phone", () => {
     fs.writeFileSync("evidence/task-card-no-inline-conversations/phone.json", `${JSON.stringify({ fixture: "issue1695Evidence.fixture.tsx?scenario=stages", readings, failures }, null, 2)}\n`);
     expect(failures).toEqual([]);
   }, 600_000);
+});
+
+describe("fork screen space: the shell by pointer and size", () => {
+  browserTest("a fine pointer keeps the desktop shell down to 560 x 420, a coarse one and anything smaller get the phone shell", async () => {
+    const out = path.resolve(".artifacts/fork-shell"); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out, "src/components/attention/needsYouPanel.fixture.tsx");
+    const browser = await launchChromium();
+    const readings: unknown[] = [];
+    const cases: Array<{ pointer: "coarse" | "fine"; width: number; height: number; shell: "phone" | "desktop" }> = [
+      { pointer: "coarse", width: 390, height: 844, shell: "phone" },
+      { pointer: "coarse", width: 430, height: 932, shell: "phone" },
+      { pointer: "coarse", width: 844, height: 390, shell: "phone" },
+      { pointer: "coarse", width: 600, height: 500, shell: "phone" },
+      { pointer: "fine", width: 600, height: 500, shell: "desktop" },
+      { pointer: "fine", width: 844, height: 450, shell: "desktop" },
+      { pointer: "fine", width: 1000, height: 700, shell: "desktop" },
+      { pointer: "fine", width: 1502, height: 806, shell: "desktop" },
+      { pointer: "fine", width: 560, height: 420, shell: "desktop" },
+      { pointer: "fine", width: 559, height: 800, shell: "phone" },
+      { pointer: "fine", width: 800, height: 419, shell: "phone" },
+    ];
+    try {
+      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) for (const one of cases) {
+        const tag = `${lang}-${theme}-${one.pointer}-${one.width}x${one.height}`;
+        const { context, page, pageErrors } = await openFixture(browser, `${server.base}?lang=${lang}`, { width: one.width, height: one.height }, theme, lang, "reduce", one.pointer === "coarse");
+        try {
+          await page.waitForSelector(one.shell === "phone" ? "[data-mobile2-bar]" : "[data-rail-menu], [data-rail-restore]", { timeout: 20_000 });
+          await page.waitForTimeout(600);
+          const seen = await page.evaluate(() => ({
+            bar: document.querySelectorAll("[data-mobile2-bar]").length,
+            rail: document.querySelectorAll("[data-project-rail]").length,
+            coarse: matchMedia("(pointer: coarse)").matches,
+            fine: matchMedia("(pointer: fine)").matches,
+            scrollX: document.documentElement.scrollWidth <= innerWidth + 1,
+          }));
+          expect(seen.coarse).toBe(one.pointer === "coarse");
+          expect(seen.scrollX).toBe(true);
+          await page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
+          await page.keyboard.press("Shift+Slash");
+          await page.waitForTimeout(400);
+          const help = await page.locator("[data-fork-keys-help]").count();
+          await page.keyboard.press("Escape");
+          await page.keyboard.press("Backslash");
+          await page.keyboard.press("k");
+          await page.waitForTimeout(400);
+          const palette = await page.locator("[data-fork-palette]").count();
+          if (one.shell === "phone") {
+            expect(seen.bar).toBe(1);
+            expect(seen.rail).toBe(0);
+            expect(help).toBe(0);
+            expect(palette).toBe(0);
+            expect(await page.locator("[data-rail-restore]").count()).toBe(0);
+          } else {
+            expect(seen.bar).toBe(0);
+            expect(seen.rail).toBeGreaterThan(0);
+            expect(help).toBe(1);
+            expect(palette).toBe(1);
+          }
+          await page.screenshot({ path: path.join(out, `${tag}.png`) });
+          expect(pageErrors).toEqual([]);
+          readings.push({ tag, ...one, ...seen, helpOpened: help === 1, paletteOpened: palette === 1 });
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/fork", { recursive: true });
+      const sources = ["src/fork/layout/shell.ts", "src/lib/attention/eligibility.ts", "src/hooks/useIsMobile.ts", "src/fork/keys/ForkKeysHost.tsx"];
+      fs.writeFileSync("evidence/fork/shell.json", JSON.stringify({ driver: "src/components/mobile/issue1671Evidence.browser.test.tsx",
+        revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
+        command: "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'fork screen space'",
+        sources: Object.fromEntries(sources.map((source) => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")])), readings }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
 });

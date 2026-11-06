@@ -10,6 +10,8 @@
  *   &open=1               the panel open (it docks when the board has room)
  *   &placement=overlay    the panel floating over the board
  *   &seat=beside          the orchestrator seat open beside the board
+ *   &seat=default         nothing stored: the seat starts as the window decides
+ *   &seat=open            the seat on top, expanded by choice
  *   &overview=1           the Overview instead of the delegatus board
  *   &done=1               «Готово» pinned above the decisions and the report log (docs/design/done-section.md):
  *                         a visible change with its before/after, a deploy, a
@@ -46,6 +48,7 @@ const params = new URLSearchParams(location.search);
 const OVERVIEW = params.has("overview");
 const RULES = params.has("rules");
 const SEAT_BESIDE = params.get("seat") === "beside";
+const SEAT_MODE = params.get("seat");
 const LANG = params.get("lang") === "en" ? "en" : "uk";
 
 /* A pinned clock, so every age on every frame reads the same. */
@@ -546,7 +549,7 @@ try {
   if (params.get("placement") === "overlay") localStorage.setItem("llvNeedsYouPlacement", "overlay");
   localStorage.setItem("llvProject", OVERVIEW ? "__overview__" : D);
   /* The seat folded on top (§4: "seat collapsed"), or open at the side for B's width frame. */
-  localStorage.setItem("llv:kanban-seat:v2", JSON.stringify({ height: null, collapsed: { [D]: !SEAT_BESIDE }, placement: SEAT_BESIDE ? "side" : "top", width: null, topWidths: {}, sideWidths: {}, heightV: 2 }));
+  if (SEAT_MODE !== "default") localStorage.setItem("llv:kanban-seat:v2", JSON.stringify({ height: null, collapsed: { [D]: !SEAT_BESIDE && SEAT_MODE !== "open" }, placement: SEAT_BESIDE ? "side" : "top", width: null, topWidths: {}, sideWidths: {}, heightV: 2 }));
 } catch { /* private mode */ }
 if (!OVERVIEW && !location.hash) location.hash = `#p=${D}`;
 
