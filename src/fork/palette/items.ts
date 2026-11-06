@@ -11,6 +11,7 @@ import { taskShowsOnBoard } from "@/lib/tasks/boardVisibility";
 import type { BoardTask } from "@/lib/tasks/types";
 import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 
+import { oldestDecision } from "../keys/waiting";
 import { score } from "./fuzzy";
 
 export type PaletteKind = "overview" | "project" | "task" | "agent" | "decision" | "waiting" | "action" | "setting";
@@ -28,7 +29,7 @@ export type PaletteRun =
   | { type: "search" };
 
 export type PaletteCommand =
-  | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
+  | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "oldestDecision" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
   | "mapping" | "dictation" | "voice" | "linked" | "relay" | "ping";
 
 /** The row of the settings panel a dialog opens on (and what it does there). */
@@ -178,7 +179,8 @@ function actionItems(input: PaletteInput, t: TFunction): PaletteItem[] {
   rows.push(action("rail", "rail", t(railKey), [railKey], "B"));
   if (input.board?.toggleSeat) rows.push(action("seat", "seat", t("fork.keys.action.seat"), ["fork.keys.action.seat"], "O"));
   const panelKey = input.panelOpen ? "fork.palette.action.panelClose" : "fork.palette.action.panelOpen";
-  rows.push(action("panel", "panel", t(panelKey), [panelKey]));
+  rows.push(action("panel", "panel", t(panelKey), [panelKey], "P"));
+  if (oldestDecision(input.needsYou, input.project)) rows.push(action("oldestDecision", "oldestDecision", t("fork.palette.action.oldestDecision"), ["fork.palette.action.oldestDecision"], "A"));
   const target = input.locale === "en" ? "uk" : "en";
   rows.push({
     id: "action:language",

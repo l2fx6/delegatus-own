@@ -3,6 +3,7 @@
 import { Keyboard } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/lib/i18n";
+import { formDigitKey } from "./formDigits";
 import { singleKeyBlocked } from "./guard";
 import { KeysHelp } from "./KeysHelp";
 import { sendPaletteEvent, togglePalette } from "../palette/events";
@@ -33,6 +34,8 @@ export function ForkKeysHost() {
     const runs = new Map<string, (e: KeyboardEvent) => void>([
       ["help.toggle", (e) => { e.preventDefault(); setHelp(true); }],
       ["palette.open", (e) => { e.preventDefault(); togglePalette(); }],
+      ["waiting.panel", (e) => { if (e.repeat) return; e.preventDefault(); sendPaletteEvent({ action: "command", id: "panel" }); }],
+      ["decision.oldest", (e) => { if (e.repeat) return; e.preventDefault(); sendPaletteEvent({ action: "command", id: "oldestDecision" }); }],
     ]);
     const entries: KeyEntry[] = FORK_KEYS.map((entry) => ({ ...entry, run: runs.get(entry.id) }));
     let armedUntil = 0;
@@ -44,6 +47,8 @@ export function ForkKeysHost() {
         togglePalette();
         return;
       }
+      /* Before the single-key guard: a decision form lives in a dialog, which that guard keeps silent. */
+      if (formDigitKey(event)) return;
       if (singleKeyBlocked(event)) return;
       if (!event.repeat && isKey(event, "g")) {
         armedUntil = Date.now() + SEQUENCE_MS;

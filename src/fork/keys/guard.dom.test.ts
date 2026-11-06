@@ -8,7 +8,7 @@ Object.assign(globalThis, {
 });
 afterAll(() => { Object.assign(globalThis, SAVED); });
 
-const { holdsText, singleKeyBlocked } = await import("./guard");
+const { formKeyBlocked, holdsText, singleKeyBlocked } = await import("./guard");
 
 const body = dom.document.body as unknown as HTMLElement;
 afterEach(() => { body.replaceChildren(); });
@@ -108,4 +108,38 @@ test("popovers without a menu role silence it: the rail menu, the access QR and 
     body.innerHTML = `<button id='b'>x</button><div ${marker}=""></div>`;
     expect(blocked(body.firstElementChild as HTMLElement)).toBe(true);
   }
+});
+
+const formBlocked = (target: Element, init?: ConstructorParameters<typeof dom.KeyboardEvent>[1]) => formKeyBlocked(press(target, init ?? { key: "1" }));
+
+test("the form guard lets a key through inside the dialog that holds the focus, where the single-key guard is silent", () => {
+  const holder = put("<div role='dialog' aria-modal='true'><fieldset><button>x</button></fieldset></div>");
+  const button = holder.querySelector("button")!;
+  expect(blocked(button, { key: "1" })).toBe(true);
+  expect(formBlocked(button)).toBe(false);
+});
+
+test("the form guard is silent in a field, during an IME composition, with Ctrl or Meta and for a handled event", () => {
+  expect(formBlocked(put("<textarea></textarea>"))).toBe(true);
+  expect(formBlocked(put("<input />"))).toBe(true);
+  expect(formBlocked(put("<div contenteditable='true'>x</div>"))).toBe(true);
+  const button = put("<button>go</button>");
+  expect(formBlocked(button, { key: "1", isComposing: true })).toBe(true);
+  expect(formBlocked(button, { key: "1", ctrlKey: true })).toBe(true);
+  expect(formBlocked(button, { key: "1", metaKey: true })).toBe(true);
+  button.addEventListener("keydown", (event) => event.preventDefault());
+  expect(formBlocked(button)).toBe(true);
+});
+
+test("the form guard does not block on Alt: the caller decides it", () => {
+  expect(formBlocked(put("<button>go</button>"), { key: "1", altKey: true })).toBe(false);
+});
+
+test("an overlay that does not hold the target silences the form guard: the palette, the key list or a menu above the column", () => {
+  body.innerHTML = "<section><button id='b'>x</button></section><div role='dialog' aria-modal='true' data-fork-palette></div>";
+  expect(formBlocked(body.querySelector("#b")!)).toBe(true);
+  body.innerHTML = "<section><button id='b'>x</button></section><div role='menu'></div>";
+  expect(formBlocked(body.querySelector("#b")!)).toBe(true);
+  body.innerHTML = "<div role='dialog' aria-modal='true'><button id='b'>x</button></div>";
+  expect(formBlocked(body.querySelector("#b")!)).toBe(false);
 });

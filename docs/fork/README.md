@@ -13,7 +13,7 @@
 ## Точки монтування в upstream-файлах
 
 - `src/lib/i18n/core.ts` — словники форку.
-- `src/components/Viewer.tsx` — спільний guard і `isKey` для N, F, B, `/`; `ForkKeysHost`; `CommandPalette` (один рядок після `ForkKeysHost`, не монтується на телефоні).
+- `src/components/Viewer.tsx` — спільний guard і `isKey` для N, F, B, `/`; гілка N бере порядок обходу з `src/fork/keys/waiting.ts` і закриває плаваючу панель (виправлення в обробнику, назване в аудиті, F9); `ForkKeysHost`; `CommandPalette` (один рядок після `ForkKeysHost`, не монтується на телефоні).
 - `src/components/kanban/KanbanBoard.tsx` — спільний guard і `isKey` для клавіш дошки й картки; виклик `useForkBoardActions`, яким дошка віддає палітрі «нова задача», «новий агент» і перемикач місця.
 - `src/components/search/GlobalSearch.tsx` — початковий запит із палітри (`takeSearchSeed`) для режиму «шукати в повідомленнях…».
 - `src/components/conversation/OwnMessageSteps.tsx` — ⌥↑/⌥↓ у заповненому полі лишаються macOS.

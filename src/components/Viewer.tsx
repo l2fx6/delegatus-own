@@ -29,7 +29,7 @@ import { syncOperatorLocale, useLocale } from "@/lib/i18n";
 import type { AttentionNotice } from "@/lib/attention/types";
 import type { FileEntry } from "@/lib/types";
 
-import { advanceAttentionCycle, attentionExpiries, attentionId, type AttentionItem } from "./attention";
+import { attentionExpiries, attentionId, type AttentionItem } from "./attention";
 import { AttentionHost } from "./attention/AttentionHost";
 import { PrototypeReviewHost } from "./prototypeReview/PrototypeReviewHost";
 import { openPrototypeReview } from "@/hooks/usePrototypeReview";
@@ -61,6 +61,7 @@ import { ForkKeysHost } from "@/fork/keys/ForkKeysHost";
 import { CommandPalette } from "@/fork/palette/CommandPalette";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
+import { advanceWaiting } from "@/fork/keys/waiting";
 import { LearnedRulesWindowHost } from "./roleMemory/LearnedRules";
 import { LinkedSettingsHost } from "./links/LinkedSettingsDialog";
 import { ExternalRelaySettingsHost } from "./externalRelay/ExternalRelaySettingsDialog";
@@ -1409,8 +1410,8 @@ function ViewerApp() {
      out without moving the pointer's neighbors (D12). */
   const cycleRef = useRef<string | null>(null);
 
-  /* N never leaves the current project (D4): the same items and order the
-     global list holds, conversations and lanes, taken off its memo. */
+  /* The phone's slice of the queue: the current project's items. N does not use it
+     (its order is src/fork/keys/waiting.ts). */
   const projectEntries = useMemo(
     () => (project === OVERVIEW ? [] : needsYou.filter((entry) => attentionEntryProject(entry) === project)),
     [needsYou, project],
@@ -1520,9 +1521,11 @@ function ViewerApp() {
       /* Only F is listed by the bar's filter menu, so only F works with it open. */
       if (singleKeyBlocked(event, isKey(event, "f"))) return;
       if (isKey(event, "n")) {
-        const next = advanceAttentionCycle(cycleRef, projectEntries, event.shiftKey ? -1 : 1);
+        const next = advanceWaiting(cycleRef, needsYou, project, railOrder, event.shiftKey ? -1 : 1);
         if (!next) return;
         event.preventDefault();
+        /* The way a panel row steps aside: a floating panel closes for what it opened. */
+        if (panelFloating) setPanelOpen(false);
         openAttentionEntry(next);
       } else if (isKey(event, "f")) {
         if (!needsOnlyAvailable) return;
@@ -1543,10 +1546,10 @@ function ViewerApp() {
     };
     window.addEventListener("keydown", onDown);
     return () => window.removeEventListener("keydown", onDown);
-  }, [isMobile, projectEntries, needsOnlyAvailable, openAttentionEntry, openSearch, toggleRail]);
+  }, [isMobile, needsYou, project, railOrder, panelFloating, setPanelOpen, needsOnlyAvailable, openAttentionEntry, openSearch, toggleRail]);
 
-  /* A panel row's click is a deliberate act, so unlike the N hotkey it may
-     switch the project; the focus hand-off glides the board to the node. A
+  /* A panel row's click is a deliberate act that may switch the project; the
+     focus hand-off glides the board to the node. A
      floating panel steps aside for what it opened; a docked one stays. */
   const jumpToItem = useCallback(
     (item: AttentionItem) => {

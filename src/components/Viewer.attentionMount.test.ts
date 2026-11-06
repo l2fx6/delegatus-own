@@ -67,12 +67,11 @@ test("the shell renders the attention toast on both surfaces, and no longer inli
 test("the shell renders the needs-you panel and no cross-project Next", () => {
   expect(code).toMatch(/import\s*\{[^}]*\bAttentionPanel\b[^}]*\}\s*from\s*"\.\/attention\/AttentionPanel"/);
   expect(code).toMatch(/<AttentionPanel\b/);
-  /* docs/design/needs-you-options.md, option B: the walk that moved the
-     operator from project to project is gone; only the N key walks, and only
-     the project on screen. */
+  /* The N key walks the whole queue, the project on screen first
+     (docs/fork/ux-audit.md, F9); the panel has no Next button of its own. */
   expect(code).not.toContain("advanceGlobalAttention");
   expect(code).not.toMatch(/onNext=/);
-  expect(code).toMatch(/advanceAttentionCycle\(cycleRef, projectEntries,/);
+  expect(code).toMatch(/advanceWaiting\(cycleRef, needsYou, project, railOrder/);
   /* The row's own line derivation replaced the shell's parallel snippet. */
   expect(code).not.toContain("attentionSnippet");
 });

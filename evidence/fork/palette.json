@@ -1,16 +1,16 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "d21335410",
-  "recordedAt": "2026-11-06T04:29:56.100Z",
+  "revision": "3824d9c75ea90de0431036411249918672991ff1",
+  "recordedAt": "2026-11-06T06:08:59.175Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork palette'",
   "sources": {
-    "src/fork/palette/CommandPalette.tsx": "3aaab2b668800695ec28a5e9042e899a46877573f3bd1dcccfa4f60fef2052b2",
+    "src/fork/palette/CommandPalette.tsx": "0541cf401ed7f0dcbc69e673d5b25b9e0ca1488ad52a268f85d76b3173b724f4",
     "src/fork/palette/SettingsDialog.tsx": "ecab80b261486537637079543a3f1460cad34de94e633a5ab68b62a3fe2ee0b7",
-    "src/fork/palette/items.ts": "fb64db47d2ce1bf9067315182517770b334f4759060b8f24bac27d3be2a5ff77",
+    "src/fork/palette/items.ts": "dabf5261e669ab0ac505a57b68d13883f5cdbbf2abd6ae6b91e226c225343d2d",
     "src/fork/palette/fuzzy.ts": "68d7d94c4a76f172310ea616e64dee053e7dd96692e00507a9b5481d3102bd00",
     "src/fork/palette/boardActions.ts": "3326be60db30b80cc1e455d5f9c3b1c89fb0f1d1163019865019257bfb2b3dfd",
-    "src/fork/keys/ForkKeysHost.tsx": "25529646176aa6b8635dbc4f15be857a2a525c478ce8932bd82df81acbda71a4",
-    "src/fork/keys/registry.ts": "f9e9cbbda89834aafa351da3c0f3fa26ac490ffe66249c9ea1f66b39294baaa9"
+    "src/fork/keys/ForkKeysHost.tsx": "d405034b9d940203f918ad7c49316e0ff4e79764c2b17e0e8dc0e2f89fdaf145",
+    "src/fork/keys/registry.ts": "59de981d54da78924e72933b24521482b40aa2212d80e6e5f63b9243ec90ca6c"
   },
   "readings": [
     {
@@ -39,8 +39,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938343",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938703",
+          "entry:/repo/links-impl.jsonl:waiting:1793944285",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944645",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -289,8 +289,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938345",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938705",
+          "entry:/repo/links-impl.jsonl:waiting:1793944287",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944647",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -539,8 +539,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938346",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938706",
+          "entry:/repo/links-impl.jsonl:waiting:1793944288",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944648",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -789,8 +789,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938348",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938708",
+          "entry:/repo/links-impl.jsonl:waiting:1793944290",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944650",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1043,8 +1043,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938351",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938711",
+          "entry:/repo/links-impl.jsonl:waiting:1793944293",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944653",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1293,8 +1293,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938352",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938712",
+          "entry:/repo/links-impl.jsonl:waiting:1793944294",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944654",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1468,7 +1468,7 @@
           "search"
         ],
         "tasks": 0,
-        "inputFocused": true,
+        "inputFocused": false,
         "mode": "settings",
         "notices": []
       },
@@ -1543,8 +1543,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938354",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938714",
+          "entry:/repo/links-impl.jsonl:waiting:1793944296",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944656",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -1793,8 +1793,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938356",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938716",
+          "entry:/repo/links-impl.jsonl:waiting:1793944298",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944658",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2047,8 +2047,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938358",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938718",
+          "entry:/repo/links-impl.jsonl:waiting:1793944301",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944661",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2288,8 +2288,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938360",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938720",
+          "entry:/repo/links-impl.jsonl:waiting:1793944303",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944663",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2529,8 +2529,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938362",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938722",
+          "entry:/repo/links-impl.jsonl:waiting:1793944304",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944664",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -2770,8 +2770,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938363",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938723",
+          "entry:/repo/links-impl.jsonl:waiting:1793944306",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944666",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3015,8 +3015,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938366",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938726",
+          "entry:/repo/links-impl.jsonl:waiting:1793944309",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944669",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3256,8 +3256,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938368",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938728",
+          "entry:/repo/links-impl.jsonl:waiting:1793944311",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944671",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3497,8 +3497,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938369",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938729",
+          "entry:/repo/links-impl.jsonl:waiting:1793944312",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944672",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3738,8 +3738,8 @@
         "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
         "kbdFont": null,
         "ids": [
-          "entry:/repo/links-impl.jsonl:waiting:1793938371",
-          "entry:/repo/mesh-ask.jsonl:waiting:1793938731",
+          "entry:/repo/links-impl.jsonl:waiting:1793944314",
+          "entry:/repo/mesh-ask.jsonl:waiting:1793944674",
           "entry:p-links",
           "entry:p-limits",
           "overview",
@@ -3982,7 +3982,7 @@
       "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
       "kbdFont": null,
       "ids": [
-        "entry:/repo/links-impl.jsonl:waiting:1793938374",
+        "entry:/repo/links-impl.jsonl:waiting:1793944317",
         "entry:p-links",
         "entry:p-limits",
         "entry:p-bulk-60",
@@ -4063,7 +4063,7 @@
       "inputFont": "-apple-system, \"system-ui\", \"Segoe UI\", Inter, Roboto, sans-serif",
       "kbdFont": null,
       "ids": [
-        "entry:/repo/links-impl.jsonl:waiting:1793938375",
+        "entry:/repo/links-impl.jsonl:waiting:1793944318",
         "entry:p-links",
         "entry:p-limits",
         "entry:p-bulk-60",

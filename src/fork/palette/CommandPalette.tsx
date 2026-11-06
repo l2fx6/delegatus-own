@@ -21,7 +21,9 @@ import { chooseLocale, useLocale } from "@/lib/i18n";
 import type { BoardTask } from "@/lib/tasks/types";
 import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 
+import { openOperatorDecisions } from "@/components/decisions/decisionSurface";
 import { openForkKeysHelp } from "../keys/ForkKeysHost";
+import { oldestDecision } from "../keys/waiting";
 import { paletteClock } from "./waits";
 import { forkBoardActions } from "./boardActions";
 import { PALETTE_EVENT, type PaletteEvent } from "./events";
@@ -120,6 +122,23 @@ export function CommandPalette(props: CommandPaletteProps) {
     }
   }, []);
 
+  /* A decision form opened by a key has the focus on its first answer, so the digits reach it. */
+  const openDecision = useCallback(async (reviewId: string, project: string) => {
+    const mine = ++token.current;
+    const current = () => alive.current && token.current === mine;
+    openOperatorDecisions({ project, reviewId });
+    const until = paletteClock.now() + BOARD_WAIT_MS;
+    while (current() && paletteClock.now() < until) {
+      await paletteClock.sleep(POLL_MS);
+      if (!current()) return;
+      const card = Array.from(document.querySelectorAll<HTMLElement>('[data-decision-card="open"]')).find((el) => el.getAttribute("data-decision-review") === reviewId);
+      if (!card) continue;
+      const stop = card.querySelector<HTMLElement>('[data-prototype-question] [data-prototype-option][tabindex="0"], [data-prototype-question] [data-prototype-option]:not([tabindex]):not([disabled])')
+        ?? card.querySelector<HTMLElement>("[data-decision-open-prototypes], [data-decision-thumb-open], [data-decision-collapse]");
+      if (stop) { stop.focus({ preventScroll: true }); return; }
+    }
+  }, []);
+
   const execute = useCallback((run: PaletteRun, query: string) => {
     const p = latest.current;
     const shell = focusHandoffBus.shell();
@@ -140,6 +159,11 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "seat": actions?.toggleSeat?.(); return;
       case "rail": p.onToggleRail(); return;
       case "panel": p.onTogglePanel(); return;
+      case "oldestDecision": {
+        const notice = oldestDecision(p.needsYou, p.project);
+        if (notice) void openDecision(notice.reviewId, notice.project);
+        return;
+      }
       case "language": chooseLocale(localeRef.current === "uk" ? "en" : "uk"); return;
       case "activity": window.location.assign("/activity"); return;
       case "team": window.location.assign("/team"); return;
@@ -154,7 +178,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "relay": openExternalRelaySettings(); return;
       case "ping": openTelemetrySettings(); return;
     }
-  }, [openTask]);
+  }, [openTask, openDecision]);
 
   useEffect(() => {
     const onEvent = (event: Event) => {
@@ -164,6 +188,8 @@ export function CommandPalette(props: CommandPaletteProps) {
         setState((current) => (current ? null : { mode: "all", query: "" }));
       } else if (detail.action === "open") {
         setState({ mode: detail.mode ?? "all", query: detail.query ?? "" });
+      } else if (detail.action === "command") {
+        execute({ type: "command", id: detail.id }, "");
       } else {
         const p = latest.current;
         const shell = focusHandoffBus.shell();
@@ -177,7 +203,7 @@ export function CommandPalette(props: CommandPaletteProps) {
     };
     window.addEventListener(PALETTE_EVENT, onEvent);
     return () => window.removeEventListener(PALETTE_EVENT, onEvent);
-  }, []);
+  }, [execute]);
 
   const run = useCallback((item: PaletteItem, query: string) => {
     setState(null);
