@@ -33,7 +33,7 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20
 function seat(collapsed: boolean, placement: "top" | "side") {
   const page = dom.document.createElement("div");
   page.className = "kb-page";
-  page.getBoundingClientRect = () => ({ bottom: 700, top: 48, left: 0, right: 100, width: 100, height: 652, x: 0, y: 48, toJSON() { return {}; } }) as DOMRect;
+  page.getBoundingClientRect = () => ({ bottom: 700, top: 48, left: 0, right: 100, width: 100, height: 652, x: 0, y: 48, toJSON() { return {}; } }) as never;
   body().appendChild(page as unknown as Node);
   const element = dom.document.createElement("section");
   element.setAttribute("data-kanban-seat", "p");
@@ -45,7 +45,7 @@ function seat(collapsed: boolean, placement: "top" | "side") {
 function toast() {
   const element = dom.document.createElement("div");
   element.setAttribute("data-attention-toast", "");
-  element.getBoundingClientRect = () => ({ bottom: 116, top: 56, left: 0, right: 100, width: 100, height: 60, x: 0, y: 56, toJSON() { return {}; } }) as DOMRect;
+  element.getBoundingClientRect = () => ({ bottom: 116, top: 56, left: 0, right: 100, width: 100, height: 60, x: 0, y: 56, toJSON() { return {}; } }) as never;
   body().appendChild(element as unknown as Node);
   return element;
 }
