@@ -25,7 +25,7 @@ import type { PipelinePorts } from "./pipelinePorts";
 import { StageAccountChip } from "./AccountPicker";
 import { ReaderSlot, type ReaderPlacement } from "./KanbanReaders";
 import { DraftLeftover, StageDraftFeed, useStageDraft } from "./StageDraft";
-import { AddStageControl, ConfigureToggle, conversationDraftLane, DraftStageConfigure } from "@/components/pipelines/DraftStageControls";
+import { AddStageControl, ConfigureToggle, DraftStageConfigure } from "@/components/pipelines/DraftStageControls";
 import { stageDraftKey, type StageDrafts } from "./stageDrafts";
 import { draftOutcome, finishedStageIds, neverLaunched, paneFacts, pipelineEnded } from "./stagesModel";
 
@@ -285,8 +285,8 @@ export function StagesSheet(props: {
             ))}
           </nav>
         )}
-        {/* A draft made from a conversation takes one more stage after its last. */}
-        {conversationDraftLane(pipeline) ? <AddStageControl pipeline={pipeline} ports={props.ports} variant="board" /> : null}
+        {/* Open lanes can add a stage under the engine's graph-edit rules. */}
+        {!pipelineEnded(pipeline) ? <AddStageControl pipeline={pipeline} ports={props.ports} variant="board" /> : null}
 
         <div className="gs-body">
           {graph ? (
@@ -426,7 +426,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
   const neverRan = !shown || (pipelineEnded(pipeline) && attempts.every(neverLaunched));
   const outcome = draft && draft.phase !== "saving" ? draftOutcome(pipeline, stage.id, draft) : null;
   let body: React.ReactNode;
-  if (neverRan && props.windowDraft === stage.id) {
+  if (neverRan && props.windowDraft === stage.id && !configuring) {
     /* One editor of a first message at a time: the window's. */
     body = (
       <div className="pane-conv away" data-pane-away={draftKey}>
@@ -440,10 +440,9 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
         <div className="ch-meta pane-id">
           <StageIdentity identity={identity} density="header" showWord glyph />
           <StageAccountChip pipeline={pipeline} stage={stage} />
-          {conversationDraftLane(pipeline) ? <ConfigureToggle stage={stage} name={name} open={configuring} onToggle={() => setConfiguring((value) => !value)} /> : null}
         </div>
-        {configuring && conversationDraftLane(pipeline)
-          ? <div className="pane-config" data-draft-configure-pane={stage.id}><DraftStageConfigure pipeline={pipeline} stage={stage} /></div>
+        {configuring && !pipelineEnded(pipeline)
+          ? <div className="pane-config" data-draft-configure-pane={stage.id}><DraftStageConfigure pipeline={pipeline} stage={stage} ports={props.ports} /></div>
           : <StageDraftFeed pipeline={pipeline} stage={stage} names={names} drafts={props.drafts} ports={props.ports} />}
       </div>
     );
@@ -472,6 +471,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
        room, and the note under it is one line. */
     body = <div className={`pane-conv away${shown.setup ? " line" : ""}`}><p className="pane-note">{shown.state === "spawning" || shown.state === "pending" ? t("kanban.stages.starting") : t("kanban.graph.noConversationTitle")}</p></div>;
   }
+  if (!neverRan && configuring && !pipelineEnded(pipeline)) body = <div className="pane-conv draft"><div className="pane-config" data-draft-configure-pane={stage.id}><DraftStageConfigure pipeline={pipeline} stage={stage} ports={props.ports} /></div></div>;
   const setupFills = !neverRan && !pane.readerKey && !recorded;
 
   return (
@@ -493,6 +493,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
             beside it is for the eye only. */}
         <span className="pstate"><StageGlyph state={state} model={ran} motion={motion} fallback="dot" badge={false} named /><span aria-hidden={modelGlyphKind(ran.engine, ran.model) ? true : undefined}>{word}</span></span>
         <span className="spacer" />
+        {!pipelineEnded(pipeline) ? <ConfigureToggle stage={stage} name={name} open={configuring} onToggle={() => setConfiguring((value) => !value)} /> : null}
         <button type="button" className="icon-btn sm" data-pane-fold={stage.id} aria-label={t("kanban.stages.collapsePane", { stage: name })} title={t("kanban.readerCollapse")} onClick={() => props.onFold(stage.id, true)}>
           <CollapseGlyph />
         </button>

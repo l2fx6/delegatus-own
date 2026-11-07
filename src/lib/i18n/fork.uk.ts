@@ -3,6 +3,15 @@ import type { forkEn } from "./fork.en";
 
 /* Ukrainian mirror of fork.en.ts; the annotation keeps both locales in lockstep. */
 export const forkUk: Record<keyof typeof forkEn, Message> = {
+  "fork.pipeline.startBlocked": "Збережіть або перезавантажте зміни конфігурації перед запуском.",
+  "fork.pipeline.new": "Новий пайплайн",
+  "fork.pipeline.changed": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+  "fork.pipeline.unknown": "Результат збереження не підтверджено. Перевірте збережену конфігурацію перед наступним редагуванням.",
+  "fork.pipeline.reload": "Завантажити збережені значення",
+  "fork.pipeline.reapply": "Застосувати мої зміни повторно",
+  "fork.pipeline.next": "Зміни діятимуть із наступної спроби. Поточна спроба зберігає свою конфігурацію.",
+  "fork.pipeline.unconnected": "Додати без з’єднання",
+  "fork.pipeline.passFrozen": "Цим ребром успіху вже пройдено, тому воно незмінне.",
   "fork.keys.title": "Клавіші",
   "fork.keys.menu": "Клавіші",
   "fork.keys.lead": "Одиночні клавіші працюють поза полями вводу, діалогами й меню, в латинській і українській розкладці.",

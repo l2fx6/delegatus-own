@@ -1,0 +1,3 @@
+/* The narrow desktop keeps the labelled action below the existing header.
+   Arrival notices hang below both rows so they cannot cover its target. */
+.kb:has([data-pipeline-entry-row]) [data-attention-toast] { margin-top: 48px; }

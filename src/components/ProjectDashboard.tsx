@@ -2563,6 +2563,7 @@ function ProjectDashboardView({
                 seat={(boardId) => (
                   <KanbanSeat project={project} projectName={projectName} projectCwd={projectCwd} files={files} tasks={projectTasks} boardId={boardId} seatRead={desktopSeatRead} />
                 )}
+                onNewPipeline={() => setTemplatePickerOpen(true)}
                 onNewAgent={addDraft}
                 onAddAgent={addBandAgentDraft}
                 onDraftClose={removeDraft}

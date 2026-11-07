@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Play, Plus, Settings2 } from "lucide-react";
 
+import { guardedEdit } from "@/fork/pipelines/guardedEdit";
+import { useEditActivity, usePipelineEditActivity } from "@/fork/pipelines/editActivity";
+import { EditNotice } from "@/fork/pipelines/EditNotice";
+import { passEdgeTaken } from "@/lib/pipelines/edgeFreeze";
 import { roleNameById } from "@/components/builderCopy";
 import type { PipelinePorts } from "@/components/kanban/pipelinePorts";
 import type { StageDrafts } from "@/components/kanban/stageDrafts";
@@ -70,7 +74,8 @@ export function DraftStartButton({ pipeline, title, store, drafts, ports, varian
 }) {
   const { t } = useLocale();
   const state = useDraftStart(store, pipeline.id);
-  const unsaved = useUnsavedStageEdit(drafts, pipeline.id);
+  const configUnsaved = usePipelineEditActivity(pipeline.id);
+  const unsaved = useUnsavedStageEdit(drafts, pipeline.id) || configUnsaved;
   const starting = state?.phase === "starting";
   const disabled = starting || unsaved || state?.phase === "unknown";
   const label = starting ? t("kanban.fromConversation.starting") : variant === "phone" ? t("pipelineStrip.start") : t("kanban.fromConversation.start");
@@ -104,12 +109,13 @@ export function DraftStartNote({ pipeline, store, drafts, ports, variant }: {
 }) {
   const { t } = useLocale();
   const state = useDraftStart(store, pipeline.id);
-  const unsaved = useUnsavedStageEdit(drafts, pipeline.id);
+  const configUnsaved = usePipelineEditActivity(pipeline.id);
+  const unsaved = useUnsavedStageEdit(drafts, pipeline.id) || configUnsaved;
   const id = `draft-start-note-${pipeline.id}`;
   const text = state?.phase === "refused"
     ? t("kanban.fromConversation.startRefused", { reason: state.error ?? "" })
     : state?.phase === "unknown" ? t("kanban.fromConversation.startUnknown")
-      : unsaved && state?.phase !== "starting" ? t("kanban.fromConversation.startBlocked") : null;
+      : unsaved && state?.phase !== "starting" ? t(configUnsaved ? "fork.pipeline.startBlocked" : "kanban.fromConversation.startBlocked") : null;
   if (!text) return <span id={id} hidden />;
   const tone = state?.phase === "refused" ? "error" : state?.phase === "unknown" ? "warn" : "info";
   return (
@@ -133,29 +139,45 @@ export function DraftStartNote({ pipeline, store, drafts, ports, variant }: {
 export function AddStageControl({ pipeline, ports, variant }: { pipeline: Pipeline; ports: PipelinePorts; variant: Variant }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
+  const [base, setBase] = useState(pipeline);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const tail = passTail(pipeline);
-  if (!tail) return null;
-  const after = stageNames(t, pipeline).get(tail.id) ?? tail.id;
-  const add = async (roleId: PipelineRoleId) => {
+  const [problem, setProblem] = useState<"changed" | "unknown" | null>(null);
+  const pending = useRef<PatchPipelineRequest | null>(null);
+  useEditActivity(pipeline.id, busy || Boolean(problem));
+  const displayed = open ? base : pipeline;
+  const tail = passTail(displayed);
+  if (!tail || pipeline.state === "completed" || pipeline.state === "closed") return null;
+  const unconnected = passEdgeTaken(displayed, tail.id);
+  const after = stageNames(t, displayed).get(tail.id) ?? tail.id;
+  const write = async (body: PatchPipelineRequest, against = base) => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError(null);
-    const read = await ports.read(pipeline.id);
-    const body = read?.graphDigest ? appendStageRequest(read.pipeline, roleId, read.graphDigest) : null;
-    if (!body) {
-      setBusy(false);
-      setError(t("kanban.fromConversation.addFailed", { error: t("kanban.draft.failedRead") }));
-      return;
-    }
-    const result = await ports.patch(pipeline.id, body);
+    pending.current = body;
+    const result = await guardedEdit(against, body, ports);
+    saving.current = false;
     setBusy(false);
-    if (result.ok) {
-      setOpen(false);
-      return;
-    }
-    if (result.unknown || result.code === "STAGE_CHANGED") ports.refresh();
-    setError(t("kanban.fromConversation.addFailed", { error: result.unknown ? t("kanban.fromConversation.reason.unreachable") : result.error }));
+    if (result.ok) { setOpen(false); setProblem(null); pending.current = null; return; }
+    if (result.unknown || result.code === "STAGE_CHANGED") setProblem(result.unknown ? "unknown" : "changed");
+    else setError(t("kanban.fromConversation.addFailed", { error: result.error }));
+  };
+  const add = async (roleId: PipelineRoleId) => {
+    if (problem || busy) return;
+    const body = appendStageRequest(base, roleId, "");
+    if (!body) return;
+    delete body.expectedStageDigest;
+    if (unconnected) delete body.after;
+    await write(body);
+  };
+  const resolve = async (reapply: boolean) => {
+    const read = await ports.read(pipeline.id);
+    if (!read) { setError(t("kanban.draft.failedRead")); return; }
+    ports.refresh();
+    if (reapply && pending.current) await write(pending.current, read.pipeline);
+    else { setBase(read.pipeline); setProblem(null); setError(null); pending.current = null; }
   };
   const listId = `add-stage-${pipeline.id}`;
   return (
@@ -165,13 +187,13 @@ export function AddStageControl({ pipeline, ports, variant }: { pipeline: Pipeli
         className={variant === "board" ? "btn quiet" : `${PHONE_BUTTON} self-start bg-card text-secondary shadow-1 active:bg-sunken`}
         aria-expanded={open}
         aria-controls={listId}
-        aria-label={t("kanban.fromConversation.addStageAria", { stage: after })}
+        aria-label={unconnected ? t("fork.pipeline.unconnected") : t("kanban.fromConversation.addStageAria", { stage: after })}
         data-draft-add-stage-toggle=""
-        disabled={busy}
-        onClick={() => setOpen((value) => !value)}
+        disabled={busy || Boolean(problem)}
+        onClick={() => { if (!open) setBase(pipeline); setOpen((value) => !value); }}
       >
         <Plus className={variant === "board" ? undefined : "h-4 w-4"} aria-hidden />
-        {busy ? t("kanban.fromConversation.adding") : t("kanban.fromConversation.addStage")}
+        {busy ? t("kanban.fromConversation.adding") : unconnected ? t("fork.pipeline.unconnected") : t("kanban.fromConversation.addStage")}
       </button>
       {open ? (
         <div id={listId} role="group" aria-label={t("kanban.fromConversation.addStageTitle", { stage: after })} className={variant === "board" ? "roles" : "flex flex-wrap gap-1.5"} data-draft-add-stage-roles="">
@@ -181,7 +203,7 @@ export function AddStageControl({ pipeline, ports, variant }: { pipeline: Pipeli
               type="button"
               className={variant === "board" ? "btn" : `${PHONE_BUTTON} bg-quiet text-primary ring-1 ring-inset ring-border active:bg-sunken`}
               data-draft-add-role={roleId}
-              disabled={busy}
+              disabled={busy || Boolean(problem)}
               onClick={() => void add(roleId)}
             >
               {roleNameById(t, roleId)}
@@ -189,17 +211,20 @@ export function AddStageControl({ pipeline, ports, variant }: { pipeline: Pipeli
           ))}
         </div>
       ) : null}
+      {problem ? <EditNotice problem={problem} reload={() => void resolve(false)} reapply={() => void resolve(true)} /> : null}
       {error ? <p role="alert" className={variant === "board" ? "draft-notice error" : "m-0 text-label font-semibold text-danger"} data-draft-add-stage-error="">{error}</p> : null}
     </div>
   );
 }
 
 /** A waiting stage's role and runtime, edited in the existing placeholder pane. */
-export function DraftStageConfigure({ pipeline, stage }: { pipeline: Pipeline; stage: PipelineStage }) {
+export function DraftStageConfigure({ pipeline, stage, ports }: { pipeline: Pipeline; stage: PipelineStage; ports?: PipelinePorts }) {
   return (
     <StagePlaceholderPane
       slot={{ key: `pipeline-config::${pipeline.id}::${stage.id}`, pipeline, stage, index: pipeline.stages.indexOf(stage), total: pipeline.stages.length, presentation: "placeholder", x: 0, y: 0, w: 0, h: 0 }}
       interactive
+      editMode="configuration"
+      ports={ports}
       flow
     />
   );

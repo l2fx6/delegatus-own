@@ -1,0 +1,250 @@
+{
+  "fixture": "issue1695Evidence.fixture.tsx?scenario=stages",
+  "readings": {
+    "390-en-light": {
+      "onCards": 0,
+      "onTask": 0,
+      "chat": "Re-running the rebuild with traffic@ defaultworking 6:42·Opus 5.5·stage 3/4",
+      "sheet": {
+        "screen": "pipeline",
+        "message": "[The previous stage output will be inserted here]\n\nMerge once the alias swap is verified under traffic.\n\nPinned task:\nRestore search results after the index rebuild\n\nPinned specification and acceptance criteria:\nNo separate pinned specification was supplied.\n\nRole preset: cleaner (claude/opus, high).\nAccess: read-write. Work only inside this pipeline's dedicated worktree and commit-ready scope.\nHost access: full. Network, SSH, installed command-line tools and the pipeline worktree are available.\nThis pipeline's worktree started from commit main on main.\nPipeline branch: pipeline/p-search. Never create or switch branches. This controller instruction overrides any branch instruction in the brief, pinned specification, relayed input or role scaffold.\nCommit your changes on pipeline/p-search (or its already checked-out owned delivery branch). Edit, stage and commit only in this stage worktree. Scratch exports are for builds, tests, probes and renders; never create commits in another checkout and import them. Never push; the pipeline publishes. This controller instruction overrides any instruction to work or commit in a scratch checkout or to push in the brief, pinned specification, relayed input or role scaffold.\nPipeline nesting is forbidden. Never create or start another pipeline from this stage.\nDelegatus mechanics. Earlier answers (rule 3): run a few search_transcripts and search_memory queries in different phrasings, project-scoped first, then unscoped; open transcript hits with conversation_messages at their transcript path and memory hits with search_memory by id. Build, test and probe under $TMPDIR. Keep prototype and report screenshots, frames and videos under $LLV_EVIDENCE_DIR; that folder survives retention. Asking (rules 4 and 7): your way to ask is the verdict needs_decision. Scratch: $TMPDIR is this stage's own scratch directory and is removed when the stage settles; export, build, test and probe there, never in the live worktree, never against the operator's running Delegatus, never in a directory you name under /tmp or /var/tmp.\nUse the project's test command from its instruction files or package scripts, selecting test files by explicit path. Gate wrapper availability and its installed path are resolved when this stage launches.\n\nReport this stage's completion with the Delegatus MCP tool stage_report: { verdict, findings: [{ severity: P0 | P1 | P2 | P3, text }], summary, result?, taskSummary?, blocked?, blockedReason? }. That call is the only way to complete this stage, and it replaces any other ending the brief above asks for (REVIEW_READY, VERDICT: APPROVE, VERDICT: REQUEST_CHANGES, NO FINDINGS): write none of them.\nAdd result: one line of at most 160 characters, in the operator's language, saying what this stage concluded (what changed, what it found, or why it stopped), for the task's timeline.\nThis stage can finish its lane. With a pass, also add taskSummary { headline, text, left? } for the person who returns to the task: headline one line (120 characters at most), text two or three sentences (600 at most) on what was done and how it works now, left one line on what remains (200 at most, omitted when nothing does). It describes the whole task as it now stands, in the operator's language, and replaces the task's summary when the lane completes.\nThe server resolves your conversation to this stage's attempt and reads the head, the branch's pull request and the declared outputs itself, so claim none of them.\nThe call records your intent. The stage settles when this turn ends, so you may keep working after it, and calling again before then replaces the report.\nVerdicts: pass when the stage's contract is complete; notes that block nothing go in the summary. fail when the work is not done: for a review, one finding per defect the fix stage must address; for any other stage, what stopped it. needs_decision when only the operator can unblock the stage: put the question, what you tried, the options and your recommendation in the summary and attach no findings, because findings on a stage with a fail edge send it to the fix stage.\n\nFallback, only when the stage_report call returned an error or the tool is absent from this session: quote that error, then end the turn with one fenced JSON object as the final block, with nothing after it.\n```json\n{\"status\":\"pass\",\"findings\":[]}\n```\nIts status uses the same three words. In the block each finding is a string that starts with its severity, such as \"P1 — what is wrong and where\"; the block has no summary key, so write the summary as prose above it.",
+        "graph": 0,
+        "scrollWidth": 390,
+        "firstLine": {
+          "top": 508,
+          "bottom": 523
+        },
+        "whole": [
+          {
+            "selector": "[data-mobile2-sheet=\"stage\"] h2",
+            "text": "Configure · Merge",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-prompt-label]",
+            "text": "Stage prompt",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-edit]",
+            "text": "",
+            "cut": false
+          }
+        ]
+      },
+      "editor": {
+        "whole": [
+          {
+            "selector": "[data-evidence-field-label]",
+            "text": "Stage prompt",
+            "cut": false
+          }
+        ],
+        "field": {
+          "disabled": false,
+          "inside": true
+        }
+      },
+      "pipeline": {
+        "screen": "pipeline",
+        "graph": 0,
+        "scrollWidth": 390
+      },
+      "fromRow": true
+    },
+    "390-uk-light": {
+      "onCards": 0,
+      "onTask": 0,
+      "chat": "Re-running the rebuild with traffic@ defaultпрацює 6:41·Opus 5.5·етап 3/4",
+      "sheet": {
+        "screen": "pipeline",
+        "message": "[The previous stage output will be inserted here]\n\nMerge once the alias swap is verified under traffic.\n\nPinned task:\nRestore search results after the index rebuild\n\nPinned specification and acceptance criteria:\nNo separate pinned specification was supplied.\n\nRole preset: cleaner (claude/opus, high).\nAccess: read-write. Work only inside this pipeline's dedicated worktree and commit-ready scope.\nHost access: full. Network, SSH, installed command-line tools and the pipeline worktree are available.\nThis pipeline's worktree started from commit main on main.\nPipeline branch: pipeline/p-search. Never create or switch branches. This controller instruction overrides any branch instruction in the brief, pinned specification, relayed input or role scaffold.\nCommit your changes on pipeline/p-search (or its already checked-out owned delivery branch). Edit, stage and commit only in this stage worktree. Scratch exports are for builds, tests, probes and renders; never create commits in another checkout and import them. Never push; the pipeline publishes. This controller instruction overrides any instruction to work or commit in a scratch checkout or to push in the brief, pinned specification, relayed input or role scaffold.\nPipeline nesting is forbidden. Never create or start another pipeline from this stage.\nDelegatus mechanics. Earlier answers (rule 3): run a few search_transcripts and search_memory queries in different phrasings, project-scoped first, then unscoped; open transcript hits with conversation_messages at their transcript path and memory hits with search_memory by id. Build, test and probe under $TMPDIR. Keep prototype and report screenshots, frames and videos under $LLV_EVIDENCE_DIR; that folder survives retention. Asking (rules 4 and 7): your way to ask is the verdict needs_decision. Scratch: $TMPDIR is this stage's own scratch directory and is removed when the stage settles; export, build, test and probe there, never in the live worktree, never against the operator's running Delegatus, never in a directory you name under /tmp or /var/tmp.\nUse the project's test command from its instruction files or package scripts, selecting test files by explicit path. Gate wrapper availability and its installed path are resolved when this stage launches.\n\nReport this stage's completion with the Delegatus MCP tool stage_report: { verdict, findings: [{ severity: P0 | P1 | P2 | P3, text }], summary, result?, taskSummary?, blocked?, blockedReason? }. That call is the only way to complete this stage, and it replaces any other ending the brief above asks for (REVIEW_READY, VERDICT: APPROVE, VERDICT: REQUEST_CHANGES, NO FINDINGS): write none of them.\nAdd result: one line of at most 160 characters, in the operator's language, saying what this stage concluded (what changed, what it found, or why it stopped), for the task's timeline.\nThis stage can finish its lane. With a pass, also add taskSummary { headline, text, left? } for the person who returns to the task: headline one line (120 characters at most), text two or three sentences (600 at most) on what was done and how it works now, left one line on what remains (200 at most, omitted when nothing does). It describes the whole task as it now stands, in the operator's language, and replaces the task's summary when the lane completes.\nThe server resolves your conversation to this stage's attempt and reads the head, the branch's pull request and the declared outputs itself, so claim none of them.\nThe call records your intent. The stage settles when this turn ends, so you may keep working after it, and calling again before then replaces the report.\nVerdicts: pass when the stage's contract is complete; notes that block nothing go in the summary. fail when the work is not done: for a review, one finding per defect the fix stage must address; for any other stage, what stopped it. needs_decision when only the operator can unblock the stage: put the question, what you tried, the options and your recommendation in the summary and attach no findings, because findings on a stage with a fail edge send it to the fix stage.\n\nFallback, only when the stage_report call returned an error or the tool is absent from this session: quote that error, then end the turn with one fenced JSON object as the final block, with nothing after it.\n```json\n{\"status\":\"pass\",\"findings\":[]}\n```\nIts status uses the same three words. In the block each finding is a string that starts with its severity, such as \"P1 — what is wrong and where\"; the block has no summary key, so write the summary as prose above it.",
+        "graph": 0,
+        "scrollWidth": 390,
+        "firstLine": {
+          "top": 528,
+          "bottom": 543
+        },
+        "whole": [
+          {
+            "selector": "[data-mobile2-sheet=\"stage\"] h2",
+            "text": "Налаштування · Merge",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-prompt-label]",
+            "text": "Промпт стадії",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-edit]",
+            "text": "",
+            "cut": false
+          }
+        ]
+      },
+      "editor": {
+        "whole": [
+          {
+            "selector": "[data-evidence-field-label]",
+            "text": "Промпт стадії",
+            "cut": false
+          }
+        ],
+        "field": {
+          "disabled": false,
+          "inside": true
+        }
+      },
+      "pipeline": {
+        "screen": "pipeline",
+        "graph": 0,
+        "scrollWidth": 390
+      },
+      "fromRow": true
+    },
+    "390-en-dark": {
+      "onCards": 0,
+      "onTask": 0,
+      "chat": "Re-running the rebuild with traffic@ defaultworking 6:41·Opus 5.5·stage 3/4",
+      "sheet": {
+        "screen": "pipeline",
+        "message": "[The previous stage output will be inserted here]\n\nMerge once the alias swap is verified under traffic.\n\nPinned task:\nRestore search results after the index rebuild\n\nPinned specification and acceptance criteria:\nNo separate pinned specification was supplied.\n\nRole preset: cleaner (claude/opus, high).\nAccess: read-write. Work only inside this pipeline's dedicated worktree and commit-ready scope.\nHost access: full. Network, SSH, installed command-line tools and the pipeline worktree are available.\nThis pipeline's worktree started from commit main on main.\nPipeline branch: pipeline/p-search. Never create or switch branches. This controller instruction overrides any branch instruction in the brief, pinned specification, relayed input or role scaffold.\nCommit your changes on pipeline/p-search (or its already checked-out owned delivery branch). Edit, stage and commit only in this stage worktree. Scratch exports are for builds, tests, probes and renders; never create commits in another checkout and import them. Never push; the pipeline publishes. This controller instruction overrides any instruction to work or commit in a scratch checkout or to push in the brief, pinned specification, relayed input or role scaffold.\nPipeline nesting is forbidden. Never create or start another pipeline from this stage.\nDelegatus mechanics. Earlier answers (rule 3): run a few search_transcripts and search_memory queries in different phrasings, project-scoped first, then unscoped; open transcript hits with conversation_messages at their transcript path and memory hits with search_memory by id. Build, test and probe under $TMPDIR. Keep prototype and report screenshots, frames and videos under $LLV_EVIDENCE_DIR; that folder survives retention. Asking (rules 4 and 7): your way to ask is the verdict needs_decision. Scratch: $TMPDIR is this stage's own scratch directory and is removed when the stage settles; export, build, test and probe there, never in the live worktree, never against the operator's running Delegatus, never in a directory you name under /tmp or /var/tmp.\nUse the project's test command from its instruction files or package scripts, selecting test files by explicit path. Gate wrapper availability and its installed path are resolved when this stage launches.\n\nReport this stage's completion with the Delegatus MCP tool stage_report: { verdict, findings: [{ severity: P0 | P1 | P2 | P3, text }], summary, result?, taskSummary?, blocked?, blockedReason? }. That call is the only way to complete this stage, and it replaces any other ending the brief above asks for (REVIEW_READY, VERDICT: APPROVE, VERDICT: REQUEST_CHANGES, NO FINDINGS): write none of them.\nAdd result: one line of at most 160 characters, in the operator's language, saying what this stage concluded (what changed, what it found, or why it stopped), for the task's timeline.\nThis stage can finish its lane. With a pass, also add taskSummary { headline, text, left? } for the person who returns to the task: headline one line (120 characters at most), text two or three sentences (600 at most) on what was done and how it works now, left one line on what remains (200 at most, omitted when nothing does). It describes the whole task as it now stands, in the operator's language, and replaces the task's summary when the lane completes.\nThe server resolves your conversation to this stage's attempt and reads the head, the branch's pull request and the declared outputs itself, so claim none of them.\nThe call records your intent. The stage settles when this turn ends, so you may keep working after it, and calling again before then replaces the report.\nVerdicts: pass when the stage's contract is complete; notes that block nothing go in the summary. fail when the work is not done: for a review, one finding per defect the fix stage must address; for any other stage, what stopped it. needs_decision when only the operator can unblock the stage: put the question, what you tried, the options and your recommendation in the summary and attach no findings, because findings on a stage with a fail edge send it to the fix stage.\n\nFallback, only when the stage_report call returned an error or the tool is absent from this session: quote that error, then end the turn with one fenced JSON object as the final block, with nothing after it.\n```json\n{\"status\":\"pass\",\"findings\":[]}\n```\nIts status uses the same three words. In the block each finding is a string that starts with its severity, such as \"P1 — what is wrong and where\"; the block has no summary key, so write the summary as prose above it.",
+        "graph": 0,
+        "scrollWidth": 390,
+        "firstLine": {
+          "top": 508,
+          "bottom": 523
+        },
+        "whole": [
+          {
+            "selector": "[data-mobile2-sheet=\"stage\"] h2",
+            "text": "Configure · Merge",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-prompt-label]",
+            "text": "Stage prompt",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-edit]",
+            "text": "",
+            "cut": false
+          }
+        ]
+      },
+      "editor": {
+        "whole": [
+          {
+            "selector": "[data-evidence-field-label]",
+            "text": "Stage prompt",
+            "cut": false
+          }
+        ],
+        "field": {
+          "disabled": false,
+          "inside": true
+        }
+      },
+      "pipeline": {
+        "screen": "pipeline",
+        "graph": 0,
+        "scrollWidth": 390
+      },
+      "fromRow": true
+    },
+    "390-uk-dark": {
+      "onCards": 0,
+      "onTask": 0,
+      "chat": "Re-running the rebuild with traffic@ defaultпрацює 6:42·Opus 5.5·етап 3/4",
+      "sheet": {
+        "screen": "pipeline",
+        "message": "[The previous stage output will be inserted here]\n\nMerge once the alias swap is verified under traffic.\n\nPinned task:\nRestore search results after the index rebuild\n\nPinned specification and acceptance criteria:\nNo separate pinned specification was supplied.\n\nRole preset: cleaner (claude/opus, high).\nAccess: read-write. Work only inside this pipeline's dedicated worktree and commit-ready scope.\nHost access: full. Network, SSH, installed command-line tools and the pipeline worktree are available.\nThis pipeline's worktree started from commit main on main.\nPipeline branch: pipeline/p-search. Never create or switch branches. This controller instruction overrides any branch instruction in the brief, pinned specification, relayed input or role scaffold.\nCommit your changes on pipeline/p-search (or its already checked-out owned delivery branch). Edit, stage and commit only in this stage worktree. Scratch exports are for builds, tests, probes and renders; never create commits in another checkout and import them. Never push; the pipeline publishes. This controller instruction overrides any instruction to work or commit in a scratch checkout or to push in the brief, pinned specification, relayed input or role scaffold.\nPipeline nesting is forbidden. Never create or start another pipeline from this stage.\nDelegatus mechanics. Earlier answers (rule 3): run a few search_transcripts and search_memory queries in different phrasings, project-scoped first, then unscoped; open transcript hits with conversation_messages at their transcript path and memory hits with search_memory by id. Build, test and probe under $TMPDIR. Keep prototype and report screenshots, frames and videos under $LLV_EVIDENCE_DIR; that folder survives retention. Asking (rules 4 and 7): your way to ask is the verdict needs_decision. Scratch: $TMPDIR is this stage's own scratch directory and is removed when the stage settles; export, build, test and probe there, never in the live worktree, never against the operator's running Delegatus, never in a directory you name under /tmp or /var/tmp.\nUse the project's test command from its instruction files or package scripts, selecting test files by explicit path. Gate wrapper availability and its installed path are resolved when this stage launches.\n\nReport this stage's completion with the Delegatus MCP tool stage_report: { verdict, findings: [{ severity: P0 | P1 | P2 | P3, text }], summary, result?, taskSummary?, blocked?, blockedReason? }. That call is the only way to complete this stage, and it replaces any other ending the brief above asks for (REVIEW_READY, VERDICT: APPROVE, VERDICT: REQUEST_CHANGES, NO FINDINGS): write none of them.\nAdd result: one line of at most 160 characters, in the operator's language, saying what this stage concluded (what changed, what it found, or why it stopped), for the task's timeline.\nThis stage can finish its lane. With a pass, also add taskSummary { headline, text, left? } for the person who returns to the task: headline one line (120 characters at most), text two or three sentences (600 at most) on what was done and how it works now, left one line on what remains (200 at most, omitted when nothing does). It describes the whole task as it now stands, in the operator's language, and replaces the task's summary when the lane completes.\nThe server resolves your conversation to this stage's attempt and reads the head, the branch's pull request and the declared outputs itself, so claim none of them.\nThe call records your intent. The stage settles when this turn ends, so you may keep working after it, and calling again before then replaces the report.\nVerdicts: pass when the stage's contract is complete; notes that block nothing go in the summary. fail when the work is not done: for a review, one finding per defect the fix stage must address; for any other stage, what stopped it. needs_decision when only the operator can unblock the stage: put the question, what you tried, the options and your recommendation in the summary and attach no findings, because findings on a stage with a fail edge send it to the fix stage.\n\nFallback, only when the stage_report call returned an error or the tool is absent from this session: quote that error, then end the turn with one fenced JSON object as the final block, with nothing after it.\n```json\n{\"status\":\"pass\",\"findings\":[]}\n```\nIts status uses the same three words. In the block each finding is a string that starts with its severity, such as \"P1 — what is wrong and where\"; the block has no summary key, so write the summary as prose above it.",
+        "graph": 0,
+        "scrollWidth": 390,
+        "firstLine": {
+          "top": 528,
+          "bottom": 543
+        },
+        "whole": [
+          {
+            "selector": "[data-mobile2-sheet=\"stage\"] h2",
+            "text": "Налаштування · Merge",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-prompt-label]",
+            "text": "Промпт стадії",
+            "cut": false
+          },
+          {
+            "selector": "[data-evidence-edit]",
+            "text": "",
+            "cut": false
+          }
+        ]
+      },
+      "editor": {
+        "whole": [
+          {
+            "selector": "[data-evidence-field-label]",
+            "text": "Промпт стадії",
+            "cut": false
+          }
+        ],
+        "field": {
+          "disabled": false,
+          "inside": true
+        }
+      },
+      "pipeline": {
+        "screen": "pipeline",
+        "graph": 0,
+        "scrollWidth": 390
+      },
+      "fromRow": true
+    }
+  },
+  "failures": [],
+  "sources": {
+    "src/components/mobile/issue1671Evidence.browser.test.tsx": "7d42125e73518a006574d8628dba3beb5f7bd0927fad945fef6f0fd4c0805832",
+    "src/components/kanban/issue1695Evidence.fixture.tsx": "9a6d6a299e0f0bb30cb61dc26a5df97396157452e9c9c80cd0c057949d709bfb",
+    "src/fork/pipelines/StageEditor.tsx": "8c8ddc8ffd7d17de8fef0700f605332c1351f1b4a6056bbeab3986d4e050c0a9",
+    "src/components/pipelines/StagePlaceholderPane.tsx": "95d61287a8b964b21a2f8cc10234111e5ff0a0ee0ace79ac50fa75dc80a32c52",
+    "src/components/pipelines/StageEdgeControls.tsx": "84314fc1fa79c0fcd30e604056d12e09e63acf67b6976b4ee1df9ac29ce70e09",
+    "src/lib/i18n/fork.en.ts": "ec49004fe2474a4f586b3d75e4557e7fd4a88a5c0111df2c7cb7718e7561e6e1",
+    "src/lib/i18n/fork.uk.ts": "256d89c0fb8ac5f0302d8b4819ee1f50b4c55f840da749dd3076148d47ebee11",
+    "src/app/globals.css": "360edc2ac0b5e08497cd422048d6ff4d73d2acec47749d9d3d2b19653c764a53"
+  },
+  "command": "LLV_SWIPE_BROWSER_TEST=1 bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t '390×844, en and uk, light and dark: no card holds a conversation'",
+  "imageSha256": {
+    "390-en-dark-board.png": "7e14055fdbf42eeb5edc45de9407baa8ddbc16cd0f68b88541508de64645f919",
+    "390-en-dark-started.png": "70f0f35495aabd56ec4707e9c011e7ea058a470f44448ab6a854db4bd6d552cc",
+    "390-en-dark-task.png": "960e0a58c391fed6be1b2474d547d868a790dc44408af5be6a312e116a887a05",
+    "390-en-dark-waiting-edit.png": "8bb329c06c4442b5b197a55f2ade5477400b4f8f866d6a441cecb9dc22bca2b7",
+    "390-en-dark-waiting.png": "f31513eaf77bf78f334eead6eed7b98ac11af73e197f4a7cc6039235fb8b5c4e",
+    "390-en-light-board.png": "80807534fc27b94d22b997410efbbc7564aec1540cf48c92007d09d9a79bed6d",
+    "390-en-light-started.png": "93b1e7951f696e41ca2eab1d0b4ad6db77774c9828e7690b1c9373504eee5406",
+    "390-en-light-task.png": "0ea9fa1a72c50977374c385c068a9fcd8547ca022dfbc14475c7867507accb37",
+    "390-en-light-waiting-edit.png": "f05f020ea364c73dcb5c4cfac853870aae0ed754d93228aa965c198c985e6568",
+    "390-en-light-waiting.png": "ede3414b87659739504699b680fcf625716631453182f067c1c383044180a70f",
+    "390-uk-dark-board.png": "1880493a79d7647c123c840630c640b264ed6cf593d497cc1f86299b13fd24f4",
+    "390-uk-dark-started.png": "731dc2eb08bbd780908651baab15b314be57ab5a42aeecfde41254ec50d8a0cf",
+    "390-uk-dark-task.png": "42e4ead5d906a28e7c30e69ec96cc43b16b99be4fefdd14295b1dc2bcd984c71",
+    "390-uk-dark-waiting-edit.png": "6bdc86663b7fc425134b30777c29d09a3b1636d80dbb0f5f1e7bb79ba58e1e63",
+    "390-uk-dark-waiting.png": "9f623eee1166d0dc598f181c073a25413bc1d09781cb419ef39218ab7d6e993e",
+    "390-uk-light-board.png": "f8df8010c0c12ed5a89b8ab2b34012d42577f889d024e433bf584fc1d3f699fc",
+    "390-uk-light-started.png": "ef25fe7a8f11dde60bf02fae7382ff3fb17d474f60d8d3933f3dbc15ce88391c",
+    "390-uk-light-task.png": "5f986c087b345da357e2340579648d9df838dc6d7be38c2d7c93262072cb290a",
+    "390-uk-light-waiting-edit.png": "807d01f1f1ac3c1b43345484c775c7fccb4c0149f4d2f7570d7b48a8afb4853b",
+    "390-uk-light-waiting.png": "c55c68088f8ecbf11e1d9fe70541634ac2a78d5bf9b21058add374b6950b63f0"
+  },
+  "inspection": {
+    "frames": 20,
+    "allFramesViewed": true,
+    "sourceHashesVerified": true,
+    "verifiedAt": "2026-11-07T17:30:43.489389+00:00",
+    "mediaRoot": "$LLV_EVIDENCE_DIR/desktop-pipelines/phone"
+  }
+}

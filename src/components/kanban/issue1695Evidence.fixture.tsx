@@ -1,3 +1,5 @@
+import { stageDigestInput } from "@/lib/pipelines/stageDigestInput";
+import { passEdgeTaken } from "@/lib/pipelines/edgeFreeze";
 import { CommandPalette } from "@/fork/palette/CommandPalette";
 import { ForkKeysHost } from "@/fork/keys/ForkKeysHost";
 import { RailHeaderWidgets } from "@/fork/slots/railHeader";
@@ -189,7 +191,8 @@ const REPORT_PREVIEW_TITLE = REPORT_PREVIEW === "long"
 /* The decision form the seat asks after reading the preview back: the tool's own approval form. */
 const REPORT_FORM_ID = `pr_${"f".repeat(32)}`;
 const reportPreviewLanguage = () => (localStorage.getItem("llv_lang") === "uk" ? "uk" : "en");
-const STAGES = SCENARIO === "retired-review" || SCENARIO === "stages" || ACCOUNTS || AGENT_REPORT;
+const DESKTOP_PIPELINES = SCENARIO === "desktop-pipelines";
+const STAGES = DESKTOP_PIPELINES || SCENARIO === "retired-review" || SCENARIO === "stages" || ACCOUNTS || AGENT_REPORT;
 /* The pipeline block in variant B (#2072 slice 3, docs/design/desktop-flat-cards.md §9):
    the variant renders' cards, with Ukrainian content when the page is uk. */
 const FLAT = SCENARIO === "pipeline-block";
@@ -1902,6 +1905,15 @@ const pipelines: Pipeline[] = [
     { stageId: "review", state: "reviewing", input: null, activatedBy: null })] : []),
 ];
 
+if (DESKTOP_PIPELINES) {
+  const chain = () => [stage("build", "builder", "review"), stage("review", "reviewer", null, { kind: "run", onFail: { to: "build", maxRounds: 2 } })];
+  pipelines.unshift(
+    pipeline("p-mcp-draft", L("Review the pipeline before starting", "Переглянути пайплайн перед запуском"), "t-export", "draft", chain(), [], null),
+    pipeline("p-desktop-running", L("Improve the search results", "Поліпшити результати пошуку"), "t-search", "running", chain(), [{ stageId: "build", attempts: [attempt(1, "running", null)] }], { stageId: "build", state: "running", input: null, activatedBy: null }),
+    pipeline("p-desktop-parked", L("Check the saved export", "Перевірити збережений експорт"), "t-limits", "needs_decision", chain(), [{ stageId: "build", attempts: [attempt(1, "passed", null)] }, { stageId: "review", attempts: [attempt(1, "failed", null)] }], { stageId: "review", state: "running", input: null, activatedBy: null }),
+  );
+}
+
 if (CPU_QUEUE) {
   Object.assign(searchVer2, { activity: "idle", proc: null, pid: null, authoritativeTurn: { state: "terminal", source: "lifecycle", terminalAt: iso(5 * MIN) }, lastTurn: { startedAt: (now - 400) * 1_000, endedAt: (now - 300) * 1_000 } });
   const waiting = pipelines.find(p => p.id === "p-search")!;
@@ -2306,7 +2318,7 @@ if (CALM) {
       questions: [{ question: L("Which banner copy ships?", "Який текст банера йде в реліз?"), header: L("Banner copy", "Текст банера"), multiSelect: false, options: [{ label: L("Short", "Короткий") }, { label: L("Long", "Довгий") }] }],
     },
   });
-  pipelines.splice(0, pipelines.length,
+  pipelines.unshift(
     /* C1: the passed stage's commit failed; the seat has it. */
     routed(pipeline("p-calm-commit", L("Retry banner names the attempt that failed", "Банер повтору називає спробу, що не вдалася"), "t-calm-commit", "needs_decision", twoStages(), [
       { stageId: "build", attempts: [attempt(1, "failed", conv("calm-commit-build", "Build pass 1", 48 * MIN), { ...span(70 * MIN, 48 * MIN), error: commitError })] },
@@ -2443,7 +2455,7 @@ if (SCENARIO === "stopped-launches") {
       { stageId: "build", state: "needs_decision", input: null, activatedBy: null }) };
   });
   files.splice(0, files.length, ...launches.map((entry) => entry.file));
-  pipelines.splice(0, pipelines.length, ...launches.map((entry) => entry.pipeline));
+  pipelines.unshift( ...launches.map((entry) => entry.pipeline));
   tasks.splice(0, tasks.length, task("t-stopped", "done", "Recover stopped launches", "", 0, files));
 }
 /* Board order: an Assigned column as the operator reported it on 2026-09-24.
@@ -2478,7 +2490,7 @@ if (BOARD_ORDER) {
     [{ stageId, attempts: [attempt(1, "running", file, { startedAt: iso(startedAgo) })] }],
     { stageId, state: "running", input: null, activatedBy: null });
   files.splice(0, files.length, orchestrator, tint, maint, research, review, yesterday);
-  pipelines.splice(0, pipelines.length, lane("p-order-tint", "build", tint, 2 * MIN), lane("p-order-research", "research", research, 35 * MIN));
+  pipelines.unshift( lane("p-order-tint", "build", tint, 2 * MIN), lane("p-order-research", "research", research, 35 * MIN));
   tasks.splice(0, tasks.length,
     task("t-order-tint", "assigned", L("Every new task gets an icon and a colour by one rule", "Кожна нова задача отримує іконку й колір за одним правилом"), "", 2 * MIN),
     task("t-order-maint", "assigned", L("Board upkeep: an agent that keeps tasks current", "Обслуговування дошки: агент, який тримає задачі актуальними"), "", 7 * MIN, [maint]),
@@ -3248,6 +3260,8 @@ const evidence = {
     return tasks.find((entry) => entry.id === id) ?? null;
   },
   /* K5b: the pipeline route's reads and writes, in order. */
+  pipelineToast() { for (const button of document.querySelectorAll<HTMLButtonElement>("[data-task-toasts] button")) button.click(); pushTaskToast("ok", L("Pipeline controls", "Керування пайплайном")); },
+  pipelineCreates: [] as Array<Record<string, unknown>>,
   pipelineReads: [] as string[],
   pipelinePatches: [] as Array<{ id: string; body: Record<string, unknown> }>,
   pipelineAnswerDelayMs: 300,
@@ -3901,12 +3915,13 @@ function albumPage(taskId: string) {
    this page has no server, so its route answers an opaque stand-in over the
    same canonical fields. The board only ever hands a digest back. */
 function fixtureStageDigest(stage: Pipeline["stages"][number]): string {
-  const canonical = JSON.stringify({
-    "prompt": stage.prompt,
-    account: typeof stage.account === "string" && stage.account.trim() ? stage.account.trim() : null,
-    role: stage.role ? { roleId: stage.role.roleId, params: stage.role.params ?? null } : null,
-    runtime: { engine: stage.effectiveRole.engine, model: stage.effectiveRole.model ?? null, effort: stage.effectiveRole.effort ?? null, access: stage.effectiveRole.access ?? null },
-  });
+  const canonical = stageDigestInput(stage);
+  return fixtureDigest(canonical);
+}
+function fixtureGraphDigest(record: Pipeline): string {
+  return fixtureDigest(JSON.stringify(record.stages.map(stage => [stage.id, fixtureStageDigest(stage)])));
+}
+function fixtureDigest(canonical: string): string {
   let hex = "";
   for (let seed = 0; seed < 8; seed += 1) {
     let hash = 0x811c9dc5 ^ seed;
@@ -4259,7 +4274,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return { ...role, variants, promptPreview: role.promptScaffold, shipped: { config: role.config, variants } };
   }) });
   /* A draft's stage configuration names the stage's own role in its select. */
-  if (FROM_CONVERSATION && url.pathname === "/api/roles") return json({ roles: ROLE_DEFAULTS.map(role => ({ ...role, promptPreview: role.promptScaffold, shipped: { config: role.config } })) });
+  if ((FROM_CONVERSATION || DESKTOP_PIPELINES) && url.pathname === "/api/roles") return json({ roles: ROLE_DEFAULTS.map(role => ({ ...role, promptPreview: role.promptScaffold, shipped: { config: role.config } })) });
   /* Ultra on the speed control (`service-tier&speed=…`): each Codex account's own tier catalog,
      Account B listing ultrafast for GPT-6.1-Sol and Account D only priority, and the in-place speed action. */
   if (SCENARIO === "service-tier" && (SPEED_PARAMS_FETCH.has("speed") || SPEED_PARAMS_FETCH.has("draft")) && url.pathname === "/api/accounts" && method === "GET") return json(accountsBody);
@@ -4781,6 +4796,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (answer.ok && body?.pipeline && !pipelines.some((entry) => entry.id === body.pipeline!.id)) pipelines.push(body.pipeline);
     return new Response(text, { status: answer.status, headers: { "content-type": "application/json" } });
   }
+  if (DESKTOP_PIPELINES && url.pathname === "/api/pipelines/preflight") return json({ ok: true, repoDir: "/repo/atlas", gitCommonDir: "/repo/atlas/.git", worktreeParent: "/repo" });
+  if (DESKTOP_PIPELINES && url.pathname === "/api/pipelines" && method === "POST") {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    evidence.pipelineCreates.push(body);
+    const created = pipeline(`p-created-${evidence.pipelineCreates.length}`, body.task, "", "draft", body.stages.map((input: Pipeline["stages"][number]) => ({ ...stage(input.id, input.role?.roleId ?? "builder", input.next ?? null), ...input })), [], null, { taskIds: [] });
+    pipelines.push(created);
+    return json({ pipeline: created });
+  }
   if (url.pathname.startsWith("/api/pipelines/") && url.pathname.endsWith("/checks")) {
     const answer = await cloudChecks.answer(decodeURIComponent(url.pathname.split("/")[3] ?? ""), method, url.searchParams, init?.body ? String(init.body) : null);
     return json(answer.body, answer.status);
@@ -4792,7 +4815,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (method === "GET") {
       evidence.pipelineReads.push(id);
       const read = pipelines[index]!;
-      return json({ ok: true, pipeline: read, stageDigests: Object.fromEntries(read.stages.map((stage) => [stage.id, fixtureStageDigest(stage)])), graphDigest: read.stages.map((stage) => `${stage.id}>${stage.next ?? ""}`).join(",") });
+      return json({ ok: true, revision: fixtureGraphDigest(read), pipeline: read, stageDigests: Object.fromEntries(read.stages.map((stage) => [stage.id, fixtureStageDigest(stage)])), graphDigest: fixtureGraphDigest(read) });
     }
     if (method === "PATCH") {
       const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
@@ -4833,11 +4856,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       }
       /* The engine's preconditions for what the board sends (`patchPipeline`). */
       const ended = record.state === "completed" || record.state === "closed";
+      if (["add-stage", "remove-stage", "reorder-stage"].includes(String(body.action)) && body.expectedStageDigest !== undefined && body.expectedStageDigest !== fixtureGraphDigest(record)) return stageChanged("expectedStageDigest", "the graph changed since it was read");
       if (body.action === "override-stage") {
         if (ended) return json({ error: "pipeline is closed or completed" }, 409);
         const target = record.stages.find((entry) => entry.id === body.stageId);
         if (!target) return json({ error: "stage not found" }, 404);
-        if (body.applyNow !== true && (record.runs.find((entry) => entry.stageId === target.id)?.attempts.length ?? 0) > 0) return json({ error: "stage has already started" }, 409);
         if (body.expectedStageDigest !== undefined && fixtureStageDigest(target) !== body.expectedStageDigest) return stageChanged("expectedStageDigest", "the stage changed since it was read; read it again before overriding it");
         if (typeof body.prompt === "string") target.prompt = body.prompt;
         /* A waiting stage's role and runtime, as the placeholder pane sends them. */
@@ -4845,8 +4868,8 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           const roleRef = body.role as { roleId?: string } | null | undefined;
           if (roleRef?.roleId) { target.role = roleRef as typeof target.role; target.effectiveRole = { ...target.effectiveRole, roleId: roleRef.roleId } as typeof target.effectiveRole; }
           if (typeof body.engine === "string") { target.engine = body.engine as typeof target.engine; target.effectiveRole = { ...target.effectiveRole, engine: body.engine as typeof target.effectiveRole.engine }; }
-          if (typeof body.model === "string") target.effectiveRole = { ...target.effectiveRole, model: body.model };
-          if (typeof body.effort === "string") target.effectiveRole = { ...target.effectiveRole, effort: body.effort };
+          if (typeof body.model === "string" || body.model === null) target.effectiveRole = { ...target.effectiveRole, model: body.model };
+          if (typeof body.effort === "string" || body.effort === null) target.effectiveRole = { ...target.effectiveRole, effort: body.effort };
         }
         if (body.applyNow === true) {
           const live = record.runs.find(entry => entry.stageId === target.id)?.attempts.at(-1);
@@ -4865,6 +4888,20 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           if (requested) target.account = requested;
           else delete target.account;
         }
+      } else if (body.action === "set-edge") {
+        const target = record.stages.find(stage => stage.id === body.stageId);
+        if (ended || !target) return json({ error: "stage unavailable" }, 409);
+        if (body.expectedStageDigest !== fixtureStageDigest(target)) return stageChanged("expectedStageDigest", "stage changed");
+        if (body.edge === "pass") {
+          if (passEdgeTaken(record, target.id)) return json({ error: "pass edge frozen" }, 409);
+          target.next = body.to as string | null;
+        } else target.onFail = body.to ? { to: String(body.to), maxRounds: Number(body.maxRounds ?? 3), ...(body.onExhausted ? { onExhausted: body.onExhausted as "advance" } : {}) } : null;
+      } else if (body.action === "remove-stage" || body.action === "reorder-stage") {
+        if (record.state !== "draft") return json({ error: "draft required" }, 409);
+        const index = record.stages.findIndex(stage => stage.id === body.stageId);
+        const [moved] = record.stages.splice(index, 1);
+        if (body.action === "reorder-stage") record.stages.splice(Number(body.toIndex), 0, moved!);
+        else for (const stage of record.stages) { if (stage.next === moved!.id) stage.next = moved!.next; if (stage.onFail?.to === moved!.id) stage.onFail = null; }
       } else if (body.action === "pause") {
         if (record.state === "draft") return json({ error: "draft pipelines can only be started, edited, or deleted" }, 409);
         if (!ended && record.state !== "paused") {
@@ -4904,11 +4941,12 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       } else if (body.action === "add-stage") {
         const stage = body.stage as Pipeline["stages"][number];
         const after = record.stages.find((entry) => entry.id === body.after);
-        if (record.state !== "draft" || !after || !stage) return json({ error: "unsupported in the evidence fixture" }, 400);
-        const tail = record.stages.find((entry) => entry.id === after.id)!;
+        if (ended || !stage || (body.after !== undefined && !after)) return json({ error: "unsupported in the evidence fixture" }, 400);
+        if (after && passEdgeTaken(record, after.id)) return json({ error: "the pass edge is frozen" }, 409);
+        const tail = after ?? record.stages.at(-1)!;
         const roleId = (stage.role as { roleId: string } | undefined)?.roleId ?? "builder";
-        record.stages.push({ ...stage, next: tail.next ?? null, onFail: null, effectiveRole: { ...tail.effectiveRole, roleId } } as Pipeline["stages"][number]);
-        tail.next = stage.id;
+        record.stages.push({ ...stage, next: after ? tail.next ?? null : stage.next ?? null, onFail: null, effectiveRole: { ...tail.effectiveRole, roleId } } as Pipeline["stages"][number]);
+        if (after) tail.next = stage.id;
       } else {
         return json({ error: "unsupported in the evidence fixture" }, 400);
       }

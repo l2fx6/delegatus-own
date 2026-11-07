@@ -21,7 +21,7 @@ import { taskChipTitle } from "@/lib/selection/selectedContext";
 import { latestAttempt, stageAttemptPlace, stageCardLabel, stageCardLabelParts, stageLabelTitle } from "@/components/pipelines/pipelineModel";
 import { PipelineBlock } from "@/components/pipelines/PipelineBlock";
 import type { ConversationDrafts } from "@/components/pipelines/conversationDraftClient";
-import { conversationDraftLane, DraftStartButton, DraftStartNote } from "@/components/pipelines/DraftStageControls";
+import { DraftStartButton, DraftStartNote } from "@/components/pipelines/DraftStageControls";
 import { conversationRefusalText, useConversationDraftAttempt, useDroppedFocus } from "@/components/pipelines/useConversationDraft";
 import { laneMergeUnsettled } from "@/components/pipelines/pipelineBlockModel";
 import { needLabel } from "@/components/attention/decision";
@@ -551,10 +551,10 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
          pipeline on no task has no card menu, so its lane keeps its own. */
       onMenu={card.task ? undefined : (pipeline, anchor) => props.onPipelineMenu(card.id, pipeline, anchor)}
       onWorkLinks={onWorkLinks}
-      start={props.conversationDrafts && conversationDraftLane(summary.pipeline)
+      start={props.conversationDrafts && summary.pipeline.state === "draft"
         ? <DraftStartButton pipeline={summary.pipeline} title={title} store={props.conversationDrafts} drafts={props.drafts} ports={props.pipelinePorts} variant="board" />
         : undefined}
-      startNote={props.conversationDrafts && conversationDraftLane(summary.pipeline)
+      startNote={props.conversationDrafts && summary.pipeline.state === "draft"
         ? <DraftStartNote pipeline={summary.pipeline} store={props.conversationDrafts} drafts={props.drafts} ports={props.pipelinePorts} variant="board" />
         : undefined}
     />

@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
    entry, the idiom of focusHandoffBus. */
 export interface ForkBoardActions {
   project: string;
+  newPipeline?: () => void;
   newTask?: () => void;
   newAgent?: () => void;
   toggleSeat?: () => void;
@@ -24,10 +25,11 @@ export function useForkBoardActions(actions: ForkBoardActions): void {
     latest.current = actions;
   });
   const { project } = actions;
-  const has = { newTask: Boolean(actions.newTask), newAgent: Boolean(actions.newAgent), toggleSeat: Boolean(actions.toggleSeat) };
+  const has = { newPipeline: Boolean(actions.newPipeline), newTask: Boolean(actions.newTask), newAgent: Boolean(actions.newAgent), toggleSeat: Boolean(actions.toggleSeat) };
   useEffect(() => {
     const entry: ForkBoardActions = {
       project,
+      newPipeline: has.newPipeline ? () => latest.current.newPipeline?.() : undefined,
       newTask: has.newTask ? () => latest.current.newTask?.() : undefined,
       newAgent: has.newAgent ? () => latest.current.newAgent?.() : undefined,
       toggleSeat: has.toggleSeat ? () => latest.current.toggleSeat?.() : undefined,
@@ -36,5 +38,5 @@ export function useForkBoardActions(actions: ForkBoardActions): void {
     return () => {
       if (current === entry) current = null;
     };
-  }, [project, has.newTask, has.newAgent, has.toggleSeat]);
+  }, [project, has.newPipeline, has.newTask, has.newAgent, has.toggleSeat]);
 }

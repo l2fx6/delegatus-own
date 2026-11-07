@@ -3,6 +3,15 @@ import type { Dictionary } from "./core";
 /* Fork strings. Every key starts with `fork.` so it can never shadow an upstream
    key; fork.uk.ts must mirror this key set. See docs/fork/README.md. */
 export const forkEn = {
+  "fork.pipeline.startBlocked": "Save or reload the configuration edits before starting.",
+  "fork.pipeline.new": "New pipeline",
+  "fork.pipeline.changed": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+  "fork.pipeline.unknown": "The save has no confirmed outcome. Check the stored configuration before editing again.",
+  "fork.pipeline.reload": "Reload stored values",
+  "fork.pipeline.reapply": "Reapply my changes",
+  "fork.pipeline.next": "Changes apply to the next attempt. The current attempt keeps its configuration.",
+  "fork.pipeline.unconnected": "Add without a connection",
+  "fork.pipeline.passFrozen": "This pass edge has already been taken and is frozen.",
   "fork.keys.title": "Keyboard shortcuts",
   "fork.keys.menu": "Keyboard shortcuts",
   "fork.keys.lead": "Single keys work outside text fields, dialogs and menus, in the Latin and the Ukrainian layout.",
