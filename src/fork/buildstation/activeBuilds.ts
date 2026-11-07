@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { activeBuilds, loadApiKey, onApiKeyChange } from "./client";
+import { activeBuilds, keyConfigured, onApiKeyChange } from "./client";
 import type { BSBuild, BSBuildStatus } from "./types";
 
 export const ACTIVE_POLL_MS = 30_000;
@@ -121,7 +121,7 @@ export function createActiveBuildsPoller(deps: PollerDeps) {
 
 export const activeBuildsPoller = createActiveBuildsPoller({
   fetchActive: activeBuilds,
-  hasKey: () => Boolean(loadApiKey()),
+  hasKey: keyConfigured,
   clock: realClock,
   intervalMs: ACTIVE_POLL_MS,
   onKeyChange: onApiKeyChange,

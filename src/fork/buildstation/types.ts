@@ -62,3 +62,6 @@ export interface BSBuild {
   appVersion?: string;
   bundleVersionCode?: number;
 }
+
+/** What BuildStation said about an API key: accepted, refused (401/403), or no answer that tells. */
+export type KeyCheck = "valid" | "rejected" | "unreachable";

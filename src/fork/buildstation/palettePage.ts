@@ -1,7 +1,7 @@
 import type { MessageKey } from "@/lib/i18n/core";
 
 import type { ChooseResult, PalettePage, PageView } from "../palette/pages";
-import { listBuilds, listPresets, listProjects, loadApiKey, onApiKeyChange } from "./client";
+import { keyConfigured, keyGeneration, listBuilds, listPresets, listProjects, onApiKeyChange } from "./client";
 import { BUILDSTATION_PAGE, buildStationItems, buildStationNotices, type BuildStationPayload, type BuildStationView, type Loadable } from "./paletteItems";
 import { runPresetBuild } from "./runPreset";
 import type { BSBuild, BSPreset, BSProject } from "./types";
@@ -66,19 +66,18 @@ export const buildStationPage: PalettePage<BuildStationPageState> = {
   id: BUILDSTATION_PAGE,
   title: (t) => t("fork.buildstation.title"),
   keywords: ["fork.buildstation.builds"] satisfies MessageKey[],
-  available: () => Boolean(loadApiKey()),
+  available: keyConfigured,
   subscribeAvailability: onApiKeyChange,
   enter() {
-    let key = loadApiKey();
+    let seen = keyGeneration();
     const reload = () => {
       ++round;
       set(initial());
-      if (key) loadProjects();
+      if (keyConfigured()) loadProjects();
     };
     const off = onApiKeyChange(() => {
-      const next = loadApiKey();
-      if (next === key) return;
-      key = next;
+      if (keyGeneration() === seen) return;
+      seen = keyGeneration();
       reload();
     });
     reload();
