@@ -8,7 +8,7 @@ import type { OperatorDecisionView } from "@/lib/prototypeReview/types";
 
 const dom = new Window({ url: "http://localhost/", width: 1502, height: 806 });
 installActEnv();
-Object.assign(globalThis, {
+const OVERRIDES: Record<string, unknown> = {
   window: dom, document: dom.document, navigator: dom.navigator,
   Node: dom.Node, Element: dom.Element, HTMLElement: dom.HTMLElement, HTMLInputElement: dom.HTMLInputElement, HTMLTextAreaElement: dom.HTMLTextAreaElement,
   MouseEvent: dom.MouseEvent, Event: dom.Event, CustomEvent: dom.CustomEvent, KeyboardEvent: dom.KeyboardEvent, MutationObserver: dom.MutationObserver,
@@ -16,7 +16,8 @@ Object.assign(globalThis, {
   matchMedia: (q: string) => ({ matches: false, media: String(q), onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; } }),
   requestAnimationFrame: (run: FrameRequestCallback) => setTimeout(() => run(0), 0),
   cancelAnimationFrame: (id: number) => clearTimeout(id),
-});
+};
+for (const key of Object.keys(OVERRIDES)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: OVERRIDES[key] });
 
 const { ForkKeysHost } = await import("./ForkKeysHost");
 const { DecisionList } = await import("@/components/decisions/DecisionColumn");

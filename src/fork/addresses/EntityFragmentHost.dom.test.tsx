@@ -8,14 +8,12 @@ import { installActEnv } from "@/test-helpers/actEnv";
 
 const dom = new Window({ url: "http://localhost/", width: 800, height: 600 });
 installActEnv();
-const G = globalThis as Record<string, unknown>;
 const OVERRIDES: Record<string, unknown> = {
   window: dom, document: dom.document, location: dom.location, history: dom.history, MutationObserver: dom.MutationObserver, localStorage: dom.localStorage, sessionStorage: dom.sessionStorage,
 };
-const HAS: Record<string, boolean> = {};
-const SAVED: Record<string, unknown> = {};
-beforeAll(() => { for (const key of Object.keys(OVERRIDES)) { HAS[key] = key in G; SAVED[key] = G[key]; G[key] = OVERRIDES[key]; } });
-afterAll(() => { for (const key of Object.keys(OVERRIDES)) { if (HAS[key]) G[key] = SAVED[key]; else delete G[key]; } });
+const SAVED = new Map<string, PropertyDescriptor | undefined>();
+beforeAll(() => { for (const key of Object.keys(OVERRIDES)) { SAVED.set(key, Object.getOwnPropertyDescriptor(globalThis, key)); Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: OVERRIDES[key] }); } });
+afterAll(() => { for (const [key, descriptor] of SAVED) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key); } });
 
 const { EntityFragmentHost } = await import("./EntityFragmentHost");
 type Props = Parameters<typeof EntityFragmentHost>[0];
