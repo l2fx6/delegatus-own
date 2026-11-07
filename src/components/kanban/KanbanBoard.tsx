@@ -2843,15 +2843,10 @@ export function KanbanBoard(props: KanbanBoardProps) {
   if (composingTask) readingStatuses.add("inbox");
   const wideShelf = widthControls ? wideColumns.wide : null;
   /* A column holding no cards at all folds to a strip beside the columns (never
-     in tabs), unless it holds the wide share; a search never folds one. */
+     in tabs), unless it holds the wide share; a search never folds one.
+     Fork: disabled — empty columns keep their shelf width so the board layout
+     stays stable and columns never jump between 48 px strips and full width. */
   const stripStatuses = new Set<TaskStatus>();
-  if (mode !== "tabs") {
-    for (const status of KANBAN_STATUSES) {
-      if (status === (wideShelf ?? "assigned") || readingStatuses.has(status)) continue;
-      if (model.columns[status].cards.length || (status === "inbox" && (model.unlinked.some((card) => !(holdsOnlyDrafts(card) && card.status === "assigned")) || composingTask))) continue;
-      stripStatuses.add(status);
-    }
-  }
   const columnTracks = kanbanColumnTracks(mode, { overview: Boolean(props.overview), wide: wideShelf, reading: readingStatuses, agents: agentStatuses, strips: stripStatuses });
   const boardStyle = columnTracks ? (columnTracks as CSSProperties) : undefined;
   /* The mouse resting in a narrow column widens it, never over a pin and never
