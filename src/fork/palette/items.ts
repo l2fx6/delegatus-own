@@ -13,9 +13,11 @@ import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 
 import { oldestDecision } from "../keys/waiting";
 import { score } from "./fuzzy";
+import type { PageEntry } from "./pages";
 
 export type PaletteKind = "overview" | "project" | "task" | "agent" | "decision" | "waiting" | "action" | "setting";
-export type PaletteMode = "all" | "settings";
+/** `page:<id>` is a page a fork module registered (./pages.ts), reached by its action row. */
+export type PaletteMode = "all" | "settings" | `page:${string}`;
 
 /** Everything a row can do, as data: the host runs it, so this module stays pure. */
 export type PaletteRun =
@@ -26,7 +28,11 @@ export type PaletteRun =
   | { type: "entry"; entry: MobileAttentionEntry }
   | { type: "command"; id: PaletteCommand }
   | { type: "settings"; page: "settings" | "target"; target?: SettingsTarget }
-  | { type: "search" };
+  | { type: "search" }
+  /** Opens a registered page (./pages.ts); the palette stays open. */
+  | { type: "openPage"; page: string }
+  /** A row of a registered page: the page decides what choosing and running it do. */
+  | { type: "page"; page: string; payload: unknown };
 
 export type PaletteCommand =
   | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "oldestDecision" | "focus" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
@@ -66,6 +72,8 @@ export interface PaletteInput {
   panelOpen: boolean;
   /** Focus mode is on (src/fork/layout/focusMode.ts); absent counts as off. */
   focusActive?: boolean;
+  /** The action rows of the pages that are available now (pageEntries in ./pages.ts); absent counts as none. */
+  pages?: readonly PageEntry[];
   board: { project: string; newTask: boolean; newAgent: boolean; toggleSeat: boolean } | null;
 }
 
@@ -199,6 +207,9 @@ function actionItems(input: PaletteInput, t: TFunction): PaletteItem[] {
   rows.push(action("guide", "guide", t("onboarding.menu.guide"), ["onboarding.menu.guide"]));
   rows.push(action("walk", "walk", t("onboarding.menu.walk"), ["onboarding.menu.walk"]));
   rows.push(action("keys", "keys", t("fork.keys.title"), ["fork.keys.title"], "?"));
+  for (const page of input.pages ?? []) {
+    rows.push({ id: `action:page:${page.id}`, kind: "action", label: page.label, haystacks: page.haystacks, run: { type: "openPage", page: page.id } });
+  }
   return rows;
 }
 
@@ -288,7 +299,7 @@ function taskItems(input: PaletteInput, t: TFunction, label: Labeler): PaletteIt
 }
 
 /** The rows of the palette, in the order an empty query shows them: tasks last, because they are the unbounded kind. */
-export function paletteItems(input: PaletteInput, t: TFunction, mode: PaletteMode = "all"): PaletteItem[] {
+export function paletteItems(input: PaletteInput, t: TFunction, mode: "all" | "settings" = "all"): PaletteItem[] {
   if (mode === "settings") return settingItems(input, t);
   const label = labeler(input);
   return [
@@ -313,12 +324,12 @@ export function searchItem(query: string, t: TFunction): PaletteItem {
   };
 }
 
-/** The rows for a query: every kind's word counts, so «task» or «задача» lists tasks. */
-export function filterItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
+/** The rows for a query: every kind's word counts, so «task» or «задача» lists tasks; a page's rows turn that off, as its chips do not show the word. */
+export function filterItems(items: readonly PaletteItem[], query: string, kindWords = true): PaletteItem[] {
   if (!query.trim()) return [...items];
   const ranked: Array<{ item: PaletteItem; score: number; index: number }> = [];
   items.forEach((item, index) => {
-    const value = score(query, [...item.haystacks, ...both(KIND_KEY[item.kind])]);
+    const value = score(query, kindWords ? [...item.haystacks, ...both(KIND_KEY[item.kind])] : item.haystacks);
     if (value !== null) ranked.push({ item, score: value, index });
   });
   ranked.sort((a, b) => b.score - a.score || KIND_ORDER.indexOf(a.item.kind) - KIND_ORDER.indexOf(b.item.kind) || a.index - b.index);

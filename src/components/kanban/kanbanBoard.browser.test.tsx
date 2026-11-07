@@ -44587,3 +44587,223 @@ describe("fork addresses: task and pipeline links, Back from an agent window, Ac
     } finally { await browser.close(); server.stop(); }
   }, 1_800_000);
 });
+
+
+describe("BuildStation optional contributions", () => {
+  browserTest("badge count, stale data and settings fit in both languages and themes", async () => {
+    const out = path.resolve(".artifacts/buildstation");
+    fs.mkdirSync(out, { recursive: true });
+    let mode: "active" | "zero" | "failed" = "active";
+    let paletteMode: "ready" | "loading" | "empty" | "error" = "ready";
+    let triggerFails = false;
+    const held: (() => void)[] = [];
+    const posts: { method: string; path: string; body: unknown; limit: string | null }[] = [];
+    const project = { id: "p1", name: "Sand Fall", slug: "sand-fall", repoName: "sand-fall" };
+    const preset = { id: "s1", name: "Nightly", settings: { platform: "android", branch: "main" } };
+    const builds = Array.from({ length: 20 }, (_, i) => ({ id: `b${20 - i}`, projectId: "p1", buildNumber: 20 - i,
+      status: i === 0 ? "running" : "success", platform: "android", branch: "main", createdAt: "2026-11-07T10:00:00Z" }));
+    const answer = async (data: unknown) => {
+      if (paletteMode === "loading") await new Promise<void>(resolve => held.push(resolve));
+      return paletteMode === "error" ? Response.json({ error: "Unavailable" }, { status: 503 })
+        : Response.json({ data: paletteMode === "empty" ? [] : data });
+    };
+    const release = (next: typeof paletteMode) => { paletteMode = next; for (const resolve of held.splice(0)) resolve(); };
+    const server = await serveEvidenceFixture(out, undefined, {
+      "/api/buildstation-fixture/api/projects": () => answer(Array.from({ length: 20 }, (_, i) => i === 0 ? project : { ...project, id: `p${i + 1}`, name: `Project ${i + 1}` })),
+      "/api/buildstation-fixture/api/projects/p1/presets": () => answer([preset]),
+      "/api/buildstation-fixture/api/projects/p1/builds": (request: Request) => {
+        posts.push({ method: request.method, path: new URL(request.url).pathname.replace("/api/buildstation-fixture", ""), body: null, limit: new URL(request.url).searchParams.get("limit") });
+        return answer(builds);
+      },
+      "/api/buildstation-fixture/api/projects/p1/presets/s1/trigger": async (request: Request) => {
+        posts.push({ method: request.method, path: new URL(request.url).pathname.replace("/api/buildstation-fixture", ""), body: await request.json(), limit: null });
+        return triggerFails ? Response.json({ error: "Unavailable" }, { status: 503 }) : Response.json({ data: { ...builds[0], buildNumber: 21, status: "queued" } });
+      },
+      "/api/buildstation-fixture/api/builds": () => mode === "failed"
+        ? Response.json({ error: "Unavailable" }, { status: 503 })
+        : Response.json({ data: mode === "zero" ? [] : [{ id: "build-a", status: "running" }, { id: "build-b", status: "queued" }] }),
+    });
+    const browser = await chromium.launch(LAUNCH);
+    const readings = [];
+    try {
+      for (const [width, height] of [[1000, 700], [1502, 806]]) for (const locale of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+        mode = "active"; release("ready"); triggerFails = false; posts.length = 0;
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=buildstation`, { width, height: 806 }, theme, locale);
+        try {
+          const badge = page.locator("[data-fork-buildstation-badge]");
+          const changeKey = async (enabled: boolean) => page.evaluate((enabled) => {
+            if (enabled) localStorage.setItem("fork-buildstation-api-key", "fixture");
+            else localStorage.removeItem("fork-buildstation-api-key");
+            window.dispatchEvent(new Event("fork-buildstation-key"));
+          }, enabled);
+          await page.locator("[data-rail-menu-settings]").click();
+          await page.locator("[data-fork-buildstation]").waitFor();
+          expect(await badge.count()).toBe(0);
+          await changeKey(true);
+          await badge.waitFor();
+          await page.reload();
+          await page.locator("[data-rail-menu-settings]").click();
+          await badge.waitFor();
+          expect(await badge.innerText()).toBe("2");
+          mode = "failed";
+          await changeKey(true);
+          await page.locator("[data-fork-buildstation-badge][data-stale]").waitFor();
+          expect(await badge.innerText()).toBe("2");
+          expect(await badge.getAttribute("title")).toContain(translate(locale, "fork.buildstation.activeBuildsStale"));
+          await page.locator("[data-buildstation-toast]").click();
+          await page.locator("[data-task-toasts]").waitFor();
+          const geometry = await page.locator("[data-fork-buildstation]").evaluate(row => {
+            const box = row.getBoundingClientRect();
+            const toast = document.querySelector("[data-task-toasts]")!.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(row);
+            const rects = [...range.getClientRects()];
+            return { scrollHeight: row.scrollHeight, clientHeight: row.clientHeight,
+              first: row.textContent, last: row.textContent,
+              fits: rects.every(r => r.left >= box.left - 1 && r.right <= box.right + 1),
+              overlap: rects.some(r => r.left < toast.right && r.right > toast.left && r.top < toast.bottom && r.bottom > toast.top) };
+          });
+          expect(geometry.fits).toBe(true);
+          expect(geometry.overlap).toBe(false);
+          await page.screenshot({ path: path.join(out, `${width}-${locale}-${theme}.png`) });
+          mode = "zero";
+          await changeKey(true);
+          await badge.waitFor({ state: "detached" });
+          mode = "active";
+          await changeKey(true);
+          await badge.waitFor();
+          await changeKey(false);
+          await badge.waitFor({ state: "detached" });
+          await page.setViewportSize({ width, height });
+          const frames: unknown[] = [];
+          const field = page.locator("[data-palette-input]");
+          const entry = page.locator('[data-palette-id="action:page:buildstation"]');
+          const openPalette = async () => {
+            await page.locator("[data-buildstation-toast]").focus();
+            await page.keyboard.press("k");
+            await field.waitFor();
+          };
+          const capture = async (state: string, edge: "top" | "bottom" = "top") => {
+            if (await page.locator("[data-task-toasts]").count() === 0) {
+              await page.locator("[data-buildstation-toast]").evaluate((el: HTMLButtonElement) => el.click());
+              await page.locator("[data-task-toasts]").waitFor();
+            }
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            const measured = await page.evaluate((edge) => {
+              const dialog = document.querySelector<HTMLElement>("[data-fork-palette]");
+              const list = document.querySelector<HTMLElement>("[data-palette-list]");
+              const toasts = [...document.querySelectorAll("[data-task-toasts] > *")].map(el => el.getBoundingClientRect());
+              const box = dialog?.getBoundingClientRect();
+              const edges = () => {
+                const bounds = list!.getBoundingClientRect();
+                const visible = [...list!.querySelectorAll<HTMLElement>("[data-palette-id], [data-palette-notice]")].filter(el => {
+                  const r = el.getBoundingClientRect(); return r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
+                });
+                return { first: visible[0]?.textContent, last: visible.at(-1)?.textContent };
+              };
+              let scroll = null;
+              if (list) {
+                list.scrollTop = 0; const top = edges();
+                list.scrollTop = list.scrollHeight; const bottom = edges();
+                scroll = { scrollHeight: list.scrollHeight, clientHeight: list.clientHeight, top, bottom };
+                list.scrollTop = edge === "bottom" ? list.scrollHeight : 0;
+              }
+              const nodes = [...document.querySelectorAll<HTMLElement>("[data-fork-palette] span, [data-task-toasts] span")];
+              const textRects = nodes.flatMap(el => {
+                const r = document.createRange(); r.selectNodeContents(el);
+                return [...r.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0).map(rect => ({ rect, el }));
+              });
+              const inScroll = (rect: DOMRect, el: Element) => !list?.contains(el) || (rect.top >= list.getBoundingClientRect().top - 1 && rect.bottom <= list.getBoundingClientRect().bottom + 1);
+              const input = document.querySelector<HTMLInputElement>("[data-palette-input]");
+              const canvas = document.createElement("canvas").getContext("2d")!;
+              if (input) canvas.font = getComputedStyle(input).font;
+              const rowLabels = [...document.querySelectorAll<HTMLElement>("[data-palette-id] > span:first-of-type")];
+              return { labelColumns: [...new Set(rowLabels.map(el => el.getBoundingClientRect().left))],
+                labelFonts: [...new Set(rowLabels.map(el => `${getComputedStyle(el).fontSize} ${getComputedStyle(el).fontFamily}`))],
+                placeholderFits: !input || canvas.measureText(input.placeholder).width <= input.clientWidth,
+                textWhole: textRects.filter(({ rect, el }) => inScroll(rect, el)).every(({ rect, el }) => {
+                  const bounds = el.getBoundingClientRect(); return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+                }),
+                text: dialog?.textContent ?? null, placeholder: document.querySelector<HTMLInputElement>("[data-palette-input]")?.placeholder,
+                focused: document.activeElement?.hasAttribute("data-palette-input") ?? false,
+                fits: !box || (box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight),
+                textFits: textRects.filter(({ rect, el }) => inScroll(rect, el)).every(({ rect }) => rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight),
+                toastOverlap: textRects.some(({ rect, el }) => !el.closest("[data-task-toasts]") && inScroll(rect, el) && toasts.some(t => rect.left < t.right && rect.right > t.left && rect.top < t.bottom && rect.bottom > t.top)),
+                toast: document.querySelector("[data-task-toasts]")?.textContent, scroll };
+            }, edge);
+            const frame = `${width}-${locale}-${theme}-${String(frames.length).padStart(2, "0")}-${state}.png`;
+            await page.screenshot({ path: path.join(out, frame) });
+            frames.push({ state, frame, ...measured });
+            expect(measured.fits).toBe(true); expect(measured.textFits).toBe(true); expect(measured.textWhole).toBe(true); expect(measured.placeholderFits).toBe(true); expect(measured.toastOverlap).toBe(false);
+          };
+          const fill = async (query: string, state: string) => { await field.fill(query); await capture(state); };
+          const enterPage = async () => { await openPalette(); await fill("buildstation", "entry"); await entry.click(); };
+          const notices = page.locator("[data-palette-notice]");
+          const projectRow = page.locator('[data-palette-id="bs:project:p1"]');
+          const presetRow = page.locator('[data-palette-id="bs:preset:s1"]');
+          await openPalette();
+          await fill("buildstation", "no-key");
+          expect(await entry.count()).toBe(0);
+          await changeKey(true);
+          await entry.waitFor();
+          await capture("entry-saved");
+          release("loading"); await entry.click();
+          await notices.waitFor(); await capture("projects-loading");
+          release("error"); await page.locator('[data-palette-notice="projects-error"]').waitFor(); await capture("projects-error");
+          await field.press("Escape");
+          release("empty"); await enterPage();
+          await page.locator('[data-palette-notice="projects-empty"]').waitFor(); await capture("projects-empty");
+          await field.press("Escape");
+          release("ready"); await enterPage(); await projectRow.waitFor();
+          await capture("projects");
+          release("loading"); await projectRow.click();
+          await page.locator('[data-palette-notice="builds-loading"]').waitFor(); await capture("project-loading");
+          release("error"); await page.locator('[data-palette-notice="builds-error"]').waitFor(); await capture("project-error");
+          await field.press("Backspace"); await projectRow.waitFor();
+          release("empty"); await projectRow.click();
+          await page.locator('[data-palette-notice="builds-empty"]').waitFor(); await capture("project-empty");
+          await field.press("Backspace"); await projectRow.waitFor();
+          release("ready"); await projectRow.click(); await presetRow.waitFor();
+          await capture("project-builds");
+          expect(await page.locator('[data-palette-id^="bs:build:"]').count()).toBe(20);
+          await field.press("End");
+          await page.waitForFunction(() => document.querySelector('[data-palette-id="bs:build:b1"]')?.getAttribute("aria-selected") === "true");
+          await capture("builds-bottom", "bottom");
+          await field.press("Home");
+          await presetRow.click();
+          await page.locator("[data-fork-palette]").waitFor({ state: "detached" });
+          await page.waitForFunction(text => document.querySelector("[data-task-toasts]")?.textContent?.includes(text), translate(locale, "fork.buildstation.buildTriggeredDetail", { number: 21, preset: "Nightly" }));
+          await capture("trigger-success");
+          expect(posts.some(post => post.method === "POST" && JSON.stringify(post.body) === "{}")).toBe(true);
+          expect(posts.filter(post => post.method === "GET").every(post => post.limit === "20")).toBe(true);
+          await enterPage(); await projectRow.click(); await presetRow.waitFor(); await capture("builds-with-toast");
+          await field.press("Tab");
+          expect(await page.evaluate(() => Boolean(document.activeElement?.closest("[data-fork-palette]")))).toBe(true);
+          await page.keyboard.press("Shift+Tab");
+          expect(await page.evaluate(() => Boolean(document.activeElement?.closest("[data-fork-palette]")))).toBe(true);
+          await field.focus();
+          await fill("k", "keyboard-isolated");
+          expect(await page.locator("[data-fork-palette]").count()).toBe(1);
+          expect(await page.locator("[data-buildstation-rail]").getAttribute("data-buildstation-rail")).toBe("false");
+          await fill("", "query-cleared");
+          triggerFails = true; await presetRow.click();
+          await page.waitForFunction(text => document.querySelector("[data-task-toasts]")?.textContent?.includes(text), translate(locale, "fork.buildstation.triggerFailed", { preset: "Nightly", error: "Unavailable" }));
+          await capture("trigger-failure");
+          await enterPage(); await projectRow.click(); await presetRow.waitFor();
+          await changeKey(false);
+          await page.locator('[data-palette-mode="page:buildstation"]').waitFor({ state: "detached" });
+          expect(await page.locator('[data-palette-id^="bs:"]').count()).toBe(0);
+          await fill("buildstation", "open-page-key-removed");
+          expect(await entry.count()).toBe(0);
+          await field.press("Escape");
+          expect(await page.locator("[data-buildstation-toast]").evaluate(el => el === document.activeElement)).toBe(true);
+          readings.push({ width, height, locale, theme, frames, requests: [...posts], modalKeyboardIsolation: true, typedTriggerSuccess: true, typedTriggerFailure: true });
+          expect(pageErrors).toEqual([]);
+          readings.push({ width, locale, theme, count: 2, stale: true, zeroHidden: true, noKeyHidden: true, ...geometry });
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/fork", { recursive: true });
+      const sources = ["src/components/kanban/kanbanBoard.browser.test.tsx", "src/fork/palette/CommandPalette.tsx", "src/fork/palette/pages.ts", "src/fork/buildstation/palettePage.ts", "src/fork/buildstation/paletteItems.ts", "src/fork/buildstation/runPreset.ts", "src/fork/buildstation/client.ts", "src/lib/i18n/fork.en.ts", "src/lib/i18n/fork.uk.ts", "src/fork/buildstation/bootstrap.ts", "src/fork/buildstation/BuildStationBadge.tsx", "src/components/headerMenu/HeaderMenu.tsx", "src/fork/slots/settings.tsx", "src/fork/buildstation/activeBuilds.ts", "src/fork/buildstation/BuildStationRow.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx"];
+      fs.writeFileSync("evidence/fork/buildstation.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx", revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(), frameDirectory: ".artifacts/buildstation", command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'BuildStation optional contributions'", sources: Object.fromEntries(sources.map(source => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")])), readings }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 300_000);
+});

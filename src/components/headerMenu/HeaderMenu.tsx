@@ -10,7 +10,7 @@ import { AccessQrButton } from "@/components/AccessQrButton";
 import { ClientNavLink } from "@/fork/addresses/clientNav";
 import { FORK_HELP_ROW_COUNT, ForkKeysHelpRow, openForkKeysHelp } from "@/fork/keys/ForkKeysHost";
 import { EnterNewlineRow, FORK_SETTINGS_ROW_COUNT } from "@/fork/prefs/EnterNewlineRow";
-import { BuildStationRow, FORK_BUILDSTATION_ROW_COUNT } from "@/fork/buildstation/BuildStationRow";
+import { useSettingsContributions } from "@/fork/slots/settings";
 import { activityMobileMenuEntry } from "@/components/activity/menuEntry";
 import { openExternalRelaySettings } from "@/components/externalRelay/openExternalRelaySettings";
 import { KeepAwakeMenuRow, useKeepAwake } from "@/components/KeepAwakeControl";
@@ -40,6 +40,11 @@ import type { KeyId } from "@/lib/keys/shared";
 import { WorkerLimitSettingsRow } from "@/components/orchestrator/WorkerLimitChip";
 
 import { HEADER_LAYOUTS, type HeaderItem } from "./headerMenuModel";
+
+// Optional module mount: remove this block when removing the module directory.
+if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_BUILDSTATION !== "disabled") {
+  void import("@/fork/buildstation/bootstrap").then(({ registerBuildStation }) => registerBuildStation());
+}
 
 /* The app header's ⋯ (docs/design/header-menu.md): variant 2's row of icon
    cells for the three places opened most, and variant 3's rows under it.
@@ -159,6 +164,7 @@ function StopAllRow() {
 
 /** The desktop panel's contents; the trigger and the dismissal stay with the rail's header. */
 export function HeaderMenuPanel({ project, onClose }: { project: string | null; onClose: () => void }) {
+  const contributions = useSettingsContributions();
   const { t, locale } = useLocale();
   /* A place that asked for a key opened this menu on «Keys» at that key. */
   const [view, setView] = useState<View>(() => pendingKeys() ? "keys" : "rest");
@@ -274,7 +280,7 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
             {backRow(t("headerMenu.settings"))}
             {settingsItems.map(settingsRow)}
             <EnterNewlineRow variant="menu" />
-            <BuildStationRow variant="menu" />
+            {contributions.map(({ id, Component }) => <Component key={id} variant="menu" />)}
           </div>
         ) : view === "memory" ? (
           <div data-header-menu-page="memory">
@@ -314,7 +320,7 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
             <button type="button" data-rail-menu-settings="" className={`${ROW} ${project ? "py-1" : ""}`} onClick={() => open("settings")}>
               <Icon icon={Settings} />
               {project ? <TwoLines title={t("headerMenu.settings")} state={<MemoryStateWord short />} /> : <Title>{t("headerMenu.settings")}</Title>}
-              <Count n={settingsItems.length + FORK_SETTINGS_ROW_COUNT + FORK_BUILDSTATION_ROW_COUNT} />
+              <Count n={settingsItems.length + FORK_SETTINGS_ROW_COUNT + contributions.length} />
               <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
             </button>
             {/* #1876: the setup guide; #2166: the interface walk. */}

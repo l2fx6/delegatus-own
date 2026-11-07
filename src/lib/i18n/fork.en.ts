@@ -144,4 +144,13 @@ export const forkEn = {
   "fork.buildstation.buildCancelled": "Build cancelled",
   "fork.telegram.boardScreenshot": "Project board at report time",
   "fork.telegram.mediaFailed": "The text report was sent, but its board screenshot could not be attached",
+  "fork.buildstation.loadFailed": "Could not load from BuildStation: {error}",
+  "fork.buildstation.buildTriggeredDetail": "Build #{number} started: {preset}",
+  "fork.buildstation.triggerFailed": "Could not start {preset}: {error}",
+  "fork.buildstation.placeholderProjects": "Find a BuildStation project…",
+  "fork.buildstation.placeholderProject": "Find a preset or a build…",
+  "fork.buildstation.legend": "↑↓ move · ↩ open or start · ⌫ back · Esc close",
+  "fork.buildstation.running": { one: "{count} running", other: "{count} running" },
+  "fork.buildstation.activeBuilds": { one: "{count} active BuildStation build", other: "{count} active BuildStation builds" },
+  "fork.buildstation.activeBuildsStale": "BuildStation did not answer; the count may be out of date",
 } satisfies Dictionary;

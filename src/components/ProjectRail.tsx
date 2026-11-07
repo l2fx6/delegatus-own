@@ -36,6 +36,7 @@ import { PushBell } from "./PushBell";
 import { ResourcesFooter } from "./ResourcesFooter";
 import { Z } from "@/components/layers";
 import { requestFilesRefresh } from "@/lib/filesEvents";
+import { RailHeaderWidgets } from "@/fork/slots/railHeader";
 
 /**
  * Asks the rail to open the create-project form it already owns (issue #1162).
@@ -331,6 +332,7 @@ export function ProjectRail({ files, projectCatalog, projectDisplayNames = {}, p
                 <span className="min-w-0 truncate" data-rail-brand="">{PRODUCT_NAME}</span>
               )}
             </span>
+            <RailHeaderWidgets />
             {onHide ? (
               <button
                 type="button"
