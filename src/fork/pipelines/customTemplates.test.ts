@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach } from "bun:test";
-import { loadCustomTemplates, saveCustomTemplate, deleteCustomTemplate, generateTemplateId, stagesFromPipeline, type CustomTemplate } from "./customTemplates";
+import { loadCustomTemplates, saveCustomTemplate, deleteCustomTemplate, generateTemplateId, stagesFromPipeline, exportCustomTemplatesJSON, importCustomTemplatesJSON, type CustomTemplate } from "./customTemplates";
 
 // Minimal localStorage stub
 const store = new Map<string, string>();
@@ -70,6 +70,36 @@ describe("customTemplates", () => {
     const a = generateTemplateId();
     const b = generateTemplateId();
     expect(a).not.toBe(b);
+  });
+
+  test("exportCustomTemplatesJSON serializes all templates", () => {
+    saveCustomTemplate(template({ name: "A" }));
+    saveCustomTemplate(template({ name: "B" }));
+    const json = exportCustomTemplatesJSON();
+    const parsed = JSON.parse(json);
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0].name).toBe("A");
+    expect(parsed[1].name).toBe("B");
+  });
+
+  test("importCustomTemplatesJSON merges templates by id", () => {
+    const t = template({ name: "Existing" });
+    saveCustomTemplate(t);
+    const incoming = [
+      { ...t, name: "Updated" },
+      { id: "new-one", name: "New", stages: [{ kind: "run", roleId: "", access: "read-only", prompt: "p" }], createdAt: new Date().toISOString() },
+    ];
+    const count = importCustomTemplatesJSON(JSON.stringify(incoming));
+    expect(count).toBe(2);
+    const loaded = loadCustomTemplates();
+    expect(loaded).toHaveLength(2);
+    expect(loaded.find((x) => x.id === t.id)!.name).toBe("Updated");
+    expect(loaded.find((x) => x.id === "new-one")!.name).toBe("New");
+  });
+
+  test("importCustomTemplatesJSON rejects non-array and empty", () => {
+    expect(() => importCustomTemplatesJSON("{}")).toThrow("Expected an array");
+    expect(() => importCustomTemplatesJSON('[{"bad": true}]')).toThrow("No valid templates");
   });
 
   test("stagesFromPipeline extracts template stages", () => {

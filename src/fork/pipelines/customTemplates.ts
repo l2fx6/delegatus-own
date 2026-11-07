@@ -58,6 +58,24 @@ export function generateTemplateId(): string {
   return `custom-${Date.now()}-${++counter}`;
 }
 
+/** Serialize all custom templates as a JSON string for download. */
+export function exportCustomTemplatesJSON(): string {
+  return JSON.stringify(loadCustomTemplates(), null, 2);
+}
+
+/** Import templates from a JSON string, merging by id. Returns count of imported templates. */
+export function importCustomTemplatesJSON(json: string): number {
+  const parsed = JSON.parse(json);
+  if (!Array.isArray(parsed)) throw new Error("Expected an array of templates");
+  const valid = parsed.filter(
+    (t: unknown): t is CustomTemplate =>
+      typeof t === "object" && t !== null && "id" in t && "name" in t && "stages" in t && Array.isArray((t as CustomTemplate).stages),
+  );
+  if (valid.length === 0) throw new Error("No valid templates found");
+  for (const template of valid) saveCustomTemplate(template);
+  return valid.length;
+}
+
 /** Extract template stages from a live pipeline's stages. */
 export function stagesFromPipeline(stages: ReadonlyArray<{ kind: PipelineStageKind; role?: { roleId: PipelineRoleId } | null; access?: string; prompt: string }>): CustomTemplateStage[] {
   return stages.map((s) => ({

@@ -111,4 +111,8 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.pipelines.templateName": "Назва шаблону",
   "fork.pipelines.renameTemplate": "Перейменувати шаблон",
   "fork.pipelines.templateSaved": "Шаблон збережено",
+  "fork.pipelines.exportTemplates": "Експорт",
+  "fork.pipelines.importTemplates": "Імпорт",
+  "fork.pipelines.imported": { one: "{count} шаблон імпортовано", few: "{count} шаблони імпортовано", many: "{count} шаблонів імпортовано", other: "{count} шаблонів імпортовано" },
+  "fork.pipelines.importFailed": "Помилка імпорту: {error}",
 };

@@ -111,4 +111,8 @@ export const forkEn = {
   "fork.pipelines.templateName": "Template name",
   "fork.pipelines.renameTemplate": "Rename template",
   "fork.pipelines.templateSaved": "Template saved",
+  "fork.pipelines.exportTemplates": "Export",
+  "fork.pipelines.importTemplates": "Import",
+  "fork.pipelines.imported": { one: "{count} template imported", other: "{count} templates imported" },
+  "fork.pipelines.importFailed": "Import failed: {error}",
 } satisfies Dictionary;
