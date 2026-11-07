@@ -2,13 +2,14 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { saveTasksFile } from "@/lib/tasks/store";
 import { EMPTY_DENY_LIST } from "@/lib/bridge/publicSafe";
 import { contextRequest } from "@/lib/externalRelay/request.fixture";
 import { requestSchema } from "@/lib/externalRelay/protocol";
 import { updateRelayStore, type PairedRelay, type RelayTargetSettings } from "@/lib/externalRelay/store";
 import { persistProjectAliases } from "@/lib/projects/aliases";
 import { resetProjectSettingsForTests, setReportTelegram } from "@/lib/projects/settings";
-import { answerRelayCommand, commandDestinations, commandBoard, productionCommandRuntime, type CommandRuntime } from "./commandHook";
+import { answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, productionCommandRuntime, type CommandRuntime } from "./commandHook";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "telegram-command-tests-"));
 const previousState = process.env.LLV_STATE_DIR;
@@ -17,6 +18,8 @@ let caseRoot: string;
 beforeEach(async () => {
   caseRoot = await fs.mkdtemp(path.join(root, "case-")); process.env.LLV_STATE_DIR = path.join(caseRoot, "state");
   delete process.env.LLV_TELEGRAM_COMMANDS; resetProjectSettingsForTests();
+  // TASKS_FILE is bound at import time; reset only this test process's isolated store.
+  saveTasksFile({ tasks: [], recentCreates: [] });
 });
 afterEach(() => { resetProjectSettingsForTests(); });
 afterAll(async () => {
@@ -49,9 +52,9 @@ function relayRequest(text = "/tasks") {
 function runtime(): CommandRuntime {
   return { destinations: () => [{ project: "fixture", projectName: "Delegatus-own", chat: "-1000000000101", topicId: 2 }],
     board: async () => ({ tasks: [{ id: "a", text: "Implement commands", status: "inbox" }], runningLanes: 1, waitingDecisions: 0, agents: 2 }),
-    deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false };
+    createTask: createCommandTask, deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false };
 }
-test.each(["/tasks", "/status", "/board", "/help"])("paired relay %s answers without an agent", async command => {
+test.each(["/tasks", "/status", "/board", "/help", "/task Fix delivery"])("paired relay %s answers without an agent", async command => {
   updateRelayStore(s => ({ ...s, relays: [relay] }));
   const answer = await answerRelayCommand(relay, target, relayRequest(command), runtime());
   expect(answer?.action).toBe("reply"); expect(answer?.reply_to).toBe("m1"); expect(answer!.text.length).toBeLessThan(2401);
@@ -100,9 +103,9 @@ async function fixture(directory: string, text = "/tasks", mode = "", release?: 
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect(exit, stderr).toBe(0);
-  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
+  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; tasks: Array<{ id: string; project: string; text: string; details?: string; priority?: string; status: string; note?: string }>; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
 }
-for (const command of ["/tasks", "/status", "/board", "/help"]) {
+for (const command of ["/tasks", "/status", "/board", "/help", "/task Fix delivery"]) {
   test.each(["solo-paired", "solo-empty-team", "team-owner"])(`${command} uses the production owner resolver for %s`, async mode => {
     const result = await fixture(caseRoot, command, mode);
     expect(result).toMatchObject({ hook: true, deliveries: 0, pending: 0, reportReplies: "receiving_unavailable" });
@@ -112,7 +115,7 @@ for (const command of ["/tasks", "/status", "/board", "/help"]) {
   test.each(["solo-unpaired", "solo-username-only", "solo-other-member", "team-relay-sender", "team-unlinked", "team-revoked"])(`${command} consumes unauthorized %s messages`, async mode => {
     const result = await fixture(caseRoot, command, mode);
     expect(result).toMatchObject({ hook: true, deliveries: 0, pending: 0 });
-    expect(result.replies).toHaveLength(0);
+    expect(result.replies).toHaveLength(0); expect(result.tasks).toEqual([]);
     expect(result.reportReplies).toBe(["solo-other-member", "team-relay-sender"].includes(mode) ? "receiving_unavailable" : "operator_unlinked");
   });
 }
@@ -131,7 +134,7 @@ test.each(["other-member", "forward", "other-topic", "other-chat", "revoke-read"
   const result = await fixture(caseRoot, "/tasks", mode);
   expect(result.deliveries).toBe(0); expect(result.pending).toBe(0); expect(result.replies).toHaveLength(0);
 });
-for (const command of ["/tasks", "/status", "/board", "/help"]) {
+for (const command of ["/tasks", "/status", "/board", "/help", "/task Fix delivery"]) {
   test.each(["owner", "disabled", "project", "chat", "topic", "posting", "unchanged"])(`${command} rechecks %s authority after bot selection`, async change => {
     const result = await fixture(caseRoot, command, `select-${change}`);
     expect(result.hook).toBe(true); expect(result.selectionChecks).toBeGreaterThan(0);
@@ -167,6 +170,8 @@ test("source-free artifact works and its removal preserves ordinary bot handling
   }
   await fs.symlink(path.join(repo, "node_modules"), path.join(release, "node_modules"));
   expect((await fixture(caseRoot, "/tasks", "", release)).replies).toHaveLength(1);
+  const taskCase = await fs.mkdtemp(path.join(root, "release-task-"));
+  expect((await fixture(taskCase, "/task Fix delivery", "", release)).tasks).toMatchObject([{ text: "Fix delivery", status: "inbox" }]);
   await fs.rm(path.join(release, "dist/telegram/commands.mjs"));
   const absent = await fs.mkdtemp(path.join(root, "absent-"));
   const result = await fixture(absent, "/tasks", "", release);
@@ -216,4 +221,135 @@ test.each([false, true])("the real relay runner consumes commands before account
     expect(result && "answer" in result ? result.answer.text : "").toContain("Implement commands");
     expect(select).not.toHaveBeenCalled(); expect(calls).toHaveLength(1);
   } finally { process.chdir(cwd); clock.mockRestore(); select.mockRestore(); Object.assign(productionCommandRuntime, original); await server.close(); }
+});
+
+
+test.each(["", "solo-paired", "team-owner", "task-reply"])("real poller creates an Inbox task for %s", async mode => {
+  const result = await fixture(caseRoot, "/task !high Fix delivery\nKeep receipts", mode);
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.tasks).toEqual([{ id: taskMessageKey("-1000000000101", 20), project: "fixture", text: "Fix delivery",
+    details: mode === "task-reply" ? "Keep receipts\n\nQuoted context" : "Keep receipts", priority: "high", status: "inbox", note: "Created from Telegram" }]);
+  expect(result.replies[0]!.text).toBe("Created in Inbox: Fix delivery");
+});
+test.each(["other-member", "forward", "other-topic", "other-chat"])("real poller refuses task creation for %s", async mode => {
+  const result = await fixture(caseRoot, "/task Fix delivery", mode);
+  expect(result).toMatchObject({ deliveries: 0, pending: 0, tasks: [], replies: [] });
+});
+test.each(["/task", "/task !high", "/task " + "x".repeat(201)])("invalid task input is consumed with usage", async text => {
+  const result = await fixture(caseRoot, text);
+  expect(result).toMatchObject({ deliveries: 0, pending: 0, tasks: [] });
+  expect(result.replies[0]!.text).toStartWith("Usage: /task");
+});
+test("real process restart preserves the created task and suppresses duplicate confirmation", async () => {
+  const first = await fixture(caseRoot, "/task Fix delivery");
+  const second = await fixture(caseRoot, "/task Fix delivery");
+  expect(first.tasks).toHaveLength(1);
+  expect(second.tasks).toEqual(first.tasks);
+  expect(first.replies).toHaveLength(1); expect(second.replies).toHaveLength(0);
+});
+test("a failed confirmation and real process restart do not create another task", async () => {
+  const first = await fixture(caseRoot, "/task Fix delivery", "send-failure");
+  const second = await fixture(caseRoot, "/task Fix delivery");
+  expect(first.tasks).toHaveLength(1); expect(second.tasks).toEqual(first.tasks);
+  expect(second.deliveries).toBe(0);
+});
+test("relay creates using reply context and deduplicates across request ids and bot intake", async () => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const request = relayRequest("/task !high Fix delivery\nKeep receipts");
+  request.input.conversation[0]!.reply_to = "context-message";
+  request.input.conversation.push({ ...request.input.conversation[0]!, id: "context-message", text: "Quoted context", reply_to: null });
+  const first = await answerRelayCommand(relay, target, request, runtime());
+  expect(first).toEqual({ action: "reply", text: "Created in Inbox: Fix delivery", reply_to: "m1" });
+  const { loadTasksForList } = await import("@/lib/tasks/store");
+  expect(loadTasksForList()).toMatchObject([{ project: "fixture", text: "Fix delivery", status: "inbox", priority: "high",
+    details: "Keep receipts\n\nQuoted context", note: { text: "Created from Telegram" } }]);
+  const id = loadTasksForList()[0]!.id;
+  request.request_id = "different-request";
+  expect(await answerRelayCommand(relay, target, request, runtime())).toEqual(first);
+  await createCommandTask({ project: "fixture", projectName: "Fixture", chat: "-1000000000101", topicId: 2 },
+    { title: "Fix delivery", description: "" }, taskMessageKey("-1000000000101", 20), () => true);
+  expect(loadTasksForList().map(t => t.id)).toEqual([id]);
+});
+test.each(["member", "anonymous", "other-author", "assistant", "no-delivery", "bad-delivery", "other-topic", "other-chat", "disabled-tier", "paused", "revoked", "unmapped", "other-bot"])("relay task creation refuses %s", async threat => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const request = relayRequest("/task Fix delivery"), ports = runtime();
+  let selected = target, writes = 0;
+  ports.createTask = async () => { writes++; throw new Error("must not write"); };
+  if (threat === "member") request.input.requester!.is_owner = false;
+  if (threat === "anonymous") request.input.requester!.is_anonymous_admin = true;
+  if (threat === "other-author") request.input.conversation[0]!.author.key = "other";
+  if (threat === "assistant") request.input.conversation[0]!.author.self = true;
+  if (threat === "no-delivery") delete request.owner_delivery;
+  if (threat === "bad-delivery") request.owner_delivery!.message_thread_id = 0;
+  if (threat === "other-topic") request.owner_delivery!.message_thread_id = 4;
+  if (threat === "other-chat") request.owner_delivery!.chat_id = -1000000000202;
+  if (threat === "disabled-tier") selected = { ...target, ownerTier: false };
+  if (threat === "paused") updateRelayStore(s => ({ ...s, relays: [{ ...relay, paused: true }] }));
+  if (threat === "revoked") updateRelayStore(s => ({ ...s, relays: [] }));
+  if (threat === "unmapped") ports.destinations = () => [];
+  if (threat === "other-bot") request.input.conversation[0]!.text = "/task@other_fixture_bot Fix delivery";
+  expect(await answerRelayCommand(relay, selected, request, ports)).toEqual({ action: "ignore", text: "", reply_to: null });
+  expect(writes).toBe(0);
+});
+test("stable task identity outlives receipt eviction, and different chats/messages remain distinct", async () => {
+  const { loadTasksForList, mutateTasksFile } = await import("@/lib/tasks/store");
+  const d = { project: "fixture", projectName: "Fixture", chat: "-1000000000101", topicId: 2 };
+  const key = taskMessageKey(d.chat, 20);
+  await Promise.all([createCommandTask(d, { title: "Fix delivery", description: "" }, key, () => true),
+    createCommandTask(d, { title: "Fix delivery", description: "" }, key, () => true)]);
+  mutateTasksFile(state => ({ state: { ...state, recentCreates: [] }, result: undefined }));
+  await createCommandTask(d, { title: "Fix delivery", description: "" }, key, () => true);
+  expect(loadTasksForList()).toHaveLength(1);
+  expect(taskMessageKey(d.chat, 21)).not.toBe(key);
+  expect(taskMessageKey("-1000000000202", 20)).not.toBe(key);
+});
+test("store creation refuses lost authority and store validation errors without writing", async () => {
+  const { loadTasksForList } = await import("@/lib/tasks/store");
+  const d = { project: "fixture", projectName: "Fixture", chat: "-1000000000101", topicId: 2 };
+  await expect(createCommandTask(d, { title: "Fix delivery", description: "" }, "fixture-key", () => false)).rejects.toThrow("authority changed");
+  await expect(createCommandTask(d, { title: "", description: "" }, "fixture-key", () => true)).rejects.toThrow("task text is required");
+  expect(loadTasksForList()).toEqual([]);
+});
+
+
+test.each(["owner", "project", "chat", "topic", "disabled", "unchanged"])("relay task write rechecks %s after asynchronous selection", async change => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const ports = runtime();
+  const destinations = ports.destinations;
+  ports.createTask = async (...args) => {
+    await Promise.resolve();
+    if (change === "owner") updateRelayStore(s => ({ ...s, relays: [] }));
+    if (["project", "chat", "topic"].includes(change)) ports.destinations = resolve => destinations(resolve).map(d => ({ ...d,
+      ...(change === "project" ? { project: "other" } : change === "chat" ? { chat: "-1000000000202" } : { topicId: 4 }) }));
+    if (change === "disabled") process.env.LLV_TELEGRAM_COMMANDS = "0";
+    return createCommandTask(...args);
+  };
+  const answer = await answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), ports);
+  const { loadTasksForList } = await import("@/lib/tasks/store");
+  expect(loadTasksForList()).toHaveLength(change === "unchanged" ? 1 : 0);
+  expect(answer?.action).toBe(change === "unchanged" ? "reply" : "ignore");
+});
+test("relay task creation failure stays a direct error reply and never falls through", async () => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const ports = runtime(); ports.createTask = async () => { throw new Error("private diagnostic"); };
+  expect(await answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), ports))
+    .toEqual({ action: "reply", text: "Project state is unavailable. Try again later.", reply_to: "m1" });
+});
+test("relay authority revoked after commit suppresses confirmation and retains exactly one task", async () => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const ports = runtime(); ports.createTask = async (...args) => {
+    const title = await createCommandTask(...args);
+    updateRelayStore(s => ({ ...s, relays: [] }));
+    return title;
+  };
+  expect(await answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), ports)).toEqual({ action: "ignore", text: "", reply_to: null });
+  const { loadTasksForList } = await import("@/lib/tasks/store");
+  expect(loadTasksForList()).toHaveLength(1);
+});
+
+test.each(["owner", "project", "chat", "topic", "disabled", "unchanged"])("bot task write rechecks %s after asynchronous selection", async change => {
+  const result = await fixture(caseRoot, "/task Fix delivery", `task-before-${change}`);
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.tasks).toHaveLength(change === "unchanged" ? 1 : 0);
+  expect(result.replies).toHaveLength(change === "unchanged" ? 1 : 0);
 });

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { EMPTY_DENY_LIST } from "@/lib/bridge/publicSafe";
 import type { TgUpdate } from "@/lib/telegram/bot/store";
-import { answerCommand, mappedProject, parseCommand, safeTitle, taskText, verifiedCommandOwner, type CommandBoard, type CommandPorts } from "./commands";
+import { answerCommand, mappedProject, parseCommand, parseTask, safeTitle, taskText, verifiedCommandOwner, type CommandBoard, type CommandPorts } from "./commands";
 
 const destination = { project: "fixture", projectName: "Delegatus-own", chat: "-1000000000101", topicId: 2 };
 const board: CommandBoard = { tasks: [{ id: "b", text: "Verify delivery", status: "blocked" }, { id: "a", text: "Implement commands", status: "inbox" },
@@ -13,7 +13,7 @@ test.each(["tasks", "status", "board", "help"])("parses /%s with whitespace, cas
   expect(parseCommand(`  /${command.toUpperCase()}@Fixture_bot \n`)).toEqual({ command, bot: "fixture_bot", arguments: false });
   expect(parseCommand(`/${command} private data`)).toEqual({ command, arguments: true });
 });
-test.each(["/task", "/tasks-extra", "/tasks@", "/tasks/foo", "Run /tasks", "//tasks", "/decide", "", undefined])("does not reinterpret %j", value => {
+test.each(["/task-extra", "/tasks-extra", "/tasks@", "/tasks/foo", "Run /tasks", "//tasks", "/decide", "", undefined])("does not reinterpret %j", value => {
   expect(parseCommand(value)).toBeNull();
 });
 test("mapping requires both chat and topic and refuses conflicting projects", () => {
@@ -120,4 +120,55 @@ test.each(["read", "capture", "refusal", "revoke-read", "revoke-capture"])("/boa
 test("successful /board sends only the capture", async () => {
   const f = ports(); await answerCommand(parseCommand("/board")!, destination, f.ports);
   expect(f.captured).toEqual(["fixture"]); expect(f.sent).toEqual([]);
+});
+
+
+test("task parsing preserves lines, strips only standalone title flags and appends replied text", () => {
+  expect(parseCommand("/TASK@Fixture_bot !high Fix delivery\nKeep receipts"))
+    .toEqual({ command: "task", bot: "fixture_bot", arguments: true, text: " !high Fix delivery\nKeep receipts" });
+  expect(parseTask(" !high Fix delivery !high\r\nKeep receipts\r\nAcross restarts", "Quoted context"))
+    .toEqual({ title: "Fix delivery", priority: "high", description: "Keep receipts\nAcross restarts\n\nQuoted context" });
+  expect(parseTask("Fix !highway\n!high")).toEqual({ title: "Fix !highway", description: "!high" });
+  expect(parseTask("Fix delivery", "Quoted context")).toEqual({ title: "Fix delivery", description: "Quoted context" });
+  expect(parseTask("x".repeat(200), "y".repeat(20000))).not.toBeNull();
+});
+test.each(["", " ", "!high", "x".repeat(201), "title\n" + "x".repeat(4000), "bad\ttitle"])("task parser refuses empty or oversized input %j", text => {
+  expect(parseTask(text)).toBeNull();
+});
+test("task parser rejects oversized quoted and combined descriptions", () => {
+  expect(parseTask("Title", "x".repeat(20001))).toBeNull();
+  expect(parseTask("Title\nBody", "x".repeat(20000))).toBeNull();
+});
+test.each(["en", "uk"] as const)("%s task replies cover success, usage, failure and revocation", async locale => {
+  const f = ports(); f.ports.locale = locale;
+  let allowed = true, writes = 0;
+  f.ports.authorized = () => allowed;
+  f.ports.replyText = "Quoted context";
+  f.ports.createTask = async draft => {
+    writes++;
+    expect(draft).toEqual({ title: "Fix delivery", description: "Details\n\nQuoted context", priority: "high" });
+    return draft.title;
+  };
+  await answerCommand(parseCommand("/task !high Fix delivery\nDetails")!, destination, f.ports);
+  expect(f.sent.pop()).toBe(locale === "en" ? "Created in Inbox: Fix delivery" : "Створено у Вхідних: Fix delivery");
+  for (const text of ["/task", "/task !high", "/task " + "x".repeat(201)]) {
+    await answerCommand(parseCommand(text)!, destination, f.ports);
+    expect(f.sent.pop()).toStartWith(locale === "en" ? "Usage: /task" : "Вживання: /task");
+  }
+  expect(writes).toBe(1);
+  f.ports.createTask = async () => { throw new Error("private diagnostic"); };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(f.sent.pop()).toBe(locale === "en" ? "Project state is unavailable. Try again later." : "Стан проєкту недоступний. Спробуйте пізніше.");
+  f.ports.createTask = async () => { allowed = false; return "Fix delivery"; };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(f.sent).toEqual([]);
+  f.ports.createTask = async () => { throw new Error("must not write"); };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(f.sent).toEqual([]);
+});
+test("task confirmation applies the existing title privacy filter", async () => {
+  const f = ports(); f.ports.createTask = async () => "Ask Fixture Person";
+  f.ports.deny = () => ({ ...EMPTY_DENY_LIST, people: ["Fixture Person"] });
+  await answerCommand(parseCommand("/task Ask Fixture Person")!, destination, f.ports);
+  expect(f.sent).toEqual(["Created in Inbox: Private task"]);
 });

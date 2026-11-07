@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { loadTasksForList } from "@/lib/tasks/store";
 import { EMPTY_DENY_LIST } from "@/lib/bridge/publicSafe";
 import { TelegramBotService, productionTelegramBotDependencies } from "@/lib/telegram/bot/service";
 import { TelegramBotStore, type TgUpdate } from "@/lib/telegram/bot/store";
@@ -49,6 +50,18 @@ if (hook) Object.assign(hook.productionCommandRuntime, {
     return false;
   },
 });
+if (hook && mode?.startsWith("task-before-")) {
+  const create = hook.productionCommandRuntime.createTask;
+  hook.productionCommandRuntime.createTask = async (...args: Parameters<typeof create>) => {
+    await Promise.resolve();
+    if (mode === "task-before-owner") owner = null;
+    if (mode === "task-before-project") destination = { ...destination, project: "other" };
+    if (mode === "task-before-chat") destination = { ...destination, chat: "-1000000000202" };
+    if (mode === "task-before-topic") destination = { ...destination, topicId: 4 };
+    if (mode === "task-before-disabled") process.env.LLV_TELEGRAM_COMMANDS = "0";
+    return create(...args);
+  };
+}
 const service = new TelegramBotService({ ...productionTelegramBotDependencies(), openStore: () => store, removeStoreFiles: () => {},
   clones: undefined, publicationTarget: () => null, publishMessage: () => {},
   saveToken: value => { token = value; }, removeToken: () => { token = null; }, withStoredToken: callback => token ? callback(token, botId) : null,
@@ -95,7 +108,7 @@ try {
     process.exitCode = refusal === "authority changed" ? 0 : 1;
   } else {
   const update: TgUpdate = { update_id: 2, message: { message_id: 20, date, chat, from: { id: Number(ownerId), is_bot: false },
-    text: process.env.COMMAND_FIXTURE_TEXT ?? "/tasks", reply_to_message: { message_id: 10 }, message_thread_id: 2, is_topic_message: true } };
+    text: process.env.COMMAND_FIXTURE_TEXT ?? "/tasks", reply_to_message: { message_id: 10, ...(mode === "task-reply" ? { text: "Quoted context" } : {}) }, message_thread_id: 2, is_topic_message: true } };
   if (mode === "other-member" || mode === "solo-other-member" || mode === "team-owner") update.message!.from!.id++;
   if (productionOwner) update.message!.from!.username = "fixture_owner";
   if (mode === "forward") update.message!.forward_origin = {};
@@ -105,6 +118,7 @@ try {
   transport.script("sendMessage", mode === "send-failure" ? unreachable() : ok({ message_id: 21, date }));
   await service.pollOnce(new AbortController().signal);
   console.log(JSON.stringify({ hook: !!hook, deliveries, selectionChecks, reportReplies: service.status().reportReplies, pending: store.pendingReportReplies().length,
+    tasks: loadTasksForList().map(t => ({ id: t.id, project: t.project, text: t.text, details: t.details, priority: t.priority, status: t.status, note: t.note?.text })),
     replies: transport.callsOf("sendMessage").slice(before).map(c => c.params) }));
   }
 } finally { await service.stopPoller(); store.close(); resetTeamStoreForTests(); }
