@@ -92,8 +92,8 @@ for (const lang of ["en", "uk"] as const) test(`${lang}: at rest, three cells an
   const settings = host.querySelector("[data-rail-menu-settings]")!;
   expect(settings.textContent).toContain(translate(lang, "headerMenu.settings"));
   expect(settings.querySelector("[data-memory-state]")!.textContent).toBe(translate(lang, "memoryState.short", { state: translate(lang, "memoryState.short.working") }));
-  /* Twelve upstream rows and the fork's «Enter inserts a new line». */
-  expect(settings.textContent).toContain("13");
+  /* Twelve upstream rows, the fork's «Enter inserts a new line» and BuildStation. */
+  expect(settings.textContent).toContain("14");
   /* Nothing of the settings page shows at rest, and no entry appears twice. */
   expect(host.querySelector("[data-rail-menu-agent-mapping]")).toBeNull();
   expect(host.querySelector("[data-rail-menu-memory]")).toBeNull();
@@ -221,7 +221,7 @@ test("the overview has no project: Settings carries no memory state and its page
   const host = await mount(<HeaderMenuPanel project={null} onClose={() => {}} />);
   const settings = host.querySelector("[data-rail-menu-settings]")!;
   expect(settings.querySelector("[data-memory-state]")).toBeNull();
-  expect(settings.textContent).toContain("12");
+  expect(settings.textContent).toContain("13");
   await click(settings);
   expect(host.querySelector("[data-rail-menu-memory]")).toBeNull();
   expect(host.querySelector("[data-header-menu-memory-source] [data-memory-source-line]")!.textContent).toBe(translate("en", "memorySource.unchosen"));

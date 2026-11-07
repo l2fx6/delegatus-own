@@ -18,12 +18,32 @@ export function loadApiKey(): string | null {
   try { return localStorage.getItem(API_KEY_STORAGE); } catch { return null; }
 }
 
+export const API_KEY_EVENT = "fork-buildstation-key";
+
+function announceKeyChange(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(API_KEY_EVENT));
+}
+
 export function saveApiKey(key: string): void {
   localStorage.setItem(API_KEY_STORAGE, key);
+  announceKeyChange();
 }
 
 export function clearApiKey(): void {
   localStorage.removeItem(API_KEY_STORAGE);
+  announceKeyChange();
+}
+
+/** Calls back when the key is saved or cleared here, or changed in another tab. Returns the unsubscribe. */
+export function onApiKeyChange(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === API_KEY_STORAGE) listener(); };
+  window.addEventListener(API_KEY_EVENT, listener);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(API_KEY_EVENT, listener);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 /* ── HTTP helpers ────────────────────────────────────────────── */

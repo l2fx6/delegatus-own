@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Hammer } from "lucide-react";
 import { ProjectSettingRow } from "@/components/ProjectSettingRow";
 import { useLocale } from "@/lib/i18n";
+import { useActiveBuilds } from "./activeBuilds";
 import { loadApiKey, saveApiKey, clearApiKey, verifyApiKey } from "./client";
 
 export const FORK_BUILDSTATION_ROW_COUNT = 1;
@@ -15,6 +16,7 @@ export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
   const [input, setInput] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const running = useActiveBuilds().count ?? 0;
 
   const handleSave = async () => {
     const key = input.trim();
@@ -85,7 +87,7 @@ export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
   return (
     <ProjectSettingRow
       label={t("fork.buildstation.title")}
-      hint={hasKey ? t("fork.buildstation.connected") : t("fork.buildstation.apiKey")}
+      hint={hasKey ? (running ? `${t("fork.buildstation.connected")} · ${t("fork.buildstation.running", { count: running })}` : t("fork.buildstation.connected")) : t("fork.buildstation.apiKey")}
       enabled={hasKey}
       disabled={false}
       failed={false}

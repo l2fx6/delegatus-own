@@ -27,6 +27,10 @@ import { focusActive, focusStep, readFocusRecord, writeFocusRecord } from "../la
 import { openForkKeysHelp } from "../keys/ForkKeysHost";
 import { oldestDecision } from "../keys/waiting";
 import { useClientNavigate } from "../addresses/clientNav";
+import { loadApiKey } from "../buildstation/client";
+import { buildStationItems, buildStationNotices } from "../buildstation/paletteItems";
+import { runPresetBuild } from "../buildstation/runPreset";
+import { useBuildStationData } from "../buildstation/useBuildStationData";
 import { paletteClock } from "./waits";
 import { forkBoardActions } from "./boardActions";
 import { PALETTE_EVENT, type PaletteEvent } from "./events";
@@ -155,6 +159,8 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "task": void openTask(run.id, run.project, query); return;
       case "search": setSearchSeed(query.trim()); p.onOpenSearch(); return;
       case "settings": setDialog({ target: run.target }); return;
+      case "buildstationProject": case "buildstationBuild": return;
+      case "buildstationTrigger": void runPresetBuild(run); return;
       case "command": break;
     }
     const actions = forkBoardActions();
@@ -201,6 +207,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "linked": openLinkedSettings(); return;
       case "relay": openExternalRelaySettings(); return;
       case "ping": openTelemetrySettings(); return;
+      case "buildstation": setState({ mode: "buildstation", query: "" }); return;
     }
   }, [openTask, openDecision, navigate]);
 
@@ -251,6 +258,9 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
   const listId = useId();
   const [query, setQuery] = useState(initial.query);
   const [mode, setMode] = useState<PaletteMode>(initial.mode);
+  /* The BuildStation page drills from the projects into one project without leaving the palette. */
+  const [bsProject, setBsProject] = useState<{ id: string; name: string } | null>(null);
+  const bsView = useBuildStationData(mode === "buildstation", bsProject);
   const [capacity, setCapacity] = useState(() => listCapacity(window.innerHeight));
   useEffect(() => {
     const onResize = () => setCapacity(listCapacity(window.innerHeight));
@@ -268,24 +278,39 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
       tasks: props.tasks, files: props.files, needsYou: props.needsYou, now: props.now, locale, railHidden: props.railHidden, panelOpen: props.panelOpen,
       focusActive: focusActive(readFocusRecord(), { railHidden: props.railHidden, panelOpen: props.panelOpen }, kanbanSeatChoice),
       board: board ? { project: board.project, newTask: Boolean(board.newTask), newAgent: Boolean(board.newAgent), toggleSeat: Boolean(board.toggleSeat) } : null,
+      buildStation: Boolean(loadApiKey()),
     };
   }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen]);
 
-  const all = useMemo(() => paletteItems(input, t, mode), [input, t, mode]);
+  const buildStationMode = mode === "buildstation";
+  const all = useMemo(
+    () => (mode === "buildstation" ? buildStationItems(bsView, t, props.now * 1000) : paletteItems(input, t, mode)),
+    [input, t, mode, bsView, props.now],
+  );
   const filtered = useMemo(() => filterItems(all, query), [all, query]);
   const trimmed = query.trim();
   const shown = useMemo(() => {
+    if (buildStationMode) return filtered.slice(0, MAX_ROWS);
     if (trimmed) return filtered.slice(0, MAX_ROWS - 1);
     let tasks = 0;
     return filtered.filter((item) => item.kind !== "task" || ++tasks <= EMPTY_TASK_ROWS);
-  }, [filtered, trimmed]);
-  const rows = useMemo(() => [...shown, searchItem(query, t)], [shown, query, t]);
+  }, [filtered, trimmed, buildStationMode]);
+  /* The message-search row belongs to the pages that search the board, not to BuildStation's lists. */
+  const rows = useMemo(() => (buildStationMode ? shown : [...shown, searchItem(query, t)]), [shown, query, t, buildStationMode]);
   const more = filtered.length - shown.length;
 
-  const scope = `${mode} ${query}`;
+  const scope = `${mode} ${bsProject?.id ?? ""} ${query}`;
   const [activeOption, setActiveOption] = useState({ scope, index: 0 });
   const active = Math.min(activeOption.scope === scope ? activeOption.index : 0, rows.length - 1);
-  const moveActive = (index: number) => setActiveOption({ scope, index });
+  const moveActive = (index: number) => setActiveOption({ scope, index: Math.max(0, index) });
+  const choose = (item: PaletteItem) => {
+    if (item.run.type === "buildstationProject") {
+      setBsProject({ id: item.run.id, name: item.run.name });
+      setQuery("");
+    } else if (item.run.type !== "buildstationBuild") {
+      onRun(item, query);
+    }
+  };
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-palette-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
@@ -293,7 +318,9 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
   const notices: Array<{ key: string; role: "alert" | "status"; text: string }> = [];
   if (initial.notice === "taskMissing") notices.push({ key: "missing", role: "alert", text: t("fork.palette.taskMissing") });
   if (!props.loaded && mode === "all") notices.push({ key: "loading", role: "status", text: t("fork.palette.loading") });
-  if (trimmed && !filtered.length) notices.push({ key: "empty", role: "status", text: t("fork.palette.empty", { query: trimmed }) });
+  const bsNotices = buildStationMode ? buildStationNotices(bsView, t) : [];
+  notices.push(...bsNotices);
+  if (trimmed && !filtered.length && !bsNotices.length) notices.push({ key: "empty", role: "status", text: t("fork.palette.empty", { query: trimmed }) });
   const height = Math.min(rows.length + notices.length, capacity) * ROW_HEIGHT;
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -301,7 +328,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
     if (event.key === "Enter") {
       event.preventDefault();
       const item = rows[active];
-      if (item) onRun(item, query);
+      if (item) choose(item);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       moveActive(Math.min(active + 1, rows.length - 1));
@@ -317,6 +344,10 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
     } else if (event.key === "Backspace" && !query && mode === "settings") {
       event.preventDefault();
       setMode("all");
+    } else if (event.key === "Backspace" && !query && buildStationMode) {
+      event.preventDefault();
+      if (bsProject) setBsProject(null);
+      else setMode("all");
     }
   };
 
@@ -346,18 +377,26 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
           {mode === "settings" ? (
             <span data-palette-mode="settings" className="shrink-0 rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{t("fork.palette.kind.setting")}</span>
           ) : null}
+          {buildStationMode ? (
+            <>
+              <span data-palette-mode="buildstation" className="shrink-0 rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{t("fork.buildstation.title")}</span>
+              {bsProject ? (
+                <span data-palette-project="" title={bsProject.name} className="min-w-0 max-w-[40%] shrink truncate rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{bsProject.name}</span>
+              ) : null}
+            </>
+          ) : null}
           <input
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={t(mode === "settings" ? "fork.palette.placeholderSettings" : "fork.palette.placeholder")}
+            placeholder={t(buildStationMode ? (bsProject ? "fork.buildstation.placeholderProject" : "fork.buildstation.placeholderProjects") : mode === "settings" ? "fork.palette.placeholderSettings" : "fork.palette.placeholder")}
             aria-label={t("fork.palette.aria")}
             role="combobox"
             aria-expanded
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={optionId(active)}
+            aria-activedescendant={active >= 0 ? optionId(active) : undefined}
             data-palette-input=""
             className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted"
           />
@@ -377,15 +416,15 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
                 item={item}
                 active={index === active}
                 current={item.current ? t("fork.palette.current") : null}
-                kindWord={mode === "settings" ? null : t(KIND_KEY[item.kind])}
+                kindWord={mode === "settings" || buildStationMode ? null : t(KIND_KEY[item.kind])}
                 onHover={() => moveActive(index)}
-                onRun={() => onRun(item, query)}
+                onRun={() => choose(item)}
               />
             ))}
           </div>
         </div>
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-3 text-[11.5px] text-muted" style={{ height: FOOTER_HEIGHT }}>
-          <span className="min-w-0 truncate">{t("fork.palette.legend")}</span>
+          <span className="min-w-0 truncate">{t(buildStationMode ? "fork.buildstation.legend" : "fork.palette.legend")}</span>
           {more ? <span data-palette-more="" className="shrink-0">{t("fork.palette.more", { count: more })}</span> : null}
         </div>
       </div>

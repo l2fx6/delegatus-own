@@ -14,8 +14,9 @@ import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 import { oldestDecision } from "../keys/waiting";
 import { score } from "./fuzzy";
 
-export type PaletteKind = "overview" | "project" | "task" | "agent" | "decision" | "waiting" | "action" | "setting";
-export type PaletteMode = "all" | "settings";
+export type PaletteKind = "overview" | "project" | "task" | "agent" | "decision" | "waiting" | "action" | "setting" | "buildstation";
+/** «buildstation» is its own page (src/fork/buildstation/paletteItems.ts), reached by the BuildStation action. */
+export type PaletteMode = "all" | "settings" | "buildstation";
 
 /** Everything a row can do, as data: the host runs it, so this module stays pure. */
 export type PaletteRun =
@@ -26,11 +27,16 @@ export type PaletteRun =
   | { type: "entry"; entry: MobileAttentionEntry }
   | { type: "command"; id: PaletteCommand }
   | { type: "settings"; page: "settings" | "target"; target?: SettingsTarget }
-  | { type: "search" };
+  | { type: "search" }
+  /** Opens a BuildStation project's page in the palette; the palette stays open. */
+  | { type: "buildstationProject"; id: string; name: string }
+  /** A build row: it only informs, so running it does nothing. */
+  | { type: "buildstationBuild" }
+  | { type: "buildstationTrigger"; projectId: string; presetId: string; presetName: string };
 
 export type PaletteCommand =
   | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "oldestDecision" | "focus" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
-  | "mapping" | "dictation" | "voice" | "linked" | "relay" | "ping";
+  | "mapping" | "dictation" | "voice" | "linked" | "relay" | "ping" | "buildstation";
 
 /** The row of the settings panel a dialog opens on (and what it does there). */
 export interface SettingsTarget {
@@ -66,6 +72,8 @@ export interface PaletteInput {
   panelOpen: boolean;
   /** Focus mode is on (src/fork/layout/focusMode.ts); absent counts as off. */
   focusActive?: boolean;
+  /** A BuildStation API key is configured (src/fork/buildstation/client.ts); absent counts as none. */
+  buildStation?: boolean;
   board: { project: string; newTask: boolean; newAgent: boolean; toggleSeat: boolean } | null;
 }
 
@@ -79,12 +87,13 @@ export const KIND_KEY: Record<PaletteKind, MessageKey> = {
   waiting: "fork.palette.kind.waiting",
   action: "fork.palette.kind.action",
   setting: "fork.palette.kind.setting",
+  buildstation: "fork.buildstation.title",
 };
 
 /** An empty query lists this many tasks (the recent ones); the actions and settings pages are always all there. */
 export const EMPTY_TASK_ROWS = 8;
 
-export const KIND_ORDER: PaletteKind[] = ["decision", "waiting", "overview", "project", "agent", "task", "action", "setting"];
+export const KIND_ORDER: PaletteKind[] = ["decision", "waiting", "overview", "project", "agent", "task", "action", "setting", "buildstation"];
 
 const both = (key: MessageKey, params?: Record<string, string | number>) => [translate("en", key, params), translate("uk", key, params)];
 
@@ -199,6 +208,7 @@ function actionItems(input: PaletteInput, t: TFunction): PaletteItem[] {
   rows.push(action("guide", "guide", t("onboarding.menu.guide"), ["onboarding.menu.guide"]));
   rows.push(action("walk", "walk", t("onboarding.menu.walk"), ["onboarding.menu.walk"]));
   rows.push(action("keys", "keys", t("fork.keys.title"), ["fork.keys.title"], "?"));
+  if (input.buildStation) rows.push(action("buildstation", "buildstation", t("fork.buildstation.title"), ["fork.buildstation.title", "fork.buildstation.builds"]));
   return rows;
 }
 
@@ -288,7 +298,7 @@ function taskItems(input: PaletteInput, t: TFunction, label: Labeler): PaletteIt
 }
 
 /** The rows of the palette, in the order an empty query shows them: tasks last, because they are the unbounded kind. */
-export function paletteItems(input: PaletteInput, t: TFunction, mode: PaletteMode = "all"): PaletteItem[] {
+export function paletteItems(input: PaletteInput, t: TFunction, mode: Exclude<PaletteMode, "buildstation"> = "all"): PaletteItem[] {
   if (mode === "settings") return settingItems(input, t);
   const label = labeler(input);
   return [

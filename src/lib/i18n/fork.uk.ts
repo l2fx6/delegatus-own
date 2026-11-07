@@ -144,4 +144,13 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.buildstation.buildCancelled": "Збірку скасовано",
   "fork.telegram.boardScreenshot": "Дошка проєкту на час звіту",
   "fork.telegram.mediaFailed": "Текст звіту надіслано, але знімок дошки не вдалося прикріпити",
+  "fork.buildstation.loadFailed": "Не вдалося завантажити з BuildStation: {error}",
+  "fork.buildstation.buildTriggeredDetail": "Збірку #{number} запущено: {preset}",
+  "fork.buildstation.triggerFailed": "Не вдалося запустити {preset}: {error}",
+  "fork.buildstation.placeholderProjects": "Знайти проєкт BuildStation…",
+  "fork.buildstation.placeholderProject": "Знайти пресет або збірку…",
+  "fork.buildstation.legend": "↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+  "fork.buildstation.running": { one: "{count} збирається", few: "{count} збираються", many: "{count} збираються", other: "{count} збираються" },
+  "fork.buildstation.activeBuilds": { one: "{count} активна збірка BuildStation", few: "{count} активні збірки BuildStation", many: "{count} активних збірок BuildStation", other: "{count} активної збірки BuildStation" },
+  "fork.buildstation.activeBuildsStale": "BuildStation не відповів; лічильник може бути застарілим",
 };
