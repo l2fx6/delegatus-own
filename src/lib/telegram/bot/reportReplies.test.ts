@@ -6,6 +6,8 @@ import type { TgMessage, TgUpdate } from "./store";
 import type { ReportReplyPorts } from "./reportReplies";
 import type { OriginalSendEvidence } from "@/lib/runtime/sendSettlement";
 import type { BridgeReportV1 } from "@/lib/bridge/types";
+import { destinationRelay } from "@/lib/externalRelay/ownerDestination.fixture";
+import { externalRelayFile, updateRelayStore } from "@/lib/externalRelay/store";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "llv-report-replies-"));
 const previousState = process.env.LLV_STATE_DIR;
@@ -38,6 +40,7 @@ function createService() {
   return new TelegramBotService({
     ...productionTelegramBotDependencies(), reportReplies: ports,
     transportFor: () => transport, openStore: () => store, removeStoreFiles: () => {},
+    clones: undefined, publicationTarget: () => null, publishMessage: () => {},
     saveToken: value => { token = value; }, removeToken: () => { token = null; },
     withStoredToken: callback => token ? callback(token, botId) : null,
     now: () => now, sleep: async () => {}, conversationTitle: () => null,
@@ -320,6 +323,7 @@ test("durable intake failure cannot advance the Telegram polling cursor", async 
 
 test("operator means the existing active owner, never an ordinary linked member", () => {
   expect(reportReplyOperatorId()).toBeNull();
+  updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
   const team = teamStore();
   const member = { id: "fixture-owner", name: "Fixture owner", role: "owner" as const, status: "active" as const, color: "sky" as const,
     telegram: null, createdAt: now.toISOString(), createdBy: "operator", revokedAt: null };
@@ -330,6 +334,39 @@ test("operator means the existing active owner, never an ordinary linked member"
   expect(reportReplyOperatorId()).toBe(String(owner.id));
   team.updateMember({ ...member, status: "revoked" });
   expect(reportReplyOperatorId()).toBeNull();
+});
+
+test.each(["absent", "empty"])("solo %s team store uses the paired owner for report replies and status", async team => {
+  if (team === "empty") teamStore();
+  updateRelayStore(s => ({ ...s, relays: [{ ...destinationRelay(), owner: { ...destinationRelay().owner, id: String(owner.id) } }] }));
+  ports.operatorId = productionReportReplyPorts.operatorId;
+  expect(reportReplyOperatorId()).toBe(String(owner.id));
+  await poll([reply({ from: { ...owner, id: owner.id + 1 } })]);
+  expect(delivered).toHaveLength(0);
+  await poll([reply({}, 3)]);
+  expect(delivered).toHaveLength(1);
+  expect(service.status().reportReplies).toBe("receiving_unavailable");
+  updateRelayStore(s => ({ ...s, relays: [] }));
+  expect(reportReplyOperatorId()).toBeNull();
+  expect(service.status().reportReplies).toBe("operator_unlinked");
+});
+
+test.each(["unpaired", "paused", "no-target", "disabled-target", "unconfigured", "wrong-namespace", "username-only", "unsafe-id", "corrupt"])("solo %s cannot authorize report replies or link status", async mode => {
+  const paired = destinationRelay();
+  if (mode === "paused") paired.paused = true;
+  if (mode === "no-target") paired.targets = [];
+  if (mode === "disabled-target") paired.targets[0]!.enabled = false;
+  if (mode === "unconfigured") paired.targets[0]!.model = null;
+  if (mode === "wrong-namespace") paired.owner.namespace = "other";
+  if (mode === "username-only") paired.owner.id = "";
+  if (mode === "unsafe-id") paired.owner.id = "9007199254740992";
+  updateRelayStore(s => ({ ...s, relays: mode === "unpaired" ? [] : [paired] }));
+  if (mode === "corrupt") fs.writeFileSync(externalRelayFile("relays"), "{}");
+  ports.operatorId = productionReportReplyPorts.operatorId;
+  await poll([reply()]);
+  expect(reportReplyOperatorId()).toBeNull();
+  expect(service.status().reportReplies).toBe("operator_unlinked");
+  expect(delivered).toHaveLength(0);
 });
 
 test("Telegram intake reaches the real durable seat reservation and runtime journal, and recovers after reopening both", async () => {
@@ -351,7 +388,9 @@ test("Telegram intake reaches the real durable seat reservation and runtime jour
     recipient = conversation.id;
     report.origin!.conversationId = recipient;
     report.targetSeatConversationId = recipient;
-    transport.script("sendMessage", ok({ message_id: 10, date }));
+    // A different send must receive a new Telegram message id.
+    report.telegram!.messageIds = [11];
+    transport.script("sendMessage", ok({ message_id: 11, date }));
     await service.send({ conversationId: recipient, clientRequestId: `bridge-report:${report.id}`, chat: "fixture-reports", text: "Proceed?" });
     journal.append({ scope: { type: "session", id: recipient }, kind: "session-status", payload: {
       conversationId: recipient, sessionKey: { engine: "codex", sessionId: generation.id }, hostKind: "codex-app-server",
@@ -364,7 +403,7 @@ test("Telegram intake reaches the real durable seat reservation and runtime jour
     } as unknown as import("@/lib/runtime/client").RuntimeHostClient;
     ports.deliver = binding => deliverReportReply(binding, { enabled: () => true, registry: () => registry, client: () => client, kick: () => {} });
     ports.original = binding => resolveOriginalSend(binding, { registry, client });
-    await poll([reply()]);
+    await poll([reply({ reply_to_message: { message_id: 11 } })]);
     const pending = store.pendingReportReplies()[0];
     expect(pending.operationId).toBeTruthy();
     expect(Object.values(registry.readOnlySnapshot().heldDeliveries)).toHaveLength(1);
@@ -378,7 +417,7 @@ test("Telegram intake reaches the real durable seat reservation and runtime jour
     journal = new RuntimeJournal(journalFile, { structuredHosts: true });
     store = new TelegramBotStore(path.join(directory, "bot.sqlite"));
     service = createService();
-    await poll([reply({}, 99)]);
+    await poll([reply({ reply_to_message: { message_id: 11 } }, 99)]);
     expect(Object.values(registry.readOnlySnapshot().heldDeliveries)).toHaveLength(1);
     expect(journal.effectBatch(20, ["runtime.send"])).toHaveLength(1);
     journal.transitionOperation(pending.operationId!, "delivering");

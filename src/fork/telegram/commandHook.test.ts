@@ -100,8 +100,27 @@ async function fixture(directory: string, text = "/tasks", mode = "", release?: 
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect(exit, stderr).toBe(0);
-  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; selectionChecks?: number; refusal?: string; mediaCalls?: number; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
+  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
 }
+for (const command of ["/tasks", "/status", "/board", "/help"]) {
+  test.each(["solo-paired", "solo-empty-team", "team-owner"])(`${command} uses the production owner resolver for %s`, async mode => {
+    const result = await fixture(caseRoot, command, mode);
+    expect(result).toMatchObject({ hook: true, deliveries: 0, pending: 0, reportReplies: "receiving_unavailable" });
+    expect(result.replies).toHaveLength(1);
+    expect(result.replies[0]).toMatchObject({ chat_id: -1000000000101, message_thread_id: 2 });
+  });
+  test.each(["solo-unpaired", "solo-username-only", "solo-other-member", "team-relay-sender", "team-unlinked", "team-revoked"])(`${command} consumes unauthorized %s messages`, async mode => {
+    const result = await fixture(caseRoot, command, mode);
+    expect(result).toMatchObject({ hook: true, deliveries: 0, pending: 0 });
+    expect(result.replies).toHaveLength(0);
+    expect(result.reportReplies).toBe(["solo-other-member", "team-relay-sender"].includes(mode) ? "receiving_unavailable" : "operator_unlinked");
+  });
+}
+test.each(["solo-revoke-read", "solo-revoke-capture", "solo-revoke-select", "solo-replace-select"])("production pairing change during %s prevents output", async mode => {
+  const result = await fixture(caseRoot, "/board", mode);
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.replies).toHaveLength(0);
+});
 test.each(["/tasks", "/status", "/board", "/help", "/help@Fixture_bot", "/help invalid"])("real poller consumes %s before report-reply admission", async command => {
   const result = await fixture(caseRoot, command);
   expect(result.hook).toBe(true); expect(result.deliveries).toBe(0); expect(result.pending).toBe(0); expect(result.replies).toHaveLength(1);

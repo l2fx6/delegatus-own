@@ -6,6 +6,10 @@ import { TelegramBotStore, type TgUpdate } from "@/lib/telegram/bot/store";
 import { FakeBotTransport, fakeBotToken, ok, unreachable } from "@/lib/telegram/bot/fakeTransport";
 import { optionalTelegramCommands } from "@/lib/telegram/optionalCommands";
 import { BotSelector } from "@/lib/telegram/bot/multiBot";
+import { reportReplyOperatorId } from "@/lib/telegram/bot/reportReplies";
+import { destinationRelay } from "@/lib/externalRelay/ownerDestination.fixture";
+import { updateRelayStore } from "@/lib/externalRelay/store";
+import { teamStore, resetTeamStoreForTests } from "@/lib/team/store";
 
 const root = process.env.COMMAND_FIXTURE_ROOT!;
 const mode = process.env.COMMAND_FIXTURE_MODE;
@@ -17,21 +21,39 @@ const transport = new FakeBotTransport();
 let token: string | null = null, owner: string | null = ownerId, deliveries = 0;
 let selectionChecks = 0;
 let destination = { project: "fixture", projectName: "Delegatus-own", topicId: 2, chat: String(chatId) };
+const productionOwner = mode?.startsWith("solo-") || mode?.startsWith("team-");
+if (productionOwner) {
+  const paired = destinationRelay();
+  paired.owner = { ...paired.owner, id: ownerId, handle: "fixture_owner" };
+  if (mode === "solo-username-only") paired.owner.id = "";
+  updateRelayStore(s => ({ ...s, relays: mode === "solo-unpaired" ? [] : [paired] }));
+  if (mode === "solo-empty-team") teamStore();
+  if (mode?.startsWith("team-")) teamStore().insertMember({ id: "fixture-owner", name: "Fixture owner", role: "owner",
+    status: mode === "team-revoked" ? "revoked" : "active", color: "sky", createdAt: now.toISOString(), createdBy: "operator", revokedAt: null,
+    telegram: mode === "team-unlinked" ? null : { userId: String(Number(ownerId) + 1), username: null, firstName: null, linkedAt: now.toISOString() } });
+}
+function revokePairing() { updateRelayStore(s => ({ ...s, relays: [] })); }
 const hook = await optionalTelegramCommands();
 if (hook) Object.assign(hook.productionCommandRuntime, {
   destinations: () => [destination],
   board: async () => {
     if (mode === "read-failure") throw new Error("private diagnostic");
     if (mode === "revoke-read") owner = null;
+    if (mode === "solo-revoke-read") revokePairing();
     return { tasks: [{ id: "a", text: "Implement commands", status: "inbox" }], runningLanes: 1, waitingDecisions: 2, agents: 3 };
   },
   deny: () => EMPTY_DENY_LIST, locale: () => process.env.COMMAND_FIXTURE_LOCALE === "uk" ? "uk" : "en",
-  screenshot: async () => { if (mode === "capture-failure") throw new Error("private diagnostic"); return false; },
+  screenshot: async () => {
+    if (mode === "capture-failure") throw new Error("private diagnostic");
+    if (mode === "solo-revoke-capture") revokePairing();
+    return false;
+  },
 });
 const service = new TelegramBotService({ ...productionTelegramBotDependencies(), openStore: () => store, removeStoreFiles: () => {},
+  clones: undefined, publicationTarget: () => null, publishMessage: () => {},
   saveToken: value => { token = value; }, removeToken: () => { token = null; }, withStoredToken: callback => token ? callback(token, botId) : null,
   transportFor: () => transport, now: () => now, sleep: async () => {},
-  reportReplies: { operatorId: () => owner,
+  reportReplies: { operatorId: productionOwner ? reportReplyOperatorId : () => owner,
     reports: () => [{ id: "fixture-report", key: "fixture-report", seq: 7, at: now.toISOString(), class: "question", body: "Proceed?", project: "fixture",
       targetSeatConversationId: "conversation_fixture", origin: { kind: "manager", conversationId: "conversation_fixture", role: "orchestrator" },
       telegram: { chat: "fixture-reports", html: "Proceed?", state: "sent", messageIds: [10], attempts: 1, at: now.toISOString() } }],
@@ -47,12 +69,14 @@ try {
   transport.script("sendMessage", ok({ message_id: 10, date }));
   await service.send({ conversationId: "conversation_fixture", clientRequestId: "bridge-report:fixture-report", chat: "fixture-reports", text: "Proceed?", topicId: 2 });
   const before = transport.callsOf("sendMessage").length;
-  if (mode?.startsWith("select-")) {
+  if (mode?.startsWith("select-") || mode === "solo-revoke-select" || mode === "solo-replace-select") {
     const check = BotSelector.prototype.check;
     BotSelector.prototype.check = async function (...args) {
       const result = await check.apply(this, args);
       selectionChecks++;
       if (mode === "select-owner") owner = null;
+      if (mode === "solo-revoke-select") revokePairing();
+      if (mode === "solo-replace-select") updateRelayStore(s => ({ ...s, relays: s.relays.map(r => ({ ...r, owner: { ...r.owner, id: String(Number(ownerId) + 1) } })) }));
       if (mode === "select-disabled") process.env.LLV_TELEGRAM_COMMANDS = "0";
       if (mode === "select-project") destination = { ...destination, project: "other" };
       if (mode === "select-chat") destination = { ...destination, chat: "-1000000000202" };
@@ -72,14 +96,15 @@ try {
   } else {
   const update: TgUpdate = { update_id: 2, message: { message_id: 20, date, chat, from: { id: Number(ownerId), is_bot: false },
     text: process.env.COMMAND_FIXTURE_TEXT ?? "/tasks", reply_to_message: { message_id: 10 }, message_thread_id: 2, is_topic_message: true } };
-  if (mode === "other-member") update.message!.from!.id++;
+  if (mode === "other-member" || mode === "solo-other-member" || mode === "team-owner") update.message!.from!.id++;
+  if (productionOwner) update.message!.from!.username = "fixture_owner";
   if (mode === "forward") update.message!.forward_origin = {};
   if (mode === "other-topic") update.message!.message_thread_id = 4;
   if (mode === "other-chat") update.message!.chat = { ...chat, id: -1000000000202 };
   transport.script("getUpdates", ok([update]));
   transport.script("sendMessage", mode === "send-failure" ? unreachable() : ok({ message_id: 21, date }));
   await service.pollOnce(new AbortController().signal);
-  console.log(JSON.stringify({ hook: !!hook, deliveries, selectionChecks, pending: store.pendingReportReplies().length,
+  console.log(JSON.stringify({ hook: !!hook, deliveries, selectionChecks, reportReplies: service.status().reportReplies, pending: store.pendingReportReplies().length,
     replies: transport.callsOf("sendMessage").slice(before).map(c => c.params) }));
   }
-} finally { await service.stopPoller(); store.close(); }
+} finally { await service.stopPoller(); store.close(); resetTeamStoreForTests(); }

@@ -7,6 +7,7 @@ import { seatIdentityResolver } from "@/lib/bridge/seatIdentity";
 import { bridgeDirectiveBody, bridgeDirectiveId } from "@/lib/bridge/directive";
 import { recordBridgeDirectiveAnswer, recordBridgeDirectivePendingAnswer } from "@/lib/bridge/service";
 import { readBridgeReportLog } from "@/lib/bridge/store";
+import { ownerReviewDestination } from "@/lib/externalRelay/telegramPublication";
 import type { BridgeReportV1 } from "@/lib/bridge/types";
 import { orchestratorSeatForCurrentProject } from "@/lib/orchestrator/seatProjectIdentity";
 import { canonicalOrchestratorProject } from "@/lib/orchestrator/seats";
@@ -32,10 +33,14 @@ export interface ReportReplyPorts {
   withdraw(operationId: string, deliveryId: string | null): Promise<"withdrawn" | "too-late" | "unknown">;
 }
 
-/** Strict operator reading: the active installation owner, linked by Telegram sign-in. */
+/** Team ownership takes precedence; solo installs reuse the decision-form pairing. */
 export function reportReplyOperatorId(): string | null {
   const owner = existingTeamStore()?.owner();
-  return owner?.status === "active" ? owner.telegram?.userId ?? null : null;
+  if (owner) return owner.status === "active" ? owner.telegram?.userId ?? null : null;
+  try {
+    const paired = ownerReviewDestination();
+    return paired.reason ? null : paired.chatId;
+  } catch { return null; }
 }
 
 /** Same durable reservation and runtime journal used by seat directives. */
