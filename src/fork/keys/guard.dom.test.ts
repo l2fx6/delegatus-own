@@ -2,11 +2,11 @@ import { afterAll, afterEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
 const dom = new Window({ url: "http://localhost/" });
-const SAVED = { document: globalThis.document, HTMLElement: globalThis.HTMLElement, HTMLInputElement: globalThis.HTMLInputElement, HTMLTextAreaElement: globalThis.HTMLTextAreaElement, Element: globalThis.Element };
-Object.assign(globalThis, {
-  document: dom.document, HTMLElement: dom.HTMLElement, HTMLInputElement: dom.HTMLInputElement, HTMLTextAreaElement: dom.HTMLTextAreaElement, Element: dom.Element,
-});
-afterAll(() => { Object.assign(globalThis, SAVED); });
+const KEYS = ["document", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element"] as const;
+const VALS: Record<string, unknown> = { document: dom.document, HTMLElement: dom.HTMLElement, HTMLInputElement: dom.HTMLInputElement, HTMLTextAreaElement: dom.HTMLTextAreaElement, Element: dom.Element };
+const SAVED = new Map<string, PropertyDescriptor | undefined>();
+for (const key of KEYS) { SAVED.set(key, Object.getOwnPropertyDescriptor(globalThis, key)); Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: VALS[key] }); }
+afterAll(() => { for (const [key, descriptor] of SAVED) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key); } });
 
 const { formKeyBlocked, holdsText, singleKeyBlocked } = await import("./guard");
 

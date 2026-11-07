@@ -9,7 +9,7 @@ import { attachWindowBack, closesWindowOnTraversal, recordWindowOpen } from "./w
 let dom: Window;
 beforeEach(() => {
   dom = new Window({ url: "http://localhost:3000/" });
-  Object.assign(globalThis, { window: dom, document: dom.document, location: dom.location, history: dom.history });
+  for (const [k, v] of Object.entries({ window: dom, document: dom.document, location: dom.location, history: dom.history })) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
 });
 
 const fileA = { conversationId: "conv-a", path: "/logs/a.jsonl" };
@@ -42,7 +42,7 @@ test("a tab already on a board's fragment takes exactly one step, and the overvi
   recordWindowOpen(fileA, "-p");
   expect(dom.history.length).toBe(before + 1);
   const overview = new Window({ url: "http://localhost:3000/" });
-  Object.assign(globalThis, { window: overview, document: overview.document, location: overview.location, history: overview.history });
+  for (const [k, v] of Object.entries({ window: overview, document: overview.document, location: overview.location, history: overview.history })) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
   recordWindowOpen(fileA, OVERVIEW);
   expect(overview.location.hash).toBe("#c=conv-a");
   expect(overview.history.length).toBe(2);
