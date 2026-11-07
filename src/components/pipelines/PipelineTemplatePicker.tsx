@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useModalLayer } from "@/components/modalLayer";
 
 import { X } from "@/components/icons";
+import { Pencil } from "lucide-react";
 import { useLocale, type TFunction } from "@/lib/i18n";
 import type { PipelineLinkSource } from "@/lib/pipelines/linkSource";
 import type { Pipeline, PipelineRepoPreflightErrorCode } from "@/lib/pipelines/types";
@@ -20,7 +21,7 @@ import {
   type PipelineTemplate,
 } from "./pipelineModel";
 import { Z } from "@/components/layers";
-import { loadCustomTemplates, deleteCustomTemplate, type CustomTemplate } from "@/fork/pipelines/customTemplates";
+import { loadCustomTemplates, deleteCustomTemplate, saveCustomTemplate, type CustomTemplate } from "@/fork/pipelines/customTemplates";
 
 /* A paste resolves at once; typing waits this long after the last key. */
 const LINK_SETTLE_MS = 350;
@@ -197,6 +198,12 @@ export function PipelineTemplatePicker({
   const builtInTemplates = PIPELINE_TEMPLATES.filter((template) => template.id !== "blank");
   const [customTemplates, setCustomTemplates] = useState(() => loadCustomTemplates());
   const removeCustom = (id: string) => { deleteCustomTemplate(id); setCustomTemplates(loadCustomTemplates()); };
+  const renameCustom = (ct: CustomTemplate) => {
+    const name = window.prompt(t("fork.pipelines.templateName"), ct.name);
+    if (!name || name === ct.name) return;
+    saveCustomTemplate({ ...ct, name });
+    setCustomTemplates(loadCustomTemplates());
+  };
   const blockedPath = state.phase === "blocked" ? (state.path || shownRepoDir).trim() : "";
   const blockedMessage = state.phase === "blocked"
     ? state.error ?? (blockedPath
@@ -336,6 +343,14 @@ export function PipelineTemplatePicker({
                           </span>
                         ))}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => renameCustom(ct)}
+                      aria-label={t("fork.pipelines.renameTemplate")}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted opacity-0 hover:text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 group-hover:opacity-100"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden />
                     </button>
                     <button
                       type="button"

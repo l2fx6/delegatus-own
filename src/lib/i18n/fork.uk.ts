@@ -109,5 +109,6 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.pipelines.deleteTemplate": "Видалити шаблон",
   "fork.pipelines.saveAsTemplate": "Зберегти як шаблон",
   "fork.pipelines.templateName": "Назва шаблону",
+  "fork.pipelines.renameTemplate": "Перейменувати шаблон",
   "fork.pipelines.templateSaved": "Шаблон збережено",
 };

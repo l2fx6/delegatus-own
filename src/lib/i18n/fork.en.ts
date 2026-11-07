@@ -109,5 +109,6 @@ export const forkEn = {
   "fork.pipelines.deleteTemplate": "Delete template",
   "fork.pipelines.saveAsTemplate": "Save as template",
   "fork.pipelines.templateName": "Template name",
+  "fork.pipelines.renameTemplate": "Rename template",
   "fork.pipelines.templateSaved": "Template saved",
 } satisfies Dictionary;
