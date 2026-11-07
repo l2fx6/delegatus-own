@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,6 +30,9 @@ process.env.LLV_CLAUDE_HOME = path.join(SANDBOX, "legacy-claude");
 const { createManagedCodexAccount, listCodexAccounts } = await import("./codex");
 const { setCodexAccountSpendCredits } = await import("./codex");
 const { createManagedClaudeAccount, listClaudeAccounts } = await import("./claude");
+const claudeCredentials = await import("./claudeCredentials");
+const { selectProjectAccount } = await import("./projectSelection");
+const { selectHeadlessAccount } = await import("./headlessSelection");
 const { accountManager, resolveContinuityAccount, resolveHealthySpawnAccount, resolveProjectSpawnAfterLiveRead, resolveResumeAccountId } = await import("./manager");
 const { resetAdmissionReadsForTests } = await import("./liveLimits");
 const { codexObservationFromProbe } = await import("./migration/quotaController");
@@ -184,6 +187,41 @@ afterAll(() => {
   }
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
+
+test.each(["present", "unknown", "absent", "unsafe"] as const)(
+  "production Claude listing and selection preserve confirmed authentication only for present or unknown credentials (%s)",
+  state => {
+    const now = Date.parse("2026-11-07T00:00:00.000Z");
+    const clock = spyOn(Date, "now").mockReturnValue(now);
+    const read = spyOn(claudeCredentials, "readClaudeCredentials").mockReturnValue(state === "present"
+      ? { state, source: "file", document: {} } : { state });
+    const registry = new AgentRegistry(path.join(STATE, "registry.json"), undefined, undefined, { sqliteMode: "off" });
+    setAgentRegistryForTests(registry);
+    bind("default", ATLAS, "claude");
+    const bindings = [{ engine: "claude" as const, accountId: "default", project: ATLAS, createdAt: new Date(now).toISOString() }];
+    try {
+      const account = listClaudeAccounts().find(account => account.id === "default")!;
+      expect(account).toMatchObject({ credentialState: state, authPresent: state === "present" });
+      // A positive observation followed by sign-out must not borrow the old
+      // authentication. The manager reads the same durable record as a stage.
+      for (const authenticated of [true, false]) {
+        const sample = { ...observation(account.id, 0), engine: "claude" as const, authenticated, limits: null,
+          authCheckedAt: new Date(now - 1_000).toISOString(), observedAt: new Date(now - 1_000).toISOString() };
+        registry.recordQuotaObservation(sample);
+        const available = authenticated && (state === "present" || state === "unknown");
+        expect(selectHeadlessAccount([account], [sample], account.id, [], now).kind).toBe(available ? "available" : "unavailable");
+        expect(selectProjectAccount({ project: ATLAS, engine: "claude", accounts: [account], observations: [sample], bindings, now }))
+          .toEqual(available ? { kind: "available", accountId: "default" } : { kind: "unavailable", allowedAccountIds: ["default"] });
+        expect(accountManager.resolveProjectSpawn("claude", { project: ATLAS }))
+          .toMatchObject(available ? { kind: "available", account: { accountId: "default" } } : { kind: "unavailable" });
+        expect(accountManager.resolveHeadlessSpawn("claude", null, [], ATLAS))
+          .toMatchObject(available ? { kind: "available", account: { accountId: "default" } } : { kind: "unavailable" });
+      }
+    } finally {
+      read.mockRestore(); clock.mockRestore();
+    }
+  },
+);
 
 test("an automatic pick on a bound project is drawn from the pool, not the engine's routing", () => {
   /* The engine is routed at the spare account and the project is bound to the

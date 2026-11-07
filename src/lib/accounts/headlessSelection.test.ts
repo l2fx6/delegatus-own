@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { DurableQuotaObservation } from "./migration/contracts";
-import { accountQuotaVerdict, selectHeadlessAccount } from "./headlessSelection";
+import { accountQuotaVerdict, selectHeadlessAccount, type SelectableAccount } from "./headlessSelection";
 
 const NOW = Date.parse("2026-07-12T10:00:00.000Z");
 
@@ -29,6 +29,34 @@ const accounts = [
 ];
 
 const RESET = Math.floor(NOW / 1_000) + 86_400;
+
+test("unknown Claude credentials borrow only fresh authentication for the same account incarnation", () => {
+  const account: SelectableAccount = { id: "default", authPresent: false, credentialState: "unknown", createdAt: NOW - 60_000 };
+  const sample: DurableQuotaObservation = { ...observation(account.id, 0), engine: "claude", limits: null };
+  const choose = (candidate = account, samples = [sample]) => selectHeadlessAccount([candidate], samples, account.id, [], NOW);
+  expect(choose()).toEqual({ kind: "available", accountId: account.id });
+  expect(choose(account, [{ ...sample, limits: observation(account.id, 100, RESET).limits }]))
+    .toEqual({ kind: "exhausted", resetsAt: RESET });
+  // Quota can age independently; only the authentication check grants this fallback.
+  expect(choose(account, [{ ...sample, observedAt: new Date(NOW - 10 * 60_000).toISOString() }]).kind).toBe("available");
+  expect(choose(account, [{ ...sample, authCheckedAt: new Date(NOW - 5 * 60_000).toISOString() }]).kind).toBe("unavailable"); // predates creation
+  expect(choose({ ...account, createdAt: 0 }, [{ ...sample, authCheckedAt: new Date(NOW - 5 * 60_000).toISOString() }]).kind).toBe("available");
+  for (const authCheckedAt of [new Date(NOW - 5 * 60_000 - 1).toISOString(), new Date(NOW + 1).toISOString(), "invalid"]) {
+    expect(choose({ ...account, createdAt: 0 }, [{ ...sample, authCheckedAt }]).kind).toBe("unavailable");
+  }
+  for (const observedAt of [new Date(NOW + 1).toISOString(), "invalid"]) {
+    expect(choose(account, [{ ...sample, observedAt }]).kind).toBe("unavailable");
+  }
+  for (const createdAt of [NOW, undefined, NaN, -1]) expect(choose({ ...account, createdAt }).kind).toBe("unavailable");
+  expect(choose(account, []).kind).toBe("unavailable");
+  expect(choose(account, [{ ...sample, accountId: "other" }]).kind).toBe("unavailable");
+  expect(choose(account, [{ ...sample, engine: "codex" }]).kind).toBe("unavailable");
+  expect(choose(account, [{ ...sample, authenticated: false }]).kind).toBe("unavailable");
+  for (const credentialState of ["absent", "unsafe"] as const) {
+    expect(choose({ ...account, credentialState, authPresent: true }).kind).toBe("unavailable");
+  }
+  expect(choose({ id: account.id, authPresent: false }).kind).toBe("unavailable");
+});
 
 test.each(["claude", "codex"] as const)("%s spends the soonest binding window before a larger balance", (engine) => {
   const samples = [observation("default", 10, RESET + 86_400), observation("spare", 50, RESET)].map(sample => ({ ...sample, engine }));

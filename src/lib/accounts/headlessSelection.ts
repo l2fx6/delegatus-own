@@ -1,6 +1,7 @@
 import { AUTO_BALANCE_THRESHOLD, gatingWindows } from "./migration/quotaPolicy";
 import type { DurableQuotaObservation } from "./migration/contracts";
 import { accountHasSpendableCredits, accountCreditGuardBlock } from "./creditPolicy";
+import type { ClaudeCredentialRead } from "./claudeCredentials";
 
 const FRESH_QUOTA_MS = 5 * 60 * 1_000;
 
@@ -9,7 +10,27 @@ export type HeadlessAccountSelection =
   | { kind: "exhausted"; resetsAt: number | null }
   | { kind: "unavailable" };
 
-type SelectableAccount = { id: string; authPresent: boolean };
+export type SelectableAccount = {
+  id: string;
+  authPresent: boolean;
+  credentialState?: ClaudeCredentialRead["state"];
+  createdAt?: number;
+};
+
+function authenticationAvailable(account: SelectableAccount, observation: DurableQuotaObservation | undefined, now: number): boolean {
+  if (account.credentialState === "absent" || account.credentialState === "unsafe") return false;
+  if (account.credentialState !== "unknown") return account.authPresent;
+  // A locked or temporarily unreadable store is not a sign-out. Only borrow
+  // confirmed Claude authentication for this account's current incarnation;
+  // never extend its age or use quota freshness as authentication evidence.
+  if (!observation || observation.engine !== "claude" || observation.accountId !== account.id || !observation.authenticated) return false;
+  const checkedAt = Date.parse(observation.authCheckedAt);
+  const observedAt = Date.parse(observation.observedAt);
+  return Number.isFinite(checkedAt) && checkedAt <= now && now - checkedAt <= FRESH_QUOTA_MS
+    && Number.isFinite(observedAt) && observedAt <= now
+    && typeof account.createdAt === "number" && Number.isFinite(account.createdAt)
+    && account.createdAt >= 0 && account.createdAt <= checkedAt;
+}
 
 type Capacity =
   | { kind: "available"; remaining: number; resetsAt: number | null }
@@ -129,7 +150,7 @@ export function selectHeadlessAccount(
   const byAccount = new Map(observations.map((observation) => [observation.accountId, observation]));
   const excluded = new Set(excludedIds);
   const candidates = accounts
-    .filter((account) => account.authPresent)
+    .filter((account) => authenticationAvailable(account, byAccount.get(account.id), now))
     .map((account) => ({ account, capacity: capacity(byAccount.get(account.id), now, model, paidCredits?.(account.id)) }))
     .filter((candidate) => candidate.capacity.kind !== "unavailable");
   if (!candidates.length) return { kind: "unavailable" };
