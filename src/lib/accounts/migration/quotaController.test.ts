@@ -17,6 +17,119 @@ const { AgentRegistry } = await import("@/lib/agent/registry");
 const { withAccountMutationLock, withAccountMutationLockAsync } = await import("@/lib/accounts/accountMutation");
 const { QuotaController, codexObservationFromProbe, durableQuotaObservation } = await import("./quotaController");
 
+const AUTH_WITHOUT_LIMITS_NOW = Date.parse("2026-11-07T00:00:00.000Z");
+
+for (const prior of ["none", "signed-out"] as const) {
+  test(`logged-in Claude with unsupported usage remains selectable after a tick with ${prior} history`, async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "llv-quota-auth-no-limits-"));
+    const cli = await import("@/lib/agent/claudeHeadless");
+    const { setSubscriptionApiConsent, subscriptionApiConsent } = await import("@/lib/accounts/subscriptionApiConsent");
+    const { claudeQuotaObservation } = await import("./quotaController");
+    const { selectProjectAccount } = await import("@/lib/accounts/projectSelection");
+    const { forgetCachedLimits } = await import("@/lib/limits");
+    const consentBefore = subscriptionApiConsent().enabled;
+    setSubscriptionApiConsent(false);
+    const run = spyOn(cli, "runHeadlessClaudeOnce").mockResolvedValue({ status: "done", records: [
+      { type: "result", subtype: "success", is_error: false, result: "Unknown skill: usage", local_command: null, num_turns: 3 },
+    ] });
+    let registry = new AgentRegistry(path.join(root, "registry.json"));
+    const account: ClaudeAccount = { id: "default", label: "Main", kind: "legacy", home: path.join(root, "account"),
+      projectsDir: path.join(root, "account", "projects"), authPresent: true, createdAt: 0 };
+    const now = AUTH_WITHOUT_LIMITS_NOW;
+    try {
+      if (prior === "signed-out") registry.recordQuotaObservation(durableQuotaObservation({ engine: "claude", accountId: account.id,
+        authenticated: false, authCheckedAt: now - 1_000, observedAt: now - 1_000, limits: null,
+        provenance: { source: "unavailable", reason: "live authentication check failed", staleSince: null } }, "previous-boot"));
+      const probe: QuotaProbePort = { list: () => [account], active: () => account.id, credentialIdentity: () => "fixture-credential",
+        probe: async (_engine, _account, at) => claudeQuotaObservation(account, at, { authStatus: async () => ({ loggedIn: true }), force: true }) };
+      await new QuotaController(registry, probe, "auth-no-limits-boot", () => now).tick("claude");
+      const saved = registry.quotaObservations("claude")[0]!;
+      expect(saved).toMatchObject({ authenticated: true, limits: null, authCheckedAt: new Date(now).toISOString(),
+        provenance: { source: "unavailable", reason: "Claude CLI limits unavailable; direct subscription API calls are off" } });
+      expect(selectProjectAccount({ project: "quota-auth-project", engine: "claude", accounts: [account], observations: [saved],
+        bindings: [{ engine: "claude", accountId: account.id, project: "quota-auth-project", createdAt: new Date(now).toISOString() }], now }))
+        .toMatchObject({ kind: "available", accountId: account.id });
+      expect(run).toHaveBeenCalledTimes(1);
+      registry.close();
+      registry = new AgentRegistry(path.join(root, "registry.json"));
+      expect(registry.quotaObservations("claude")[0]).toEqual(saved);
+    } finally {
+      run.mockRestore(); forgetCachedLimits("claude", account.id); setSubscriptionApiConsent(consentBefore);
+      registry.close(); fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+test("unknown Claude limits preserve the earlier limits and their original timestamps", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "llv-quota-auth-carried-limits-"));
+  const registry = new AgentRegistry(path.join(root, "registry.json"));
+  const now = AUTH_WITHOUT_LIMITS_NOW;
+  const account: ClaudeAccount = { id: "default", label: "Main", kind: "legacy", home: path.join(root, "account"),
+    projectsDir: path.join(root, "account", "projects"), authPresent: true, createdAt: 0 };
+  try {
+    const earlier = durableQuotaObservation({ engine: "claude", accountId: account.id, authenticated: true,
+      authCheckedAt: now - 60_000, observedAt: now - 60_000,
+      limits: { session: { usedPercent: 30, resetsAt: null }, weekly: null, plan: "max", capturedAt: (now - 60_000) / 1000 },
+      provenance: { source: "live", reason: null, staleSince: null } }, "earlier-boot");
+    registry.recordQuotaObservation(earlier);
+    await new QuotaController(registry, { list: () => [account], active: () => account.id, credentialIdentity: () => "fixture-credential",
+      probe: async () => ({ engine: "claude", accountId: account.id, authenticated: true, authCheckedAt: now, observedAt: now,
+        limits: null, provenance: { source: "unavailable", reason: "usage unavailable", staleSince: null } }),
+    }, "carried-limits-boot", () => now).tick("claude");
+    expect(registry.quotaObservations("claude")[0]).toMatchObject({ authenticated: true, authCheckedAt: earlier.authCheckedAt,
+      observedAt: earlier.observedAt, limits: earlier.limits,
+      provenance: { source: "cache", reason: "usage unavailable", staleSince: earlier.observedAt } });
+  } finally { registry.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+for (const provider of [false, true]) {
+  test(`a failed probe preserves unknown-limit auth age and a real ${provider ? "provider" : "Claude"} sign-out still replaces it`, async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "llv-quota-auth-failure-"));
+    const registry = new AgentRegistry(path.join(root, "registry.json"));
+    let now = AUTH_WITHOUT_LIMITS_NOW;
+    let status: "logged-in" | "failed" | "signed-out" = "logged-in";
+    const account: ClaudeAccount = { id: "default", label: "Main", kind: "legacy", home: path.join(root, "account"),
+      projectsDir: path.join(root, "account", "projects"), authPresent: true, createdAt: 0,
+      ...(provider ? { provider: { baseUrl: "https://example.invalid", model: "fixture-model", smallFastModel: null } } : {}) };
+    const controller = new QuotaController(registry, { list: () => [account], active: () => account.id, credentialIdentity: () => "fixture-credential",
+      probe: async () => {
+        if (status === "failed") throw new Error("fixture probe failed");
+        return { engine: "claude", accountId: account.id, authenticated: status === "logged-in", authCheckedAt: now, observedAt: now,
+          limits: null, provenance: { source: "unavailable", reason: status === "logged-in" ? "usage unavailable"
+            : provider ? "provider authentication failed" : "live authentication check failed", staleSince: null } };
+      },
+    }, "failed-auth-boot", () => now);
+    try {
+      await controller.tick("claude");
+      const first = registry.quotaObservations("claude")[0]!;
+      expect(first.authenticated).toBe(true);
+      now += 60_000; status = "failed";
+      await controller.tick("claude");
+      expect(registry.quotaObservations("claude")[0]).toMatchObject({ authenticated: true, limits: null,
+        authCheckedAt: first.authCheckedAt, observedAt: first.observedAt, provenance: { reason: "quota-probe-failed" } });
+      now += 60_000; status = "signed-out";
+      await controller.tick("claude");
+      expect(registry.quotaObservations("claude")[0]).toMatchObject({ authenticated: false, limits: null,
+        authCheckedAt: new Date(now).toISOString(), provenance: { reason: provider ? "provider authentication failed" : "live authentication check failed" } });
+    } finally { registry.close(); fs.rmSync(root, { recursive: true, force: true }); }
+  });
+}
+
+test("a failed first Claude probe does not invent authentication", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "llv-quota-first-auth-failure-"));
+  const registry = new AgentRegistry(path.join(root, "registry.json"));
+  const now = AUTH_WITHOUT_LIMITS_NOW;
+  const account: ClaudeAccount = { id: "default", label: "Main", kind: "legacy", home: path.join(root, "account"),
+    projectsDir: path.join(root, "account", "projects"), authPresent: true, createdAt: 0 };
+  try {
+    await new QuotaController(registry, { list: () => [account], active: () => account.id, credentialIdentity: () => "fixture-credential",
+      probe: async () => { throw new Error("fixture probe failed"); },
+    }, "first-auth-failure-boot", () => now).tick("claude");
+    expect(registry.quotaObservations("claude")[0]).toMatchObject({ authenticated: false, limits: null,
+      authCheckedAt: new Date(now).toISOString(), provenance: { source: "unavailable", reason: "quota-probe-failed" } });
+  } finally { registry.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 afterAll(() => {
   if (PREVIOUS_STATE === undefined) delete process.env.LLV_STATE_DIR;
   else process.env.LLV_STATE_DIR = PREVIOUS_STATE;

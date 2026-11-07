@@ -1,4 +1,4 @@
-import { selectHeadlessAccount } from "./headlessSelection";
+import { selectHeadlessAccount, type SelectableAccount } from "./headlessSelection";
 import { accountCreditGuardBlock } from "./creditPolicy";
 import { turboCreditExemptFor } from "./turboCreditExemption";
 import type { DurableQuotaObservation } from "./migration/contracts";
@@ -120,7 +120,7 @@ export type ProjectAccountSelection =
 export interface ProjectAccountSelectionInput {
   project: string | null;
   engine: BindingEngine | "copilot";
-  accounts: readonly { id: string; authPresent: boolean }[];
+  accounts: readonly SelectableAccount[];
   observations: readonly DurableQuotaObservation[];
   bindings: readonly AccountProjectBinding[];
   /** The account the launch named, if it named one. */
