@@ -81,9 +81,9 @@ if (args[0] === "--namespace-guardian") {
   const ledger = path.join(directory, "children.jsonl");
   fs.writeFileSync(ledger, "", { mode: 0o600 });
   const guardianOwner = captureProcessIdentity(process.pid);
-  const guardian = Bun.spawn([process.execPath, path.join(import.meta.dir, "test-child-guardian.ts"), ledger, JSON.stringify(guardianOwner)], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
-  guardian.unref();
   const budget = cpuWaitBudget(process.env);
+  const guardian = Bun.spawn([process.execPath, path.join(import.meta.dir, "test-child-guardian.ts"), ledger, JSON.stringify(guardianOwner)], { env: budget.env, stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+  guardian.unref();
   const slot = inheritedCpuSlot() ?? cpuSlotForOwner(captureProcessIdentity(process.pid));
   if (slot) budget.env.LLV_GATE_SLOT_LEASE = JSON.stringify(slot);
   // A portable child cannot inherit a native parent's scope admission.
@@ -129,9 +129,10 @@ if (args[0] === "--namespace-guardian") {
   const stopTimer = cpuBudgetTimer(timeoutMs, budget.elapsed, () => cancel(124));
   const code = await close;
   await cleanup;
-  clearInterval(parentTimer); stopTimer(); budget.close();
+  clearInterval(parentTimer); stopTimer();
   fs.writeFileSync(`${ledger}.done`, "done");
   await Promise.race([guardian.exited, Bun.sleep(3_000).then(() => { guardian.kill("SIGKILL"); throw new Error("owned runner guardian exceeded cleanup deadline"); })]);
+  budget.close();
   let guardianConfirmed = guardian.exitCode === 0;
   if (recorded) {
     try {
