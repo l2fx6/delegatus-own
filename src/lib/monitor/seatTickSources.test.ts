@@ -1222,6 +1222,26 @@ for (const failure of ["unsupported", "failed", "timeout", "invalid output", "ta
   }, 5_000);
 }
 
+test("local lane content scan keeps the signal when ancestry expires before it can finish", async () => {
+  const { repo, tip, observe } = localLaneRepo();
+  const shim = path.join(repo, "ancestry-timeout-shim");
+  fs.mkdirSync(shim);
+  const previousPath = process.env.PATH;
+  const realGit = Bun.which("git", { PATH: "/usr/bin:/bin" }) ?? Bun.which("git")!;
+  fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nif [ "$1" = merge-base ]; then : > "$0.reached"; exec sleep 10; fi\nexec '${realGit.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
+  expect(Bun.spawnSync([path.join(shim, "git"), "--version"], { cwd: repo, timeout: 5_000 }).exitCode).toBe(0);
+  process.env.PATH = `${shim}${path.delimiter}${previousPath ?? ""}`;
+  try {
+    const input = await observe();
+    expect(input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9"))
+      .toMatchObject([{ actionable: true, episode: `main:${tip}` }]);
+    expect(fs.existsSync(path.join(shim, "git.reached"))).toBe(true);
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  }
+}, 5_000);
+
 test("a finished lane whose branch still has an open pull request is carried, named by its lane", async () => {
   const input = await gather(
     { pipelines: [finishedLane()], openPullRequests: [openPullRequest()] },

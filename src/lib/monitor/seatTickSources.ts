@@ -1973,7 +1973,14 @@ async function localFinishedLaneSignals(project: string, pipelines: readonly Pip
           await execFileAsync("git", ["merge-base", "--is-ancestor", `${sha}^{commit}`, `${ref}^{commit}`], options);
           return null;
         } catch (error) {
-          const code = String((error as NodeJS.ErrnoException).code);
+          const probeError = error as NodeJS.ErrnoException;
+          const code = String(probeError.code);
+          // An exhausted shared deadline answers nothing about whether the
+          // lane landed. Keep the actionable outcome instead of treating an
+          // interrupted ancestry probe like an unavailable repository.
+          if (code === "ABORT_ERR" || probeError.name === "AbortError" || probeError.name === "TimeoutError") {
+            return { pipeline, sha };
+          }
           if (code === "1") {
             try {
               // Squashes and cherry-picks lose ancestry. Pin the target commit
