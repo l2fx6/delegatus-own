@@ -2,6 +2,7 @@ import { declaredIndexes } from "@/lib/state/declaredIndexes";
 import { observeSqlite, parseSqliteJson } from "@/lib/sqliteReadAttribution";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 import { openCurrentDatabase } from "@/lib/state/currentDatabase";
 
@@ -62,6 +63,8 @@ export type TgUpdate = {
 export interface PrototypeReplyRow {
   chatId: string; messageId: number; topicId: number | null; parentId: number;
   userId: string; text: string; date: number; reviewId: string; taskId: string | null;
+  /** Opaque durable identity carried into the local prototype decision. */
+  replyKey?: string;
   reply?: string;
 }
 
@@ -373,18 +376,28 @@ export class TelegramBotStore {
   prototypeReply(chatId: string, messageId: number): PrototypeReplyRow | null {
     const row = this.db.query<{ value_json: string }, [string, number]>(
       "SELECT value_json FROM prototype_replies WHERE chat_id = ?1 AND message_id = ?2").get(chatId, messageId);
-    return row ? parseSqliteJson(row.value_json, this.db) as PrototypeReplyRow : null;
+    if (!row) return null;
+    const value = parseSqliteJson(row.value_json, this.db) as PrototypeReplyRow;
+    if (value.replyKey) return value;
+    const migrated = { ...value, replyKey: crypto.randomUUID() };
+    this.db.query(`UPDATE prototype_replies SET value_json = ?3 WHERE chat_id = ?1 AND message_id = ?2
+      AND json_extract(value_json, '$.replyKey') IS NULL`).run(chatId, messageId, JSON.stringify(migrated));
+    const current = this.db.query<{ value_json: string }, [string, number]>(
+      "SELECT value_json FROM prototype_replies WHERE chat_id = ?1 AND message_id = ?2").get(chatId, messageId);
+    return current ? parseSqliteJson(current.value_json, this.db) as PrototypeReplyRow : null;
   }
 
   admitPrototypeReply(row: PrototypeReplyRow): PrototypeReplyRow {
     this.db.query("INSERT OR IGNORE INTO prototype_replies(chat_id, message_id, date, value_json) VALUES (?, ?, ?, ?)")
-      .run(row.chatId, row.messageId, row.date, JSON.stringify(row));
+      .run(row.chatId, row.messageId, row.date, JSON.stringify({ ...row, replyKey: row.replyKey ?? crypto.randomUUID() }));
     return this.prototypeReply(row.chatId, row.messageId)!;
   }
 
-  completePrototypeReply(row: PrototypeReplyRow, reply: string): void {
-    this.db.query("UPDATE prototype_replies SET value_json = ?3 WHERE chat_id = ?1 AND message_id = ?2")
+  completePrototypeReply(row: PrototypeReplyRow, reply: string): string {
+    this.db.query(`UPDATE prototype_replies SET value_json = ?3 WHERE chat_id = ?1 AND message_id = ?2
+      AND json_type(value_json, '$.reply') IS NULL`)
       .run(row.chatId, row.messageId, JSON.stringify({ ...row, reply }));
+    return this.prototypeReply(row.chatId, row.messageId)?.reply ?? reply;
   }
 
   /** The report log's ids alone cannot prove which bot/chat posted them. */

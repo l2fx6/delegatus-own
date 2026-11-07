@@ -18,7 +18,7 @@ import { capacityWaiters, olderCapacityWaiter, enterRelayHold, leaveRelayHold, r
 import { relayRequestDeadline, remainingMs } from "./deadline";
 import { ownerRelayAuthorized, ownerRelayAuthorizedAsync, ownerRelayFailureReplyAuthorized, ownerRelayStatusReplyAuthorized } from "./ownerAuthority";
 import { ownerRequestTimeoutText } from "./requestTimeout";
-import { matchPrototypeAnswer } from "@/lib/prototypeReview/telegramAnswer";
+import { matchPrototypeAnswer, type PrototypeAnswerMatch } from "@/lib/prototypeReview/telegramAnswer";
 import { runPrototypeAnswer } from "./prototypeAnswer";
 import { telegramBotService } from "@/lib/telegram/bot/service";
 import { publishedRelayReference } from "./publishedReferences";
@@ -169,6 +169,28 @@ const failed = (lease_id: string, reason: string): ExternalRelayCompletion => ({
   detail: null,
 });
 export { completeRelayRequest } from "./relayCompletion";
+
+type LateTelegramPrototype = { match: PrototypeAnswerMatch; replyKey?: string; recordedReply?: () => string | undefined;
+  recordReply?: (text: string) => string | undefined };
+/** Reconcile the Telegram poller's classification after an overlapping owner run. */
+export async function answerLateTelegramPrototype(input: {
+  ownerMessage: { messageId: string; text: string } | null;
+  namespace: string;
+  alreadyClassified: boolean;
+  lookup: () => LateTelegramPrototype | null;
+  userId: string;
+  authorize: () => void;
+}): Promise<{ prototype: PrototypeAnswerMatch; result: Awaited<EphemeralAgentRun["done"]> } | null> {
+  if (!input.ownerMessage || input.namespace !== "telegram" || input.alreadyClassified) return null;
+  const arrived = input.lookup();
+  if (!arrived) return null;
+  const result = await runPrototypeAnswer(arrived.match, input.ownerMessage.messageId, input.authorize, {
+    telegramUserId: input.userId, originalReply: input.ownerMessage.text, telegramReplyKey: arrived.replyKey,
+    recordedReply: arrived.recordedReply, recordReply: arrived.recordReply,
+  }).done;
+  return { prototype: arrived.match, result: result.status === "done" ? result : { ...result, answer: null } };
+}
+
 export async function runClaimedRequest(
   relay: PairedRelay,
   raw: unknown,
@@ -677,7 +699,7 @@ export async function runClaimedRequest(
     const localPrototype = ownerMessage && relay.owner.namespace === "telegram"
       ? telegramBotService().prototypeReply(request.owner_delivery, relay.owner.id, ownerMessage.text) : null;
     const postedParent = ownerMessage && trigger?.reply_to ? publishedRelayReference(relay.api_base, target.id, trigger.reply_to) : null;
-    const prototype = localPrototype?.match ?? (ownerMessage && postedParent ? telegramBotService().prototypeReplyTo(postedParent, ownerMessage.text) : null)
+    let prototype = localPrototype?.match ?? (ownerMessage && postedParent ? telegramBotService().prototypeReplyTo(postedParent, ownerMessage.text) : null)
       ?? (ownerMessage ? matchPrototypeAnswer(ownerMessage.text, undefined, replayReviewId, undefined, parent?.text) : null);
     owner = prototype ? ownerMessage : ownerTierFor(target, request);
     boundedOwnerTurn = !!owner && !prototype;
@@ -939,7 +961,8 @@ export async function runClaimedRequest(
         const localRun = () => prototype ? runPrototypeAnswer(prototype, owner!.messageId, () => {
           if (leaseUnavailable || callAbort.signal.aborted || !ownerRelayAuthorized(relay.id, target.id, requestId)) throw new Error("owner relay authorization revoked");
         }, { telegramUserId: relay.owner.namespace === "telegram" ? relay.owner.id : undefined,
-          originalReply: owner!.text, recordedReply: localPrototype?.recordedReply, recordReply: localPrototype?.recordReply }) : owner ? runOwnerAgent({
+          originalReply: owner!.text, telegramReplyKey: localPrototype?.replyKey,
+          recordedReply: localPrototype?.recordedReply, recordReply: localPrototype?.recordReply }) : owner ? runOwnerAgent({
           ...(conversation?.conversationId ? { continuation: { conversationId: conversation.conversationId, prompt: turn!.prompt } } : {}),
           authorize: () => { if (cloud && Date.now() >= executionDeadline || leaseUnavailable && !ownerExecution || callAbort.signal.aborted || !ownerRelayAuthorized(relay.id, target.id, requestId)) throw new Error("owner relay authorization revoked or execution deadline expired"); },
           credentials: ownerCredentials,
@@ -1117,6 +1140,20 @@ export async function runClaimedRequest(
         rounds--; continue;
       }
       finally { if (requestTimer) clearTimeout(requestTimer); }
+      // Polling can admit this exact Telegram message while the relay owner
+      // answer is running. Reclassify at completion so a poll-first or
+      // overlapping form reply cannot leak the unrelated LLM answer.
+      const lateForm = await answerLateTelegramPrototype({ ownerMessage, namespace: relay.owner.namespace,
+        alreadyClassified: !!prototype,
+        lookup: () => telegramBotService().prototypeReply(request.owner_delivery, relay.owner.id, ownerMessage?.text ?? ""),
+        userId: relay.owner.id, authorize: () => {
+          if (leaseUnavailable || callAbort.signal.aborted || !ownerRelayAuthorized(relay.id, target.id, requestId))
+            throw new Error("owner relay authorization revoked");
+        } });
+      if (lateForm) {
+        prototype = lateForm.prototype;
+        result = lateForm.result;
+      }
       if (owner && !prototype && (cloud || result.status === "timeout") && Date.now() >= executionDeadline) return await finishOwnerTimeout(started);
       if (!usingCloud || cloudFailed || result.status !== "done") ownerParts?.close();
       if (result.diagnostic) recordDiagnostic(result.diagnostic);

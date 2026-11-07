@@ -17,7 +17,8 @@ function answerHint(match: PrototypeAnswerMatch, original: string, reason?: stri
 /** An owner control with the runner's normal lease and cancellation lifetime. */
 export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string, authorize: () => void,
   ports: { world?: PrototypeWorld; delivery?: PrototypeDelivery; telegramUserId?: string;
-    recordedReply?: () => string | undefined; recordReply?: (text: string) => void; originalReply?: string } = {}): EphemeralAgentRun {
+    telegramReplyKey?: string; recordedReply?: () => string | undefined;
+    recordReply?: (text: string) => string | undefined; originalReply?: string } = {}): EphemeralAgentRun {
   let cancelled = false;
   const guard = () => { if (cancelled) throw new Error("cancelled"); authorize(); };
   const started = Date.now();
@@ -30,29 +31,39 @@ export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string,
     if (match.error !== undefined) text = answerHint(match, ports.originalReply ?? "", match.error);
     else {
       try {
-        if (await withPrototypeState(() => decidePrototype({ kind: "operator-in-process", authorize: guard, telegramUserId: ports.telegramUserId }, round.taskId, match.input, ports.world))) {
-          // Authority is checked while saving. The durable operator decision
-          // then uses the same background delivery and boot recovery as the web.
-          deliverPrototypeDecision(round.taskId, round.id, { world: ports.world ?? prototypeWorld,
-            delivery: ports.delivery ?? prototypeDelivery, now: Date.now });
-        }
-        const decision = findPrototypeRound(round.taskId, round.id)?.decision;
-        if (!decision) throw new Error("decision unavailable");
-        const choices = decision.chosen.length ? `варіанти ${decision.chosen.join(", ")}` : "";
-        const answers = decision.answers?.map((a, i) => `${i + 1}${a.options.map(n => String.fromCharCode(97 + n)).join("")}${a.other ? "+" : ""}`).join(" ");
-        const note = decision.comment ? ` Слова збережено дослівно: «${decision.comment.slice(0, 500)}${decision.comment.length > 500 ? "…» (повний текст у Delegatus)" : "»"}.` : "";
-        const recorded = decision.recommendedWithReservation ? "рекомендовані з застереженням" : decision.skipped ? "рекомендовані"
-          : decision.answers?.some(a => a.other || a.customText) || (!decision.chosen.length && decision.originalReply) ? "власні відповіді" : "";
-        text = `✅ Записав рішення «${round.title}»: ${[recorded, choices, answers ? `відповіді ${answers}` : ""].filter(Boolean).join("; ")}.${note} ${decision.delivery.state === "no-orchestrator"
-          ? "Оркестратора зараз немає; рішення збережено в Delegatus."
-          : decision.delivery.state === "sent" ? "Оркестратор отримав його." : "Рішення збережено в Delegatus; стан доставки оркестратору — у вебрев’ю."}`;
+        let shouldDeliver = false;
+        text = await withPrototypeState(() => {
+          guard();
+          // Recheck after acquiring the shared state lock. The receipt and the
+          // decision effect stay in one serialized admission, including retries.
+          const existing = ports.recordedReply?.();
+          if (existing !== undefined) return existing;
+          if (decidePrototype({ kind: "operator-in-process", authorize: guard, telegramUserId: ports.telegramUserId }, round.taskId, match.input, ports.world, ports.telegramReplyKey)) {
+            shouldDeliver = true;
+          }
+          const decision = findPrototypeRound(round.taskId, round.id)?.decision;
+          if (!decision) throw new Error("decision unavailable");
+          const choices = decision.chosen.length ? `варіанти ${decision.chosen.join(", ")}` : "";
+          const answers = decision.answers?.map((a, i) => `${i + 1}${a.options.map(n => String.fromCharCode(97 + n)).join("")}${a.other ? "+" : ""}`).join(" ");
+          const note = decision.comment ? ` Слова збережено дослівно: «${decision.comment.slice(0, 500)}${decision.comment.length > 500 ? "…» (повний текст у Delegatus)" : "»"}.` : "";
+          const recorded = decision.recommendedWithReservation ? "рекомендовані з застереженням" : decision.skipped ? "рекомендовані"
+            : decision.answers?.some(a => a.other || a.customText) || (!decision.chosen.length && decision.originalReply) ? "власні відповіді" : "";
+          const answer = `✅ Записав рішення «${round.title}»: ${[recorded, choices, answers ? `відповіді ${answers}` : ""].filter(Boolean).join("; ")}.${note} ${decision.delivery.state === "no-orchestrator"
+            ? "Оркестратора зараз немає; рішення збережено в Delegatus."
+            : decision.delivery.state === "sent" ? "Оркестратор отримав його." : "Рішення збережено в Delegatus; стан доставки оркестратору — у вебрев’ю."}`;
+          return ports.recordReply?.(answer) ?? answer;
+        });
+        // Start network delivery after releasing the state lock. The decision
+        // and Telegram receipt are already committed in their serialized turn.
+        if (shouldDeliver) deliverPrototypeDecision(round.taskId, round.id, { world: ports.world ?? prototypeWorld,
+          delivery: ports.delivery ?? prototypeDelivery, now: Date.now });
       } catch (error) {
         guard();
         text = answerHint(match, ports.originalReply ?? match.input.originalReply ?? "", error instanceof PrototypeError ? error.message : "рішення зараз недоступне");
       }
     }
     guard();
-    ports.recordReply?.(text);
+    if (ports.recordReply && (ports.recordedReply?.() === undefined)) text = ports.recordReply(text) ?? text;
     return { status: "done" as const, answer: { action: "reply", text, reply_to: replyTo }, durationMs: Date.now() - started, code: null, signal: null };
   }).catch(() => ({ status: cancelled ? "cancelled" as const : "failed" as const,
     answer: null, durationMs: Date.now() - started, code: null, signal: null }));

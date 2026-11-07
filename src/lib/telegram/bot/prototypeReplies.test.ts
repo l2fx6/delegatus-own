@@ -12,10 +12,11 @@ import { updateRelayStore } from "@/lib/externalRelay/store";
 import { resetPrototypeDeliveryWorkerForTests } from "@/lib/prototypeReview/deliveryWorker";
 import { clearSeatRoundsForTests, insertSeatRound, findSeatRound } from "@/lib/prototypeReview/seatRounds";
 import { prototypeReference } from "@/lib/prototypeReview/telegramAnswer";
-import { admitPrototypeReply, answerPrototypeReply } from "./prototypeReplies";
+import { admitPrototypeReply, answerPrototypeReply, storedPrototypeMatch } from "./prototypeReplies";
+import { runPrototypeAnswer } from "@/lib/externalRelay/prototypeAnswer";
 import * as botService from "./service";
 import { startTestRelay } from "@/lib/externalRelay/testRelay";
-import { runClaimedRequest } from "@/lib/externalRelay/runner";
+import { answerLateTelegramPrototype, runClaimedRequest } from "@/lib/externalRelay/runner";
 import { contextRequest } from "@/lib/externalRelay/request.fixture";
 import { recordSentRelayReference } from "@/lib/externalRelay/publishedReferences";
 import { teamStore, teamStoreFile, resetTeamStoreForTests } from "@/lib/team/store";
@@ -207,6 +208,46 @@ test("replayed intake survives a real process restart and cannot overwrite a lat
   expect(await child.exited, err).toBe(0);
   expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toEqual(before);
   expect(store.prototypeReply("-42", 11)).toEqual(original);
+});
+
+test("a stale completion cannot replace the first terminal reply receipt", async () => {
+  await post();
+  await poll(reply());
+  const row = store.prototypeReply("-42", 11)!;
+  const receipt = row.reply!;
+  const newer = "✅ A newer terminal result";
+  expect(store.completePrototypeReply(row, newer)).toBe(receipt);
+  expect(store.prototypeReply("-42", 11)?.reply).toBe(receipt);
+});
+
+test("a form classified by polling during the owner run replaces the unrelated LLM answer", async () => {
+  await post();
+  await poll(reply());
+  const row = store.prototypeReply("-42", 11)!;
+  const match = (await import("@/lib/prototypeReview/telegramAnswer")).parsePrototypeAnswer(telegramRound(), row.text, true);
+  const llmAnswer = { status: "done" as const, answer: { action: "reply" as const, text: "What do 1b and 2a refer to?", reply_to: "11" },
+    durationMs: 1, code: null, signal: null };
+  const result = await answerLateTelegramPrototype({ ownerMessage: { messageId: "11", text: row.text }, namespace: "telegram",
+    alreadyClassified: false, lookup: () => ({ match, recordedReply: () => row.reply,
+      recordReply: text => store.completePrototypeReply(row, text) }), userId: row.userId, authorize: () => {} });
+  expect(result?.result.answer).toMatchObject({ action: "reply", text: row.reply, reply_to: "11" });
+  expect(result?.result.answer).not.toMatchObject(llmAnswer.answer);
+  expect(loadTasks()[0]!.prototypeReviews![0]!.decision?.originalReply).toBe("1b, 2a");
+  expect(await answerLateTelegramPrototype({ ownerMessage: { messageId: "12", text: "ordinary" }, namespace: "telegram",
+    alreadyClassified: false, lookup: () => null, userId: row.userId, authorize: () => {} })).toBeNull();
+});
+
+test("the persisted decision identity blocks a delayed duplicate if its receipt is unavailable", async () => {
+  await post();
+  await poll(reply());
+  const row = store.prototypeReply("-42", 11)!;
+  const before = loadTasks()[0]!.prototypeReviews![0]!.decision!;
+  expect(before.telegramReplyKeys).toContain(row.replyKey);
+  await runPrototypeAnswer(storedPrototypeMatch(row)!, "11", () => {}, { telegramUserId: row.userId,
+    telegramReplyKey: row.replyKey, recordedReply: () => undefined,
+    recordReply: text => store.completePrototypeReply(row, text) }).done;
+  expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toEqual(before);
+  expect(store.prototypeReply("-42", 11)?.reply).toBe(row.reply);
 });
 
 test("revocation between admission and saving refuses the answer", async () => {

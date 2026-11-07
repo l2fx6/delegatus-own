@@ -45,7 +45,8 @@ export async function answerPrototypeReply(store: TelegramBotStore, row: Prototy
   const authorize = () => { if (!prototypeReplyOwner(row.userId)) throw new Error("Telegram owner authority revoked"); };
   if (!match) return null;
   const result = await runPrototypeAnswer(match, String(row.messageId), authorize, {
-    telegramUserId: row.userId, originalReply: row.text, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
+    telegramUserId: row.userId, originalReply: row.text, telegramReplyKey: row.replyKey,
+    recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
     recordReply: text => store.completePrototypeReply(row, text),
   }).done;
   const answer = result.answer;

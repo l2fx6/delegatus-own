@@ -87,10 +87,11 @@ test("a covered waiting round leaves the attention queue, undo and a newer round
 test("rejection survives summary and metadata while critic provenance stays local", () => {
   const review = round("r-rejected", "Redo", "2026-10-12T10:00:00Z", true);
   review.decision!.chosen = []; review.decision!.rejected = true;
+  review.decision!.telegramReplyKeys = ["opaque-local-reply-key"];
   review.critic = { pipelineId: "lane", stageId: "critic", attempt: 1, outcome: "passed" };
   expect(prototypeReviewSummary([review])?.decision).toMatchObject({ chosen: [], rejected: true, comment: "Smaller." });
   const metadata = prototypeRoundMetadata(review);
-  expect(metadata.decision?.rejected).toBe(true); expect(metadata).not.toHaveProperty("critic");
+  expect(metadata.decision?.rejected).toBe(true); expect(metadata.decision).not.toHaveProperty("telegramReplyKeys"); expect(metadata).not.toHaveProperty("critic");
 });
 
 test("native association kernel and record proof stays outside round presentation metadata", () => {

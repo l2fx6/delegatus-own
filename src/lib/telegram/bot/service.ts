@@ -1082,7 +1082,7 @@ export class TelegramBotService {
     const row = store.prototypeReply(String(delivery.chat_id), delivery.reply_to_message_id);
     if (!row || row.userId !== userId || row.text !== text || row.topicId !== delivery.message_thread_id) return null;
     const match = storedPrototypeMatch(row);
-    return match ? { match, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
+    return match ? { match, replyKey: row.replyKey, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
       recordReply: (reply: string) => store.completePrototypeReply(row, reply) } : null;
   }
 
