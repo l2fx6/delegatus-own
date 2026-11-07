@@ -5,13 +5,13 @@ import { Hammer } from "lucide-react";
 import { ProjectSettingRow } from "@/components/ProjectSettingRow";
 import { useLocale } from "@/lib/i18n";
 import { useActiveBuilds } from "./activeBuilds";
-import { clearApiKey, keyConfigured, onApiKeyChange, saveApiKey } from "./client";
+import { clearApiKey, loadApiKey, onApiKeyChange, saveApiKey, verifyApiKey } from "./client";
 
 export const FORK_BUILDSTATION_ROW_COUNT = 1;
 
 export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
   const { t } = useLocale();
-  const hasKey = useSyncExternalStore(onApiKeyChange, keyConfigured, () => false);
+  const hasKey = useSyncExternalStore(onApiKeyChange, () => !!loadApiKey(), () => false);
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -23,24 +23,22 @@ export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
     if (!typed) return;
     setVerifying(true);
     setError(null);
-    const result = await saveApiKey(typed);
+    const result = await verifyApiKey(typed);
     setVerifying(false);
     if (result === "valid") {
+      saveApiKey(typed);
       setEditing(false);
       setInput("");
     } else {
-      setError(t(result === "rejected" ? "fork.buildstation.apiKeyRejected" : result === "unreachable" ? "fork.buildstation.apiKeyUnreachable" : "fork.buildstation.apiKeySaveFailed"));
+      setError(t(result === "rejected" ? "fork.buildstation.apiKeyRejected" : result === "unreachable" ? "fork.buildstation.apiKeyUnreachable" : "fork.buildstation.apiKeyCheckFailed"));
     }
   };
 
-  const handleClear = async () => {
-    if (await clearApiKey()) {
-      setEditing(false);
-      setInput("");
-      setError(null);
-    } else {
-      setError(t("fork.buildstation.apiKeySaveFailed"));
-    }
+  const handleClear = () => {
+    clearApiKey();
+    setEditing(false);
+    setInput("");
+    setError(null);
   };
 
   if (editing) {
@@ -74,7 +72,7 @@ export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
           {hasKey && (
             <button
               type="button"
-              onClick={() => void handleClear()}
+              onClick={handleClear}
               className="h-8 rounded-control border border-border px-3 text-label font-bold text-danger"
             >
               {t("fork.buildstation.clear")}

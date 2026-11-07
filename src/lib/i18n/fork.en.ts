@@ -125,7 +125,7 @@ export const forkEn = {
   "fork.buildstation.callRejected": "BuildStation rejected the saved API key",
   "fork.buildstation.callUnreachable": "BuildStation did not answer",
   "fork.buildstation.apiKeyNotConfigured": "BuildStation API key is not set",
-  "fork.buildstation.apiKeySaveFailed": "The Delegatus server could not save or remove the key.",
+  "fork.buildstation.apiKeyCheckFailed": "The Delegatus server could not check the key. Try again.",
   "fork.buildstation.verifying": "Verifying…",
   "fork.buildstation.save": "Save",
   "fork.buildstation.clear": "Remove",

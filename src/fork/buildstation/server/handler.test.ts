@@ -11,12 +11,12 @@ import { soloBrowserSession } from "@/lib/agent/operatorSession";
 import { internalServiceHeaders } from "@/lib/agent/callerClaims";
 
 import { handleBuildStation } from "./handler";
-import { readStoredKey } from "./keyFile";
 import type { UpstreamDeps } from "./upstream";
 
 /*
- * The server side of BuildStation: the key's file, its three-way check, the
- * proxy and the owner gate. BuildStation is a stub; every case runs under a
+ * The server side of BuildStation: the three-way key check, the proxy, the
+ * owner gate, and that the key — sent with each request by the browser — is
+ * forwarded and never kept. BuildStation is a stub; every case runs under a
  * throw-away state directory. Keys are built at run time from runs of one
  * character so no line here is shaped like a secret.
  */
@@ -26,22 +26,31 @@ const PAGE = { host: "127.0.0.1:8898", origin: ORIGIN, "sec-fetch-site": "same-o
 const KEY_A = ["rk", "a".repeat(40)].join("_");
 const KEY_B = ["rk", "b".repeat(40)].join("_");
 
+function deferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 const SAVED = ["LLV_STATE_DIR", "XDG_CONFIG_HOME", "LLV_STAGING"] as const;
 const saved: Record<string, string | undefined> = {};
 let root = "";
 
 interface Call { url: string; method: string; key: string | null; body: string | null; contentType: string | null }
 let calls: Call[] = [];
+let redirects: (RequestRedirect | undefined)[] = [];
 /** What the stub BuildStation answers; a key not named here is rejected. */
 let behaviour: (call: Call, signal: AbortSignal | null | undefined) => Promise<Response> | Response = () => Response.json({ data: [] });
 
-const deps = (timeoutMs = 5_000): UpstreamDeps => ({
+const deps = (timeoutMs = 5_000, timeoutSignal?: UpstreamDeps["timeoutSignal"]): UpstreamDeps => ({
   baseUrl: "https://buildstation.test",
   timeoutMs,
+  ...(timeoutSignal ? { timeoutSignal } : {}),
   fetchImpl: ((input: string, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     const call: Call = { url: String(input), method: init?.method ?? "GET", key: headers.get("x-api-key"), body: typeof init?.body === "string" ? init.body : null, contentType: headers.get("content-type") };
     calls.push(call);
+    redirects.push(init?.redirect);
     return Promise.resolve(behaviour(call, init?.signal));
   }) as UpstreamDeps["fetchImpl"],
 });
@@ -56,6 +65,7 @@ beforeEach(() => {
   process.env.LLV_STATE_DIR = path.join(root, "state");
   delete process.env.LLV_STAGING;
   calls = [];
+  redirects = [];
   behaviour = acceptsA;
 });
 
@@ -75,97 +85,49 @@ function request(method: string, pathname: string, init: { headers?: Record<stri
 }
 
 const segments = (pathname: string) => pathname.split("?")[0]!.split("/").filter(Boolean);
-async function call(method: string, pathname: string, init: { headers?: Record<string, string>; body?: unknown } = {}, upstream = deps()) {
+const KEY_HEADER = "x-buildstation-key";
+type Init = { headers?: Record<string, string>; body?: unknown; key?: string | null };
+async function call(method: string, pathname: string, init: Init = {}, upstream = deps()) {
   const url = `/api/fork/buildstation/${pathname}`;
-  const response = await handleBuildStation(request(method, url, init), segments(pathname), upstream);
+  const key = init.key === undefined ? KEY_A : init.key;
+  const withKey: Init = key === null ? init : { ...init, headers: { ...(init.headers ?? PAGE), ...(init.headers ? {} : { cookie: `llv_operator=${soloBrowserSession()}` }), [KEY_HEADER]: key } };
+  const response = await handleBuildStation(request(method, url, withKey), segments(pathname), upstream);
   const text = await response.text();
   return { status: response.status, text, json: text ? JSON.parse(text) as Record<string, unknown> : null, headers: response.headers };
 }
-const setKey = (key: string, upstream?: UpstreamDeps) => call("PUT", "key", { body: { key } }, upstream);
-const status = () => call("GET", "key");
-const keyFile = () => path.join(root, "state", "buildstation", "api-key");
+const verify = (key?: string | null, upstream?: UpstreamDeps) => call("GET", "verify", { key }, upstream);
 
-describe("the key's file", () => {
-  test("a valid key is saved in the state directory, readable only by the server process", async () => {
-    const answer = await setKey(KEY_A);
-    expect(answer.json).toEqual({ state: "valid", configured: true });
-    expect(readStoredKey()).toBe(KEY_A);
-    expect(fs.statSync(keyFile()).mode & 0o777).toBe(0o600);
-    expect(fs.statSync(path.dirname(keyFile())).mode & 0o777).toBe(0o700);
-    expect(fs.readdirSync(path.dirname(keyFile()))).toEqual(["api-key"]);
-  });
-
-  test("replacing writes the new key and clearing removes the file", async () => {
-    await setKey(KEY_A);
-    behaviour = (c) => Response.json({ data: [] });
-    expect((await setKey(KEY_B)).json).toEqual({ state: "valid", configured: true });
-    expect(readStoredKey()).toBe(KEY_B);
-    const cleared = await call("DELETE", "key");
-    expect(cleared.json).toEqual({ configured: false });
-    expect(fs.existsSync(keyFile())).toBe(false);
-    expect((await status()).json).toEqual({ configured: false });
-    expect((await call("DELETE", "key")).json).toEqual({ configured: false });
-  });
-
-  test("the status answers configured true or false and nothing else, no-store", async () => {
-    const before = await status();
-    expect(before.json).toEqual({ configured: false });
-    expect(before.headers.get("cache-control")).toBe("no-store");
-    await setKey(KEY_A);
-    expect((await status()).json).toEqual({ configured: true });
-  });
-
-  test("a damaged key file reads as not configured", async () => {
-    fs.mkdirSync(path.dirname(keyFile()), { recursive: true });
-    fs.writeFileSync(keyFile(), "has a space\n");
-    expect((await status()).json).toEqual({ configured: false });
-    expect((await call("GET", "proxy/api/projects")).status).toBe(409);
-  });
-
-  test("a key that is malformed, oversized or sent with other fields is refused without asking BuildStation", async () => {
-    for (const body of [{}, { key: "" }, { key: "   " }, { key: 12 }, { key: "has space" }, { key: "line\nbreak" }, { key: "é".repeat(5) }, { key: "x".repeat(513) }, { key: KEY_A, extra: 1 }, [KEY_A], "not json", { key: "x".repeat(5000) }]) {
-      const answer = await call("PUT", "key", { body });
-      expect(answer.status).toBe(400);
-      expect(answer.json).toMatchObject({ code: "invalid_key" });
-    }
-    expect(calls).toHaveLength(0);
-    expect(fs.existsSync(keyFile())).toBe(false);
-  });
-
-  test("a key with stray whitespace around it is trimmed", async () => {
-    expect((await setKey(`  ${KEY_A}\n`)).json).toEqual({ state: "valid", configured: true });
-    expect(readStoredKey()).toBe(KEY_A);
-    expect(calls[0]!.key).toBe(KEY_A);
-  });
-});
+/** Every file under the sandboxed state and config directories, so "nothing is kept" is checked on disk. */
+function filesUnder(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
+}
+const keptAnywhere = (key: string) => filesUnder(root).some((file) => fs.readFileSync(file, "utf8").includes(key));
 
 describe("the check of a key has three answers", () => {
   test("valid: any 2xx status accepts the key, including empty and non-JSON replies", async () => {
     for (const response of [Response.json({ data: [] }), new Response(null, { status: 204 }), new Response(null, { status: 205 }), new Response("accepted", { status: 200 })]) {
       behaviour = () => response;
-      const answer = await setKey(KEY_A);
-      expect(answer.json).toMatchObject({ state: "valid", configured: true });
-      expect(readStoredKey()).toBe(KEY_A);
-      await call("DELETE", "key");
+      const answer = await verify();
+      expect(answer.status).toBe(200);
+      expect(answer.json).toEqual({ state: "valid" });
     }
-    expect(calls.map((call) => call.url)).toEqual(Array(4).fill("https://buildstation.test/api/projects"));
+    expect(calls.map((c) => c.url)).toEqual(Array(4).fill("https://buildstation.test/api/projects"));
   });
 
   for (const code of [401, 403]) {
-    test(`rejected: BuildStation answers ${code}; the key is not saved and an earlier key stays`, async () => {
-      expect((await setKey(KEY_A)).json).toMatchObject({ state: "valid" });
+    test(`rejected: BuildStation answers ${code}`, async () => {
       behaviour = () => Response.json({ error: "no" }, { status: code });
-      const answer = await setKey(KEY_B);
+      const answer = await verify(KEY_B);
       expect(answer.status).toBe(200);
-      expect(answer.json).toEqual({ state: "rejected", configured: true });
-      expect(readStoredKey()).toBe(KEY_A);
+      expect(answer.json).toEqual({ state: "rejected" });
     });
   }
 
-  test("rejected with no earlier key leaves nothing saved", async () => {
-    const answer = await setKey(KEY_B);
-    expect(answer.json).toEqual({ state: "rejected", configured: false });
-    expect(fs.existsSync(path.dirname(keyFile()))).toBe(false);
+  test("the key the browser sent is the one BuildStation is asked about", async () => {
+    expect((await verify(KEY_A)).json).toEqual({ state: "valid" });
+    expect((await verify(KEY_B)).json).toEqual({ state: "rejected" });
+    expect(calls.map((c) => c.key)).toEqual([KEY_A, KEY_B]);
   });
 
   const unreachable: Array<[string, () => Promise<Response> | Response]> = [
@@ -175,46 +137,72 @@ describe("the check of a key has three answers", () => {
     ["a redirect", () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } })],
     ["a rate limit", () => Response.json({ error: "slow down" }, { status: 429 })],
   ];
-  for (const [what, answer] of unreachable) {
-    test(`unreachable: ${what}; the key is not saved and not called wrong`, async () => {
-      behaviour = answer;
-      const result = await setKey(KEY_A);
+  for (const [what, reply] of unreachable) {
+    test(`unreachable: ${what}; the key is not called wrong`, async () => {
+      behaviour = reply;
+      const result = await verify();
       expect(result.status).toBe(200);
-      expect(result.json).toEqual({ state: "unreachable", configured: false });
-      expect(fs.existsSync(keyFile())).toBe(false);
+      expect(result.json).toEqual({ state: "unreachable" });
     });
   }
 
   test("unreachable: no answer within the timeout", async () => {
-    behaviour = (_call, signal) => new Promise<Response>((_resolve, reject) => { signal?.addEventListener("abort", () => reject(signal.reason), { once: true }); });
-    const result = await setKey(KEY_A, deps(30));
-    expect(result.json).toEqual({ state: "unreachable", configured: false });
-    expect(fs.existsSync(keyFile())).toBe(false);
+    const controller = new AbortController();
+    const started = deferred();
+    let requestedTimeout = 0;
+    behaviour = (_call, signal) => new Promise<Response>((_resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      started.resolve();
+    });
+    const pending = verify(KEY_A, deps(30, (timeoutMs) => { requestedTimeout = timeoutMs; return controller.signal; }));
+    await started.promise;
+    expect(requestedTimeout).toBe(30);
+    controller.abort(new Error("controlled timeout"));
+    expect((await pending).json).toEqual({ state: "unreachable" });
   });
 
-  test("a key change waits for the one before it, so a slow check never saves a key after a later remove", async () => {
-    let release: () => void = () => {};
-    behaviour = (c) => new Promise<Response>((resolve) => { release = () => resolve(acceptsA(c)); });
-    const saving = setKey(KEY_A);
-    while (calls.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
-    const removing = call("DELETE", "key");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    release();
-    expect((await saving).json).toEqual({ state: "valid", configured: true });
-    expect((await removing).json).toEqual({ configured: false });
-    expect(fs.existsSync(keyFile())).toBe(false);
+  test("no key, or a value no key can be, never reaches BuildStation", async () => {
+    const missing = await verify(null);
+    expect(missing.status).toBe(409);
+    expect(missing.json).toMatchObject({ code: "not_configured" });
+    for (const bad of ["has space inside", "é".repeat(5), "x".repeat(513)]) {
+      const answer = await verify(bad);
+      expect(answer.json).toEqual({ state: "rejected" });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  test("a key with stray whitespace around it is trimmed", async () => {
+    expect((await verify(`  ${KEY_A}  `)).json).toEqual({ state: "valid" });
+    expect(calls[0]!.key).toBe(KEY_A);
+  });
+
+  test("only GET verifies; there is no route to save, read or clear a key", async () => {
+    for (const [method, pathname] of [["POST", "verify"], ["PUT", "key"], ["GET", "key"], ["DELETE", "key"], ["PUT", "verify"]] as const) {
+      const answer = await call(method, pathname, method === "GET" || method === "DELETE" ? {} : { body: { key: KEY_A } });
+      expect(answer.status).toBe(404);
+    }
+    expect(calls).toHaveLength(0);
   });
 });
 
 describe("the proxy", () => {
-  beforeEach(async () => { await setKey(KEY_A); calls = []; });
-
-  test("sends the saved key to BuildStation, never one from the browser, and answers its JSON", async () => {
+  test("forwards the key the browser sent as X-API-Key and answers BuildStation's JSON", async () => {
     behaviour = (c) => Response.json({ data: [{ id: "p1" }], seenKey: c.key === KEY_A });
     const answer = await call("GET", "proxy/api/projects?q=sand", { headers: { ...PAGE, cookie: `llv_operator=${soloBrowserSession()}`, "x-api-key": KEY_B, authorization: `Bearer ${KEY_B}` } });
     expect(answer.status).toBe(200);
     expect(answer.json).toEqual({ data: [{ id: "p1" }], seenKey: true });
     expect(calls).toEqual([{ url: "https://buildstation.test/api/projects?q=sand", method: "GET", key: KEY_A, body: null, contentType: null }]);
+  });
+
+  test("each request is forwarded with its own key; a key from an earlier request is never reused", async () => {
+    behaviour = () => Response.json({ data: [] });
+    await call("GET", "proxy/api/builds", { key: KEY_A });
+    await call("GET", "proxy/api/builds", { key: KEY_B });
+    expect(calls.map((c) => c.key)).toEqual([KEY_A, KEY_B]);
+    const without = await call("GET", "proxy/api/builds", { key: null });
+    expect(without.status).toBe(409);
+    expect(calls).toHaveLength(2);
   });
 
   test("decoded JSON values and property names are redacted for both success and error bodies", async () => {
@@ -255,6 +243,20 @@ describe("the proxy", () => {
     ]);
   });
 
+  test("only the allowlisted query parameters are forwarded", async () => {
+    behaviour = () => Response.json({ data: [] });
+    await call("GET", "proxy/api/projects?q=sand&admin=1&x=%2e%2e");
+    await call("GET", "proxy/api/projects/p1/builds?limit=5&offset=9");
+    await call("GET", "proxy/api/projects/p1/builds?limit=5000");
+    await call("GET", "proxy/api/builds?limit=5&q=x");
+    expect(calls.map((c) => c.url.replace("https://buildstation.test", ""))).toEqual([
+      "/api/projects?q=sand",
+      "/api/projects/p1/builds?limit=5",
+      "/api/projects/p1/builds",
+      "/api/builds",
+    ]);
+  });
+
   test("a body that is not a JSON object, or is too large, is refused before BuildStation is asked", async () => {
     for (const body of ["not json", "[1]", "null", JSON.stringify({ notes: "x".repeat(17_000) })]) {
       const answer = await call("POST", "proxy/api/projects/p1/builds", { body });
@@ -263,11 +265,11 @@ describe("the proxy", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("a call outside the allowlist is refused without reading the key or asking BuildStation", async () => {
+  test("a call outside the allowlist is refused without asking BuildStation", async () => {
     const refused: Array<[string, string]> = [
       ["GET", "proxy/api/users"], ["GET", "proxy/api/projects/p1/members"], ["POST", "proxy/api/projects"],
       ["DELETE", "proxy/api/projects/p1"], ["PUT", "proxy/api/projects/p1"], ["GET", "proxy"], ["GET", "proxy/admin"],
-      ["GET", "proxy/api/projects/../users"], ["GET", "nothing"], ["POST", "key/extra"],
+      ["GET", "proxy/api/projects/../users"], ["GET", "nothing"], ["POST", "verify/extra"],
     ];
     for (const [method, pathname] of refused) {
       const answer = await call(method, pathname, method === "POST" ? { body: {} } : {});
@@ -278,16 +280,22 @@ describe("the proxy", () => {
   });
 
   test("a segment that decodes to a slash cannot widen the path", async () => {
-    const answer = await handleBuildStation(request("GET", "/api/fork/buildstation/proxy/api/projects/a%2F..%2Fusers"), ["proxy", "api", "projects", "a/../users"], deps());
+    const answer = await handleBuildStation(request("GET", "/api/fork/buildstation/proxy/api/projects/a%2F..%2Fusers", { headers: { ...PAGE, cookie: `llv_operator=${soloBrowserSession()}`, [KEY_HEADER]: KEY_A } }), ["proxy", "api", "projects", "a/../users"], deps());
     expect(answer.status).toBe(404);
     expect(calls).toHaveLength(0);
   });
 
-  test("without a saved key it answers not_configured and does not ask BuildStation", async () => {
-    await call("DELETE", "key");
-    const answer = await call("GET", "proxy/api/builds");
+  test("without a key in the request it answers not_configured and does not ask BuildStation", async () => {
+    const answer = await call("GET", "proxy/api/builds", { key: null });
     expect(answer.status).toBe(409);
     expect(answer.json).toMatchObject({ code: "not_configured" });
+    expect(calls).toHaveLength(0);
+  });
+
+  test("a value that cannot be a key is answered as rejected without asking BuildStation", async () => {
+    const answer = await call("GET", "proxy/api/builds", { key: "has space inside" });
+    expect(answer.status).toBe(424);
+    expect(answer.json).toMatchObject({ code: "rejected" });
     expect(calls).toHaveLength(0);
   });
 
@@ -304,7 +312,6 @@ describe("the proxy", () => {
       expect(answer.status).toBe(502);
       expect(answer.json).toMatchObject({ code: "unreachable" });
     }
-    expect(readStoredKey()).toBe(KEY_A);
   });
 
   test("another BuildStation refusal passes on its status and message", async () => {
@@ -316,31 +323,71 @@ describe("the proxy", () => {
     expect((await call("GET", "proxy/api/projects/p9")).json).toEqual({ error: "HTTP 404", code: "upstream" });
   });
 
+  test("a redirect is not followed and says nothing about the key", async () => {
+    behaviour = () => new Response(null, { status: 307, headers: { location: "https://elsewhere.example/" } });
+    const answer = await call("GET", "proxy/api/builds");
+    expect(answer.status).toBe(502);
+    expect(answer.json).toMatchObject({ code: "unreachable" });
+    expect(calls).toHaveLength(1);
+    expect(redirects).toEqual(["manual"]);
+  });
+
   test("it times out instead of waiting for BuildStation", async () => {
-    behaviour = (_call, signal) => new Promise<Response>((_resolve, reject) => { signal?.addEventListener("abort", () => reject(signal.reason), { once: true }); });
-    const answer = await call("GET", "proxy/api/builds", {}, deps(30));
+    const controller = new AbortController();
+    const started = deferred();
+    let requestedTimeout = 0;
+    behaviour = (_call, signal) => {
+      const pending = new Promise<Response>((_resolve, reject) => { signal?.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+      started.resolve();
+      return pending;
+    };
+    const answerPromise = call("GET", "proxy/api/builds", {}, deps(30, (timeoutMs) => { requestedTimeout = timeoutMs; return controller.signal; }));
+    await started.promise;
+    expect(requestedTimeout).toBe(30);
+    controller.abort(new Error("controlled timeout"));
+    const answer = await answerPromise;
     expect(answer.status).toBe(502);
     expect(answer.json).toMatchObject({ code: "unreachable" });
   });
 });
 
+describe("the server keeps no key", () => {
+  test("after a check and proxy calls, no file under the state or config directories holds the key", async () => {
+    await verify(KEY_A);
+    behaviour = () => Response.json({ data: [] });
+    await call("GET", "proxy/api/projects");
+    await call("POST", "proxy/api/projects/p1/builds", { body: { branch: "main", platform: "android" } });
+    expect(keptAnywhere(KEY_A)).toBe(false);
+    expect(fs.existsSync(path.join(root, "state", "buildstation"))).toBe(false);
+  });
+
+  test("a request without the key header does not work even right after one that had it", async () => {
+    behaviour = () => Response.json({ data: [] });
+    expect((await call("GET", "proxy/api/builds")).status).toBe(200);
+    const next = await call("GET", "proxy/api/builds", { key: null });
+    expect(next.status).toBe(409);
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe("no response, log or error carries the key", () => {
-  test("not the status, the check, the proxy, even when BuildStation echoes the key back", async () => {
+  test("not the check, the proxy, even when BuildStation echoes the key back", async () => {
     const info = spyOn(console, "info");
     const log = spyOn(console, "log");
     const error = spyOn(console, "error");
     const warn = spyOn(console, "warn");
     try {
       const outputs: string[] = [];
-      outputs.push((await setKey(KEY_A)).text, (await status()).text);
+      outputs.push((await verify(KEY_A)).text);
       behaviour = (c) => Response.json({ data: [{ id: "p1", note: `token ${c.key}` }], echo: c.key });
       outputs.push((await call("GET", "proxy/api/projects")).text);
       behaviour = (c) => Response.json({ error: `bad key ${c.key}` }, { status: 400 });
       outputs.push((await call("GET", "proxy/api/projects")).text);
       behaviour = () => Promise.reject(new TypeError(`fetch failed for ${KEY_A}`));
-      outputs.push((await call("GET", "proxy/api/projects")).text, (await setKey(KEY_B)).text);
+      outputs.push((await call("GET", "proxy/api/projects")).text, (await verify(KEY_B)).text);
       behaviour = (c) => Response.json({ error: `bad key ${c.key}` }, { status: 401 });
-      outputs.push((await setKey(KEY_B)).text, (await call("GET", "proxy/api/projects")).text, (await call("DELETE", "key")).text);
+      outputs.push((await verify(KEY_B)).text, (await call("GET", "proxy/api/projects")).text);
+      outputs.push((await call("GET", "proxy/api/projects", { key: "bad key with space" })).text);
       for (const text of outputs) { expect(text).not.toContain(KEY_A); expect(text).not.toContain(KEY_B); }
       const logged = [info, log, error, warn].flatMap((spy) => spy.mock.calls).flat().map(String).join("\n");
       expect(logged).not.toContain(KEY_A);
@@ -365,22 +412,17 @@ describe("who may call it", () => {
     ["a Viewer service's own request", () => ({ ...PAGE, ...internalServiceHeaders("mcp") })],
   ];
   for (const [who, headers] of REFUSED) {
-    test(`${who} can neither read, set, clear nor use the key`, async () => {
-      await setKey(KEY_A);
-      calls = [];
+    test(`${who} can neither check a key nor use the proxy, even with a key`, async () => {
       const answers = [
-        await call("GET", "key", { headers: headers() }),
-        await call("PUT", "key", { headers: headers(), body: { key: KEY_B } }),
-        await call("DELETE", "key", { headers: headers() }),
-        await call("GET", "proxy/api/projects", { headers: headers() }),
-        await call("POST", "proxy/api/projects/p1/builds", { headers: headers(), body: { branch: "main", platform: "android" } }),
+        await call("GET", "verify", { headers: { ...headers(), [KEY_HEADER]: KEY_A } }),
+        await call("GET", "proxy/api/projects", { headers: { ...headers(), [KEY_HEADER]: KEY_A } }),
+        await call("POST", "proxy/api/projects/p1/builds", { headers: { ...headers(), [KEY_HEADER]: KEY_A }, body: { branch: "main", platform: "android" } }),
       ];
       for (const answer of answers) {
         expect(answer.status).toBe(403);
         expect(answer.text).not.toContain(KEY_A);
       }
       expect(calls).toHaveLength(0);
-      expect(readStoredKey()).toBe(KEY_A);
     });
   }
 });

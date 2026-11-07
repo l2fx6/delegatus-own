@@ -1,5 +1,5 @@
 /*
- * One call to BuildStation with the stored key. The outcome is one of four
+ * One call to BuildStation with the key the browser sent. The outcome is one of four
  * kinds, so the callers never inspect a status themselves:
  *
  * - `ok`          2xx, with the parsed JSON body;
@@ -25,6 +25,7 @@ export interface UpstreamDeps {
   fetchImpl: (input: string, init: RequestInit) => Promise<Response>;
   baseUrl: string;
   timeoutMs: number;
+  timeoutSignal?: (timeoutMs: number) => AbortSignal;
 }
 
 export const defaultUpstream: UpstreamDeps = {
@@ -75,7 +76,7 @@ export async function callUpstream(
       headers: { "X-API-Key": key, Accept: "application/json", ...(request.body === null ? {} : { "Content-Type": "application/json" }) },
       body: request.body,
       redirect: "manual",
-      signal: AbortSignal.timeout(deps.timeoutMs),
+      signal: (deps.timeoutSignal ?? AbortSignal.timeout)(deps.timeoutMs),
     });
     if (response.status === 401 || response.status === 403) { void response.body?.cancel(); return { kind: "rejected" }; }
     if (response.status >= 300 && response.status < 400 || response.status >= 500) { void response.body?.cancel(); return { kind: "unreachable" }; }

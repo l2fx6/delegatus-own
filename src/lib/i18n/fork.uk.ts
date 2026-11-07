@@ -125,7 +125,7 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.buildstation.callRejected": "BuildStation відхилив збережений API-ключ",
   "fork.buildstation.callUnreachable": "BuildStation не відповів",
   "fork.buildstation.apiKeyNotConfigured": "API-ключ BuildStation не задано",
-  "fork.buildstation.apiKeySaveFailed": "Сервер Delegatus не зміг зберегти або видалити ключ.",
+  "fork.buildstation.apiKeyCheckFailed": "Сервер Delegatus не зміг перевірити ключ. Спробуйте ще раз.",
   "fork.buildstation.verifying": "Перевірка…",
   "fork.buildstation.save": "Зберегти",
   "fork.buildstation.clear": "Видалити",

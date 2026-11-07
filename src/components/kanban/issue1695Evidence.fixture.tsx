@@ -4198,7 +4198,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = url.pathname.replace("/api/fork/buildstation/proxy", "");
     return serverFetch("/api/buildstation-fixture" + path + url.search, init);
   }
-  if (SCENARIO === "buildstation" && url.pathname === "/api/fork/buildstation/key") return serverFetch(url.pathname, init);
+  if (SCENARIO === "buildstation" && url.pathname === "/api/fork/buildstation/verify") return serverFetch(url.pathname, init);
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
   /* The lane review case answers these from the driver's own server, through

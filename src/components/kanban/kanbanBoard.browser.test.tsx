@@ -44595,12 +44595,12 @@ describe("BuildStation optional contributions", () => {
     fs.mkdirSync(out, { recursive: true });
     let mode: "active" | "zero" | "failed" = "active";
     let keyCheck: "valid" | "rejected" | "unreachable" | "failed" = "valid";
-    let serverConfigured = false;
     let paletteMode: "ready" | "loading" | "empty" | "error" = "ready";
     let triggerFails = false;
     const held: (() => void)[] = [];
     const posts: { method: string; path: string; body: unknown; limit: string | null }[] = [];
-    const keyMethods: string[] = [];
+    const checkedKeys: (string | null)[] = [];
+    const proxyKeys: (string | null)[] = [];
     const project = { id: "p1", name: "Sand Fall", slug: "sand-fall", repoName: "sand-fall" };
     const preset = { id: "s1", name: "Nightly", settings: { platform: "android", branch: "main" } };
     const builds = Array.from({ length: 20 }, (_, i) => ({ id: `b${20 - i}`, projectId: "p1", buildNumber: 20 - i,
@@ -44612,16 +44612,12 @@ describe("BuildStation optional contributions", () => {
     };
     const release = (next: typeof paletteMode) => { paletteMode = next; for (const resolve of held.splice(0)) resolve(); };
     const server = await serveEvidenceFixture(out, undefined, {
-      "/api/fork/buildstation/key": async (request: Request) => {
-        keyMethods.push(request.method);
-        if (request.method === "GET") return Response.json({ configured: serverConfigured });
-        if (request.method === "DELETE") { serverConfigured = false; return Response.json({ configured: false }); }
-        if (keyCheck === "failed") return Response.json({ error: "save failed", code: "write_failed" }, { status: 500 });
-        serverConfigured = keyCheck === "valid";
-        return Response.json({ state: keyCheck, configured: serverConfigured });
+      "/api/fork/buildstation/verify": (request: Request) => {
+        checkedKeys.push(request.headers.get("x-buildstation-key"));
+        return keyCheck === "failed" ? Response.json({ error: "check failed", code: "failed" }, { status: 500 }) : Response.json({ state: keyCheck });
       },
       "/api/buildstation-fixture/api/projects": () => answer(Array.from({ length: 20 }, (_, i) => i === 0 ? project : { ...project, id: `p${i + 1}`, name: `Project ${i + 1}` })),
-      "/api/buildstation-fixture/api/projects/p1/presets": () => answer([preset]),
+      "/api/buildstation-fixture/api/projects/p1/presets": (request: Request) => { proxyKeys.push(request.headers.get("x-buildstation-key")); return answer([preset]); },
       "/api/buildstation-fixture/api/projects/p1/builds": (request: Request) => {
         posts.push({ method: request.method, path: new URL(request.url).pathname.replace("/api/buildstation-fixture", ""), body: null, limit: new URL(request.url).searchParams.get("limit") });
         return answer(builds);
@@ -44638,7 +44634,7 @@ describe("BuildStation optional contributions", () => {
     const readings = [];
     try {
       for (const [width, height] of [[1000, 700], [1502, 806]]) for (const locale of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
-        mode = "active"; release("ready"); triggerFails = false; posts.length = 0; keyMethods.length = 0; serverConfigured = false; keyCheck = "valid";
+        mode = "active"; release("ready"); triggerFails = false; posts.length = 0; checkedKeys.length = 0; proxyKeys.length = 0; keyCheck = "valid";
         const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=buildstation`, { width, height: 806 }, theme, locale);
         try {
           const badge = page.locator("[data-fork-buildstation-badge]");
@@ -44650,7 +44646,7 @@ describe("BuildStation optional contributions", () => {
             await page.getByRole("button", { name: translate(locale, "fork.buildstation.save") }).click();
             if (state === "valid") await keyInput.waitFor({ state: "detached" });
             else {
-              const messageKey = state === "rejected" ? "apiKeyRejected" : state === "unreachable" ? "apiKeyUnreachable" : "apiKeySaveFailed";
+              const messageKey = state === "rejected" ? "apiKeyRejected" : state === "unreachable" ? "apiKeyUnreachable" : "apiKeyCheckFailed";
               await page.getByText(translate(locale, `fork.buildstation.${messageKey}`)).waitFor();
               await page.screenshot({ path: path.join(out, `${width}-${locale}-${theme}-settings-${state}.png`) });
             }
@@ -44665,7 +44661,7 @@ describe("BuildStation optional contributions", () => {
           await page.locator("[data-fork-buildstation-switch]").click();
           for (const state of ["rejected", "unreachable", "failed"] as const) await saveKey(state);
           await saveKey("valid");
-          expect(await page.evaluate(() => localStorage.getItem("fork-buildstation-api-key"))).toBeNull();
+          expect(await page.evaluate(() => localStorage.getItem("fork-buildstation-api-key"))).toBe("fixture-valid");
           await badge.waitFor();
           await page.reload();
           await page.locator("[data-rail-menu-settings]").click();
@@ -44825,9 +44821,11 @@ describe("BuildStation optional contributions", () => {
           expect(await entry.count()).toBe(0);
           await field.press("Escape");
           expect(await page.locator("[data-buildstation-toast]").evaluate(el => el === document.activeElement)).toBe(true);
-          expect(keyMethods).toContain("GET"); expect(keyMethods).toContain("PUT"); expect(keyMethods).toContain("DELETE");
-          expect(serverConfigured).toBe(false);
-          readings.push({ width, height, locale, theme, frames, requests: [...posts], keySettingsStates: ["rejected", "unreachable", "save-failed", "valid", "cleared"], legacyBrowserKeyAbsent: true, modalKeyboardIsolation: true, typedTriggerSuccess: true, typedTriggerFailure: true });
+          expect(checkedKeys.slice(0, 4)).toEqual(["fixture-rejected", "fixture-unreachable", "fixture-failed", "fixture-valid"]);
+          expect(proxyKeys.length).toBeGreaterThan(0);
+          expect(new Set(proxyKeys)).toEqual(new Set(["fixture-valid"]));
+          expect(await page.evaluate(() => localStorage.getItem("fork-buildstation-api-key"))).toBeNull();
+          readings.push({ width, height, locale, theme, frames, requests: [...posts], keySettingsStates: ["rejected", "unreachable", "save-failed", "valid", "cleared"], keyKeptInBrowserOnly: true, modalKeyboardIsolation: true, typedTriggerSuccess: true, typedTriggerFailure: true });
           expect(pageErrors).toEqual([]);
           readings.push({ width, locale, theme, count: 2, stale: true, zeroHidden: true, noKeyHidden: true, ...geometry });
         } finally { await context.close(); }

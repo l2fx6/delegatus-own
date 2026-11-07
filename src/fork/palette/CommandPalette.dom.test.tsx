@@ -21,8 +21,7 @@ const BS_BUILDS = [
   { id: "b1", projectId: "p1", buildNumber: 1, status: "success", platform: "ios", branch: "main", createdAt: "2027-01-15T06:00:00.000Z" },
 ];
 let buildStationFailure: string | null = null;
-/** Whether the Delegatus server holds a BuildStation key; the browser never does. */
-let buildStationKeySaved = false;
+const buildStationKeys: (string | null)[] = [];
 let buildStationFetch: ((path: string) => Promise<Response> | null) | null = null;
 function buildStationAnswer(path: string, method: string): { status: number; body: unknown } {
   if (buildStationFailure) return { status: 500, body: { error: buildStationFailure } };
@@ -42,14 +41,11 @@ const OVERRIDES: Record<string, unknown> = {
   fetch: (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     fetched.push(url);
-    if (url === "/api/fork/buildstation/key") {
-      if (init?.method === "PUT") { buildStationKeySaved = true; return Promise.resolve(Response.json({ state: "valid", configured: true })); }
-      if (init?.method === "DELETE") { buildStationKeySaved = false; return Promise.resolve(Response.json({ configured: false })); }
-      return Promise.resolve(Response.json({ configured: buildStationKeySaved }));
-    }
+    /* The page reaches BuildStation only through the Delegatus server's proxy, with its key in a header. */
     if (url.startsWith("/api/fork/buildstation/proxy/api/")) {
       const path = url.slice("/api/fork/buildstation/proxy".length);
       buildStationCalls.push(`${init?.method ?? "GET"} ${path}`);
+      buildStationKeys.push(new Headers(init?.headers).get("x-buildstation-key"));
       const pending = buildStationFetch?.(path);
       if (pending) return pending;
       const answer = buildStationAnswer(path, init?.method ?? "GET");
@@ -787,22 +783,18 @@ const { registerBuildStation } = await import("../buildstation/bootstrap");
 let unregisterBuildStation = registerBuildStation();
 afterAll(() => unregisterBuildStation());
 
-const BS_REVISION = "fork-buildstation-key-revision";
+const BS_KEY = "fork-buildstation-api-key";
 const bsRow = () => dom.document.querySelector('[data-palette-id="action:page:buildstation"]') as unknown as HTMLElement | null;
 const notices = () => [...dom.document.querySelectorAll("[data-palette-notice]")].map((el) => el.textContent ?? "");
 const clickRow = (el: HTMLElement) => act(async () => { el.click(); await new Promise((r) => setTimeout(r, 0)); });
 const key = (name: string) => press(input() as unknown as EventTarget, { key: name });
 
 async function withBuildStationKey(run: () => Promise<void>) {
-  buildStationKeySaved = true;
-  await act(async () => { await refreshKeyStatus(); });
+  dom.localStorage.setItem(BS_KEY, "rk_test");
   buildStationCalls.length = 0;
+  buildStationKeys.length = 0;
   buildStationFailure = null;
-  try { await run(); } finally {
-    buildStationKeySaved = false;
-    await act(async () => { await refreshKeyStatus(); });
-    buildStationFailure = null;
-  }
+  try { await run(); } finally { dom.localStorage.removeItem(BS_KEY); buildStationFailure = null; }
 }
 
 test("the BuildStation action is offered only when an API key is configured", async () => {
@@ -878,6 +870,7 @@ test("choosing a preset starts its build and says so in a toast", async () => {
     await tick(50);
     expect(palette()).toBeNull();
     expect(buildStationCalls.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/projects/p1/presets/s1/trigger"]);
+    expect(new Set(buildStationKeys)).toEqual(new Set(["rk_test"]));
     expect(body().textContent).toContain("Build #3 started: Nightly");
   });
   await act(async () => { toastRoot.unmount(); });
@@ -918,16 +911,14 @@ test("an optional page registered after the palette opens appears immediately an
 });
 
 
-const { saveApiKey, clearApiKey, refreshKeyStatus } = await import("../buildstation/client");
+const { saveApiKey, clearApiKey } = await import("../buildstation/client");
 async function changeBuildStationKey(source: "same-tab" | "storage", value: string | null) {
   await act(async () => {
     if (source === "same-tab") {
-      if (value === null) await clearApiKey(); else await saveApiKey(value);
+      if (value === null) clearApiKey(); else saveApiKey(value);
     } else {
-      /* Another tab changed the server's key and left the revision marker the tabs listen for. */
-      buildStationKeySaved = value !== null;
-      dom.dispatchEvent(new dom.StorageEvent("storage", { key: BS_REVISION }));
-      await new Promise((r) => setTimeout(r, 5));
+      if (value === null) dom.localStorage.removeItem(BS_KEY); else dom.localStorage.setItem(BS_KEY, value);
+      dom.dispatchEvent(new dom.StorageEvent("storage", { key: BS_KEY }));
     }
   });
 }
