@@ -45,6 +45,8 @@ export interface PalettePage<S = unknown> {
   keywords: readonly MessageKey[];
   /** The action row shows only while this holds. */
   available(): boolean;
+  /** Notify when the entry or an open page becomes available/unavailable. */
+  subscribeAvailability?(listener: () => void): () => void;
   enter(): () => void;
   subscribe(listener: () => void): () => void;
   getSnapshot(): S;

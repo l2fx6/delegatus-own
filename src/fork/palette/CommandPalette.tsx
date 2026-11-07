@@ -257,19 +257,43 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
   const [mode, setMode] = useState<PaletteMode>(initial.mode);
   const registeredPages = useRegistered(palettePages);
   /* A page a fork module registered keeps its state in its own store, which lives while the page is open. */
+  const subscribeAvailability = useCallback((listener: () => void) => {
+    const off = registeredPages.map((candidate) => candidate.subscribeAvailability?.(listener));
+    return () => { for (const dispose of off) dispose?.(); };
+  }, [registeredPages]);
+  const availabilitySnapshot = useCallback(() => registeredPages.map((candidate) => candidate.available() ? "1" : "0").join(""), [registeredPages]);
+  const availability = useSyncExternalStore(subscribeAvailability, availabilitySnapshot, availabilitySnapshot);
+  const availablePages = useMemo(() => registeredPages.filter((_, index) => availability[index] === "1"), [registeredPages, availability]);
   const page = useMemo(() => {
     const id = pageIdOf(mode);
-    return id === null ? undefined : registeredPages.find((candidate) => candidate.id === id);
-  }, [mode, registeredPages]);
+    return id === null ? undefined : availablePages.find((candidate) => candidate.id === id);
+  }, [mode, availablePages]);
+  if (pageIdOf(mode) !== null && !page) { setMode("all"); setQuery(""); }
   useEffect(() => page?.enter(), [page]);
   const subscribePage = useCallback((listener: () => void) => (page ? page.subscribe(listener) : () => {}), [page]);
   const pageSnapshot = useCallback(() => (page ? page.getSnapshot() : null), [page]);
   const pageState = useSyncExternalStore(subscribePage, pageSnapshot, pageSnapshot);
   const [capacity, setCapacity] = useState(() => listCapacity(window.innerHeight));
   useEffect(() => {
-    const onResize = () => setCapacity(listCapacity(window.innerHeight));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const toastTops = [...document.querySelectorAll("[data-task-toasts] > *")]
+        .map((toast) => toast.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0).map((box) => box.top);
+      const room = Math.min(window.innerHeight * 0.76, ...toastTops.map((top) => top - window.innerHeight * 0.12 - 8));
+      const wholeRows = Math.max(1, Math.floor((room - INPUT_HEIGHT - FOOTER_HEIGHT - 2) / ROW_HEIGHT));
+      setCapacity(Math.min(listCapacity(window.innerHeight), wholeRows));
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+    const observer = new window.MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, []);
 
   useModalLayer({ containerRef, onClose });
@@ -282,9 +306,9 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
       tasks: props.tasks, files: props.files, needsYou: props.needsYou, now: props.now, locale, railHidden: props.railHidden, panelOpen: props.panelOpen,
       focusActive: focusActive(readFocusRecord(), { railHidden: props.railHidden, panelOpen: props.panelOpen }, kanbanSeatChoice),
       board: board ? { project: board.project, newTask: Boolean(board.newTask), newAgent: Boolean(board.newAgent), toggleSeat: Boolean(board.toggleSeat) } : null,
-      pages: pageEntries(registeredPages, t),
+      pages: pageEntries(availablePages, t),
     };
-  }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen, registeredPages, t]);
+  }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen, availablePages, t]);
 
   const pageView = useMemo<PageView | null>(() => (page ? page.render(pageState, { t, nowMs: props.now * 1000 }) : null), [page, pageState, t, props.now]);
   const all = useMemo(
@@ -322,7 +346,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
   };
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-palette-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [active]);
+  }, [active, capacity]);
 
   const notices: PageNotice[] = [];
   if (initial.notice === "taskMissing") notices.push({ key: "missing", role: "alert", text: t("fork.palette.taskMissing") });

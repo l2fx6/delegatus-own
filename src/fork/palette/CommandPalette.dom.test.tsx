@@ -21,6 +21,7 @@ const BS_BUILDS = [
   { id: "b1", projectId: "p1", buildNumber: 1, status: "success", platform: "ios", branch: "main", createdAt: "2027-01-15T06:00:00.000Z" },
 ];
 let buildStationFailure: string | null = null;
+let buildStationFetch: ((path: string) => Promise<Response> | null) | null = null;
 function buildStationAnswer(path: string, method: string): { status: number; body: unknown } {
   if (buildStationFailure) return { status: 500, body: { error: buildStationFailure } };
   if (method === "POST" && path.endsWith("/presets/s1/trigger")) return { status: 200, body: { data: { ...BS_BUILDS[0], id: "b3", buildNumber: 3, status: "queued" } } };
@@ -42,6 +43,8 @@ const OVERRIDES: Record<string, unknown> = {
     if (url.startsWith("https://raccoons-builds.fly.dev/api/")) {
       const path = url.slice("https://raccoons-builds.fly.dev".length);
       buildStationCalls.push(`${init?.method ?? "GET"} ${path}`);
+      const pending = buildStationFetch?.(path);
+      if (pending) return pending;
       const answer = buildStationAnswer(path, init?.method ?? "GET");
       return Promise.resolve(Response.json(answer.body, { status: answer.status }));
     }
@@ -164,6 +167,7 @@ async function mount(withPalette = true) {
 
 beforeEach(async () => {
   resetLocaleForTests();
+  buildStationFetch = null;
   body().replaceChildren();
   calls.length = 0; boardCalls.length = 0; fetched.length = 0;
   tasks = []; files = []; needsYou = []; railHidden = false; shellProject = "repo-alpha";
@@ -900,3 +904,173 @@ test("an optional page registered after the palette opens appears immediately an
   });
   unregisterBuildStation = registerBuildStation();
 });
+
+
+const { saveApiKey, clearApiKey } = await import("../buildstation/client");
+async function changeBuildStationKey(source: "same-tab" | "storage", value: string | null) {
+  await act(async () => {
+    if (source === "same-tab") {
+      if (value === null) clearApiKey(); else saveApiKey(value);
+    } else {
+      if (value === null) dom.localStorage.removeItem(BS_KEY); else dom.localStorage.setItem(BS_KEY, value);
+      dom.dispatchEvent(new dom.StorageEvent("storage", { key: BS_KEY }) as unknown as Event);
+    }
+  });
+}
+async function openBuildStationProject() {
+  await open();
+  await type("buildstation");
+  await clickRow(bsRow()!);
+  await tick();
+  await key("Enter");
+  await tick();
+}
+
+for (const source of ["same-tab", "storage"] as const) {
+  test(`${source} key removal hides the entry immediately, and saving restores it without typing`, async () => {
+    await mount();
+    await withBuildStationKey(async () => {
+      await open();
+      await type("buildstation");
+      expect(bsRow()).not.toBeNull();
+      await changeBuildStationKey(source, null);
+      expect(bsRow()).toBeNull();
+      await changeBuildStationKey(source, "replacement");
+      expect(bsRow()).not.toBeNull();
+    });
+  });
+
+  test(`${source} key removal revokes an open project's rows and chips`, async () => {
+    await mount();
+    await withBuildStationKey(async () => {
+      await openBuildStationProject();
+      expect(labels().some(label => label.includes("Nightly"))).toBe(true);
+      await changeBuildStationKey(source, null);
+      expect(dom.document.querySelector('[data-palette-mode="page:buildstation"]')).toBeNull();
+      expect(dom.document.querySelector("[data-palette-chip]")).toBeNull();
+      expect(dom.document.querySelector('[data-palette-id^="bs:"]')).toBeNull();
+      expect(bsRow()).toBeNull();
+      await changeBuildStationKey(source, "replacement");
+      await type("buildstation");
+      await clickRow(bsRow()!);
+      await tick();
+      expect(labels()).toEqual(["Sand Fallsand-fall"]);
+    });
+  });
+
+  for (const oldOutcome of ["success", "error"] as const) {
+    test(`${source} key replacement resets the project and drops pending ${oldOutcome} answers from the old key`, async () => {
+      await mount();
+      await withBuildStationKey(async () => {
+        const pending: ((response: Response) => void)[] = [];
+        buildStationFetch = path => path.includes("/p1/") ? new Promise(resolve => pending.push(resolve)) : null;
+        await openBuildStationProject();
+        expect(pending).toHaveLength(2);
+        expect(notices()).toHaveLength(2);
+        let resolveProjects!: (response: Response) => void;
+        buildStationFetch = path => path === "/api/projects" ? new Promise(resolve => { resolveProjects = resolve; }) : null;
+        await changeBuildStationKey(source, "replacement");
+        expect(dom.document.querySelector("[data-palette-chip]")).toBeNull();
+        expect(options()).toHaveLength(0);
+        expect(notices()).toEqual(["Still loading — more will appear"]);
+        await act(async () => {
+          for (const resolve of pending) resolve(oldOutcome === "success" ? Response.json({ data: BS_BUILDS }) : Response.json({ error: "Old key denied" }, { status: 403 }));
+        });
+        expect(options()).toHaveLength(0);
+        expect(notices()).toEqual(["Still loading — more will appear"]);
+        await act(async () => { resolveProjects(Response.json({ data: [{ ...BS_PROJECT, id: "p2", name: "Replacement project" }] })); });
+        expect(labels()).toEqual(["Replacement projectsand-fall"]);
+      });
+    });
+  }
+}
+
+for (const source of ["same-tab", "storage"] as const) {
+  for (const level of ["projects", "project"] as const) {
+    test(`${source} removal invalidates pending ${level} responses even after another key is saved`, async () => {
+      await mount();
+      await withBuildStationKey(async () => {
+        const pending: ((response: Response) => void)[] = [];
+        buildStationFetch = path => (level === "projects" ? path === "/api/projects" : path.includes("/p1/"))
+          ? new Promise(resolve => pending.push(resolve)) : null;
+        await open();
+        await type("buildstation");
+        await clickRow(bsRow()!);
+        if (level === "project") { await tick(); await key("Enter"); }
+        expect(pending).toHaveLength(level === "projects" ? 1 : 2);
+        await changeBuildStationKey(source, null);
+        expect(dom.document.querySelector('[data-palette-id^="bs:"]')).toBeNull();
+        buildStationFetch = null;
+        await changeBuildStationKey(source, "replacement");
+        await type("buildstation");
+        await clickRow(bsRow()!);
+        await tick();
+        expect(labels()).toEqual(["Sand Fallsand-fall"]);
+        await act(async () => { for (const resolve of pending) resolve(Response.json({ data: [] })); });
+        expect(labels()).toEqual(["Sand Fallsand-fall"]);
+        expect(notices()).toEqual([]);
+      });
+    });
+  }
+}
+
+test("the generic page availability subscription updates entries and revokes an open page, then disposes", async () => {
+  const { registerPalettePage } = await import("./pages");
+  let available = true;
+  const listeners = new Set<() => void>();
+  const dispose = registerPalettePage({
+    id: "fixture", title: () => "Fixture page", keywords: [], available: () => available,
+    subscribeAvailability: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    enter: () => () => {}, subscribe: () => () => {}, getSnapshot: () => null,
+    render: () => ({ items: [], notices: [], chips: [], placeholder: "Fixture", legend: "Fixture", scope: "" }),
+    back: () => false, choose: () => "none", execute: () => {},
+  });
+  try {
+    await mount(); await open(); await type("Fixture page");
+    const entry = () => dom.document.querySelector('[data-palette-id="action:page:fixture"]') as unknown as HTMLElement | null;
+    expect(entry()).not.toBeNull(); expect(listeners.size).toBe(1);
+    await act(async () => { available = false; for (const listener of listeners) listener(); });
+    expect(entry()).toBeNull();
+    await act(async () => { available = true; for (const listener of listeners) listener(); });
+    await clickRow(entry()!);
+    expect(dom.document.querySelector('[data-palette-mode="page:fixture"]')).not.toBeNull();
+    await act(async () => { available = false; for (const listener of listeners) listener(); });
+    expect(dom.document.querySelector('[data-palette-mode="page:fixture"]')).toBeNull();
+    await act(async () => { dispose(); });
+    expect(listeners.size).toBe(0);
+  } finally { dispose(); }
+});
+
+test("a floating toast stack leaves whole palette rows and the footer above its top edge", async () => {
+  tasks = Array.from({ length: 30 }, (_, i) => task(`t${i}`));
+  await mount(); await open(); await type("task"); await tick();
+  const list = dom.document.querySelector<HTMLElement>("[data-palette-list]")!;
+  expect(list.style.height).toBe("504px");
+  const toast = dom.document.createElement("div");
+  toast.setAttribute("data-task-toasts", "");
+  const card = dom.document.createElement("div");
+  card.getBoundingClientRect = () => ({ top: 400, bottom: 440, left: 300, right: 500, width: 200, height: 40, x: 300, y: 400, toJSON() {} });
+  toast.appendChild(card); body().appendChild(toast as unknown as Node);
+  await tick();
+  expect(list.style.height).toBe("216px");
+  toast.remove(); await tick();
+  expect(list.style.height).toBe("504px");
+});
+
+for (const source of ["same-tab", "storage"] as const) {
+  test(`${source} replacement immediately removes the previous key's loaded preset and build rows`, async () => {
+    await mount();
+    await withBuildStationKey(async () => {
+      await openBuildStationProject();
+      expect(labels().some(label => label.includes("Nightly"))).toBe(true);
+      let resolveProjects!: (response: Response) => void;
+      buildStationFetch = path => path === "/api/projects" ? new Promise(resolve => { resolveProjects = resolve; }) : null;
+      await changeBuildStationKey(source, "replacement");
+      expect(dom.document.querySelector('[data-palette-id^="bs:preset:"]')).toBeNull();
+      expect(dom.document.querySelector('[data-palette-id^="bs:build:"]')).toBeNull();
+      expect(dom.document.querySelector("[data-palette-chip]")).toBeNull();
+      await act(async () => { resolveProjects(Response.json({ data: [{ ...BS_PROJECT, name: "New key project" }] })); });
+      expect(labels()).toEqual(["New key projectsand-fall"]);
+    });
+  });
+}

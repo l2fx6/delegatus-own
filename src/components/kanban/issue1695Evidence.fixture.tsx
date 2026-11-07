@@ -1,3 +1,5 @@
+import { CommandPalette } from "@/fork/palette/CommandPalette";
+import { ForkKeysHost } from "@/fork/keys/ForkKeysHost";
 import { RailHeaderWidgets } from "@/fork/slots/railHeader";
 import { HeaderMenuPanel } from "@/components/headerMenu/HeaderMenu";
 import { TaskToastHost, pushTaskToast } from "@/components/tasks/taskToast";
@@ -4192,7 +4194,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (["stale-working", "finished-work", "task-summary", "board-timeline"].includes(new URLSearchParams(location.search).get("scenario") ?? "")
     && ["/api/files", "/api/tasks"].includes(url.pathname)) return serverFetch(input, init);
 
-  if (SCENARIO === "buildstation" && url.hostname === "raccoons-builds.fly.dev") return serverFetch("/api/buildstation-fixture" + url.pathname);
+  if (SCENARIO === "buildstation" && url.hostname === "raccoons-builds.fly.dev") return serverFetch("/api/buildstation-fixture" + url.pathname + url.search, init);
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
   /* The lane review case answers these from the driver's own server, through
@@ -5580,10 +5582,16 @@ function SpendCreditsScene() {
 }
 
 function BuildStationScene() {
+  const [railHidden, setRailHidden] = useState(false);
   return <div className="min-h-screen bg-canvas p-4 text-primary">
     <header className="flex items-center gap-2">Delegatus<RailHeaderWidgets /></header>
     <button data-buildstation-toast="" onClick={() => pushTaskToast("ok", "BuildStation")}>Toast</button>
     <div className="mt-4 max-w-[360px]"><HeaderMenuPanel project={null} onClose={() => {}} /></div>
+    <output data-buildstation-rail={String(railHidden)} />
+    <ForkKeysHost />
+    <CommandPalette project={PROJECT} loaded catalog={[]} names={{}} order={[]} archived={new Set()}
+      tasks={[]} files={[]} needsYou={[]} now={now} railHidden={railHidden} panelOpen={false}
+      onOpenEntry={() => {}} onToggleRail={() => setRailHidden(value => !value)} onTogglePanel={() => {}} onOpenSearch={() => {}} />
     <TaskToastHost />
   </div>;
 }
