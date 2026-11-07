@@ -290,3 +290,29 @@ test("capture subprocess failures reject without producing a photo", async () =>
   await expect(captureReportBoard({ project: "fixture-project", output: path.join(scratch, "board.png"), scratch, locale: "en" }, { origin: "http://127.0.0.1:1", headers: {}, repoRoot: scratch })).rejects.toThrow();
   expect(await fs.access(path.join(scratch, "board.png")).then(() => true, () => false)).toBe(false);
 });
+
+test.each(["en", "uk"].flatMap(locale => ["light", "dark"].map(theme => [locale, theme] as const)))("%s %s command capture renders only checked task labels", async (locale, theme) => {
+  const scratch = await fs.mkdtemp(path.join(sandbox, "command-capture-"));
+  const safeTitle = locale === "uk" ? "Перевірити команди" : "Verify commands";
+  let privateText = "First private fixture";
+  const viewer = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(`<!doctype html><html><head><meta charset="utf-8"></head>
+    <body style="margin:0;background:${theme === "dark" ? "#151a25" : "#fff"};color:${theme === "dark" ? "#eee" : "#111"};font:22px sans-serif">
+    <aside>${privateText}</aside><main data-kanban-board style="width:480px;height:260px;padding:24px;box-sizing:border-box">
+    <h1>${safeTitle}</h1><p>${privateText}</p><svg><text>${privateText}</text></svg><input value="${privateText}"></main>
+    <script>setInterval(()=>{document.querySelector('aside').textContent='${privateText}'},1)</script></body></html>`, { headers: { "content-type": "text/html" } }) });
+  try {
+    const output = path.join(scratch, "board.png");
+    await captureReportBoard({ project: "fixture", output, scratch, locale: locale === "uk" ? "uk" : "en", safeTitles: [safeTitle] }, { origin: viewer.url.origin, headers: {} });
+    const first = await fs.readFile(output);
+    privateText = "Different private fixture";
+    await captureReportBoard({ project: "fixture", output, scratch, locale: locale === "uk" ? "uk" : "en", safeTitles: [safeTitle] }, { origin: viewer.url.origin, headers: {} });
+    expect(await fs.readFile(output)).toEqual(first);
+    const sharp = (await import("sharp")).default;
+    expect(await sharp(first).metadata()).toMatchObject({ width: 480, height: 260 });
+    // Keep a local review frame while the scratch export lives.
+    if (process.env.COMMAND_CAPTURE_EVIDENCE) {
+      await fs.mkdir(process.env.COMMAND_CAPTURE_EVIDENCE, { recursive: true });
+      await fs.writeFile(path.join(process.env.COMMAND_CAPTURE_EVIDENCE, `board-${locale}-${theme}.png`), first);
+    }
+  } finally { await viewer.stop(true); }
+}, 30_000);

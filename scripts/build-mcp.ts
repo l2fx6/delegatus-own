@@ -65,7 +65,7 @@ if (!result.success) {
   // normally. Shipping dist in full also ships its source-free capture case.
   const telegramRoot = path.join(process.cwd(), "src/fork/telegram");
   if (fs.existsSync(path.join(telegramRoot, "index.ts"))) {
-    for (const [entry, naming] of [["index.ts", "index.mjs"], ["captureBoard.ts", "capture-board.mjs"]]) {
+    for (const [entry, naming] of [["index.ts", "index.mjs"], ["commandHook.ts", "commands.mjs"], ["captureBoard.ts", "capture-board.mjs"]]) {
       const media = await Bun.build({
         entrypoints: [path.join(telegramRoot, entry)],
         outdir: path.join(path.dirname(output.path), "telegram"),

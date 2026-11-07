@@ -16,6 +16,7 @@ import { homeDirectory } from "@/lib/platformHome";
 import { teamTelegramHook } from "@/lib/team";
 
 import { ensureTelegramStateDir, UnsafeTelegramSessionError } from "../sessionStore";
+import { optionalTelegramCommands } from "../optionalCommands";
 
 import {
   BOT_CHATS_CAP,
@@ -977,7 +978,10 @@ export class TelegramBotService {
         if (membership && chat) await this.selector().observeUpdate(receivingBot, chat, membership.new_chat_member);
       }
       // Durable intake precedes confirmation of Telegram's update cursor.
-      if (this.deps.reportReplies) admitReportReplies(store, this.storedBotId()!, updates, this.deps.reportReplies);
+      const commands = await optionalTelegramCommands();
+      const relayUpdates = commands ? await commands.interceptBotUpdates({ service: this, store, updates, botId: publishBotId,
+        operatorId: this.deps.reportReplies?.operatorId }) : updates;
+      if (this.deps.reportReplies) admitReportReplies(store, this.storedBotId()!, relayUpdates, this.deps.reportReplies);
       if (applied.maxUpdateId !== null) this.offset = applied.maxUpdateId + 1;
       if (this.deps.reportReplies) await drainReportReplies(store, this.storedBotId()!, this.deps.reportReplies);
       await this.answerSignIns(transport, updates, signal, publishBotId);
@@ -1388,9 +1392,10 @@ export class TelegramBotService {
 
   /** One photo or one atomic Telegram album, using the text send's claim and
       outgoing-message journal. Every image is loaded before transport starts. */
-  sendMedia(input: TelegramFileSendInput): Promise<TelegramBotSendAnswer> { return this.sendMediaChecked(input); }
-  private async sendMediaChecked(input: TelegramFileSendInput, approval?: FileSendApproval): Promise<TelegramBotSendAnswer> {
+  sendMedia(input: TelegramFileSendInput, authorize?: () => void): Promise<TelegramBotSendAnswer> { return this.sendMediaChecked(input, undefined, authorize); }
+  private async sendMediaChecked(input: TelegramFileSendInput, approval?: FileSendApproval, authorize?: () => void): Promise<TelegramBotSendAnswer> {
     const store = await this.fileSendStore(input);
+    authorize?.();
     const chat = this.resolveChat(store, input.chat);
     const refusal = postRefusal(chat);
     if (refusal) throw new TelegramBotError(refusal.code, refusal.reason);
@@ -1435,7 +1440,15 @@ export class TelegramBotService {
       throw error;
     }
 
-    const selection = this.selection(chat, sendCallerKey, sendRequestId, "canSendPhotos", this.fileApprovalCheck(chat, approval));
+    const approvalCheck = this.fileApprovalCheck(chat, approval);
+    const selection = this.selection(chat, sendCallerKey, sendRequestId, "canSendPhotos", authorize ? () => {
+      authorize();
+      if (approvalCheck) approvalCheck();
+      else {
+        const current = store.chat(chat.chatId);
+        if (!current?.postAllowed || !current.alias) throw new TelegramBotError("chat_not_allowed", "posting permission changed");
+      }
+    } : approvalCheck);
     const transport = selection.transport;
     const replyTo = typeof input.replyToMessageId === "number" && Number.isSafeInteger(input.replyToMessageId) && input.replyToMessageId > 0 ? input.replyToMessageId : null;
     const topicId = typeof input.topicId === "number" && Number.isSafeInteger(input.topicId) && input.topicId > 0 ? input.topicId : null;

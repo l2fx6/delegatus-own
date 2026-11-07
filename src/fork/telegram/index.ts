@@ -12,7 +12,7 @@ import { captureReportBoard, reportTopic, sendMediaReport, type MediaReportDepen
 export { captureReportBoard, REPORT_TOPICS, sendMediaReport } from "./mediaReport";
 export type { MediaReportContext, MediaReportDependencies, MediaReportResult } from "./mediaReport";
 
-function projectName(project: string): string {
+export function projectName(project: string): string {
   return repositoryReportName(project) ?? projectDisplayName(project, projectAliasSnapshot().displayNames[project]);
 }
 

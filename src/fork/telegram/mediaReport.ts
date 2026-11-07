@@ -48,6 +48,8 @@ export interface CaptureRequest {
   output: string;
   scratch: string;
   locale: Locale;
+  /** Command captures expose only these already privacy-checked task labels. */
+  safeTitles?: readonly string[];
 }
 
 export interface MediaReportDependencies {
@@ -149,6 +151,7 @@ export async function captureReportBoard(input: CaptureRequest, options: { origi
       BOARD_REPORT_OUTPUT: input.output,
       BOARD_REPORT_LOCALE: input.locale,
       BOARD_REPORT_HEADERS: JSON.stringify(options.headers),
+      BOARD_REPORT_SAFE_TITLES: input.safeTitles ? JSON.stringify(input.safeTitles) : "",
     },
   });
 }

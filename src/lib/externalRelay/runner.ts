@@ -1,4 +1,5 @@
 import { deliverOwnerLateAnswer } from "./ownerLateDelivery";
+import { optionalTelegramCommands } from "@/lib/telegram/optionalCommands";
 import { CloudFailure, cloudEnvironment, cloudTransport, runCloudRelay, type CloudTransport } from "./cloud";
 import { scrubOwnerReply } from "./ownerOutput";
 import { cloudOwnerDirectory, CloudOwnerDirectoryError } from "./ownerRun";
@@ -662,6 +663,9 @@ export async function runClaimedRequest(
     const earlyMemberDecline = memberDecline();
     if (earlyMemberDecline) return await finish(earlyMemberDecline);
     const profile = answerProfileFor(requester);
+    const commands = await optionalTelegramCommands();
+    const commandAnswer = commands ? await commands.answerRelayCommand(relay, target, request) : null;
+    if (commandAnswer) return await finish({ lease_id: leaseId, outcome: "answered", answer: commandAnswer, duration_ms: Date.now() - started });
     const ownerMessage = ownerTierFor({ ownerTier: true }, request);
     const previousAnswer = ownerMessage ? readAnswerRecord(relay.id, target.id, requestId) : null;
     const replayReviewId = previousAnswer?.profile?.owner && previousAnswer.requester?.key === requester?.key
