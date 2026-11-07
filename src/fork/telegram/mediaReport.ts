@@ -9,7 +9,6 @@ import { translate, type Locale } from "@/lib/i18n/core";
 import type { BridgeReportClass } from "@/lib/bridge/types";
 
 const exec = promisify(execFile);
-export const REPORT_BOT = "l2fx6_best_ai_worker_bot";
 export const REPORT_TOPICS: Readonly<Record<string, number>> = {
   "delegatus-own": 2,
   "rings-sand-puzzle": 4,
@@ -52,6 +51,7 @@ export interface CaptureRequest {
 }
 
 export interface MediaReportDependencies {
+  expectedBot?: string;
   capture(input: CaptureRequest): Promise<void>;
   telegram_bot_send_media(input: MediaSend): Promise<unknown>;
   handoffDirectory?: string;
@@ -71,8 +71,9 @@ export async function sendMediaReport(context: MediaReportContext, dependencies:
   if (!topicId) return { state: "skipped", reason: "project_unmapped" };
   if (context.topicId !== topicId) return { state: "skipped", reason: "topic_mismatch" };
   // The existing tools select the chat's assigned bot. They cannot pin a bot
-  // per call, so attach only to text actually delivered by Best Worker.
-  if (context.bot?.toLowerCase().replace(/^@/, "") !== REPORT_BOT) return { state: "skipped", reason: "bot_mismatch" };
+  // per call, so attach only to text delivered by the privately configured bot.
+  const expectedBot = dependencies.expectedBot?.trim().toLowerCase().replace(/^@/, "");
+  if (!expectedBot || context.bot?.toLowerCase().replace(/^@/, "") !== expectedBot) return { state: "skipped", reason: "bot_mismatch" };
   if (dependencies.maySend?.() === false) return { state: "skipped", reason: "destination_changed" };
 
   let directory: string | undefined;
@@ -129,7 +130,9 @@ export async function captureReportBoard(input: CaptureRequest, options: { origi
   const tmp = path.join(input.scratch, "tmp");
   await fs.mkdir(home, { recursive: true });
   await fs.mkdir(tmp, { recursive: true });
-  await exec(process.execPath, [path.join(repoRoot, "scripts/capture-board-geometry.ts")], {
+  const shippedCapture = path.join(repoRoot, "dist/telegram/capture-board.mjs");
+  const captureEntry = await fs.access(shippedCapture).then(() => shippedCapture, () => path.join(repoRoot, "scripts/capture-board-geometry.ts"));
+  await exec(process.execPath, [captureEntry], {
     cwd: repoRoot,
     timeout: 20_000,
     maxBuffer: 64 * 1024,

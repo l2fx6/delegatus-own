@@ -4203,8 +4203,11 @@ function isRetryableReportSend(code: string | null | undefined): boolean {
 }
 
 async function optionalTelegramMedia() {
-  const modulePath = path.join(process.cwd(), "src/fork/telegram/index.ts");
-  return fs.existsSync(modulePath) ? import(/* webpackIgnore: true */ modulePath).catch(() => null) : null;
+  // The MCP launcher selects the release root as cwd. Managed releases ship
+  // dist and dependencies, without the source checkout.
+  const modulePath = ["dist/telegram/index.mjs", "src/fork/telegram/index.ts"]
+    .map(relative => path.join(process.cwd(), relative)).find(candidate => fs.existsSync(candidate));
+  return modulePath ? import(/* webpackIgnore: true */ modulePath).catch(() => null) : null;
 }
 
 /**

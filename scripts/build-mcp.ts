@@ -48,4 +48,34 @@ if (!result.success) {
     }
   }
   console.log(`Built ${path.relative(process.cwd(), output.path)} (${Buffer.byteLength(nodeEsmSource)} bytes)`);
+  // Rendering a fresh bridge report uses the leased privacy worker. Managed
+  // releases carry no bin, src or .next tree, so ship both existing entries.
+  for (const [entry, naming] of [["src/lib/taskPage.worker.ts", "task-page-worker.mjs"], ["bin/helper-lease.mjs", "helper-lease.mjs"]]) {
+    const helper = await Bun.build({
+      entrypoints: [path.join(process.cwd(), entry)],
+      outdir: path.dirname(output.path), naming,
+      target: "node", format: "esm", packages: "external",
+    });
+    if (!helper.success) {
+      for (const log of helper.logs) console.error(log);
+      process.exitCode = 1;
+    }
+  }
+  // Forks remain optional: an upstream checkout without this module builds
+  // normally. Shipping dist in full also ships its source-free capture case.
+  const telegramRoot = path.join(process.cwd(), "src/fork/telegram");
+  if (fs.existsSync(path.join(telegramRoot, "index.ts"))) {
+    for (const [entry, naming] of [["index.ts", "index.mjs"], ["captureBoard.ts", "capture-board.mjs"]]) {
+      const media = await Bun.build({
+        entrypoints: [path.join(telegramRoot, entry)],
+        outdir: path.join(path.dirname(output.path), "telegram"),
+        naming, target: "node", format: "esm",
+        packages: "external",
+      });
+      if (!media.success) {
+        for (const log of media.logs) console.error(log);
+        process.exitCode = 1;
+      }
+    }
+  }
 }

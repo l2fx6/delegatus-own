@@ -9,7 +9,7 @@ import { projectAliasSnapshot } from "@/lib/projects/aliases";
 import { bridgeReportsEnabled, effectiveReportTelegram, repositoryReportName, type EffectiveReportTelegram } from "@/lib/projects/settings";
 import { captureReportBoard, reportTopic, sendMediaReport, type MediaReportDependencies } from "./mediaReport";
 
-export { captureReportBoard, REPORT_BOT, REPORT_TOPICS, sendMediaReport } from "./mediaReport";
+export { captureReportBoard, REPORT_TOPICS, sendMediaReport } from "./mediaReport";
 export type { MediaReportContext, MediaReportDependencies, MediaReportResult } from "./mediaReport";
 
 function projectName(project: string): string {
@@ -46,6 +46,7 @@ export async function attachReportMedia(reportId: string, telegram_bot_send_medi
     bot: report.telegram.bot,
     locale,
   }, {
+    expectedBot: process.env.LLV_TELEGRAM_REPORT_BOT,
     capture: input => captureReportBoard(input, { origin, headers }),
     telegram_bot_send_media,
     maySend: () => {
