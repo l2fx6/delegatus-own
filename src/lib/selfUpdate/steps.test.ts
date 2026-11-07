@@ -5,10 +5,10 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { builtRevision, prepareExistingRelease, realPorts, releaseBuilt, UpdateRunner, updateFailureDetail, type StepPorts } from "./steps";
+import { builtRevision, memAvailableMb, prepareExistingRelease, realPorts, releaseBuilt, UpdateRunner, updateFailureDetail, type StepPorts } from "./steps";
 import { releaseDirFor } from "./release";
 import { runGit } from "./git";
-import { setCpuPortsForTests } from "@/lib/runtime/cpuPlacement";
+import { probeCpuContainment, setCpuPortsForTests } from "@/lib/runtime/cpuPlacement";
 import { CpuPressureGate, DEFAULT_CPU_PRESSURE_POLICY } from "@/lib/runtime/cpuPressure";
 import { CHECKOUT_STEPS as STEP_NAMES, type CheckoutStepName as StepName } from "./types";
 import * as pid from "./pid";
@@ -86,6 +86,214 @@ function stepOf(command: string[]): StepName {
 async function flushPromises() {
   for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
 }
+
+function vmStat(pageSize = 16_384, pages = [131_072, 131_072, 131_072, 131_072]): string {
+  return `Mach Virtual Memory Statistics: (page size of ${pageSize} bytes)\n` +
+    ["free", "inactive", "speculative", "purgeable"].map((kind, index) => `Pages ${kind}:\t ${pages[index]}.\n`).join("") +
+    "Pages active: 900000.\nPages wired down: 800000.\nPages occupied by compressor: 700000.\n";
+}
+
+describe("available memory", () => {
+  test.each([false, true])("darwin kernel reads yield to other work and retain failures (%s)", async failed => {
+    let complete!: (error: Error | null, output: string, stderr: string) => void;
+    const run = spyOn(childProcess, "execFile").mockImplementation(((_command: string, _args: string[], _options: unknown,
+      callback: typeof complete) => { complete = callback; return {}; }) as unknown as typeof childProcess.execFile);
+    try {
+      let settled = false;
+      const reading = memAvailableMb({ platform: "darwin" }).then(value => { settled = true; return value; });
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(settled).toBe(false);
+      expect(run).toHaveBeenCalledWith("/usr/bin/vm_stat", [], expect.objectContaining({ timeout: 2000, maxBuffer: 65536 }), expect.any(Function));
+      complete(failed ? new Error("vm_stat failed") : null, vmStat(), "");
+      expect(await reading).toBe(failed ? 0 : 8192);
+    } finally { run.mockRestore(); }
+  });
+
+  test.each([4096, 16384])("darwin uses the kernel's %i-byte page size and all four reclaimable counts", async pageSize => {
+    const meminfo = jest.fn(() => { throw new Error("darwin must not read procfs"); });
+    const read = jest.fn(() => vmStat(pageSize, [100, 200, 300, 400]));
+    expect(await memAvailableMb({ platform: "darwin", meminfo, vmStat: read })).toBe(1000 * pageSize / 1024 / 1024);
+    expect(read).toHaveBeenCalledTimes(1); expect(meminfo).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    "", vmStat().replace("page size of 16384", "page size of 0"),
+    ...["free", "inactive", "speculative", "purgeable"].map(kind => vmStat().replace(`Pages ${kind}:`, "Unknown:")),
+    vmStat().replace("131072.", "-1."), vmStat().replace("131072.", "unknown."),
+    vmStat().replace("131072.", "999999999999999999999999."),
+  ])("darwin refuses incomplete or malformed memory statistics %#", async output => {
+    expect(await memAvailableMb({ platform: "darwin", vmStat: () => output })).toBe(0);
+  });
+
+  test("darwin reports zero counts and a failed kernel read conservatively, and refreshes the next read", async () => {
+    let output = vmStat(16384, [0, 0, 0, 0]);
+    const memory = { platform: "darwin" as const, vmStat: () => output };
+    expect(await memAvailableMb(memory)).toBe(0);
+    output = vmStat(); expect(await memAvailableMb(memory)).toBe(8192);
+    expect(await memAvailableMb({ platform: "darwin", vmStat: () => { throw new Error("vm_stat timed out"); } })).toBe(0);
+  });
+
+  test("linux keeps MemAvailable in kB, including missing and failed reads", async () => {
+    const vmStat = jest.fn(() => { throw new Error("linux must not run vm_stat"); });
+    for (const [output, expected] of [["MemFree: 123 kB\nMemAvailable: 8389120 kB\n", 8192.5], ["MemFree: 123 kB\n", 0], ["MemAvailable: 0 kB\n", 0]] as const) {
+      expect(await memAvailableMb({ platform: "linux", meminfo: () => output, vmStat })).toBe(expected);
+    }
+    expect(await memAvailableMb({ platform: "linux", meminfo: () => { throw new Error("unreadable"); }, vmStat })).toBe(0);
+    expect(vmStat).not.toHaveBeenCalled();
+  });
+
+  test.each(["install", "build"] as const)("darwin rechecks available memory before %s", async name => {
+    let reads = 0;
+    const real = realPorts(() => {}, { memory: { platform: "darwin", vmStat: () => vmStat(16384,
+      ++reads === (name === "install" ? 1 : 2) ? [131072, 0, 0, 0] : undefined) } });
+    const { runner, calls } = harness({}, { memAvailableMb: real.memAvailableMb });
+    await runner.start(TARGET);
+    expect(runner.state.steps.find(step => step.name === name)?.failure).toEqual({ kind: "memory", availableMb: 2048, neededMb: 4096 });
+    expect(calls.some(command => command.includes(name))).toBe(false);
+  });
+
+  test.each(["install", "build"] as const)("a late %s memory reading cannot start work after its deadline", async name => {
+    let finish!: (available: number) => void;
+    let entered!: () => void;
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    let reads = 0;
+    const markBuilt = jest.fn();
+    const { runner, calls } = harness({}, { now: Date.now, markBuilt, memAvailableMb: () => {
+      if (++reads !== (name === "install" ? 1 : 2)) return 8192;
+      entered(); return new Promise<number>(resolve => { finish = resolve; });
+    } });
+    jest.useFakeTimers();
+    try {
+      const done = runner.start(TARGET); await waiting;
+      jest.advanceTimersByTime(30 * 60_000); await done;
+      expect(runner.state.steps.find(step => step.name === name)?.failure).toMatchObject({ kind: "timeout" });
+      finish(8192); await flushPromises();
+      expect(calls.some(command => command.includes(name))).toBe(false);
+      expect(markBuilt).not.toHaveBeenCalled();
+    } finally { finish?.(8192); jest.useRealTimers(); }
+  });
+});
+
+describe.skipIf(process.platform === "win32")("darwin release commands", () => {
+  // Exercise the real platform decision on every host; on macOS also use the
+  // production probe, so the launchd checkout path needs no testing override.
+  async function onDarwin<T>(body: () => Promise<T>): Promise<T> {
+    const previous = process.env.DELEGATUS_AGENT_CPU;
+    process.env.DELEGATUS_AGENT_CPU = "auto";
+    if (process.platform !== "darwin") setCpuPortsForTests({ probe: () => probeCpuContainment({
+      platform: "darwin", cgroupRoot: "unused", uid: -1, container: false, slice: "unused",
+      runner: () => { throw new Error("darwin must not probe systemd"); },
+    }) });
+    try { return await body(); } finally {
+      setCpuPortsForTests(null);
+      if (previous === undefined) delete process.env.DELEGATUS_AGENT_CPU; else process.env.DELEGATUS_AGENT_CPU = previous;
+    }
+  }
+
+  test("fetch, checkout, install, build and ready finish in a separate release directory", () => onDarwin(async () => {
+    const root = mkdtempSync(join(tmpdir(), "darwin-checkout-update-")); roots.push(root);
+    const checkout = join(root, "checkout"); mkdirSync(checkout);
+    const git = (args: string[]) => {
+      const result = childProcess.spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=noreply@example.invalid", ...args], {
+        cwd: checkout, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" },
+      });
+      expect(result.status).toBe(0); return result.stdout.trim();
+    };
+    git(["init", "-q", "-b", "main"]);
+    writeFileSync(join(checkout, "source.txt"), "release fixture\n");
+    git(["add", "source.txt"]); git(["commit", "-qm", "fixture"]);
+    const target = git(["rev-parse", "HEAD"]);
+    const bun = join(root, "fixture-bun");
+    writeFileSync(bun, `#!${process.execPath}\nimport { appendFileSync, mkdirSync, writeFileSync } from "node:fs";\n` +
+      'appendFileSync("commands", process.argv.slice(2).join(" ") + "\\n");\n' +
+      'if (process.argv[2] === "run") { mkdirSync(".next"); writeFileSync(".next/BUILD_ID", "fixture"); }\n', { mode: 0o755 });
+    const published: { sha: string; dir: string }[] = [];
+    let reads = 0;
+    const ports = realPorts(release => { published.push(release); }, { memory: {
+      platform: "darwin", vmStat: () => { reads++; return vmStat(); },
+    } });
+    const runner = new UpdateRunner({ checkout, remote: checkout, branch: "main", bun,
+      logDir: join(root, "logs"), releasesDir: join(root, "releases"), env: { ...process.env } as Record<string, string>,
+    }, ports, () => {});
+    try {
+      await runner.start(target);
+      expect(runner.state.state).toBe("done");
+      expect(runner.state.steps.every(step => step.state === "done")).toBe(true);
+      expect(reads).toBe(2);
+      const dir = releaseDirFor(join(root, "releases"), target);
+      expect(readFileSync(join(dir, "commands"), "utf8")).toBe("install --frozen-lockfile\nrun build\n");
+      expect(existsSync(join(checkout, "commands"))).toBe(false);
+      expect(releaseBuilt(dir, target)).toBe(true); expect(published).toEqual([{ sha: target, dir }]);
+    } finally { await ports.abort(); }
+  }));
+
+  test.each(["update-install", "update-build"])("%s preserves nonzero exits and spawn failures", work => onDarwin(async () => {
+    const root = mkdtempSync(join(tmpdir(), "darwin-release-failure-")); roots.push(root);
+    const ports = realPorts(() => {});
+    const options = { cwd: root, env: { ...process.env } as Record<string, string>, work, onLine: () => {} };
+    expect(await ports.run([process.execPath, "-e", "process.exit(7)"], options)).toBe(7);
+    expect(await ports.run([join(root, "absent")], options)).toBe(127);
+  }));
+
+  test.each(["install", "build"] as const)("%s deadline aborts the darwin command and keeps its timeout cause", name => onDarwin(async () => {
+    const root = mkdtempSync(join(tmpdir(), "darwin-release-deadline-")); roots.push(root);
+    const ports = realPorts(() => {});
+    let ready = () => {};
+    const started = new Promise<void>(resolve => { ready = resolve; });
+    let owned: pid.RecordedPid | null = null;
+    const { runner, published } = harness({}, {
+      now: Date.now, childAlive: ports.childAlive, abort: ports.abort,
+      run: (command, options) => command.includes(name) ? ports.run([
+        process.execPath, "-e", 'console.log(process.pid); setInterval(() => {}, 1000);',
+      ], { ...options, cwd: root, env: { ...process.env } as Record<string, string>, onLine: line => {
+        const child = Number(line);
+        if (child > 0) { owned = { pid: child, startIdentity: pid.readStartIdentity(child)! }; ready(); }
+        options.onLine(line);
+      } }) : Promise.resolve(0),
+    });
+    jest.useFakeTimers();
+    const done = runner.start(TARGET);
+    try {
+      await Promise.race([started, done.then(() => { throw new Error("step ended before ready"); })]);
+      jest.advanceTimersByTime(30 * 60_000);
+      await done;
+      expect(runner.state.steps.find(step => step.name === name)?.failure).toMatchObject({ kind: "timeout", reason: "silence" });
+      expect(pid.sameProcess(owned!)).toBe(false); expect(published).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+      if (owned) pid.signalGroup(owned, "SIGKILL");
+      await done;
+    }
+  }));
+
+  test.each(["update-install", "update-build"])("%s abort stops its own process group without systemctl", work => onDarwin(async () => {
+    const root = mkdtempSync(join(tmpdir(), "darwin-release-abort-")); roots.push(root);
+    const ports = realPorts(() => {});
+    let ready = () => {};
+    const started = new Promise<void>(resolve => { ready = resolve; });
+    let owned: pid.RecordedPid | null = null;
+    const control = spyOn(childProcess, "execFile");
+    const done = ports.run([process.execPath, "-e", 'console.log(process.pid); setInterval(() => {}, 1000);'], {
+      cwd: root, env: { ...process.env } as Record<string, string>, work, onLine: line => {
+        const child = Number(line);
+        if (child > 0) { owned = { pid: child, startIdentity: pid.readStartIdentity(child)! }; ready(); }
+      },
+    }).catch(error => error);
+    try {
+      await Promise.race([started, done.then(result => { throw new Error(`child ended before ready: ${result}`); })]);
+      expect((owned as pid.RecordedPid | null)?.startIdentity).toBeTruthy();
+      const pgid = childProcess.execFileSync("ps", ["-p", String(owned!.pid), "-o", "pgid="], { encoding: "utf8" }).trim();
+      expect(Number(pgid)).toBe(owned!.pid);
+      await ports.abort(); await done;
+      expect(pid.sameProcess(owned!)).toBe(false);
+      expect(control).not.toHaveBeenCalled();
+    } finally {
+      control.mockRestore();
+      if (owned) pid.signalGroup(owned, "SIGKILL");
+      await done;
+    }
+  }));
+});
 
 test.each(["fetch", "checkout", "install", "build"] as const)("deployment diagnostics retain the %s phase and exit cause", async name => {
   const { runner } = harness({ [name]: { exit: 7 } });
@@ -362,6 +570,36 @@ test.skipIf(process.platform !== "linux")("abort reaps a build child that ignore
 }, 10_000);
 
 describe("child exit while command output is draining", () => {
+  test.each([0, 7, 127, null])("premature pipe close preserves exit %s or interruption", async code => {
+    const child = Object.assign(new EventEmitter(), { pid: undefined, stdout: new PassThrough(), stderr: new PassThrough() });
+    const spawn = spyOn(childProcess, "spawn").mockImplementation((() => child) as unknown as typeof childProcess.spawn);
+    const ports = realPorts(() => {});
+    const root = mkdtempSync(join(tmpdir(), "release-pipe-close-")); roots.push(root);
+    const done = ports.run(["fixture"], { cwd: root, env: {}, onLine: () => {} });
+    // Attach the rejection handler before dispatching the signal-only exit.
+    const observed = done.then(value => ({ code: value }), error => ({ error: error.message }));
+    try {
+      child.stdout.destroy(Object.assign(new Error("Premature close"), { code: "ERR_STREAM_PREMATURE_CLOSE" }));
+      child.stderr.end();
+      if (code === 127) child.emit("error", new Error("spawn failed"));
+      else child.emit("exit", code);
+      expect(await observed).toEqual(code === null ? { error: "child process ended without an exit status" } : { code });
+    } finally { child.stdout.destroy(); child.stderr.destroy(); spawn.mockRestore(); }
+  });
+
+  test("an output read failure still fails a command with a successful exit", async () => {
+    const child = Object.assign(new EventEmitter(), { pid: undefined, stdout: new PassThrough(), stderr: new PassThrough() });
+    const spawn = spyOn(childProcess, "spawn").mockImplementation((() => child) as unknown as typeof childProcess.spawn);
+    const root = mkdtempSync(join(tmpdir(), "release-pipe-error-")); roots.push(root);
+    const done = realPorts(() => {}).run(["fixture"], { cwd: root, env: {}, onLine: () => {} });
+    const observed = done.catch(error => error);
+    try {
+      child.stdout.destroy(Object.assign(new Error("output read failed"), { code: "EIO" }));
+      child.stderr.end(); child.emit("exit", 0);
+      expect((await observed).message).toBe("output read failed");
+    } finally { child.stdout.destroy(); child.stderr.destroy(); spawn.mockRestore(); }
+  });
+
   // A missing PID can still have a normal exit event queued. The deadline
   // gives that event one I/O turn and one polling interval; absent a status,
   // the bounded wait expires as a timeout. A reported end without an exit
@@ -1122,7 +1360,7 @@ describe("release install and build admission", () => {
       expect(probes).toBe(1);
       expect(existsSync(marker)).toBe(false);
       // A step that is not heavy work (fetch, checkout) never asks.
-      expect(await realPorts(() => {}).run(["/bin/true"], { cwd: base, env, onLine: () => {} })).toBe(0);
+      expect(await realPorts(() => {}).run([process.execPath, "-e", "process.exit(0)"], { cwd: base, env, onLine: () => {} })).toBe(0);
       expect(probes).toBe(1);
       process.env.LLV_AGENT_CPU = "off";
       expect(await realPorts(() => {}).run(argv, { cwd: base, env, onLine: () => {}, work: "update-build" })).toBe(0);

@@ -31,7 +31,7 @@ export interface RunOptions {
 export interface StepPorts {
   /** Runs a command to completion and answers its exit code. */
   run(command: string[], options: RunOptions): Promise<number>;
-  memAvailableMb(): number;
+  memAvailableMb(): number | Promise<number>;
   revParse(ref: string, cwd: string): Promise<string>;
   exists(path: string): boolean;
   buildIdReadable(dir: string): boolean;
@@ -225,7 +225,7 @@ export class UpdateRunner {
           return new StepError(failure, `${name}: ${stepFailureDetail(failure)}`);
         };
         exitCode = await Promise.race([
-          this.runStep(name, push).then(
+          this.runStep(name, push, () => accepting && !expiring).then(
             value => expiring ? new Promise<never>(() => {}) : value,
             error => { if (expiring) return new Promise<never>(() => {}); throw error; },
           ),
@@ -323,7 +323,7 @@ export class UpdateRunner {
   /* Answers the exit code of a command step (null for the check-only step).
      A CommandFailure means the command's own output explains it; any other
      error's message is pushed as the step's last line. */
-  private async runStep(name: CheckoutStepName, push: (line: string, toTail?: boolean) => void): Promise<number | null> {
+  private async runStep(name: CheckoutStepName, push: (line: string, toTail?: boolean) => void, active: () => boolean): Promise<number | null> {
     const { checkout, remote, branch, bun, env } = this.config;
     const target = this.state.target!;
     const release = this.state.releaseDir!;
@@ -334,8 +334,9 @@ export class UpdateRunner {
       if (code !== 0) throw new CommandFailure(code);
       return code;
     };
-    const guardMemory = () => {
-      const available = Math.floor(this.ports.memAvailableMb());
+    const guardMemory = async () => {
+      const available = Math.floor(await this.ports.memAvailableMb());
+      if (!active()) throw new StepError({ kind: "interrupted" }, "memory reading completed after the step ended");
       if (available < MIN_AVAILABLE_MB) {
         throw new StepError({ kind: "memory", availableMb: available, neededMb: MIN_AVAILABLE_MB }, `Not enough free memory (${available} MB available, ${MIN_AVAILABLE_MB} needed)`);
       }
@@ -374,11 +375,11 @@ export class UpdateRunner {
         return command(["git", "worktree", "add", "--detach", release, target], checkout);
       case "install":
         if (await reusable()) { push(`${shortSha(target)} is already built in ${release}; its dependencies are kept`, false); return null; }
-        guardMemory();
+        await guardMemory();
         return command([bun, "install", "--frozen-lockfile"], release, "update-install");
       case "build":
         if (await reusable()) { push(`${shortSha(target)} is already built in ${release}; the build is reused`, false); return null; }
-        guardMemory();
+        await guardMemory();
         this.ports.markBuilt?.(release, null);
         return command([bun, "run", "build"], release, "update-build");
       case "ready": {
@@ -401,7 +402,7 @@ export class UpdateRunner {
 export interface RealPorts extends StepPorts { abort(): Promise<void> }
 
 export function realPorts(publish: (release: Release) => void | Promise<void>,
-  cpu: { pressure?: () => Pick<CpuPressureGate, "check"> | null; pollMs?: number } = {}): RealPorts {
+  options: { pressure?: () => Pick<CpuPressureGate, "check"> | null; pollMs?: number; memory?: Partial<MemoryPorts> } = {}): RealPorts {
   let current: RecordedPid | null = null;
   let completion: { ended: boolean; code: number | null } | null = null;
   let waiting: AbortController | null = null;
@@ -423,7 +424,7 @@ export function realPorts(publish: (release: Release) => void | Promise<void>,
         command = [wrapped.command, ...wrapped.args];
         waiting = new AbortController();
         try {
-          if (!releaseWork && !await waitForCpuPressure((cpu.pressure ?? machineCpuPressureGate)(), { subject: work, onReason: onLine, signal: waiting.signal, ...(cpu.pollMs ? { pollMs: cpu.pollMs } : {}) })) return 143;
+          if (!releaseWork && !await waitForCpuPressure((options.pressure ?? machineCpuPressureGate)(), { subject: work, onReason: onLine, signal: waiting.signal, ...(options.pollMs ? { pollMs: options.pollMs } : {}) })) return 143;
         } finally { waiting = null; }
       }
       const child = spawn(command[0]!, command.slice(1), { cwd, env: env as NodeJS.ProcessEnv, detached: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -451,9 +452,15 @@ export function realPorts(publish: (release: Release) => void | Promise<void>,
         try { setPriority(child.pid, 10); } catch { /* best effort; never fail the update for scheduling */ }
       }
       try {
-        await Promise.all([pumpLines(child.stdout, onLine), pumpLines(child.stderr, onLine)]);
+        const output = await Promise.allSettled([pumpLines(child.stdout, onLine), pumpLines(child.stderr, onLine)]);
         const code = await exited;
         if (code === null) throw new StepError({ kind: "interrupted" }, "child process ended without an exit status");
+        // Bun can close the pipes before their iterators see EOF on a fast
+        // exit or a failed spawn. Keep the recorded status in that case;
+        // other output errors still fail the step.
+        for (const result of output) {
+          if (result.status === "rejected" && result.reason?.code !== "ERR_STREAM_PREMATURE_CLOSE") throw result.reason;
+        }
         return code;
       } finally {
         if (completion === result) {
@@ -491,7 +498,7 @@ export function realPorts(publish: (release: Release) => void | Promise<void>,
       // Wait for exit/close; the deadline bounds an unreported completion.
       return !current || sameProcess(current) ? true : null;
     },
-    memAvailableMb,
+    memAvailableMb: () => memAvailableMb(options.memory),
     async revParse(ref, cwd) {
       return (await runGit(["rev-parse", "--verify", "--quiet", ref], cwd)).stdout.trim();
     },
@@ -508,9 +515,37 @@ export function realPorts(publish: (release: Release) => void | Promise<void>,
   };
 }
 
-export function memAvailableMb(): number {
+export interface MemoryPorts {
+  platform: NodeJS.Platform;
+  meminfo(): string;
+  vmStat(): string | Promise<string>;
+}
+
+function readVmStat(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile("/usr/bin/vm_stat", [], { encoding: "utf8", timeout: 2_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024,
+      env: { ...process.env, LC_ALL: "C" },
+    }, (error, stdout) => error ? reject(error) : resolve(stdout));
+  });
+}
+
+/** Kernel-backed available memory; failed or incomplete reads keep the guard closed. */
+export async function memAvailableMb(ports: Partial<MemoryPorts> = {}): Promise<number> {
   try {
-    const match = /^MemAvailable:\s+(\d+)\s+kB/m.exec(readFileSync("/proc/meminfo", "utf8"));
+    if ((ports.platform ?? process.platform) === "darwin") {
+      const output = await (ports.vmStat ?? readVmStat)();
+      const pageSize = Number(/\(page size of (\d+) bytes\)/.exec(output)?.[1]);
+      if (!Number.isSafeInteger(pageSize) || pageSize <= 0) return 0;
+      let pages = 0;
+      for (const kind of ["free", "inactive", "speculative", "purgeable"]) {
+        const count = Number(new RegExp(`^Pages ${kind}:[ \\t]+(\\d+)\\.[ \\t]*$`, "m").exec(output)?.[1]);
+        if (!Number.isSafeInteger(count) || count < 0) return 0;
+        pages += count;
+      }
+      const bytes = pages * pageSize;
+      return Number.isSafeInteger(bytes) ? bytes / (1024 * 1024) : 0;
+    }
+    const match = /^MemAvailable:\s+(\d+)\s+kB/m.exec((ports.meminfo ?? (() => readFileSync("/proc/meminfo", "utf8")))());
     return match ? Number(match[1]) / 1024 : 0;
   } catch {
     return 0;

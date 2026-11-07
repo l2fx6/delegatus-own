@@ -610,12 +610,13 @@ export class SelfUpdateService {
       if (!this.auto.enabled && !this.hasAutoCustody()) return;
       // A candidate this install already built is published again without a
       // build, so it waits for no memory.
-      const needsMemory = () => !releaseBuilt(releaseDirFor(record.releasesDir, target.sha), target.sha) && memAvailableMb() < 4_096;
-      if (snapshot.busy || this.checking || snapshot.check.state === "checking" || needsMemory()) return;
+      const needsMemory = async () => !releaseBuilt(releaseDirFor(record.releasesDir, target.sha), target.sha) && await memAvailableMb() < 4_096;
+      if (snapshot.busy || this.checking || snapshot.check.state === "checking" || await needsMemory()) return;
       green = await this.refreshGreen(target.sha, record.checkout!, green);
+      const memoryHeld = await needsMemory();
       const admissionSnapshot = await this.snapshot();
       if (green.state !== "green" || (!this.auto.enabled && !this.hasAutoCustody()) || this.auto.pending || (!this.draining() && this.slice.available?.sha !== target.sha)
-        || this.active() || admissionSnapshot.busy || this.checking || admissionSnapshot.check.state === "checking" || needsMemory()) return;
+        || this.active() || admissionSnapshot.busy || this.checking || admissionSnapshot.check.state === "checking" || memoryHeld) return;
       const runner = this.runnerFor(record);
       if (!this.auto.rollbackCaptured) {
         this.auto = { ...this.auto, rollbackPointer: existsSync(record.releasePointer) ? readFileSync(record.releasePointer, "utf8") : null, rollbackCaptured: true };
