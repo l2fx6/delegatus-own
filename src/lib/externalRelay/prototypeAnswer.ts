@@ -4,21 +4,45 @@ import { deliverPrototypeDecision } from "@/lib/prototypeReview/deliveryWorker";
 import { findPrototypeRound, withPrototypeState } from "@/lib/prototypeReview/store";
 import { PrototypeError } from "@/lib/prototypeReview/input";
 import type { PrototypeAnswerMatch } from "@/lib/prototypeReview/telegramAnswer";
+import type { PrototypeDecision } from "@/lib/prototypeReview/types";
 import { prototypeWorld, type PrototypeWorld } from "@/lib/prototypeReview/world";
+
+function englishReply(original: string): boolean {
+  const words = original.replace(/#proto-[a-f0-9]{8}\b/gi, "");
+  return /\b[a-z]{2,}\b/i.test(words) && !/[а-яіїєґ]/i.test(words);
+}
 
 function answerHint(match: PrototypeAnswerMatch, original: string, reason?: string): string {
   const ref = `#proto-${match.round.id.slice(3, 11)}`;
-  const words = original.replace(/#proto-[a-f0-9]{8}\b/gi, "");
-  return /\b[a-z]{2,}\b/i.test(words) && !/[а-яіїєґ]/i.test(words)
+  return englishReply(original)
     ? `Could not record ${ref}. Reply to the form with 1b, 2a; recommended; or your own words.`
     : `Не записав: ${ref}${reason ? ` — ${reason}` : ""}. Дайте reply на форму: 1b, 2a; рекомендовані; або своїми словами.`;
+}
+
+function decisionSummary(decision: PrototypeDecision): string {
+  const choices = decision.chosen.length ? `варіанти ${decision.chosen.join(", ")}` : "";
+  const answers = decision.answers?.map((a, i) => `${i + 1}${a.options.map(n => String.fromCharCode(97 + n)).join("")}${a.other ? "+" : ""}`).join(" ");
+  const recorded = decision.recommendedWithReservation ? "рекомендовані з застереженням" : decision.skipped ? "рекомендовані"
+    : decision.answers?.some(a => a.other || a.customText) || (!decision.chosen.length && decision.originalReply) ? "власні відповіді" : "";
+  return [recorded, choices, answers ? `відповіді ${answers}` : ""].filter(Boolean).join("; ");
+}
+
+/** A reply without a durable Telegram message identity cannot prove it is not
+ * a late copy of an earlier answer, so it never amends a recorded decision. */
+function alreadyDecidedReply(match: PrototypeAnswerMatch, original: string): string {
+  const ref = `#proto-${match.round.id.slice(3, 11)}`;
+  return englishReply(original)
+    ? `${ref} already has a recorded decision; this reply did not change it. Change it in the Delegatus review page.`
+    : `${ref} уже має записане рішення; ця відповідь його не змінила. Змінити рішення можна у вебрев’ю Delegatus.`;
 }
 
 /** An owner control with the runner's normal lease and cancellation lifetime. */
 export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string, authorize: () => void,
   ports: { world?: PrototypeWorld; delivery?: PrototypeDelivery; telegramUserId?: string;
     telegramReplyKey?: string; recordedReply?: () => string | undefined;
-    recordReply?: (text: string) => string | undefined; originalReply?: string } = {}): EphemeralAgentRun {
+    recordReply?: (text: string) => string | undefined; originalReply?: string;
+    /** Set when the reply carries no durable Telegram identity (no reply key). */
+    firstDecisionOnly?: boolean } = {}): EphemeralAgentRun {
   let cancelled = false;
   const guard = () => { if (cancelled) throw new Error("cancelled"); authorize(); };
   const started = Date.now();
@@ -38,17 +62,15 @@ export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string,
           // decision effect stay in one serialized admission, including retries.
           const existing = ports.recordedReply?.();
           if (existing !== undefined) return existing;
+          if (ports.firstDecisionOnly && findPrototypeRound(round.taskId, round.id)?.decision)
+            return alreadyDecidedReply(match, ports.originalReply ?? match.input.originalReply ?? "");
           if (decidePrototype({ kind: "operator-in-process", authorize: guard, telegramUserId: ports.telegramUserId }, round.taskId, match.input, ports.world, ports.telegramReplyKey)) {
             shouldDeliver = true;
           }
           const decision = findPrototypeRound(round.taskId, round.id)?.decision;
           if (!decision) throw new Error("decision unavailable");
-          const choices = decision.chosen.length ? `варіанти ${decision.chosen.join(", ")}` : "";
-          const answers = decision.answers?.map((a, i) => `${i + 1}${a.options.map(n => String.fromCharCode(97 + n)).join("")}${a.other ? "+" : ""}`).join(" ");
           const note = decision.comment ? ` Слова збережено дослівно: «${decision.comment.slice(0, 500)}${decision.comment.length > 500 ? "…» (повний текст у Delegatus)" : "»"}.` : "";
-          const recorded = decision.recommendedWithReservation ? "рекомендовані з застереженням" : decision.skipped ? "рекомендовані"
-            : decision.answers?.some(a => a.other || a.customText) || (!decision.chosen.length && decision.originalReply) ? "власні відповіді" : "";
-          const answer = `✅ Записав рішення «${round.title}»: ${[recorded, choices, answers ? `відповіді ${answers}` : ""].filter(Boolean).join("; ")}.${note} ${decision.delivery.state === "no-orchestrator"
+          const answer = `✅ Записав рішення «${round.title}»: ${decisionSummary(decision)}.${note} ${decision.delivery.state === "no-orchestrator"
             ? "Оркестратора зараз немає; рішення збережено в Delegatus."
             : decision.delivery.state === "sent" ? "Оркестратор отримав його." : "Рішення збережено в Delegatus; стан доставки оркестратору — у вебрев’ю."}`;
           return ports.recordReply?.(answer) ?? answer;

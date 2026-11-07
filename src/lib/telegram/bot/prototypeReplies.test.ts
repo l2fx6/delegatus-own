@@ -382,6 +382,76 @@ test.each(["relay", "polling"])("%s-first identity and receipt survive a later n
   } finally { factory.mockRestore(); await relayServer.close(); }
 });
 
+// Keyless relay copies: no owner_delivery, or one that cannot be reconciled
+// with the polling row for the same Telegram message (here: a wrong topic).
+const keylessDelivery = { absent: undefined, mismatched: { chat_id: -42, reply_to_message_id: 11, message_thread_id: null } } as const;
+async function keylessRelay(request_id: string, text: string, delivery: keyof typeof keylessDelivery, replyTo: string | null = "posted-form") {
+  const relayServer = await startTestRelay(() => ({ body: { status: "ok" } }));
+  const paired = { ...destinationRelay([destinationTarget("target_1", true)]), origin: relayServer.origin, api_base: `${relayServer.origin}/v1` };
+  updateRelayStore(s => ({ ...s, relays: [paired] }));
+  recordSentRelayReference(paired.api_base, "target_1", { messageKey: "posted-form", chatId: "-42", messageId: 10, topicId: 7 });
+  const request = { ...contextRequest, request_id, answer: { ...contextRequest.answer, max_chars: 4000 },
+    ...(keylessDelivery[delivery] ? { owner_delivery: keylessDelivery[delivery] } : {}),
+    input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true }, respond_to: "incoming-trigger",
+      conversation: [{ ...contextRequest.input.conversation[0]!, id: "incoming-trigger", text, reply_to: replyTo }] } };
+  return { paired, request, close: () => relayServer.close() };
+}
+
+for (const delivery of ["absent", "mismatched"] as const)
+  test.each(["late-copy", "explicit"] as const)(`keyless relay %s never amends a later decision (owner_delivery ${delivery})`, async kind => {
+    const round = telegramRound();
+    round.nativeAssociation = {} as never;
+    saveTasks([telegramTask([round])]);
+    await post();
+    await poll(reply());
+    await poll(reply("1a, 2b", { message_id: 13 }));
+    const laterDecision = loadTasks()[0]!.prototypeReviews![0]!.decision!;
+    expect(laterDecision).toMatchObject({ revision: 2, originalReply: "1a, 2b" });
+    const pollingRow = store.prototypeReply("-42", 11);
+    const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+    const text = kind === "explicit" ? `${prototypeReference(round)} 1b, 2a` : "1b, 2a";
+    const relay = await keylessRelay(`keyless-${kind}-${delivery}`, text, delivery, kind === "explicit" ? null : "posted-form");
+    let launches = 0;
+    try {
+      const result = await runClaimedRequest(relay.paired, relay.request, undefined, { command: "/missing-agent",
+        ownerPorts: { launch: async () => { launches++; throw new Error("must not spawn"); },
+          observe: async () => ({ state: "failed" as const }), stop: async () => {} } });
+      const answer = result?.outcome === "answered" ? result.answer.text ?? "" : "";
+      expect(answer).not.toContain("✅");
+      expect(launches).toBe(0);
+      if (kind === "late-copy") {
+        // The published parent classifies it as this form's answer: a hint, no LLM turn.
+        expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply", reply_to: "incoming-trigger" } });
+        expect(answer).toContain(prototypeReference(round));
+        expect(answer).toContain("уже має записане рішення");
+      } else expect(result).toMatchObject({ outcome: "declined", reason: "no_capacity" }); // unchanged ordinary route for a decided round
+      expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toEqual(laterDecision);
+      expect(store.prototypeReply("-42", 11)).toEqual(pollingRow);
+    } finally { factory.mockRestore(); await relay.close(); }
+  });
+
+test("a keyless relay reply still records the first decision, and concurrent keyless copies record once", async () => {
+  const round = telegramRound();
+  round.nativeAssociation = {} as never;
+  saveTasks([telegramTask([round])]);
+  await post();
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  const first = await keylessRelay("keyless-first-a", "1b, 2a", "absent");
+  const second = { ...first.request, request_id: "keyless-first-b", input: { ...first.request.input,
+    conversation: first.request.input.conversation.map(message => ({ ...message, text: "1a, 2b" })) } };
+  try {
+    const results = await Promise.all([runClaimedRequest(first.paired, first.request, undefined, { command: "/missing-agent" }),
+      runClaimedRequest(first.paired, second, undefined, { command: "/missing-agent" })]);
+    const texts = results.map(result => result?.outcome === "answered" ? result.answer.text : "");
+    expect(texts.filter(text => text.includes("✅ Записав"))).toHaveLength(1);
+    expect(texts.filter(text => text.includes("уже має записане рішення"))).toHaveLength(1);
+    const decision = loadTasks()[0]!.prototypeReviews![0]!.decision!;
+    expect(decision.revision).toBe(1);
+    expect(decision.originalReply).toBe(texts[0]!.includes("✅") ? "1b, 2a" : "1a, 2b");
+    expect(decision.telegramReplyKeys ?? []).toEqual([]);
+  } finally { factory.mockRestore(); await first.close(); }
+});
+
 for (const enabled of [false, true]) for (const context of ["publication", "conversation", "explicit"] as const)
   test.each(["/help", "/help@other_fixture_bot", "/unknown_command"])(`relay command %s never decides a form (commands=${enabled}, ${context})`, async command => {
     const prior = process.env.LLV_TELEGRAM_COMMANDS;

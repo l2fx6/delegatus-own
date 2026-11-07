@@ -964,7 +964,10 @@ export async function runClaimedRequest(
           if (leaseUnavailable || callAbort.signal.aborted || !ownerRelayAuthorized(relay.id, target.id, requestId)) throw new Error("owner relay authorization revoked");
         }, { telegramUserId: relay.owner.namespace === "telegram" ? relay.owner.id : undefined,
           originalReply: owner!.text, telegramReplyKey: localPrototype?.replyKey,
-          recordedReply: localPrototype?.recordedReply, recordReply: localPrototype?.recordReply }) : owner ? runOwnerAgent({
+          recordedReply: localPrototype?.recordedReply, recordReply: localPrototype?.recordReply,
+          // Published-parent and conversation fallbacks carry no Telegram
+          // message identity: they may record a first decision only.
+          firstDecisionOnly: !localPrototype?.replyKey }) : owner ? runOwnerAgent({
           ...(conversation?.conversationId ? { continuation: { conversationId: conversation.conversationId, prompt: turn!.prompt } } : {}),
           authorize: () => { if (cloud && Date.now() >= executionDeadline || leaseUnavailable && !ownerExecution || callAbort.signal.aborted || !ownerRelayAuthorized(relay.id, target.id, requestId)) throw new Error("owner relay authorization revoked or execution deadline expired"); },
           credentials: ownerCredentials,
