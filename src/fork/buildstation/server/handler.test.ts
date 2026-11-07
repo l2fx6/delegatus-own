@@ -140,10 +140,15 @@ describe("the key's file", () => {
 });
 
 describe("the check of a key has three answers", () => {
-  test("valid: BuildStation answers 2xx, and the check is its project list", async () => {
-    const answer = await setKey(KEY_A);
-    expect(answer.json).toMatchObject({ state: "valid" });
-    expect(calls).toEqual([{ url: "https://buildstation.test/api/projects", method: "GET", key: KEY_A, body: null, contentType: null }]);
+  test("valid: any 2xx status accepts the key, including empty and non-JSON replies", async () => {
+    for (const response of [Response.json({ data: [] }), new Response(null, { status: 204 }), new Response(null, { status: 205 }), new Response("accepted", { status: 200 })]) {
+      behaviour = () => response;
+      const answer = await setKey(KEY_A);
+      expect(answer.json).toMatchObject({ state: "valid", configured: true });
+      expect(readStoredKey()).toBe(KEY_A);
+      await call("DELETE", "key");
+    }
+    expect(calls.map((call) => call.url)).toEqual(Array(4).fill("https://buildstation.test/api/projects"));
   });
 
   for (const code of [401, 403]) {
@@ -169,7 +174,6 @@ describe("the check of a key has three answers", () => {
     ["a gateway error", () => new Response("bad gateway", { status: 502 })],
     ["a redirect", () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } })],
     ["a rate limit", () => Response.json({ error: "slow down" }, { status: 429 })],
-    ["an answer that is not JSON", () => new Response("<html>", { status: 200 })],
   ];
   for (const [what, answer] of unreachable) {
     test(`unreachable: ${what}; the key is not saved and not called wrong`, async () => {
@@ -211,6 +215,28 @@ describe("the proxy", () => {
     expect(answer.status).toBe(200);
     expect(answer.json).toEqual({ data: [{ id: "p1" }], seenKey: true });
     expect(calls).toEqual([{ url: "https://buildstation.test/api/projects?q=sand", method: "GET", key: KEY_A, body: null, contentType: null }]);
+  });
+
+  test("decoded JSON values and property names are redacted for both success and error bodies", async () => {
+    const escapedKey = [...KEY_A].map((char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
+    behaviour = () => new Response(`{"echo":"${escapedKey}","${escapedKey}":"literal ${KEY_A}"}`, { status: 200, headers: { "content-type": "application/json" } });
+    const success = await call("GET", "proxy/api/projects");
+    expect(success.status).toBe(200);
+    expect(success.text).not.toContain(KEY_A);
+    expect(success.json).toEqual({ echo: "[redacted]", "[redacted]": `literal [redacted]` });
+
+    behaviour = () => new Response(`{"error":"rejected ${escapedKey}"}`, { status: 400, headers: { "content-type": "application/json" } });
+    const failure = await call("GET", "proxy/api/projects");
+    expect(failure.status).toBe(400);
+    expect(failure.text).not.toContain(KEY_A);
+    expect(failure.json).toEqual({ error: `rejected [redacted]`, code: "upstream" });
+  });
+
+  test("proxy JSON remains required even when a successful status has an empty body", async () => {
+    behaviour = () => new Response(null, { status: 204 });
+    const answer = await call("GET", "proxy/api/projects");
+    expect(answer.status).toBe(502);
+    expect(answer.json).toMatchObject({ code: "unreachable" });
   });
 
   test("forwards a POST body as JSON and nothing but the allowed query", async () => {

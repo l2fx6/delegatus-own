@@ -84,7 +84,7 @@ export async function saveApiKey(key: string): Promise<KeyCheck | "failed"> {
     const response = await fetch(`${API}/key`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
     const body = (await response.json()) as { state?: unknown; configured?: unknown };
     if (!response.ok || (body.state !== "valid" && body.state !== "rejected" && body.state !== "unreachable")) return "failed";
-    if (body.state === "valid") { ++asked; apply(true, true); tellOtherTabs(); }
+    if (body.state === "valid") { ++asked; apply(true, true); tellOtherTabs(); dropLegacyKey(); }
     return body.state;
   } catch {
     return "failed";
@@ -99,6 +99,7 @@ export async function clearApiKey(): Promise<boolean> {
     ++asked;
     apply(false, true);
     tellOtherTabs();
+    dropLegacyKey();
     return true;
   } catch {
     return false;

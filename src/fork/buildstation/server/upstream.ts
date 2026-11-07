@@ -33,8 +33,13 @@ export const defaultUpstream: UpstreamDeps = {
   timeoutMs: UPSTREAM_TIMEOUT_MS,
 };
 
-function redact(text: string, key: string): string {
-  return key ? text.split(key).join("[redacted]") : text;
+function redact(value: unknown, key: string): unknown {
+  if (typeof value === "string") return key ? value.split(key).join("[redacted]") : value;
+  if (Array.isArray(value)) return value.map((item) => redact(item, key));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([name, item]) => [redact(name, key) as string, redact(item, key)]));
+  }
+  return value;
 }
 
 async function boundedText(response: Response): Promise<string | null> {
@@ -60,6 +65,7 @@ export async function callUpstream(
   key: string,
   request: { method: "GET" | "POST"; path: string; query: string; body: string | null },
   deps: UpstreamDeps = defaultUpstream,
+  parseJson = true,
 ): Promise<Upstream> {
   let response: Response;
   let text: string | null;
@@ -73,6 +79,7 @@ export async function callUpstream(
     });
     if (response.status === 401 || response.status === 403) { void response.body?.cancel(); return { kind: "rejected" }; }
     if (response.status >= 300 && response.status < 400 || response.status >= 500) { void response.body?.cancel(); return { kind: "unreachable" }; }
+    if (response.ok && !parseJson) { void response.body?.cancel(); return { kind: "ok", json: null }; }
     text = await boundedText(response);
   } catch {
     return { kind: "unreachable" };
@@ -80,7 +87,7 @@ export async function callUpstream(
   if (text === null) return { kind: "unreachable" };
   let json: unknown;
   try {
-    json = JSON.parse(redact(text, key));
+    json = redact(JSON.parse(text), key);
   } catch {
     return response.ok ? { kind: "unreachable" } : { kind: "refused", status: response.status, message: `HTTP ${response.status}` };
   }

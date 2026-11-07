@@ -160,6 +160,24 @@ describe("saving the key", () => {
     expect(await clearApiKey()).toBe(false);
   });
 
+  test("manual save and clear retire a legacy key after an unreachable startup migration", async () => {
+    store.set(LEGACY, OLD_KEY);
+    offline = true;
+    await startKeySync();
+    expect(store.get(LEGACY)).toBe(OLD_KEY);
+    expect(puts()).toHaveLength(0);
+
+    offline = false;
+    expect(await saveApiKey("rk_manual")).toBe("valid");
+    expect(store.has(LEGACY)).toBe(false);
+    expect(await clearApiKey()).toBe(true);
+    expect(store.has(LEGACY)).toBe(false);
+    calls = [];
+    await startKeySync();
+    expect(puts()).toHaveLength(0);
+    expect(store.has(LEGACY)).toBe(false);
+  });
+
   test("a status that cannot be read changes nothing", async () => {
     serverKey = true;
     expect(await refreshKeyStatus()).toBe(true);

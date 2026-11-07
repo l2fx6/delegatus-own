@@ -50,7 +50,9 @@ async function setKey(req: NextRequest, deps: UpstreamDeps): Promise<NextRespons
     return keysJson({ error: "invalid key", code: "invalid_key" }, 400);
   }
   return exclusive(async () => {
-    const state = checkOf(await callUpstream(key, VERIFY_REQUEST, deps));
+    // Verification is the provider's HTTP acceptance decision. Its response
+    // body is irrelevant; proxy responses still require valid JSON.
+    const state = checkOf(await callUpstream(key, VERIFY_REQUEST, deps, false));
     if (state === "valid") {
       try { writeStoredKey(key); } catch { return keysJson({ error: "the key could not be saved", code: "write_failed" }, 500); }
     }
