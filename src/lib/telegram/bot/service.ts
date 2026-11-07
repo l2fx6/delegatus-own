@@ -982,8 +982,15 @@ export class TelegramBotService {
         if (membership && chat) await this.selector().observeUpdate(receivingBot, chat, membership.new_chat_member);
       }
       // Durable intake precedes confirmation of Telegram's update cursor.
+      const commands = await optionalTelegramCommands();
+      const commandUpdates = commands ? await commands.interceptBotUpdates({ service: this, store, updates, botId: publishBotId,
+        operatorId: this.deps.reportReplies?.operatorId }) : updates;
       const ordinaryUpdates: TgUpdate[] = [];
-      for (const update of updates) {
+      for (const update of commandUpdates) {
+        if (update.message && /^\/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(update.message.text ?? "")) {
+          ordinaryUpdates.push(update);
+          continue;
+        }
         const row = update.message && !update.edited_message && !update.edited_channel_post
           ? admitPrototypeReply(store, update.message) : null;
         if (!row) { ordinaryUpdates.push(update); continue; }
@@ -1000,10 +1007,7 @@ export class TelegramBotService {
           } catch { console.warn("Telegram form reply unavailable"); }
         }
       }
-      const commands = await optionalTelegramCommands();
-      const relayUpdates = commands ? await commands.interceptBotUpdates({ service: this, store, updates: ordinaryUpdates, botId: publishBotId,
-        operatorId: this.deps.reportReplies?.operatorId }) : ordinaryUpdates;
-      if (this.deps.reportReplies) admitReportReplies(store, this.storedBotId()!, relayUpdates, this.deps.reportReplies);
+      if (this.deps.reportReplies) admitReportReplies(store, this.storedBotId()!, ordinaryUpdates, this.deps.reportReplies);
       if (applied.maxUpdateId !== null) this.offset = applied.maxUpdateId + 1;
       if (this.deps.reportReplies) await drainReportReplies(store, this.storedBotId()!, this.deps.reportReplies);
       await this.answerSignIns(transport, updates, signal, publishBotId);
@@ -1081,6 +1085,39 @@ export class TelegramBotService {
     if (!store) return null;
     const row = store.prototypeReply(String(delivery.chat_id), delivery.reply_to_message_id);
     if (!row || row.userId !== userId || row.text !== text || row.topicId !== delivery.message_thread_id) return null;
+    const match = storedPrototypeMatch(row);
+    return match ? { match, replyKey: row.replyKey, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
+      recordReply: (reply: string) => store.completePrototypeReply(row, reply) } : null;
+  }
+
+  /** Relay-first answers create the same durable intake row the poller will
+   * later replay, so both routes share its decision key and terminal receipt. */
+  prototypeReplyFromRelay(delivery: import("@/lib/externalRelay/protocol").OwnerDelivery | undefined,
+    userId: string, incomingMessageId: string, text: string,
+    publishedParent?: { chatId: string; messageId: number; topicId?: number | null } | null) {
+    if (!delivery || !prototypeReplyOwner(userId) || !/^[1-9]\d*$/.test(incomingMessageId)) return null;
+    const messageId = Number(incomingMessageId);
+    if (!Number.isSafeInteger(messageId)) return null;
+    const store = this.prototypeStore();
+    if (!store) return null;
+    const chatId = String(delivery.chat_id), topicId = delivery.message_thread_id;
+    const held = store.prototypeReply(chatId, messageId);
+    if (held) return held.userId === userId && held.text === text && held.topicId === topicId
+      && held.parentId === delivery.reply_to_message_id ? this.prototypeReplyRow(store, held) : null;
+    const parent = delivery.reply_to_message_id === undefined ? null
+      : { chatId, messageId: delivery.reply_to_message_id, topicId };
+    const match = (parent ? this.prototypeReplyTo(parent, text) : null)
+      ?? (publishedParent ? this.prototypeReplyTo(publishedParent, text) : null)
+      ?? matchPrototypeAnswer(text, undefined, undefined, undefined);
+    if (!match) return null;
+    const round = match.round;
+    const row = store.admitPrototypeReply({ chatId, messageId, topicId, parentId: delivery.reply_to_message_id ?? 0,
+      userId, text, date: Math.floor(Date.now() / 1000), reviewId: round.id, taskId: round.taskId });
+    if (row.userId !== userId || row.text !== text || row.topicId !== topicId || row.parentId !== (delivery.reply_to_message_id ?? 0)) return null;
+    return this.prototypeReplyRow(store, row);
+  }
+
+  private prototypeReplyRow(store: TelegramBotStore, row: import("./store").PrototypeReplyRow) {
     const match = storedPrototypeMatch(row);
     return match ? { match, replyKey: row.replyKey, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
       recordReply: (reply: string) => store.completePrototypeReply(row, reply) } : null;

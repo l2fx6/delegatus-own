@@ -186,6 +186,20 @@ test("stored answers correlate with parentless relay delivery only for the same 
   expect(service.prototypeReply(undefined, "41", "1b, 2a")).toBeNull();
 });
 
+test.each(["/help", "/help@other_fixture_bot"])("command reply %s is never admitted as a form decision when commands are disabled", async text => {
+  const prior = process.env.LLV_TELEGRAM_COMMANDS;
+  process.env.LLV_TELEGRAM_COMMANDS = "0";
+  try {
+    await post();
+    await poll(reply(text));
+    expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toBeUndefined();
+    expect(store.prototypeReply("-42", 11)).toBeNull();
+  } finally {
+    if (prior === undefined) delete process.env.LLV_TELEGRAM_COMMANDS;
+    else process.env.LLV_TELEGRAM_COMMANDS = prior;
+  }
+});
+
 test("replayed intake survives a real process restart and cannot overwrite a later answer", async () => {
   await post();
   await poll(reply("1b, 2a, 3a"));
@@ -270,11 +284,11 @@ test.each(["1b, 2a", "yes"])("parentless relay reuses the polling decision or hi
   const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
   try {
     const request = { ...contextRequest, request_id: `parentless-form-${text === "yes" ? "hint" : "answer"}`, answer: { ...contextRequest.answer, max_chars: 4000 },
-      owner_delivery: { chat_id: -42, reply_to_message_id: 11, message_thread_id: 7 },
-      input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true },
-        conversation: contextRequest.input.conversation.map(m => ({ ...m, text, reply_to: null })) } };
+      owner_delivery: { chat_id: -42, reply_to_message_id: 10, message_thread_id: 7 },
+      input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true }, respond_to: "11",
+        conversation: [{ ...contextRequest.input.conversation[0]!, id: "11", text, reply_to: null }] } };
     const result = await runClaimedRequest(paired, request, undefined, { command: "/missing-agent" });
-    expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply", text: saved.reply, reply_to: "m1" } });
+    expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply", text: saved.reply, reply_to: "11" } });
     expect(loadTasks()[0]!.prototypeReviews![0]!.decision?.originalReply).toBe(text === "yes" ? undefined : text);
   } finally { factory.mockRestore(); await relayServer.close(); }
 });
@@ -289,12 +303,68 @@ test.each(["1b, 2a", "recommended", "Keep the existing interface", "yes"])("rela
   try {
     const request = { ...contextRequest, request_id: `relay-only-${["1b, 2a", "recommended", "Keep the existing interface", "yes"].indexOf(text)}`,
       answer: { ...contextRequest.answer, max_chars: 4000 },
-      input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true },
-        conversation: contextRequest.input.conversation.map(m => ({ ...m, text, reply_to: "posted-form" })) } };
+      owner_delivery: { chat_id: -42, reply_to_message_id: 10, message_thread_id: 7 },
+      input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true }, respond_to: "11",
+        conversation: [{ ...contextRequest.input.conversation[0]!, id: "11", text, reply_to: "posted-form" }] } };
     const result = await runClaimedRequest(paired, request, undefined, { command: "/missing-agent" });
-    expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply", reply_to: "m1" } });
+    expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply", reply_to: "11" } });
     expect(loadTasks()[0]!.prototypeReviews![0]!.decision?.originalReply).toBe(text === "yes" ? undefined : text);
+    expect(store.prototypeReply("-42", 11)?.reply).toBeTruthy();
     if (text === "yes" && result?.outcome === "answered") expect(result.answer.text).toContain("Reply to the form");
+  } finally { factory.mockRestore(); await relayServer.close(); }
+});
+
+test("explicit proto reference is durably identified before a relay-first decision", async () => {
+  const round = telegramRound();
+  const text = `${prototypeReference(round)} 1b, 2a`;
+  const relayServer = await startTestRelay(() => ({ body: { status: "ok" } }));
+  const paired = { ...destinationRelay([destinationTarget("target_1", true)]), origin: relayServer.origin, api_base: `${relayServer.origin}/v1` };
+  updateRelayStore(s => ({ ...s, relays: [paired] }));
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  try {
+    const request = { ...contextRequest, request_id: "relay-explicit-proto-reference", answer: { ...contextRequest.answer, max_chars: 4000 },
+      owner_delivery: { chat_id: -42, reply_to_message_id: 99, message_thread_id: 7 },
+      input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true }, respond_to: "11",
+        conversation: [{ ...contextRequest.input.conversation[0]!, id: "11", text, reply_to: null }] } };
+    const result = await runClaimedRequest(paired, request, undefined, { command: "/missing-agent" });
+    expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply", reply_to: "11" } });
+    const row = store.prototypeReply("-42", 11)!;
+    expect(row).toMatchObject({ parentId: 99, text, reviewId: round.id });
+    expect(row.replyKey).toBeTruthy();
+    expect(loadTasks()[0]!.prototypeReviews![0]!.decision?.telegramReplyKeys).toContain(row.replyKey);
+    await poll(reply(text, { reply_to_message: { message_id: 99 } }));
+    expect(store.prototypeReply("-42", 11)).toEqual(row);
+  } finally { factory.mockRestore(); await relayServer.close(); }
+});
+
+test("relay-first decision identity and receipt survive a later native reply and polling replay", async () => {
+  const round = telegramRound();
+  round.nativeAssociation = {} as never;
+  saveTasks([telegramTask([round])]);
+  await post();
+  const relayServer = await startTestRelay(() => ({ body: { status: "ok" } }));
+  const paired = { ...destinationRelay([destinationTarget("target_1", true)]), origin: relayServer.origin, api_base: `${relayServer.origin}/v1` };
+  updateRelayStore(s => ({ ...s, relays: [paired] }));
+  recordSentRelayReference(paired.api_base, "target_1", { messageKey: "posted-form", chatId: "-42", messageId: 10, topicId: 7 });
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  try {
+    const request = { ...contextRequest, request_id: "relay-first-form-answer", answer: { ...contextRequest.answer, max_chars: 4000 },
+      owner_delivery: { chat_id: -42, reply_to_message_id: 10, message_thread_id: 7 },
+      input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true }, respond_to: "11",
+        conversation: [{ ...contextRequest.input.conversation[0]!, id: "11", text: "1b, 2a", reply_to: "posted-form" }] } };
+    const result = await runClaimedRequest(paired, request, undefined, { command: "/missing-agent" });
+    expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply" } });
+    const first = store.prototypeReply("-42", 11)!;
+    expect(first.replyKey).toBeTruthy();
+    expect(first.reply).toContain("✅ Записав");
+    expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toMatchObject({ revision: 1, telegramReplyKeys: [first.replyKey] });
+
+    await poll(reply("1a, 2b", { message_id: 13 }));
+    const laterDecision = loadTasks()[0]!.prototypeReviews![0]!.decision!;
+    expect(laterDecision.revision).toBe(2);
+    await poll(reply("1b, 2a"));
+    expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toEqual(laterDecision);
+    expect(store.prototypeReply("-42", 11)).toEqual(first);
   } finally { factory.mockRestore(); await relayServer.close(); }
 });
 

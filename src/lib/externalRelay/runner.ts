@@ -696,9 +696,9 @@ export async function runClaimedRequest(
       && previousAnswer.chatKey === (request.chat?.key ?? null) ? previousAnswer.profile.prototype : undefined;
     const trigger = request.input.conversation.find(message => message.id === ownerMessage?.messageId);
     const parent = request.input.conversation.find(message => message.id === trigger?.reply_to && message.author.self);
-    const localPrototype = ownerMessage && relay.owner.namespace === "telegram"
-      ? telegramBotService().prototypeReply(request.owner_delivery, relay.owner.id, ownerMessage.text) : null;
     const postedParent = ownerMessage && trigger?.reply_to ? publishedRelayReference(relay.api_base, target.id, trigger.reply_to) : null;
+    const localPrototype = ownerMessage && relay.owner.namespace === "telegram"
+      ? telegramBotService().prototypeReplyFromRelay(request.owner_delivery, relay.owner.id, ownerMessage.messageId, ownerMessage.text, postedParent) : null;
     let prototype = localPrototype?.match ?? (ownerMessage && postedParent ? telegramBotService().prototypeReplyTo(postedParent, ownerMessage.text) : null)
       ?? (ownerMessage ? matchPrototypeAnswer(ownerMessage.text, undefined, replayReviewId, undefined, parent?.text) : null);
     owner = prototype ? ownerMessage : ownerTierFor(target, request);
