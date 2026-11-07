@@ -208,5 +208,101 @@
       "stages-head.txt": "7e2819e940b8b2314c0e880f24b9872d8488bd95a270c271b2dc55585c97c557",
       "stages-base.txt": "69674d645fea108f6b0dab8695baf1f63c8837cbc8b896116b81fc9d85d51e61"
     }
+  },
+  "visualFixRound3": {
+    "recordedAt": "2026-11-07T19:56:42.101924+00:00",
+    "revision": "3f581d72a + fix-r3 (source hashes recorded)",
+    "focused": {
+      "command": "bun test --timeout=60000 src/components/pipelines/StagePlaceholderPane.dom.test.tsx src/components/pipelines/StageEdgeControls.dom.test.tsx src/components/pipelines/DraftStageControls.dom.test.tsx src/fork/pipelines/guardedEdit.test.ts",
+      "passed": 46,
+      "failed": 0
+    },
+    "typecheck": {
+      "command": "bun x tsc --noEmit",
+      "exitCode": 0
+    },
+    "baseline": {
+      "revision": "3f581d72a",
+      "driver": "final desktop driver assertions",
+      "failed": 2,
+      "expected": true,
+      "reasons": [
+        "narrow draft row does not preserve the first title word",
+        "conflict notice is outside the editor after refusal"
+      ]
+    },
+    "rendered": {
+      "desktopCases": 2,
+      "desktopFrames": 432,
+      "phoneCases": 1,
+      "phoneFrames": 20,
+      "desktopViewports": [
+        [
+          560,
+          1000
+        ],
+        [
+          700,
+          800
+        ],
+        [
+          1000,
+          700
+        ],
+        [
+          1220,
+          800
+        ],
+        [
+          1440,
+          900
+        ],
+        [
+          1502,
+          1000
+        ]
+      ],
+      "phoneViewport": [
+        390,
+        844
+      ],
+      "locales": [
+        "en",
+        "uk"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "frameDirectories": [
+        "fix-r3/desktop-pipelines",
+        "fix-r3/phone"
+      ],
+      "inspectedEveryFrame": true,
+      "sourceHashesVerified": true,
+      "conflictCapture": "no driver scrolling before measurement or conflict screenshot",
+      "regressions": [
+        "Conflict notice and both recovery buttons visible immediately after refusal",
+        "No visible text overlaps Start and the first title word remains visible"
+      ]
+    },
+    "isolation": {
+      "scratchExport": true,
+      "privateVariables": [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "TMPDIR",
+        "LLV_STATE_DIR"
+      ],
+      "controlUrls": "closed loopback port",
+      "runner": "gate-slot.sh --record, native wait_for_check once per run"
+    },
+    "receipts": {
+      "baseline.log": "9bd6fe6324f5e7e5e37be6eb66e07c1c1adc9ae7b0bf216027e7d80bf4760944",
+      "desktop-final.log": "422d6145de10c77e20ed6200d0cf675f7da76290c4d046864f22f4a087af06fa",
+      "focused.log": "bc2a017d62ec9ea1159e14c5c9bf414638b96e4aa92d2f5f1a90695512fd06fb",
+      "phone.log": "8075399cc5df521be3e9bd30cd06988c0ff8d8bdf2b10405fa8d8dab1515ae17",
+      "types.log": "65947cfcd63c805bd9af1a70950ce65926d775500dedade40c33781cc7c30739"
+    }
   }
 }

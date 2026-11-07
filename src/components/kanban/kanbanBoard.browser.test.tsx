@@ -44857,6 +44857,21 @@ describe("desktop pipeline creation and guarded editing", () => {
             return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, textFits: [...range.getClientRects()].every(rect => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom), viewport: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
           });
           expect(geometry.textFits && geometry.viewport).toBe(true);
+          const draftRow = await page.locator('[data-draft-start="p-mcp-draft"]').evaluate(button => {
+            const head = button.closest(".pb-head")!, target = button.getBoundingClientRect();
+            const intersects = (rect: { left: number; right: number; top: number; bottom: number }) => rect.right > rect.left && rect.bottom > rect.top && rect.left < target.right && rect.right > target.left && rect.top < target.bottom && rect.bottom > target.top;
+            const title = head.querySelector<HTMLElement>(".pb-title")!, box = title.getBoundingClientRect();
+            const word = document.createRange(); word.setStart(title.firstChild!, 0); word.setEnd(title.firstChild!, title.textContent!.split(" ")[0]!.length);
+            const firstWord = word.getBoundingClientRect();
+            const textRects = [...head.querySelectorAll(".pb-title, .pb-meta")].flatMap(element => {
+              const range = document.createRange(); range.selectNodeContents(element);
+              const clip = element.getBoundingClientRect();
+              return [...range.getClientRects()].map(rect => element.matches(".pb-title") ? { left: Math.max(rect.left, clip.left), right: Math.min(rect.right, clip.right), top: rect.top, bottom: rect.bottom } : rect);
+            });
+            return { overlaps: textRects.some(intersects), firstWordVisible: firstWord.left >= box.left && firstWord.right <= box.right + 1, titleWidth: box.width };
+          });
+          expect(draftRow.overlaps).toBe(false);
+          expect(draftRow.firstWordVisible).toBe(true);
           await page.evaluate(() => localStorage.setItem("fork-custom-pipeline-templates", JSON.stringify(Array.from({ length: 32 }, (_, index) => ({ id: `library-${index}`, name: `Release checklist ${index + 1}`, createdAt: "2026-11-07T12:00:00Z", stages: [{ kind: "run", roleId: "builder", access: "read-write", prompt: "{{task}}" }] })))));
           await page.screenshot({ path: path.join(out, `${prefix}-entry.png`) });
           await button.focus(); await page.keyboard.press("Enter");
@@ -44877,7 +44892,7 @@ describe("desktop pipeline creation and guarded editing", () => {
           await page.locator('[data-palette-id="action:newPipeline"]').waitFor();
           await page.keyboard.press("Enter"); await picker.waitFor();
           expect(pageErrors).toEqual([]);
-          frames.push({ width, locale, theme, geometry, screenshots: [`${prefix}-entry.png`, `${prefix}-picker.png`, `${prefix}-picker-bottom.png`, `${prefix}-palette.png`] });
+          frames.push({ width, locale, theme, geometry, draftRow, screenshots: [`${prefix}-entry.png`, `${prefix}-picker.png`, `${prefix}-picker-bottom.png`, `${prefix}-palette.png`] });
         } catch (error) {
           await page.screenshot({ path: path.join(out, `${prefix}-failed.png`) }).catch(() => {});
           throw new Error(`${String(error)}; page errors: ${pageErrors.join(" | ")}; body: ${(await page.locator("body").innerText()).slice(0, 2000)}`);
@@ -44903,11 +44918,11 @@ describe("desktop pipeline creation and guarded editing", () => {
         const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=desktop-pipelines&streaming=1#p=atlas`, { width, height }, theme, locale, "reduce", false, 1, new Date("2026-11-07T12:00:00Z"));
         const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
         const prefix = `${width}-${locale}-${theme}`;
-        const shot = async (state: string) => {
+        const shot = async (state: string, preserveScroll = false) => {
           await page.evaluate(() => (window as unknown as { evidence: { pipelineToast(): void } }).evidence.pipelineToast());
           const editor = page.locator("[data-draft-configure-pane]").first();
           const hasEditor = await editor.count() > 0 && await editor.isVisible();
-          if (hasEditor) await editor.evaluate(element => { element.scrollTop = 0; });
+          if (hasEditor && !preserveScroll) await editor.evaluate(element => { element.scrollTop = 0; });
           const screenshot = `${prefix}-${state}.png`;
           const geometry = hasEditor ? await editor.evaluate(element => {
             const bounds = element.getBoundingClientRect();
@@ -45013,9 +45028,19 @@ describe("desktop pipeline creation and guarded editing", () => {
             w.runtimeEmit({ schemaVersion: 1, seq: 100, eventId: "pipeline-mcp-revision", scope: { type: "system", id: "files" }, kind: "files.revision", payload: { filesRevision: 2 } });
           });
           await mcp.locator("textarea").press("Tab");
-          const conflict = mcp.locator("[data-pipeline-edit-conflict]"); await conflict.waitFor(); await conflict.scrollIntoViewIfNeeded();
+          const conflict = mcp.locator("[data-pipeline-edit-conflict]"); await conflict.waitFor();
+          // No driver scrolling: the refused save must reveal the message and both actions.
+          const conflictGeometry = await conflict.evaluate(notice => {
+            const editor = notice.closest("[data-draft-configure-pane]")!.getBoundingClientRect();
+            const inside = (element: Element) => { const box = element.getBoundingClientRect(); return box.left >= editor.left && box.right <= editor.right + 1 && box.top >= editor.top && box.bottom <= Math.min(editor.bottom, innerHeight) + 1; };
+            const box = notice.getBoundingClientRect();
+            return { noticeVisible: inside(notice), buttonsVisible: [...notice.querySelectorAll("button")].map(inside), editor: { top: editor.top, bottom: editor.bottom }, notice: { top: box.top, bottom: box.bottom } };
+          });
+          expect(conflictGeometry.noticeVisible).toBe(true);
+          expect(conflictGeometry.buttonsVisible).toEqual([true, true]);
+          frames.push({ width, height, locale, theme, state: "conflict-asis", conflictGeometry });
           expect(await mcp.locator("textarea").inputValue()).toBe("My conflict instructions");
-          await shot("conflict");
+          await shot("conflict", true);
           await conflict.getByRole("button", { name: t("fork.pipeline.reapply"), exact: true }).click();
           await waitPrompt("p-mcp-draft", "build", "My conflict instructions");
           await conflict.waitFor({ state: "detached" });

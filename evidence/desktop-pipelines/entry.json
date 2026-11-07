@@ -1,17 +1,17 @@
 {
-  "revision": "ae6672d14ffc24d230a22881a46bb143974475a0 + source hashes",
-  "recordedAt": "2026-11-07T18:43:55.633Z",
+  "revision": "3f581d72a + fix-r3 (source hashes recorded)",
+  "recordedAt": "2026-11-07T19:24:49.636Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'desktop entry and picker'",
   "sources": {
     "src/components/pipelines/PipelineTemplatePicker.tsx": "37d10845b67ece26df780b4db4e543ddc7f8d4cfb061a6e1a8a4e7b9eadd89e8",
     "src/fork/pipelines/TemplateLibraryControls.tsx": "a1f5b5c0f32463b8a0088793772c9dac8a11a5f5f01dbff5cdba1b4f5ed562a6",
-    "src/fork/pipelines/desktop.css": "f111731d3b5cb1c6e00d24dbdd712cbfd6362fee465fc4370805554ef33bbc8c",
+    "src/fork/pipelines/desktop.css": "22280e8c0425e3142fa6a28b51497b2e231533b80e7f9e1c4b50cac0779e89bd",
     "src/app/globals.css": "360edc2ac0b5e08497cd422048d6ff4d73d2acec47749d9d3d2b19653c764a53",
-    "src/fork/pipelines/EditNotice.tsx": "c12d7b83d75c7b5683881ef843bfffdf665ec7ae40aaf880e2ee4f0d79fdd004",
+    "src/fork/pipelines/EditNotice.tsx": "3bc5d7133507b347febd4796a6f5049b26787750f5e54e4dd7a2c612ee888177",
     "src/fork/pipelines/editActivity.ts": "4a0d3b1763573f959decaf9bec7f05c878c7a7eb0d9e450981261326ca0ed71a",
     "src/lib/i18n/fork.en.ts": "ec49004fe2474a4f586b3d75e4557e7fd4a88a5c0111df2c7cb7718e7561e6e1",
     "src/lib/i18n/fork.uk.ts": "256d89c0fb8ac5f0302d8b4819ee1f50b4c55f840da749dd3076148d47ebee11",
-    "src/components/kanban/kanbanBoard.browser.test.tsx": "314c7de1ec0100350079ca3b0ac84a7121bc5ca5118a41668c15bef25eb592ce",
+    "src/components/kanban/kanbanBoard.browser.test.tsx": "7beb2d76d7973778aa52083f8ade326601bae3d3125c60b0980f98e05fa928e6",
     "src/components/kanban/issue1695Evidence.fixture.tsx": "9a6d6a299e0f0bb30cb61dc26a5df97396157452e9c9c80cd0c057949d709bfb",
     "src/components/kanban/KanbanBoard.tsx": "909f1d299662bb5a854794344b395717e2f5f01e46462accae23476bf00c3743",
     "src/components/ProjectDashboard.tsx": "7bdfc5a8416f1e19cfcc2e695d1286db7401b03b37f4ed2763c63d30e8e086bd",
@@ -34,6 +34,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 210
+      },
       "screenshots": [
         "560-en-light-entry.png",
         "560-en-light-picker.png",
@@ -54,6 +59,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 210
       },
       "screenshots": [
         "560-en-dark-entry.png",
@@ -76,6 +86,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 210
+      },
       "screenshots": [
         "560-uk-light-entry.png",
         "560-uk-light-picker.png",
@@ -96,6 +111,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 210
       },
       "screenshots": [
         "560-uk-dark-entry.png",
@@ -118,6 +138,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 167.9375
+      },
       "screenshots": [
         "700-en-light-entry.png",
         "700-en-light-picker.png",
@@ -138,6 +163,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 167.9375
       },
       "screenshots": [
         "700-en-dark-entry.png",
@@ -160,6 +190,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 86.125
+      },
       "screenshots": [
         "700-uk-light-entry.png",
         "700-uk-light-picker.png",
@@ -180,6 +215,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 86.125
       },
       "screenshots": [
         "700-uk-dark-entry.png",
@@ -202,6 +242,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
+      },
       "screenshots": [
         "1000-en-light-entry.png",
         "1000-en-light-picker.png",
@@ -222,6 +267,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
       },
       "screenshots": [
         "1000-en-dark-entry.png",
@@ -244,6 +294,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 243.90625
+      },
       "screenshots": [
         "1000-uk-light-entry.png",
         "1000-uk-light-picker.png",
@@ -264,6 +319,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 243.90625
       },
       "screenshots": [
         "1000-uk-dark-entry.png",
@@ -286,6 +346,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
+      },
       "screenshots": [
         "1220-en-light-entry.png",
         "1220-en-light-picker.png",
@@ -306,6 +371,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
       },
       "screenshots": [
         "1220-en-dark-entry.png",
@@ -328,6 +398,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 138.125
+      },
       "screenshots": [
         "1220-uk-light-entry.png",
         "1220-uk-light-picker.png",
@@ -348,6 +423,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 138.125
       },
       "screenshots": [
         "1220-uk-dark-entry.png",
@@ -370,6 +450,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
+      },
       "screenshots": [
         "1440-en-light-entry.png",
         "1440-en-light-picker.png",
@@ -390,6 +475,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
       },
       "screenshots": [
         "1440-en-dark-entry.png",
@@ -412,6 +502,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 138.125
+      },
       "screenshots": [
         "1440-uk-light-entry.png",
         "1440-uk-light-picker.png",
@@ -432,6 +527,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 138.125
       },
       "screenshots": [
         "1440-uk-dark-entry.png",
@@ -454,6 +554,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
+      },
       "screenshots": [
         "1502-en-light-entry.png",
         "1502-en-light-picker.png",
@@ -474,6 +579,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 205.515625
       },
       "screenshots": [
         "1502-en-dark-entry.png",
@@ -496,6 +606,11 @@
         "textFits": true,
         "viewport": true
       },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 164.125
+      },
       "screenshots": [
         "1502-uk-light-entry.png",
         "1502-uk-light-picker.png",
@@ -516,6 +631,11 @@
         },
         "textFits": true,
         "viewport": true
+      },
+      "draftRow": {
+        "overlaps": false,
+        "firstWordVisible": true,
+        "titleWidth": 164.125
       },
       "screenshots": [
         "1502-uk-dark-entry.png",

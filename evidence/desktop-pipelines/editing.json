@@ -1,17 +1,17 @@
 {
-  "revision": "ae6672d14ffc24d230a22881a46bb143974475a0 + source hashes",
-  "recordedAt": "2026-11-07T18:51:57.262Z",
+  "revision": "3f581d72a + fix-r3 (source hashes recorded)",
+  "recordedAt": "2026-11-07T19:35:43.312Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'desktop drafts, running and parked'",
   "sources": {
     "src/components/pipelines/PipelineTemplatePicker.tsx": "37d10845b67ece26df780b4db4e543ddc7f8d4cfb061a6e1a8a4e7b9eadd89e8",
     "src/fork/pipelines/TemplateLibraryControls.tsx": "a1f5b5c0f32463b8a0088793772c9dac8a11a5f5f01dbff5cdba1b4f5ed562a6",
-    "src/fork/pipelines/desktop.css": "f111731d3b5cb1c6e00d24dbdd712cbfd6362fee465fc4370805554ef33bbc8c",
+    "src/fork/pipelines/desktop.css": "22280e8c0425e3142fa6a28b51497b2e231533b80e7f9e1c4b50cac0779e89bd",
     "src/app/globals.css": "360edc2ac0b5e08497cd422048d6ff4d73d2acec47749d9d3d2b19653c764a53",
-    "src/fork/pipelines/EditNotice.tsx": "c12d7b83d75c7b5683881ef843bfffdf665ec7ae40aaf880e2ee4f0d79fdd004",
+    "src/fork/pipelines/EditNotice.tsx": "3bc5d7133507b347febd4796a6f5049b26787750f5e54e4dd7a2c612ee888177",
     "src/fork/pipelines/editActivity.ts": "4a0d3b1763573f959decaf9bec7f05c878c7a7eb0d9e450981261326ca0ed71a",
     "src/lib/i18n/fork.en.ts": "ec49004fe2474a4f586b3d75e4557e7fd4a88a5c0111df2c7cb7718e7561e6e1",
     "src/lib/i18n/fork.uk.ts": "256d89c0fb8ac5f0302d8b4819ee1f50b4c55f840da749dd3076148d47ebee11",
-    "src/components/kanban/kanbanBoard.browser.test.tsx": "314c7de1ec0100350079ca3b0ac84a7121bc5ca5118a41668c15bef25eb592ce",
+    "src/components/kanban/kanbanBoard.browser.test.tsx": "7beb2d76d7973778aa52083f8ade326601bae3d3125c60b0980f98e05fa928e6",
     "src/components/kanban/issue1695Evidence.fixture.tsx": "9a6d6a299e0f0bb30cb61dc26a5df97396157452e9c9c80cd0c057949d709bfb",
     "src/fork/pipelines/StageEditor.tsx": "45c107eae16e80ca52c948e89510208565a8a31c5beeab394c961a1860c855e5",
     "src/fork/pipelines/guardedEdit.ts": "0784409ea2a719d4021df9f6e75984c25cda526aedfbc698d37ef7de89ff36f9",
@@ -71,6 +71,28 @@
       "geometry": {
         "scrollTop": 132,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 264,
+          "bottom": 977
+        },
+        "notice": {
+          "top": 264,
+          "bottom": 353.875
+        }
       }
     },
     {
@@ -389,6 +411,28 @@
     },
     {
       "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 264,
+          "bottom": 977
+        },
+        "notice": {
+          "top": 264,
+          "bottom": 353.875
+        }
+      }
+    },
+    {
+      "width": 560,
       "locale": "en",
       "theme": "dark",
       "state": "conflict",
@@ -699,6 +743,28 @@
       "geometry": {
         "scrollTop": 132,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 264,
+          "bottom": 977
+        },
+        "notice": {
+          "top": 264,
+          "bottom": 393.875
+        }
       }
     },
     {
@@ -1017,6 +1083,28 @@
     },
     {
       "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 264,
+          "bottom": 977
+        },
+        "notice": {
+          "top": 264,
+          "bottom": 393.875
+        }
+      }
+    },
+    {
+      "width": 560,
       "locale": "uk",
       "theme": "dark",
       "state": "conflict",
@@ -1331,6 +1419,28 @@
     },
     {
       "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 474.9375
+        }
+      }
+    },
+    {
+      "width": 700,
       "locale": "en",
       "theme": "light",
       "state": "conflict",
@@ -1609,6 +1719,28 @@
       "geometry": {
         "scrollTop": 456,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 474.9375
+        }
       }
     },
     {
@@ -1895,6 +2027,28 @@
     },
     {
       "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 490.875
+        }
+      }
+    },
+    {
+      "width": 700,
       "locale": "uk",
       "theme": "light",
       "state": "conflict",
@@ -2177,6 +2331,28 @@
     },
     {
       "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 490.875
+        }
+      }
+    },
+    {
+      "width": 700,
       "locale": "uk",
       "theme": "dark",
       "state": "conflict",
@@ -2451,6 +2627,28 @@
     },
     {
       "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 662
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 474.9375
+        }
+      }
+    },
+    {
+      "width": 1000,
       "locale": "en",
       "theme": "light",
       "state": "conflict",
@@ -2713,6 +2911,28 @@
       "geometry": {
         "scrollTop": 540,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 662
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 474.9375
+        }
       }
     },
     {
@@ -2983,6 +3203,28 @@
     },
     {
       "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 662
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 490.875
+        }
+      }
+    },
+    {
+      "width": 1000,
       "locale": "uk",
       "theme": "light",
       "state": "conflict",
@@ -3245,6 +3487,28 @@
       "geometry": {
         "scrollTop": 540,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 401,
+          "bottom": 662
+        },
+        "notice": {
+          "top": 401,
+          "bottom": 490.875
+        }
       }
     },
     {
@@ -3523,6 +3787,28 @@
     },
     {
       "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 437.9375
+        }
+      }
+    },
+    {
+      "width": 1220,
       "locale": "en",
       "theme": "light",
       "state": "conflict",
@@ -3537,6 +3823,14 @@
           },
           {
             "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
             "fits": true
           }
         ]
@@ -3821,6 +4115,28 @@
     },
     {
       "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 437.9375
+        }
+      }
+    },
+    {
+      "width": 1220,
       "locale": "en",
       "theme": "dark",
       "state": "conflict",
@@ -3835,6 +4151,14 @@
           },
           {
             "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
             "fits": true
           }
         ]
@@ -4119,6 +4443,28 @@
     },
     {
       "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 453.875
+        }
+      }
+    },
+    {
+      "width": 1220,
       "locale": "uk",
       "theme": "light",
       "state": "conflict",
@@ -4133,6 +4479,14 @@
           },
           {
             "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
             "fits": true
           }
         ]
@@ -4417,6 +4771,28 @@
     },
     {
       "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 762
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 453.875
+        }
+      }
+    },
+    {
+      "width": 1220,
       "locale": "uk",
       "theme": "dark",
       "state": "conflict",
@@ -4431,6 +4807,14 @@
           },
           {
             "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
             "fits": true
           }
         ]
@@ -4711,6 +5095,28 @@
       "geometry": {
         "scrollTop": 303,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 862
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 437.9375
+        }
       }
     },
     {
@@ -5029,6 +5435,28 @@
     },
     {
       "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 862
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 437.9375
+        }
+      }
+    },
+    {
+      "width": 1440,
       "locale": "en",
       "theme": "dark",
       "state": "conflict",
@@ -5339,6 +5767,28 @@
       "geometry": {
         "scrollTop": 303,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 862
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 453.875
+        }
       }
     },
     {
@@ -5657,6 +6107,28 @@
     },
     {
       "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 862
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 453.875
+        }
+      }
+    },
+    {
+      "width": 1440,
       "locale": "uk",
       "theme": "dark",
       "state": "conflict",
@@ -5967,6 +6439,28 @@
       "geometry": {
         "scrollTop": 203,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 962
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 437.9375
+        }
       }
     },
     {
@@ -6285,6 +6779,28 @@
     },
     {
       "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 962
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 437.9375
+        }
+      }
+    },
+    {
+      "width": 1502,
       "locale": "en",
       "theme": "dark",
       "state": "conflict",
@@ -6599,6 +7115,28 @@
     },
     {
       "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 962
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 453.875
+        }
+      }
+    },
+    {
+      "width": 1502,
       "locale": "uk",
       "theme": "light",
       "state": "conflict",
@@ -6909,6 +7447,28 @@
       "geometry": {
         "scrollTop": 203,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-asis",
+      "conflictGeometry": {
+        "noticeVisible": true,
+        "buttonsVisible": [
+          true,
+          true
+        ],
+        "editor": {
+          "top": 364,
+          "bottom": 962
+        },
+        "notice": {
+          "top": 364,
+          "bottom": 453.875
+        }
       }
     },
     {
