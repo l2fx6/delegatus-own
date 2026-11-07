@@ -18,19 +18,23 @@ import { loadPipelinesForListAsync } from "@/lib/pipelines/store";
 import { canonicalProject, projectAliasSnapshot } from "@/lib/projects/aliases";
 import { effectiveReportTelegram, projectReportDestinations } from "@/lib/projects/settings";
 import { openCurrentDatabase } from "@/lib/state/currentDatabase";
-import { loadTasksForListAsync } from "@/lib/tasks/store";
+import { loadTasksForListAsync, mutateTasksFile } from "@/lib/tasks/store";
+import { createTask, patchTask } from "@/lib/tasks/commands";
+import { OPERATOR_PAUSE_RESUME_ACTOR } from "@/lib/pauseResumeActor";
+import { waitForStateLock } from "@/lib/state/lockWait";
 import { existingTeamStore } from "@/lib/team/store";
 import { workspaceDefaultsForProject } from "@/lib/team/workspaceDefaultsRead";
 import { reportReplyOperatorId, workspaceDirectiveChatAllowed } from "@/lib/telegram/bot/reportReplies";
 import { telegramBotService, type TelegramBotService } from "@/lib/telegram/bot/service";
 import type { TelegramBotStore, TgUpdate } from "@/lib/telegram/bot/store";
-import { answerCommand, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandDestination, type CommandPorts } from "./commands";
+import { answerCommand, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
 import { prepareDestination, projectName } from "./index";
 import { captureReportBoard, sendMediaReport } from "./mediaReport";
 
 export interface CommandRuntime {
   destinations(resolveChat: (chat: string) => string | null): readonly CommandDestination[];
   board(project: string): Promise<CommandBoard>;
+  createTask(destination: CommandDestination, draft: TaskDraft, key: string, authorized: () => boolean): Promise<string>;
   deny(): PublicDenyList;
   locale(): CommandPorts["locale"];
   screenshot(destination: CommandDestination, titles: readonly string[], key: string, messageId: number, authorized: () => boolean,
@@ -93,8 +97,38 @@ export async function commandBoard(project: string): Promise<CommandBoard> {
     waitingDecisions: lanes.filter(p => p.state === "needs_decision" || p.state === "needs_review").length, agents };
 }
 
+/** Shared with create_task's API: one serialized store transaction, with authority
+ * rechecked inside admission. A stable task id survives the bounded create-receipt
+ * window and also deduplicates Bot API and relay deliveries of the same message. */
+export function taskMessageKey(chat: string, messageId: number): string {
+  return `telegram-task:${createHash("sha256").update(`${chat}:${messageId}`).digest("hex")}`;
+}
+export async function createCommandTask(destination: CommandDestination, draft: TaskDraft, key: string, authorized: () => boolean): Promise<string> {
+  return waitForStateLock("telegram.task.create", () => mutateTasksFile(state => {
+    if (!authorized()) throw new Error("Telegram command authority changed");
+    const prior = state.tasks.find(task => task.id === key);
+    if (prior) return { state: undefined, result: prior.text };
+    const outcome = createTask(state.tasks, { project: destination.project, text: draft.title, details: draft.description,
+      priority: draft.priority, placement: "unplaced", clientRequestId: key }, state.recentCreates,
+    { id: () => key, explicit: true, statusActor: OPERATOR_PAUSE_RESUME_ACTOR });
+    if (!outcome.ok) throw new Error(outcome.error);
+    if (outcome.replay) return { state: undefined, result: outcome.task.text };
+    // Use the existing persisted note contract; Telegram is not a transcript engine.
+    const noted = patchTask(outcome.tasks, outcome.task.id, { note: "Created from Telegram" }, outcome.task.createdAt);
+    if (!noted.ok) throw new Error(noted.error);
+    return { state: { tasks: noted.tasks, recentCreates: outcome.recentCreates }, result: outcome.task.text };
+  }), { waitMs: 5000, subject: key });
+}
+
+// The Bot API type intentionally models only the reply id. Read optional wire
+// text here without changing the core connector's contract.
+function repliedText(message: { reply_to_message?: { message_id: number } }): string | undefined {
+  const reply = message.reply_to_message as { text?: unknown; caption?: unknown } | undefined;
+  return typeof reply?.text === "string" ? reply.text : typeof reply?.caption === "string" ? reply.caption : undefined;
+}
+
 export const productionCommandRuntime: CommandRuntime = {
-  destinations: commandDestinations, board: commandBoard, deny: commandDenyList, locale: () => operatorLocale() ?? "en",
+  destinations: commandDestinations, board: commandBoard, createTask: createCommandTask, deny: commandDenyList, locale: () => operatorLocale() ?? "en",
   screenshot: async (destination, titles, key, messageId, authorized, service, bot) => {
     const origin = viewerControlOrigin();
     const token = viewerControlToken(process.env, origin);
@@ -111,6 +145,10 @@ export const productionCommandRuntime: CommandRuntime = {
     return sent.state === "sent";
   },
 };
+
+function sameDestination(current: CommandDestination | null, expected: CommandDestination): boolean {
+  return current?.project === expected.project && current.chat === expected.chat && current.topicId === expected.topicId;
+}
 
 interface BotCommandContext {
   service: Pick<TelegramBotService, "send" | "sendMedia">;
@@ -133,13 +171,15 @@ export async function interceptBotUpdates(context: BotCommandContext, runtime = 
     const current = () => mappedProject(runtime.destinations(chat => store.resolveChat(chat)?.chatId ?? null), String(message.chat.id), message.message_thread_id);
     let destination: CommandDestination | null = null;
     const authorized = () => process.env.LLV_TELEGRAM_COMMANDS !== "0" && verifiedCommandOwner(update, operatorId())
-      && (!command.bot || command.bot === bot?.toLowerCase()) && !!destination && current()?.project === destination.project
+      && (!command.bot || command.bot === bot?.toLowerCase()) && !!destination && sameDestination(current(), destination)
       && workspaceDirectiveChatAllowed(store, destination.project, destination.chat);
     try {
       destination = current();
       if (!authorized() || !destination) continue;
       const key = `telegram-command:${createHash("sha256").update(`${context.botId}:${message.chat.id}:${message.message_id}`).digest("hex")}`;
       await answerCommand(command, destination, { locale: runtime.locale(), authorized, board: runtime.board, deny: runtime.deny,
+        replyText: repliedText(message),
+        createTask: draft => runtime.createTask(destination!, draft, taskMessageKey(String(message.chat.id), message.message_id), authorized),
         screenshot: (d, titles) => runtime.screenshot(d, titles, key, message.message_id, authorized, service, bot),
         reply: text => service.send({ conversationId: null, clientRequestId: key, chat: destination!.chat,
           topicId: destination!.topicId, replyToMessageId: message.message_id, text, format: "plain", silent: true }, () => {
@@ -173,13 +213,15 @@ export async function answerRelayCommand(relay: PairedRelay, target: RelayTarget
       && r.owner.namespace === relay.owner.namespace && r.owner.id === relay.owner.id);
     const selected = latest?.targets.find(t => t.id === target.id && t.enabled && t.answered_by === "install" && t.ownerTier);
     return process.env.LLV_TELEGRAM_COMMANDS !== "0" && !!selected && !!ownerTierFor(selected, request)
-      && !!destination && current()?.project === destination.project;
+      && !!destination && sameDestination(current(), destination);
   };
   let answer: ExternalRelayAnswer = ignored;
   try {
     destination = current();
     if (!destination || !authorized()) return ignored;
     await answerCommand(command, destination, { locale: runtime.locale(), authorized, board: runtime.board, deny: runtime.deny,
+      replyText: trigger?.reply_to ? request.input.conversation.find(m => m.id === trigger.reply_to)?.text : undefined,
+      createTask: draft => runtime.createTask(destination!, draft, taskMessageKey(String(delivery.data.chat_id), delivery.data.reply_to_message_id), authorized),
       screenshot: (d, titles) => runtime.screenshot(d, titles, `relay-command:${relay.id}:${request.request_id}`, delivery.data.reply_to_message_id,
         authorized, telegramBotService(), null),
       reply: async text => { answer = { action: "reply", text: [...text].slice(0, Math.min(2400, request.answer.max_chars)).join(""), reply_to: owner.messageId }; },

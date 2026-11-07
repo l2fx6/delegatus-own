@@ -2,11 +2,23 @@ import { privateClasses, type PublicDenyList } from "@/lib/bridge/publicSafe";
 import type { Locale } from "@/lib/i18n/core";
 import type { TgUpdate } from "@/lib/telegram/bot/store";
 
-export type Command = "tasks" | "status" | "board" | "help";
-export interface ParsedCommand { command: Command; bot?: string; arguments: boolean }
+export type Command = "task" | "tasks" | "status" | "board" | "help";
+export interface ParsedCommand { command: Command; bot?: string; arguments: boolean; text?: string }
 export function parseCommand(text: string | undefined): ParsedCommand | null {
-  const match = text?.trim().match(/^\/(tasks|status|board|help)(?:@([a-z0-9_]{1,32}))?(?=\s|$)([\s\S]*)$/i);
-  return match ? { command: match[1]!.toLowerCase() as Command, ...(match[2] ? { bot: match[2].toLowerCase() } : {}), arguments: !!match[3]?.trim() } : null;
+  const match = text?.trimStart().match(/^\/(task|tasks|status|board|help)(?:@([a-z0-9_]{1,32}))?(?=\s|$)([\s\S]*)$/i);
+  return match ? { command: match[1]!.toLowerCase() as Command, ...(match[2] ? { bot: match[2].toLowerCase() } : {}), arguments: !!match[3]?.trim(), ...(match[1]!.toLowerCase() === "task" ? { text: match[3] ?? "" } : {}) } : null;
+}
+
+export interface TaskDraft { title: string; description: string; priority?: "high" }
+/** Flags belong to the title line; quoted text is data, never another command. */
+export function parseTask(text: string, replyText?: string): TaskDraft | null {
+  if (text.length > 4000) return null;
+  const [first, ...rest] = text.trim().split(/\r?\n/);
+  const high = /(?:^|\s)!high(?=\s|$)/.test(first!);
+  const title = first!.replace(/(?:^|\s)!high(?=\s|$)/g, " ").trim();
+  const description = [rest.join("\n").trim(), replyText?.trim()].filter(Boolean).join("\n\n");
+  if (!title || title.length > 200 || description.length > 20000 || /[\u0000-\u001f\u007f-\u009f]/.test(title)) return null;
+  return { title, description, ...(high ? { priority: "high" } : {}) };
 }
 
 /** Same strict boundary as report replies, including forwarded and edited messages. */
@@ -34,8 +46,8 @@ export function mappedProject(destinations: readonly CommandDestination[], chatI
 }
 
 const words = {
-  en: { tasks: "Open tasks", empty: "No open tasks.", inbox: "Inbox", assigned: "Active", blocked: "Blocked", hidden: "Private task", more: "more", unavailable: "Project state is unavailable. Try again later.", fallback: "Screenshot unavailable.", status: "Project status", lanes: "Running lanes", decisions: "Waiting decisions", agents: "Live agents", unknown: "unavailable", help: "/tasks — open tasks\n/status — lanes, decisions, agents\n/board — board image\n/help — commands\nRead-only commands; no arguments." },
-  uk: { tasks: "Відкриті задачі", empty: "Відкритих задач немає.", inbox: "Вхідні", assigned: "У роботі", blocked: "Заблоковано", hidden: "Приватна задача", more: "ще", unavailable: "Стан проєкту недоступний. Спробуйте пізніше.", fallback: "Знімок недоступний.", status: "Стан проєкту", lanes: "Активні лінії", decisions: "Очікують рішення", agents: "Активні агенти", unknown: "недоступно", help: "/tasks — відкриті задачі\n/status — лінії, рішення, агенти\n/board — знімок дошки\n/help — команди\nКоманди лише для читання, без аргументів." },
+  en: { tasks: "Open tasks", empty: "No open tasks.", inbox: "Inbox", assigned: "Active", blocked: "Blocked", hidden: "Private task", more: "more", unavailable: "Project state is unavailable. Try again later.", fallback: "Screenshot unavailable.", status: "Project status", lanes: "Running lanes", decisions: "Waiting decisions", agents: "Live agents", unknown: "unavailable", created: "Created in Inbox", usage: "Usage: /task [!high] <title>\nNext lines or the replied message become the description. Title: 1–200 characters; command text: at most 4000; description: at most 20000.", help: "/task [!high] <title> — create in Inbox (next lines or reply: description)\n/tasks — open tasks\n/status — lanes, decisions, agents\n/board — board image\n/help — commands\nOther commands take no arguments." },
+  uk: { tasks: "Відкриті задачі", empty: "Відкритих задач немає.", inbox: "Вхідні", assigned: "У роботі", blocked: "Заблоковано", hidden: "Приватна задача", more: "ще", unavailable: "Стан проєкту недоступний. Спробуйте пізніше.", fallback: "Знімок недоступний.", status: "Стан проєкту", lanes: "Активні лінії", decisions: "Очікують рішення", agents: "Активні агенти", unknown: "недоступно", created: "Створено у Вхідних", usage: "Вживання: /task [!high] <назва>\nНаступні рядки або повідомлення, на яке відповідаєте, стануть описом. Назва: 1–200 символів; текст команди: до 4000; опис: до 20000.", help: "/task [!high] <назва> — створити у Вхідних (наступні рядки або відповідь: опис)\n/tasks — відкриті задачі\n/status — лінії, рішення, агенти\n/board — знімок дошки\n/help — команди\nІнші команди без аргументів." },
 } as const;
 
 export function safeTitle(text: string, locale: Locale, deny: PublicDenyList): string {
@@ -59,6 +71,8 @@ export function taskText(board: CommandBoard, locale: Locale, deny: PublicDenyLi
 
 export interface CommandPorts {
   locale: Locale;
+  replyText?: string;
+  createTask?(draft: TaskDraft): Promise<string>;
   authorized(): boolean;
   board(project: string): Promise<CommandBoard>;
   deny(): PublicDenyList;
@@ -71,7 +85,17 @@ export async function answerCommand(command: ParsedCommand, destination: Command
   if (!ports.authorized()) return;
   let text: string;
   try {
-    if (command.command === "help" || command.arguments) text = w.help;
+    if (command.command === "task") {
+      const draft = parseTask(command.text ?? "", ports.replyText);
+      if (!draft) text = w.usage;
+      else {
+        if (!ports.createTask) throw new Error("Task creation unavailable");
+        const title = await ports.createTask(draft);
+        if (!ports.authorized()) return;
+        text = `${w.created}: ${safeTitle(title, ports.locale, ports.deny())}`;
+      }
+    }
+    else if (command.command === "help" || command.arguments) text = w.help;
     else {
       const board = await ports.board(destination.project);
       if (!ports.authorized()) return;

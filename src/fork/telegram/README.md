@@ -8,8 +8,8 @@ Delegatus behavior; there is no static core import of the fork. Disabling the
 module restores the existing report-reply and owner-relay handling.
 
 The existing Bot API poller and paired owner-relay intake answer `/tasks`,
-`/status`, `/board` and `/help` before any agent launch or seat delivery.
-Commands accept no arguments. Telegram's `/command@bot` form is accepted only
+`/status`, `/board`, `/help` and `/task <text>` before any agent launch or seat delivery.
+Read commands accept no arguments. Telegram's `/command@bot` form is accepted only
 for the receiving bot (the configured report bot for paired relay requests).
 Supported commands addressed to another bot, unauthorized messages, ambiguous
 topics and unmapped topics are consumed without a reply or an owner relay.
@@ -27,7 +27,25 @@ destination, including inherited workspace settings and the step-1 topic map:
 Delegatus-own → 2, Rings-sand-puzzle → 4, Rings-sand-editor-tool → 6.
 A topic number alone never grants access in another chat. Conflicting project
 mappings answer nothing. Authorization and destination are checked again after
-asynchronous reads and capture.
+asynchronous reads and capture, inside task-write admission and before replies.
+
+`/task [!high] <title>` creates a task in the mapped project's Inbox using
+`create_task`'s server-side task commands and store. The first line is the
+human title; subsequent lines become the task's Details. When replying to a
+message, its text (or Bot API caption) is appended to those Details, separated
+by a blank line. Paired relays resolve the quoted message from their supplied
+conversation. A standalone `!high` on the title line sets high priority and
+is removed from the title. A title is required even when replying.
+
+Titles accept 1–200 characters, command input up to 4000, and the combined
+Details up to 20000. Empty or oversized input gets localized usage text and
+creates nothing. Success replies briefly name the privacy-checked title.
+The existing task note records “Created from Telegram”; no transcript engine
+or shared source schema is invented. The task id and create receipt derive
+from the numeric incoming chat and message id, independent of bot, relay,
+request id or topic mapping. Replayed updates and concurrent deliveries use
+that same task, including after a process restart or create-receipt eviction.
+Failure to send a confirmation never rolls back or duplicates the task.
 
 Replies use the operator's `en`/`uk` preference, plain text, at most twelve task
 titles and 2400 UTF-16 units. Titles pass the existing public-report privacy
@@ -55,4 +73,4 @@ rejects redirects before following them. Removing the optional artifacts keeps
 text report delivery available.
 
 Each eligible report currently attaches one board PNG. Video, before/after
-capture, task creation, decisions and task control remain deferred.
+capture, free-text task triggers, decisions and task control remain deferred.
