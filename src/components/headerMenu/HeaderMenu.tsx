@@ -10,6 +10,7 @@ import { AccessQrButton } from "@/components/AccessQrButton";
 import { ClientNavLink } from "@/fork/addresses/clientNav";
 import { FORK_HELP_ROW_COUNT, ForkKeysHelpRow, openForkKeysHelp } from "@/fork/keys/ForkKeysHost";
 import { EnterNewlineRow, FORK_SETTINGS_ROW_COUNT } from "@/fork/prefs/EnterNewlineRow";
+import { BuildStationRow, FORK_BUILDSTATION_ROW_COUNT } from "@/fork/buildstation/BuildStationRow";
 import { activityMobileMenuEntry } from "@/components/activity/menuEntry";
 import { openExternalRelaySettings } from "@/components/externalRelay/openExternalRelaySettings";
 import { KeepAwakeMenuRow, useKeepAwake } from "@/components/KeepAwakeControl";
@@ -273,6 +274,7 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
             {backRow(t("headerMenu.settings"))}
             {settingsItems.map(settingsRow)}
             <EnterNewlineRow variant="menu" />
+            <BuildStationRow variant="menu" />
           </div>
         ) : view === "memory" ? (
           <div data-header-menu-page="memory">
@@ -312,7 +314,7 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
             <button type="button" data-rail-menu-settings="" className={`${ROW} ${project ? "py-1" : ""}`} onClick={() => open("settings")}>
               <Icon icon={Settings} />
               {project ? <TwoLines title={t("headerMenu.settings")} state={<MemoryStateWord short />} /> : <Title>{t("headerMenu.settings")}</Title>}
-              <Count n={settingsItems.length + FORK_SETTINGS_ROW_COUNT} />
+              <Count n={settingsItems.length + FORK_SETTINGS_ROW_COUNT + FORK_BUILDSTATION_ROW_COUNT} />
               <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
             </button>
             {/* #1876: the setup guide; #2166: the interface walk. */}

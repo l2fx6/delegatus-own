@@ -28,6 +28,7 @@ import { sendDismissal } from "@/components/attention/dismissalOverlay";
 import { focusHandoffBus } from "@/components/attention/focusHandoffBus";
 import { copyLinkItem } from "@/fork/addresses/linkItem";
 import { attachWindowBack, recordWindowOpen } from "@/fork/addresses/windowHistory";
+import { generateTemplateId, saveCustomTemplate, stagesFromPipeline } from "@/fork/pipelines/customTemplates";
 import { isCardHandle, startCardGesture } from "./cardDrag";
 import { kanbanColumnTracks, kanbanLayoutModeBeside, type KanbanLayoutMode } from "./kanbanLayout";
 import { KanbanColumnsSkeleton } from "@/components/skeletons";
@@ -92,6 +93,7 @@ import { useBoardTimeline } from "./boardTimelineStore";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
 import { useForkBoardActions } from "@/fork/palette/boardActions";
+import { finishedReaderKeys, withoutExpired, type CleanupContext } from "@/fork/agents/listCleanup";
 
 /**
  * The desktop kanban board (#1695 K2): the approved prototype's columns and
@@ -724,6 +726,21 @@ export function KanbanBoard(props: KanbanBoardProps) {
   /* The agents open on the board, for the agent window's list: the
      conversations, then the waiting stages' first messages. */
   const openConversations = useMemo(() => openAgents(t, readerViews, openReaders, props.now), [t, readerViews, openReaders, props.now]);
+  /* Fork F18: cleanup context for the "Close finished" button and auto-expiry. */
+  const cleanupCtx = useMemo<CleanupContext>(() => ({
+    fileOf: (key) => filesByIdentity.get(key),
+    taskDone: (key) => {
+      const owner = owners.get(key);
+      if (!owner) return false;
+      return cardsById.get(owner.cardId)?.status === "done";
+    },
+  }), [filesByIdentity, owners, cardsById]);
+  const finishedKeys = useMemo(() => finishedReaderKeys(openReaders, cleanupCtx), [openReaders, cleanupCtx]);
+  /* Auto-expiry: silently remove readers that have been inactive 24+ hours with a done task. */
+  useEffect(() => {
+    const after = withoutExpired(openReaders, cleanupCtx, props.now);
+    if (after !== openReaders) memory.update(() => after);
+  }, [openReaders, cleanupCtx, props.now, memory]);
   const shownDrafts = useMemo(() => [...openDrafts].flatMap(([key, entry]) => {
     const found = draftStageOf(cards, cardsById, entry);
     return found ? [{ key, ...found }] : [];
@@ -1831,6 +1848,12 @@ export function KanbanBoard(props: KanbanBoardProps) {
         linksItem({ kind: "pipeline", id: pipeline.id }, inCardMenu ? t("workLinks.attachPipeline") : undefined),
         copyLinkItem({ kind: "pipeline", id: pipeline.id }, { t, show }),
         checksItem(pipeline.id),
+        { type: "item", label: t("fork.pipelines.saveAsTemplate"), onSelect: () => {
+          const name = window.prompt(t("fork.pipelines.templateName"), pipelineTitle(t, pipeline));
+          if (!name) return;
+          saveCustomTemplate({ id: generateTemplateId(), name, stages: stagesFromPipeline(pipeline.stages), createdAt: new Date().toISOString() });
+          show(t("fork.pipelines.templateSaved"));
+        } },
         item(pauseOrResume, t(`kanban.pipelineAct.label.${pauseOrResume.action}`, { title, stage: "" }), pauseOrResume.action === "pause" ? t("kanban.pipelineAct.pauseWhy") : null),
         ...answerItems,
         ...finishItems,
@@ -2621,6 +2644,21 @@ export function KanbanBoard(props: KanbanBoardProps) {
     /* The window and the pill go with the last agent; the board keeps the keyboard. */
     focusAfterWindow(".board-frame");
   }, [memory, disown, setWindow, focusAfterWindow]);
+  /* Fork F18: close only the finished agents (inactive + done task). */
+  const finishedKeysRef = useRef(finishedKeys);
+  finishedKeysRef.current = finishedKeys;
+  const closeFinishedAgents = useCallback(() => {
+    const keys = new Set(finishedKeysRef.current);
+    if (!keys.size) return;
+    for (const key of keys) disown(key);
+    memory.update((readers) => readers.filter((reader) => !keys.has(reader.key)));
+    /* If the shown agent was finished, step away; if all were, leave the window. */
+    if (windowAgentRef.current && keys.has(windowAgentRef.current)) {
+      const remaining = windowKeysRef.current.filter((key) => !keys.has(key));
+      if (remaining.length) jumpToAgent(remaining[0]!);
+      else { setWindow(null, null); focusAfterWindow(".board-frame"); }
+    }
+  }, [memory, disown, jumpToAgent, setWindow, focusAfterWindow]);
   const agentStepRef = useRef({ stepAgent, reopenWindow });
   agentStepRef.current = { stepAgent, reopenWindow };
   /* Alt+J and Alt+K walk the open agents, from inside a composer too; with
@@ -2812,15 +2850,10 @@ export function KanbanBoard(props: KanbanBoardProps) {
   if (composingTask) readingStatuses.add("inbox");
   const wideShelf = widthControls ? wideColumns.wide : null;
   /* A column holding no cards at all folds to a strip beside the columns (never
-     in tabs), unless it holds the wide share; a search never folds one. */
+     in tabs), unless it holds the wide share; a search never folds one.
+     Fork: disabled — empty columns keep their shelf width so the board layout
+     stays stable and columns never jump between 48 px strips and full width. */
   const stripStatuses = new Set<TaskStatus>();
-  if (mode !== "tabs") {
-    for (const status of KANBAN_STATUSES) {
-      if (status === (wideShelf ?? "assigned") || readingStatuses.has(status)) continue;
-      if (model.columns[status].cards.length || (status === "inbox" && (model.unlinked.some((card) => !(holdsOnlyDrafts(card) && card.status === "assigned")) || composingTask))) continue;
-      stripStatuses.add(status);
-    }
-  }
   const columnTracks = kanbanColumnTracks(mode, { overview: Boolean(props.overview), wide: wideShelf, reading: readingStatuses, agents: agentStatuses, strips: stripStatuses });
   const boardStyle = columnTracks ? (columnTracks as CSSProperties) : undefined;
   /* The mouse resting in a narrow column widens it, never over a pin and never
@@ -3330,6 +3363,8 @@ export function KanbanBoard(props: KanbanBoardProps) {
           onStep={stepAgent}
           onClose={closeReaderFor}
           onCloseAll={closeAllAgents}
+          onCloseFinished={closeFinishedAgents}
+          finishedCount={finishedKeys.length}
           onLeave={leaveWindow}
         >
           {shownDraft ? (

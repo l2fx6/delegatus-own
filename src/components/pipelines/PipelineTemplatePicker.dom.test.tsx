@@ -5,12 +5,13 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { Pipeline } from "@/lib/pipelines/types";
 import { setLocale, translate } from "@/lib/i18n";
+import { saveCustomTemplate, generateTemplateId, type CustomTemplate } from "@/fork/pipelines/customTemplates";
 
 import { PipelineTemplatePicker } from "./PipelineTemplatePicker";
 import type { PipelineClientResult, PipelineTemplate } from "./pipelineModel";
 
 const dom = new Window({ url: "http://localhost" });
-Object.assign(globalThis, {
+const OVERRIDES: Record<string, unknown> = {
   window: dom,
   document: dom.document,
   navigator: dom.navigator,
@@ -21,7 +22,8 @@ Object.assign(globalThis, {
   MouseEvent: dom.MouseEvent,
   KeyboardEvent: dom.KeyboardEvent,
   localStorage: dom.localStorage,
-});
+};
+for (const key of Object.keys(OVERRIDES)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: OVERRIDES[key] });
 
 const realFetch = globalThis.fetch;
 const roots = new Set<Root>();
@@ -520,4 +522,36 @@ test("a fork whose remote is a bare URL names the fork once, and a named remote 
     unmountPickers();
   }
   expect(rows).toEqual(["fork contributor/project", "owner/project · mirror", undefined]);
+});
+
+test("custom templates appear above built-in and can be deleted", async () => {
+  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as typeof fetch;
+  saveCustomTemplate({
+    id: generateTemplateId(),
+    name: "My workflow",
+    stages: [
+      { kind: "run", roleId: "builder", access: "read-write", prompt: "build" },
+      { kind: "run", roleId: "reviewer", access: "read-only", prompt: "review" },
+    ],
+    createdAt: new Date().toISOString(),
+  });
+  const host = mount(
+    <PipelineTemplatePicker repoDir="/repo" onCreate={async () => ({ pipeline })} onCreated={() => undefined} onClose={() => undefined} />,
+  );
+  await settle();
+
+  expect(host.textContent).toContain("My workflow");
+  expect(host.textContent).toContain(translate("en", "fork.pipelines.customSection"));
+  expect(host.textContent).toContain(translate("en", "fork.pipelines.builtInSection"));
+
+  /* The custom template sits before the built-in section header. */
+  const customPos = host.textContent!.indexOf("My workflow");
+  const builtInPos = host.textContent!.indexOf(translate("en", "fork.pipelines.builtInSection"));
+  expect(customPos).toBeLessThan(builtInPos);
+
+  /* Delete the custom template. */
+  const deleteBtn = host.querySelector<HTMLButtonElement>(`[aria-label="${translate("en", "fork.pipelines.deleteTemplate")}"]`)!;
+  flushSync(() => deleteBtn.click());
+  expect(host.textContent).not.toContain("My workflow");
+  expect(host.textContent).not.toContain(translate("en", "fork.pipelines.customSection"));
 });

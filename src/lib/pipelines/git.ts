@@ -199,10 +199,11 @@ function validPipelineBranch(value: string): boolean {
    before the base is resolved, and the controller fetches outside the registry
    mutation. The bound is what stops an unanswered connection from leaving a
    lane in `provisioning` for ever. */
-const BASE_FETCH_TIMEOUT = "60s";
+const BASE_FETCH_TIMEOUT_MS = 60_000;
 
-/** `--signal=KILL` takes `timeout` down with its command, so a real expiry
-    usually ends on SIGKILL with no exit status at all (#1692). */
+/** The built-in timeoutMs kills the process group with SIGKILL on expiry
+    (#1692, #3695). GNU `timeout` exit code 124 is kept for compatibility with
+    any caller that passes results through from an older pipeline record. */
 function killedAtBound(result: ExecResult): boolean {
   return result.code === 124 || result.code === 137 || result.signal === "SIGKILL";
 }
@@ -226,11 +227,13 @@ export async function resolvePipelineBase(
   const requestedRef = input.baseRef?.trim();
   if (!requestedRef) {
     const fetch = (await exec(
-      "timeout",
-      ["--signal=KILL", BASE_FETCH_TIMEOUT, "git", "fetch", "--no-tags", "origin", `+refs/heads/${baseBranch}:refs/remotes/origin/${baseBranch}`],
+      "git",
+      ["fetch", "--no-tags", "origin", `+refs/heads/${baseBranch}:refs/remotes/origin/${baseBranch}`],
       repoDir,
+      undefined,
+      { timeoutMs: BASE_FETCH_TIMEOUT_MS },
     ));
-    if (killedAtBound(fetch)) return { ok: false, error: `fetching origin/${baseBranch}: git fetch timed out after ${BASE_FETCH_TIMEOUT}` };
+    if (killedAtBound(fetch)) return { ok: false, error: `fetching origin/${baseBranch}: git fetch timed out after ${BASE_FETCH_TIMEOUT_MS / 1000}s` };
     if (fetch.code !== 0) return failure(`fetching origin/${baseBranch}`, fetch);
   }
   const ref = requestedRef || `origin/${baseBranch}`;
@@ -289,10 +292,10 @@ export async function resolvePipelineBaseAsync(
     if (!localBase && origin.code !== 0) return failure("reading origin for the pipeline base", origin);
   }
   if (!requestedRef && !localBase) {
-    const fetch = await exec("timeout",
-      ["--signal=KILL", BASE_FETCH_TIMEOUT, "git", "fetch", "--no-tags", "origin", `+refs/heads/${baseBranch}:refs/remotes/origin/${baseBranch}`], repoDir, signal);
+    const fetch = await exec("git",
+      ["fetch", "--no-tags", "origin", `+refs/heads/${baseBranch}:refs/remotes/origin/${baseBranch}`], repoDir, signal, { timeoutMs: BASE_FETCH_TIMEOUT_MS });
     if (signal?.aborted) return { ok: false, error: "pipeline provisioning cancelled" };
-    if (killedAtBound(fetch)) return { ok: false, error: `fetching origin/${baseBranch}: git fetch timed out after ${BASE_FETCH_TIMEOUT}` };
+    if (killedAtBound(fetch)) return { ok: false, error: `fetching origin/${baseBranch}: git fetch timed out after ${BASE_FETCH_TIMEOUT_MS / 1000}s` };
     if (fetch.code !== 0) return failure(`fetching origin/${baseBranch}`, fetch);
   }
   if (signal?.aborted) return { ok: false, error: "pipeline provisioning cancelled" };
@@ -1755,7 +1758,7 @@ async function publicationBudget(pipeline: Pipeline, acceptedSha: string, exec: 
   }));
 }
 
-const REMOTE_READ_TIMEOUT = "5s";
+const REMOTE_READ_TIMEOUT_MS = 5_000;
 
 /** The lock's mtime records publication progress across Viewer restarts. The
     existing fetch and two remote-read budgets bound a silent operation. */
@@ -1769,7 +1772,7 @@ export function pipelinePublicationInFlight(pipeline: Pipeline): PipelinePublish
     if (`${stat.dev}:${stat.ino}` === operation.executor?.lockIdentity) progressAt = stat.mtimeMs;
   } catch { /* A missing lock supplies no progress evidence. */ }
   const age = Math.max(0, Date.now() - progressAt);
-  const bound = (parseInt(BASE_FETCH_TIMEOUT) + 2 * parseInt(REMOTE_READ_TIMEOUT)) * 1_000;
+  const bound = BASE_FETCH_TIMEOUT_MS + 2 * REMOTE_READ_TIMEOUT_MS;
   if (!Number.isFinite(age) || age > bound) return { ok: false,
     error: `publication ${operation.id} has no progress for ${Number.isFinite(age) ? `${Math.floor(age / 1_000)}s` : "an unknown age"}; reconcile through takeover with expectedOwner ${delivery.ownerId} and expectedEpoch ${delivery.epoch} once the publisher exits` };
   return { ok: true, sha: operation.sha, remote: "unreachable",
@@ -1778,8 +1781,8 @@ export function pipelinePublicationInFlight(pipeline: Pipeline): PipelinePublish
 
 /** A publication tick gets one bounded remote read. The engine tick is already
     the retry loop, so retrying or sleeping inside this synchronous adapter only
-    multiplies event-loop stalls. `timeout` exists in both the runtime image and
-    the Linux host namespace used by agent shims. */
+    multiplies event-loop stalls. The exec port's built-in timeoutMs handles
+    the kill portably (#3695). */
 async function readRemotePipelineBranch(
   pipeline: Pipeline,
   exec: ExecPort,
@@ -1787,13 +1790,15 @@ async function readRemotePipelineBranch(
 ): Promise<{ ok: true; sha: string } | { ok: false; error: string }> {
   if (pipeline.delivery && !pipeline.delivery.target.remote) return { ok: true, sha: "" };
   const result = (await exec(
-    "timeout",
-    ["--signal=KILL", REMOTE_READ_TIMEOUT, "git", "ls-remote", "--heads", pipeline.delivery?.target.remote || "origin", pipeline.delivery?.target.branch || `refs/heads/${pipeline.branch}`],
+    "git",
+    ["ls-remote", "--heads", pipeline.delivery?.target.remote || "origin", pipeline.delivery?.target.branch || `refs/heads/${pipeline.branch}`],
     pipeline.worktreeDir,
+    undefined,
+    { timeoutMs: REMOTE_READ_TIMEOUT_MS },
   ));
   if (result.code === 0) return { ok: true, sha: result.stdout.trim().split(/\s+/)[0] ?? "" };
   if (killedAtBound(result)) {
-    return { ok: false, error: `${step}: git remote read timed out after ${REMOTE_READ_TIMEOUT}` };
+    return { ok: false, error: `${step}: git remote read timed out after ${REMOTE_READ_TIMEOUT_MS / 1000}s` };
   }
   return failure(step, result);
 }
@@ -2038,8 +2043,7 @@ export async function publishPipelineBranch(pipeline: Pipeline, exec: ExecPort, 
       if (abort.signal.aborted) return { code: null, stdout: "", stderr: "publication superseded" };
       // Only observations of the in-flight effect remain authorized. Never
       // let reconciliation open another write after proactive revocation.
-      const remoteRead = command === "timeout" && args[0] === "--signal=KILL"
-        && args[1] === REMOTE_READ_TIMEOUT && args[2] === "git" && args[3] === "ls-remote";
+      const remoteRead = command === "git" && args[0] === "ls-remote";
       const diagnosticRead = command === "git" && (args[0] === "merge-base" || args[0] === "diff");
       if (authorityRevoked && !(writeStarted && (remoteRead || diagnosticRead))) {
         return { code: null, stdout: "", stderr: "publication authority revoked" };

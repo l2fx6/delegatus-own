@@ -12,7 +12,6 @@ import type { FileEntry } from "@/lib/types";
 
 const dom = new Window({ url: "http://localhost/", width: 1502, height: 806 });
 installActEnv();
-const G = globalThis as Record<string, unknown>;
 const fetched: string[] = [];
 const OVERRIDES: Record<string, unknown> = {
   window: dom, document: dom.document, navigator: dom.navigator,
@@ -33,12 +32,11 @@ const OVERRIDES: Record<string, unknown> = {
   requestAnimationFrame: (cb: (t: number) => void) => setTimeout(() => cb(0), 0) as unknown as number,
   cancelAnimationFrame: (id: number) => clearTimeout(id),
 };
-const HAS: Record<string, boolean> = {};
-const SAVED: Record<string, unknown> = {};
-beforeAll(() => { for (const key of Object.keys(OVERRIDES)) { HAS[key] = key in G; SAVED[key] = G[key]; G[key] = OVERRIDES[key]; } });
+const SAVED = new Map<string, PropertyDescriptor | undefined>();
+beforeAll(() => { for (const key of Object.keys(OVERRIDES)) { SAVED.set(key, Object.getOwnPropertyDescriptor(globalThis, key)); Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: OVERRIDES[key] }); } });
 afterAll(async () => {
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  for (const key of Object.keys(OVERRIDES)) { if (HAS[key]) G[key] = SAVED[key]; else delete G[key]; }
+  for (const [key, descriptor] of SAVED) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key); }
 });
 
 const { CommandPalette } = await import("./CommandPalette");
