@@ -9,7 +9,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function fixture(sequence: string[], deadline = "310s") {
+function fixture(sequence: string[], deadline = "310s", realAudit = false) {
   const root = mkdtempSync(join(tmpdir(), "audit-retry-"));
   roots.push(root);
   for (const dir of ["bin", "home", "config", "state", "claude", "codex", "tmp", "scripts", "security"]) {
@@ -27,17 +27,17 @@ function fixture(sequence: string[], deadline = "310s") {
     LLV_STATE_DIR: join(root, "state"), LLV_CLAUDE_HOME: join(root, "claude"),
     LLV_CODEX_HOME: join(root, "codex"), TMPDIR: join(root, "tmp"),
     AUDIT_TEST_ROOT: root, AUDIT_TEST_BUN: process.execPath,
-    AUDIT_TEST_SEQUENCE: JSON.stringify(sequence), AUDIT_TEST_DEADLINE: deadline,
+    AUDIT_TEST_SEQUENCE: JSON.stringify(sequence), AUDIT_TEST_DEADLINE: String(Number.parseFloat(deadline) * 1000),
+    AUDIT_TEST_REAL_AUDIT: String(realAudit),
   };
   const shim = (name: string, body: string) => {
     writeFileSync(join(root, "bin", name), `#!/bin/bash\nset -eu\n${body}\n`);
     chmodSync(join(root, "bin", name), 0o755);
   };
-  shim("bun", 'if [[ "$1" == -e || "$1" == scripts/supply-chain-check.ts ]]; then exec "$AUDIT_TEST_BUN" "$@"; fi\nexec "$AUDIT_TEST_BUN" "$AUDIT_TEST_ROOT/fake.ts" "$@"');
+  shim("bun", 'if [[ "$1" == scripts/supply-chain-check.ts && "${2:-}" == --audit-attempt ]]; then\n  printf "%s\\n" "$*" >> "$AUDIT_TEST_ROOT/deadlines"\n  shift 3\n  exec "$AUDIT_TEST_BUN" scripts/supply-chain-check.ts --audit-attempt "$AUDIT_TEST_DEADLINE" "$@"\nfi\nif [[ "$1" == -e || "$1" == scripts/supply-chain-check.ts || "$AUDIT_TEST_REAL_AUDIT" == true ]]; then exec "$AUDIT_TEST_BUN" "$@"; fi\nexec "$AUDIT_TEST_BUN" "$AUDIT_TEST_ROOT/fake.ts" "$@"');
   shim("sleep", 'echo "$1" >> "$AUDIT_TEST_ROOT/sleeps"\nexec /bin/sleep 0.001');
-  // Exercise GNU timeout itself with a shorter deadline; record the production
-  // arguments before substitution so the bounds are also part of the proof.
-  shim("timeout", 'printf "%s\\n" "$*" >> "$AUDIT_TEST_ROOT/deadlines"\nshift 3\nexec /usr/bin/timeout --foreground --kill-after=0.1s "$AUDIT_TEST_DEADLINE" "$@"');
+  // Exercise the production Bun deadline with a shorter duration; the shim
+  // records its original arguments before substituting the test duration.
   writeFileSync(join(root, "fake.ts"), `
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 const root = process.env.AUDIT_TEST_ROOT!;
@@ -83,7 +83,7 @@ for (const sequence of [["success"], ["timeout", "success"], ["timeout", "503", 
     expect(result.calls).toHaveLength(sequence.length);
     expect(result.sleeps).toEqual(["5", "10"].slice(0, sequence.length - 1));
     for (const args of result.calls) expect(args).toEqual(["audit", "--audit-level=high", "--ignore=GHSA-aaaa-bbbb-cccc"]);
-    for (const deadline of result.deadlines) expect(deadline).toStartWith("--foreground --kill-after=5s 310s bun audit ");
+    for (const deadline of result.deadlines) expect(deadline).toStartWith("scripts/supply-chain-check.ts --audit-attempt 310000 ");
   });
 }
 
@@ -96,41 +96,68 @@ test("exhausted transport errors block with an unreachable classification", asyn
   expect(result.text).not.toContain("reported high/critical");
 });
 
-for (const statuses of [[503, 200], [503, 503, 503], [403]]) {
-  test(`real Bun advisory endpoint responds with ${statuses.join(" then ")}`, async () => {
-    const f = fixture([], "2s");
+for (const { statuses, advisory } of [
+  { statuses: [503, 200], advisory: false },
+  { statuses: [503, 503, 503], advisory: false },
+  { statuses: [403], advisory: false },
+  { statuses: [200], advisory: true },
+  { statuses: [503, 200], advisory: true },
+]) {
+  test(`real Bun advisory endpoint responds with ${statuses.join(" then ")}${advisory ? " and a high advisory" : ""}`, async () => {
+    const f = fixture([], "10s", true);
     // Keep Bun's actual output and HTTP request path in the regression. Only
     // backoff duration and the outer deadline are shortened by fixture shims.
-    writeFileSync(join(f.root, "bin/bun"), '#!/bin/bash\nexec "$AUDIT_TEST_BUN" "$@"\n');
     for (const file of ["package.json", "bun.lock"]) {
       copyFileSync(join(import.meta.dir, "..", file), join(f.root, file));
     }
-    const requests: { method: string; path: string; body: string }[] = [];
+    const requests: { attempt: number; method: string; path: string; body: string }[] = [];
     const server = Bun.serve({
       hostname: "127.0.0.1", port: 0,
       async fetch(request) {
         const bytes = Buffer.from(await request.arrayBuffer());
         const body = request.headers.get("content-encoding") === "gzip" ? gunzipSync(bytes).toString() : bytes.toString();
-        requests.push({ method: request.method, path: new URL(request.url).pathname, body });
-        return Response.json({}, { status: statuses[Math.min(requests.length - 1, statuses.length - 1)] });
+        // Newer Bun versions retry HTTP requests inside one audit invocation.
+        // Keep each invocation's response stable until the wrapper retries it.
+        const attempt = readFileSync(join(f.root, "deadlines"), "utf8").trim().split("\n").length;
+        requests.push({ attempt, method: request.method, path: new URL(request.url).pathname, body });
+        const advisories = advisory ? { next: [{
+          id: 123456, name: "next", title: "Timeout: audit request failed", severity: "high",
+          url: "https://github.com/advisories/GHSA-aaaa-bbbb-cccc", vulnerable_versions: "*",
+        }] } : {};
+        return Response.json(advisories, { status: statuses[Math.min(attempt - 1, statuses.length - 1)] });
       },
     });
     try {
       const result = await f.start(`bash scripts/audit-with-retry.sh --audit-level=high --registry=http://127.0.0.1:${server.port}`).result();
-      expect(result.status).toBe(statuses.includes(200) ? 0 : 1);
-      expect(requests).toHaveLength(statuses.length);
+      const passes = statuses.includes(200) && !advisory;
+      expect(result.status).toBe(passes ? 0 : 1);
+      expect(result.deadlines).toHaveLength(statuses.length);
+      expect([...new Set(requests.map(request => request.attempt))]).toEqual(statuses.map((_, index) => index + 1));
       for (const request of requests) {
         expect(request.method).toBe("POST");
         expect(request.path).toBe("/-/npm/v1/security/advisories/bulk");
         expect(Object.keys(JSON.parse(request.body)).length).toBeGreaterThan(0);
       }
       expect(result.sleeps).toEqual(["5", "10"].slice(0, statuses.length - 1));
-      expect(result.text).toContain(statuses.includes(200) ? "Dependency audit passed" : statuses[0] === 403 ? "unrecognized error" : "Advisory service unavailable after 3 attempts");
+      expect(result.text).toContain(passes ? "Dependency audit passed" : advisory ? "reported high/critical advisories" : statuses[0] === 403 ? "unrecognized error" : "Advisory service unavailable after 3 attempts");
     } finally {
       await server.stop(true);
     }
-  });
+  }, 45_000);
 }
+
+test("real Bun refuses an unreachable advisory endpoint after three attempts", async () => {
+  const f = fixture([], "10s", true);
+  for (const file of ["package.json", "bun.lock"]) copyFileSync(join(import.meta.dir, "..", file), join(f.root, file));
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({}) });
+  const port = server.port;
+  await server.stop(true);
+  const result = await f.start(`bash scripts/audit-with-retry.sh --audit-level=high --registry=http://127.0.0.1:${port}`).result();
+  expect(result.status).toBe(1);
+  expect(result.deadlines).toHaveLength(3);
+  expect(result.sleeps).toEqual(["5", "10"]);
+  expect(result.text).toContain("Advisory service unreachable after 3 attempts");
+}, 45_000);
 
 for (const status of [408, 429, 500, 502, 503, 504]) {
   test(`Bun 1.4 advisory HTTP ${status} retries as unavailable`, async () => {
@@ -148,6 +175,9 @@ for (const diagnostic of [
   "error: POST https://registry.example/another-endpoint - 503",
   "error: POST https://registry.example/-/npm/v1/security/advisories/bulk - 503\nerror: invalid lockfile",
   "high: error: POST https://registry.example/-/npm/v1/security/advisories/bulk - 503",
+  "error: POST https://registry.example/another-endpoint - ConnectionRefused",
+  "error: POST https://registry.example/-/npm/v1/security/advisories/bulk - ConnectionRefused\nerror: invalid lockfile",
+  "high: error: POST https://registry.example/-/npm/v1/security/advisories/bulk - ConnectionRefused",
 ]) {
   test(`Bun 1.4 refuses non-transient or mixed diagnostics: ${JSON.stringify(diagnostic)}`, async () => {
     const f = fixture([]);
@@ -156,6 +186,16 @@ for (const diagnostic of [
     expect(result.status).toBe(1);
     expect(result.sleeps).toEqual([]);
     expect(result.text).toContain("unrecognized error");
+  });
+}
+
+for (const deadline of ["0", "-1", "0.5", "Infinity", "invalid"]) {
+  test(`invalid audit deadline ${deadline} blocks before starting a child`, async () => {
+    const result = await fixture(["success"]).start(`exec "$AUDIT_TEST_BUN" scripts/supply-chain-check.ts --audit-attempt ${deadline}`).result();
+    expect(result.status).toBe(1);
+    expect(result.calls).toEqual([]);
+    expect(result.sleeps).toEqual([]);
+    expect(result.text).toContain("Audit attempt needs a positive finite deadline");
   });
 }
 
@@ -238,10 +278,11 @@ for (const workflow of ["supply-chain.yml", "publish.yml"]) {
   });
 }
 
-for (const diagnostic of ["ConnectionRefused", "ConnectionReset", "ConnectionClosed", "FailedToOpenSocket"]) {
-  test(`${diagnostic} is retried only as a standalone request failure`, async () => {
+for (const diagnostic of ["Timeout", "ConnectionRefused", "ConnectionReset", "ConnectionClosed", "FailedToOpenSocket"]) {
+  for (const endpoint of [false, true]) test(`${diagnostic} is retried only as a standalone request failure (endpoint: ${endpoint})`, async () => {
     const f = fixture(["success"]);
-    writeFileSync(join(f.root, "fake.ts"), `console.error("bun audit v1.3.3 (fixture)"); console.error("${diagnostic}: audit request failed"); process.exit(1);`);
+    const message = endpoint ? `error: POST http://registry.example.invalid/-/npm/v1/security/advisories/bulk - ${diagnostic}` : `${diagnostic}: audit request failed`;
+    writeFileSync(join(f.root, "fake.ts"), `console.error("bun audit v1.4.4 (fixture)"); console.error(${JSON.stringify(message)}); process.exit(1);`);
     const result = await f.start().result();
     expect(result.status).toBe(1);
     expect(result.deadlines).toHaveLength(3);
@@ -255,7 +296,7 @@ test("a missing audit executable fails once and preserves exit 127", async () =>
   rmSync(join(f.root, "bin/bun"));
   const result = await f.start().result();
   expect(result.status).toBe(127);
-  expect(result.deadlines).toHaveLength(1);
+  expect(result.deadlines).toHaveLength(0);
   expect(result.sleeps).toEqual([]);
   expect(result.text).toContain("unrecognized error");
 });
