@@ -30,13 +30,14 @@ export function prepareDestination(project: string | null, destination: Effectiv
 export async function attachReportMedia(reportId: string, telegram_bot_send_media: MediaReportDependencies["telegram_bot_send_media"]): Promise<void> {
   const report = findBridgeReport(reportId);
   if (!report?.project || report.origin?.kind !== "manager" || report.telegram?.state !== "sent" || !isBridgeReportClass(report.class)) return;
+  const project = report.project;
   const locale = operatorLocale() ?? "en";
   const origin = viewerControlOrigin();
   const token = viewerControlToken(process.env, origin);
   const headers = { ...existingInternalServiceHeaders("mcp"), ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const result = await sendMediaReport({
-    project: report.project,
-    projectName: projectName(report.project),
+    project,
+    projectName: projectName(project),
     reportId,
     reportClass: report.class,
     sections: report.complete?.sections ?? [],
@@ -50,8 +51,8 @@ export async function attachReportMedia(reportId: string, telegram_bot_send_medi
     capture: input => captureReportBoard(input, { origin, headers }),
     telegram_bot_send_media,
     maySend: () => {
-      const destination = prepareDestination(report.project, effectiveReportTelegram(report.project!));
-      return bridgeReportsEnabled(report.project!) && destination?.chat === report.telegram!.chat && destination?.topicId === report.telegram!.topicId;
+      const destination = prepareDestination(project, effectiveReportTelegram(project));
+      return bridgeReportsEnabled(project) && destination?.chat === report.telegram!.chat && destination?.topicId === report.telegram!.topicId;
     },
   });
   if (result.state === "failed") console.error(`${translate(locale, "fork.telegram.mediaFailed")} (${result.code})`);
