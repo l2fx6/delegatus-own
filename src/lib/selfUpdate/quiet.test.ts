@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
 import { AgentRegistry } from "@/lib/agent/registry";
 import { productionLivenessSources } from "@/lib/lifecycle/liveness";
 import { captureProcessIdentity } from "@/lib/processIdentity";
@@ -85,6 +86,20 @@ function ports(turn = "idle", host = "hosted", cursor = "pending", ageMinutes = 
     registryHealth: () => [],
   };
 }
+
+test.each([1024, 8192])("quiet admission awaits asynchronous memory (%s MB) and reads current work afterward", async mb => {
+  const p = ports();
+  let finish!: (value: number) => void;
+  p.memoryAvailableMb = () => new Promise<number>(resolve => { finish = resolve; });
+  const reading = probeQuiet(snapshot, p, NOW);
+  // A turn starts while the kernel read is pending.
+  p.runtimeSnapshot = ports("running").runtimeSnapshot;
+  p.owners = census(() => RUNNING);
+  finish(mb);
+  const observed = await reading;
+  expect(observed.quiet).toBe(false);
+  expect(observed.blockers).toMatchObject({ turns: 1, memoryMb: mb < 4096 ? mb : null });
+});
 
 test("held review flows stop blocking deployment while admitted reviewers and relays remain blockers", async () => {
   const p = ports();
@@ -327,7 +342,7 @@ test("a refused launch names what the update waits for (#2515)", async () => {
 
 
 test("production fallback projection keeps a live registry process without an attached controller blocking", async () => {
-  const directory = mkdtempSync("/var/tmp/quiet-fallback-");
+  const directory = mkdtempSync(join(tmpdir(), "quiet-fallback-"));
   const artifactPath = join(directory, `${randomUUID()}.jsonl`);
   writeFileSync(artifactPath, ""); // Unreadable turn evidence cannot prove the live process idle.
   const registry = new AgentRegistry(join(directory, "registry.json"), undefined, undefined, { sqliteMode: "off" });
@@ -374,7 +389,7 @@ test("production fallback projection keeps a live registry process without an at
 });
 
 test("the dispatch version's registry evidence only reads the shared view and sees the next write", () => {
-  const directory = mkdtempSync("/var/tmp/quiet-admission-evidence-");
+  const directory = mkdtempSync(join(tmpdir(), "quiet-admission-evidence-"));
   const registry = new AgentRegistry(join(directory, "registry.json"), undefined, undefined, { sqliteMode: "sqlite" });
   try {
     const conversation = registry.ensureConversation("codex", join(directory, "admitted.jsonl"), "fixture");

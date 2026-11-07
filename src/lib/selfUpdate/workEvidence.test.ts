@@ -29,6 +29,7 @@ import { getEvents, getSnapshot } from "./routes";
 import { SelfUpdateService, type ServiceDeps } from "./service";
 import { idleCheck, idleUpdate, stoppedProcess, type Snapshot } from "./types";
 import { readWorkOffThread, type ObservedReads } from "./workReads";
+import { instrumentQuietPorts } from "./workEvidence";
 
 const root = mkdtempSync(join(tmpdir(), "self-update-work-evidence-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -39,6 +40,18 @@ const OLD = "b".repeat(40);
 const NEWER = "c".repeat(40);
 const BASE = "http://127.0.0.1:3000/api/self-update";
 const revision = (sha: string) => ({ sha, short: sha.slice(0, 7), version: "1.0.0", date: "" });
+
+test("work evidence accounts for an awaited kernel memory read", async () => {
+  let now = 0;
+  let finish!: (value: number) => void;
+  const measured = instrumentQuietPorts({ runtimeSnapshot: async () => ({ sessions: [] }), pipelines: () => [], presence: () => [],
+    memoryAvailableMb: () => new Promise<number>(resolve => { finish = resolve; }),
+  }, () => now);
+  const reading = measured.ports.memoryAvailableMb!();
+  now = 25; finish(8192);
+  expect(await reading).toBe(8192);
+  expect(measured.finish(25).otherMs).toBe(25);
+});
 
 /** A reader the test opens by hand. */
 function gate() {

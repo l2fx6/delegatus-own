@@ -166,7 +166,7 @@ export interface QuietPorts {
   pipelines(): readonly Pipeline[];
   flows?(): readonly Flow[];
   presence(now: number): readonly StoredViewSession[];
-  memoryAvailableMb?(): number;
+  memoryAvailableMb?(): number | Promise<number>;
   controllerIdle?(): Promise<boolean>;
   registryHealth?(): RegistryRecordIssue[];
   controllerBusyReason?(): Promise<BusyReason | null>;
@@ -301,7 +301,7 @@ export async function probeQuiet(snapshot: Snapshot, ports: QuietPorts, now: num
   const work: string[] = [];
   const probe = {};
   if (ports.memoryAvailableMb) {
-    const mb = ports.memoryAvailableMb();
+    const mb = await ports.memoryAvailableMb();
     if (mb < 4_096) blockers.memoryMb = mb;
   }
   try {

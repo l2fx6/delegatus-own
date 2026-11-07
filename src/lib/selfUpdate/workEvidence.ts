@@ -170,7 +170,7 @@ export function instrumentQuietPorts(ports: QuietPorts, clock: () => number = ()
     ...(ports.controllerBusyReason ? { controllerBusyReason: async () => { await pace(); return timedAsync("otherMs", () => ports.controllerBusyReason!()); } } : {}),
     ...(ports.controllerIdle ? { controllerIdle: async () => { await pace(); return timedAsync("otherMs", () => ports.controllerIdle!()); } } : {}),
     ...(ports.seats ? { seats: () => timed("otherMs", () => ports.seats!()) } : {}),
-    ...(ports.memoryAvailableMb ? { memoryAvailableMb: () => timed("otherMs", () => ports.memoryAvailableMb!()) } : {}),
+    ...(ports.memoryAvailableMb ? { memoryAvailableMb: () => timedAsync("otherMs", async () => ports.memoryAvailableMb!()) } : {}),
     ...(ports.owners ? {
       owners: async (sessions, probe) => {
         await pace();

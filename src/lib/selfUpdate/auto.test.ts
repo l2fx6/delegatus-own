@@ -1,5 +1,5 @@
 import { tmpdir } from "node:os";
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { initialAuto, readAuto, writeAuto } from "./auto";
@@ -23,6 +23,7 @@ import { statePath } from "../configDir";
 import { NextRequest } from "next/server";
 import { spawnSync } from "node:child_process";
 import { realPorts, UpdateRunner } from "./steps";
+import * as stepPorts from "./steps";
 import { ReleasePointer, releaseDirFor } from "./release";
 import { watchRestartRequests as watchOldRestartRequests } from "./__fixtures__/preAutoLauncher.mjs";
 import { owners } from "./quietTestFixtures";
@@ -31,6 +32,9 @@ const root = mkdtempSync(join(tmpdir(), "llv-self-update-auto-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const TARGET = "a".repeat(40);
 const OLD = "b".repeat(40);
+let memoryReading: { mockRestore(): void } | undefined;
+beforeEach(() => { memoryReading = spyOn(stepPorts, "memAvailableMb").mockResolvedValue(8192); });
+afterEach(() => { memoryReading?.mockRestore(); });
 
 test("a busy checkout survives reconstruction and protects turns until they finish", async () => {
   const h = scenario(); h.setTurn(true);
@@ -311,6 +315,35 @@ test("a ready update immediately holds admission and a three-hour cohort still d
     await service.autoTick();
     expect(h.pending()?.role).toBe("web");
   } finally { service.stop(); }
+});
+
+test.each([1, 2])("automatic build rechecks disable after memory await %s", async boundary => {
+  const h = scenario();
+  const revision = (sha: string) => ({ sha, short: sha.slice(0, 7), version: "1", date: "" });
+  const file = join(h.dir, "state.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  saved.slice.available = revision(TARGET); writeFileSync(file, JSON.stringify(saved));
+  let starts = 0;
+  const original = h.deps.createRunner;
+  h.deps.createRunner = (...args) => ({ ...original(...args), start: async () => { starts++; } });
+  let reads = 0;
+  let finish!: (value: number) => void;
+  let entered!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  const memory = spyOn(stepPorts, "memAvailableMb").mockImplementation(async () => {
+    if (++reads !== boundary) return 8192;
+    entered(); return new Promise<number>(resolve => { finish = resolve; });
+  });
+  const service = h.service();
+  const snapshot = service.snapshot.bind(service);
+  service.snapshot = async () => ({ ...await snapshot(), installed: revision(OLD), available: revision(TARGET) });
+  const tick = service.autoTick();
+  try {
+    await Promise.race([waiting, tick.then(() => { throw new Error("memory was not read"); })]);
+    expect(await service.setAuto(false)).toMatchObject({ ok: true });
+    finish(8192); await tick;
+    expect(starts).toBe(0);
+  } finally { finish?.(8192); await tick; memory.mockRestore(); service.stop(); }
 });
 
 test("a pending green checkout update bounds the hold while its candidate build runs", async () => {
