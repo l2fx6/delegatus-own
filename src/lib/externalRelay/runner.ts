@@ -691,16 +691,18 @@ export async function runClaimedRequest(
     const commandAnswer = commands ? await commands.answerRelayCommand(relay, target, request) : null;
     if (commandAnswer) return await finish({ lease_id: leaseId, outcome: "answered", answer: commandAnswer, duration_ms: Date.now() - started });
     const ownerMessage = ownerTierFor({ ownerTier: true }, request);
+    // Command routing is optional; command exclusion from form answers is not.
+    const prototypeMessage = ownerMessage && !/^\/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(ownerMessage.text) ? ownerMessage : null;
     const previousAnswer = ownerMessage ? readAnswerRecord(relay.id, target.id, requestId) : null;
     const replayReviewId = previousAnswer?.profile?.owner && previousAnswer.requester?.key === requester?.key
       && previousAnswer.chatKey === (request.chat?.key ?? null) ? previousAnswer.profile.prototype : undefined;
     const trigger = request.input.conversation.find(message => message.id === ownerMessage?.messageId);
     const parent = request.input.conversation.find(message => message.id === trigger?.reply_to && message.author.self);
     const postedParent = ownerMessage && trigger?.reply_to ? publishedRelayReference(relay.api_base, target.id, trigger.reply_to) : null;
-    const localPrototype = ownerMessage && relay.owner.namespace === "telegram"
-      ? telegramBotService().prototypeReplyFromRelay(request.owner_delivery, relay.owner.id, ownerMessage.messageId, ownerMessage.text, postedParent) : null;
-    let prototype = localPrototype?.match ?? (ownerMessage && postedParent ? telegramBotService().prototypeReplyTo(postedParent, ownerMessage.text) : null)
-      ?? (ownerMessage ? matchPrototypeAnswer(ownerMessage.text, undefined, replayReviewId, undefined, parent?.text) : null);
+    const localPrototype = prototypeMessage && relay.owner.namespace === "telegram"
+      ? telegramBotService().prototypeReplyFromRelay(request.owner_delivery, relay.owner.id, prototypeMessage.text, postedParent) : null;
+    let prototype = localPrototype?.match ?? (prototypeMessage && postedParent ? telegramBotService().prototypeReplyTo(postedParent, prototypeMessage.text) : null)
+      ?? (prototypeMessage ? matchPrototypeAnswer(prototypeMessage.text, undefined, replayReviewId, undefined, parent?.text) : null);
     owner = prototype ? ownerMessage : ownerTierFor(target, request);
     boundedOwnerTurn = !!owner && !prototype;
     ownerExecution = boundedOwnerTurn;
@@ -1143,7 +1145,7 @@ export async function runClaimedRequest(
       // Polling can admit this exact Telegram message while the relay owner
       // answer is running. Reclassify at completion so a poll-first or
       // overlapping form reply cannot leak the unrelated LLM answer.
-      const lateForm = await answerLateTelegramPrototype({ ownerMessage, namespace: relay.owner.namespace,
+      const lateForm = await answerLateTelegramPrototype({ ownerMessage: prototypeMessage, namespace: relay.owner.namespace,
         alreadyClassified: !!prototype,
         lookup: () => telegramBotService().prototypeReply(request.owner_delivery, relay.owner.id, ownerMessage?.text ?? ""),
         userId: relay.owner.id, authorize: () => {

@@ -7,6 +7,7 @@ export { TelegramBotError } from "./errors";
 import path from "node:path";
 import { decodeHTML } from "entities";
 import type { TelegramPublishReceipt } from "@/lib/externalRelay/publish";
+import { ownerDeliverySchema } from "@/lib/externalRelay/protocol";
 import { ownerReviewDestination, publishDurableTelegramMessage, telegramPublicationTarget } from "@/lib/externalRelay/telegramPublication";
 import { effectiveReportTelegram, reportTelegramChoice } from "@/lib/projects/settings";
 import type { OwnerDestinationFailure } from "@/lib/externalRelay/ownerDestination";
@@ -1093,27 +1094,27 @@ export class TelegramBotService {
   /** Relay-first answers create the same durable intake row the poller will
    * later replay, so both routes share its decision key and terminal receipt. */
   prototypeReplyFromRelay(delivery: import("@/lib/externalRelay/protocol").OwnerDelivery | undefined,
-    userId: string, incomingMessageId: string, text: string,
+    userId: string, text: string,
     publishedParent?: { chatId: string; messageId: number; topicId?: number | null } | null) {
-    if (!delivery || !prototypeReplyOwner(userId) || !/^[1-9]\d*$/.test(incomingMessageId)) return null;
-    const messageId = Number(incomingMessageId);
-    if (!Number.isSafeInteger(messageId)) return null;
+    const parsed = ownerDeliverySchema.safeParse(delivery);
+    if (!parsed.success || !prototypeReplyOwner(userId)) return null;
+    // Delivery identifies the incoming Telegram message, never its parent.
+    // Conversation ids belong to the relay's opaque reference domain.
+    const { chat_id: chat, reply_to_message_id: messageId, message_thread_id: topicId } = parsed.data;
     const store = this.prototypeStore();
     if (!store) return null;
-    const chatId = String(delivery.chat_id), topicId = delivery.message_thread_id;
+    const chatId = String(chat);
     const held = store.prototypeReply(chatId, messageId);
     if (held) return held.userId === userId && held.text === text && held.topicId === topicId
-      && held.parentId === delivery.reply_to_message_id ? this.prototypeReplyRow(store, held) : null;
-    const parent = delivery.reply_to_message_id === undefined ? null
-      : { chatId, messageId: delivery.reply_to_message_id, topicId };
+      ? this.prototypeReplyRow(store, held) : null;
+    const parent = publishedParent?.chatId === chatId && publishedParent.topicId === topicId ? publishedParent : null;
     const match = (parent ? this.prototypeReplyTo(parent, text) : null)
-      ?? (publishedParent ? this.prototypeReplyTo(publishedParent, text) : null)
       ?? matchPrototypeAnswer(text, undefined, undefined, undefined);
     if (!match) return null;
     const round = match.round;
-    const row = store.admitPrototypeReply({ chatId, messageId, topicId, parentId: delivery.reply_to_message_id ?? 0,
+    const row = store.admitPrototypeReply({ chatId, messageId, topicId, parentId: parent?.messageId ?? 0,
       userId, text, date: Math.floor(Date.now() / 1000), reviewId: round.id, taskId: round.taskId });
-    if (row.userId !== userId || row.text !== text || row.topicId !== topicId || row.parentId !== (delivery.reply_to_message_id ?? 0)) return null;
+    if (row.userId !== userId || row.text !== text || row.topicId !== topicId) return null;
     return this.prototypeReplyRow(store, row);
   }
 
