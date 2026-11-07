@@ -1,16 +1,34 @@
 /**
  * BuildStation API client.
  *
- * Thin wrapper over the BuildStation REST API. All methods throw on
- * HTTP errors; the caller decides how to surface them.
- *
- * The API key is stored in localStorage and never committed to code.
+ * Thin wrapper over the Delegatus server's BuildStation routes
+ * (`/api/fork/buildstation/…`): the browser never calls BuildStation itself
+ * (its CORS preflight answers no `Access-Control-Allow-*` headers). The API
+ * key stays in `localStorage`, is never committed to code, and goes to the
+ * Delegatus server in a request header each time; the server forwards it and
+ * keeps nothing. All methods throw `BuildStationError` on failure; the caller
+ * decides how to surface it.
  */
 
-import type { BSBuild, BSPreset, BSProject } from "./types";
+import { getLocale, translate } from "@/lib/i18n";
 
+import type { BSBuild, BSPreset, BSProject, KeyCheck } from "./types";
+
+const API = "/api/fork/buildstation";
 const API_KEY_STORAGE = "fork-buildstation-api-key";
-const BASE_URL = "https://raccoons-builds.fly.dev";
+/** The header that carries the key to the Delegatus server; the server turns it into `X-API-Key`. */
+export const KEY_HEADER = "X-BuildStation-Key";
+
+export type BuildStationErrorCode = "not_configured" | "rejected" | "unreachable" | "upstream" | "failed";
+
+export class BuildStationError extends Error {
+  constructor(readonly code: BuildStationErrorCode, message: string) {
+    super(message);
+    this.name = "BuildStationError";
+  }
+}
+
+const text = (key: "fork.buildstation.apiKeyNotConfigured" | "fork.buildstation.callRejected" | "fork.buildstation.callUnreachable") => translate(getLocale(), key);
 
 /* ── API key storage ─────────────────────────────────────────── */
 
@@ -46,25 +64,48 @@ export function onApiKeyChange(listener: () => void): () => void {
   };
 }
 
+/* ── Key verification ────────────────────────────────────────── */
+
+/**
+ * Asks BuildStation, through the Delegatus server, whether it accepts `key`.
+ * "rejected" is BuildStation's 401/403; "unreachable" is no answer that says
+ * anything about the key; "failed" means the Delegatus server itself could not
+ * be asked. Only "rejected" may be told to the user as a wrong key.
+ */
+export async function verifyApiKey(key: string): Promise<KeyCheck | "failed"> {
+  try {
+    const response = await fetch(`${API}/verify`, { headers: { [KEY_HEADER]: key } });
+    const body = (await response.json()) as { state?: unknown } | null;
+    const state = body?.state;
+    if (!response.ok || (state !== "valid" && state !== "rejected" && state !== "unreachable")) return "failed";
+    return state;
+  } catch {
+    return "failed";
+  }
+}
+
 /* ── HTTP helpers ────────────────────────────────────────────── */
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function failure(response: Response): Promise<BuildStationError> {
+  const body = (await response.json().catch(() => null)) as { error?: string; code?: string } | null;
+  if (body?.code === "rejected") return new BuildStationError("rejected", text("fork.buildstation.callRejected"));
+  if (body?.code === "unreachable") return new BuildStationError("unreachable", text("fork.buildstation.callUnreachable"));
+  return new BuildStationError(body?.code === "upstream" ? "upstream" : "failed", body?.error ?? `HTTP ${response.status}`);
+}
+
+async function send(path: string, options: RequestInit = {}): Promise<Response> {
   const key = loadApiKey();
-  if (!key) throw new Error("BuildStation API key not configured");
-  const response = await fetch(`${BASE_URL}${path}`, {
+  if (!key) throw new BuildStationError("not_configured", text("fork.buildstation.apiKeyNotConfigured"));
+  const response = await fetch(`${API}/proxy${path}`, {
     ...options,
-    headers: {
-      "X-API-Key": key,
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
+    headers: { "Content-Type": "application/json", ...options.headers, [KEY_HEADER]: key },
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    const message = (body as { error?: string })?.error ?? `HTTP ${response.status}`;
-    throw new Error(message);
-  }
-  const json = await response.json();
+  if (!response.ok) throw await failure(response);
+  return response;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const json = await (await send(path, options)).json();
   return (json as { data: T }).data;
 }
 
@@ -110,16 +151,7 @@ export async function triggerPreset(projectId: string, presetId: string, body?: 
 }
 
 export async function cancelBuild(projectId: string, buildId: string): Promise<void> {
-  const key = loadApiKey();
-  if (!key) throw new Error("BuildStation API key not configured");
-  const response = await fetch(`${BASE_URL}/api/projects/${encodeURIComponent(projectId)}/builds/${encodeURIComponent(buildId)}/cancel`, {
-    method: "POST",
-    headers: { "X-API-Key": key, "Content-Type": "application/json" },
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error((body as { error?: string })?.error ?? `HTTP ${response.status}`);
-  }
+  await send(`/api/projects/${encodeURIComponent(projectId)}/builds/${encodeURIComponent(buildId)}/cancel`, { method: "POST" });
 }
 
 export async function retryBuild(projectId: string, buildId: string): Promise<BSBuild> {
@@ -131,16 +163,4 @@ export async function retryBuild(projectId: string, buildId: string): Promise<BS
 /** Active builds across all projects the key can see. */
 export async function activeBuilds(): Promise<BSBuild[]> {
   return request<BSBuild[]>("/api/builds");
-}
-
-/** Verify the API key is valid by fetching the project list. */
-export async function verifyApiKey(key: string): Promise<boolean> {
-  try {
-    const response = await fetch(`${BASE_URL}/api/projects`, {
-      headers: { "X-API-Key": key, "Content-Type": "application/json" },
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
 }

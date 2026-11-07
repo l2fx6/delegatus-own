@@ -21,6 +21,7 @@ const BS_BUILDS = [
   { id: "b1", projectId: "p1", buildNumber: 1, status: "success", platform: "ios", branch: "main", createdAt: "2027-01-15T06:00:00.000Z" },
 ];
 let buildStationFailure: string | null = null;
+const buildStationKeys: (string | null)[] = [];
 let buildStationFetch: ((path: string) => Promise<Response> | null) | null = null;
 function buildStationAnswer(path: string, method: string): { status: number; body: unknown } {
   if (buildStationFailure) return { status: 500, body: { error: buildStationFailure } };
@@ -40,9 +41,11 @@ const OVERRIDES: Record<string, unknown> = {
   fetch: (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     fetched.push(url);
-    if (url.startsWith("https://raccoons-builds.fly.dev/api/")) {
-      const path = url.slice("https://raccoons-builds.fly.dev".length);
+    /* The page reaches BuildStation only through the Delegatus server's proxy, with its key in a header. */
+    if (url.startsWith("/api/fork/buildstation/proxy/api/")) {
+      const path = url.slice("/api/fork/buildstation/proxy".length);
       buildStationCalls.push(`${init?.method ?? "GET"} ${path}`);
+      buildStationKeys.push(new Headers(init?.headers).get("x-buildstation-key"));
       const pending = buildStationFetch?.(path);
       if (pending) return pending;
       const answer = buildStationAnswer(path, init?.method ?? "GET");
@@ -789,6 +792,7 @@ const key = (name: string) => press(input() as unknown as EventTarget, { key: na
 async function withBuildStationKey(run: () => Promise<void>) {
   dom.localStorage.setItem(BS_KEY, "rk_test");
   buildStationCalls.length = 0;
+  buildStationKeys.length = 0;
   buildStationFailure = null;
   try { await run(); } finally { dom.localStorage.removeItem(BS_KEY); buildStationFailure = null; }
 }
@@ -866,6 +870,7 @@ test("choosing a preset starts its build and says so in a toast", async () => {
     await tick(50);
     expect(palette()).toBeNull();
     expect(buildStationCalls.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/projects/p1/presets/s1/trigger"]);
+    expect(new Set(buildStationKeys)).toEqual(new Set(["rk_test"]));
     expect(body().textContent).toContain("Build #3 started: Nightly");
   });
   await act(async () => { toastRoot.unmount(); });

@@ -1,26 +1,26 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "3881fd9c3",
-  "recordedAt": "2026-11-07T12:46:22.963Z",
+  "revision": "working-tree",
+  "recordedAt": "2026-11-07T19:51:07.393Z",
   "frameDirectory": ".artifacts/buildstation",
   "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'BuildStation optional contributions'",
   "sources": {
-    "src/components/kanban/kanbanBoard.browser.test.tsx": "0da54bd3088e9a0e78df55a7d7aa7a8ebbb5c46534b93fc764a6495a38801a45",
+    "src/components/kanban/kanbanBoard.browser.test.tsx": "79965f9720303c02311f930ee8627481370a5d6f32a5ebe0a63d352701fd2dd7",
     "src/fork/palette/CommandPalette.tsx": "439c8900688623d1a01068a1bdea487f6d92891eecde049a48366f63fe224f52",
     "src/fork/palette/pages.ts": "415d3a8295fb8385b6af9e2f7b419f9c20455e0b4abf410eb207cb8dbeacfc19",
     "src/fork/buildstation/palettePage.ts": "d31e4fd2998ab69ffbf749751ce0a8be911d132e593daa3db8fdfbdc69b37514",
     "src/fork/buildstation/paletteItems.ts": "a8b857b05456822b5066c91b2b3884039fcc25afc17a67a3fddc5a8fdc915c49",
     "src/fork/buildstation/runPreset.ts": "fdf9d3d1c3a901cd8556da20ca1ed7591cc104eeac59e4ef1a5e65f53f455962",
-    "src/fork/buildstation/client.ts": "1569b4bab692c940a47e62f488289318e350e4b8802600cb7c51bb070702b31c",
-    "src/lib/i18n/fork.en.ts": "996a4a62dbbdabd934ff7a00f494ebac04a1822fe436ee42f54c633a66e12a3e",
-    "src/lib/i18n/fork.uk.ts": "5eb55f7d53b1ef60d4b435a6cac25288f1dc1935290339edaafcc9b3cb0fea41",
+    "src/fork/buildstation/client.ts": "8ac0d79921d2a73ee60f15af389560968641ef3395eb72af4b7e9658a62d919a",
+    "src/lib/i18n/fork.en.ts": "4bd8ca01cab04e90ff3b22444dc6a7139c3554cb407566b151caff2896831a53",
+    "src/lib/i18n/fork.uk.ts": "0b187378aba91c9f1ed47ce202de61a11bdc3404485ae1202f66eeac0bcd58c6",
     "src/fork/buildstation/bootstrap.ts": "e06638c8e784d41a3a341efaa122501c1b4b189f0ace318f1b90c119c364f60c",
     "src/fork/buildstation/BuildStationBadge.tsx": "561ca23bc3913738722fa5236c4da3f0b4e986c1efa19a557e7a52cce0897a74",
     "src/components/headerMenu/HeaderMenu.tsx": "f6458356bb68cc2406205d48244030d66488ce95252339e2139cb22978ba1e3a",
     "src/fork/slots/settings.tsx": "80e98507e2dfc8d7ddb3e6b1f04f7f600f03a67ae181eae891754e39bc9c3c54",
     "src/fork/buildstation/activeBuilds.ts": "3bab4b4f36e7d5c0c5cc70681894edbb1f8f837abe470ca4af64036789162cf6",
-    "src/fork/buildstation/BuildStationRow.tsx": "032c790bf0b7d8b0ed5bf50affc1f8f464844c5e01b6879b5377dde3b09202f0",
-    "src/components/kanban/issue1695Evidence.fixture.tsx": "309085d045ac70ec5889a17beb32c83dfdc6bc2344d582742f25cf9d8233736f"
+    "src/fork/buildstation/BuildStationRow.tsx": "456f58fbce2c78fbcc83cc45ad3a2764c77a012d9ce4d74d0daa3ec58b930c3e",
+    "src/components/kanban/issue1695Evidence.fixture.tsx": "a38f70b702f24898a82c587108a70b13d9c4b9d03a75357c5ead0245e8e4cf67"
   },
   "readings": [
     {
@@ -71,7 +71,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ActionBuildStationActionSearch messages for “buildstation”↑↓ move · ↩ open · Esc close",
+          "text": "OverviewOverviewActionHide the railBActionShow who is waiting for youPActionFocus mode\\ActionLanguage: switch to УкраїнськаActionActivityActionTeamActionUpdateActionSetup guideActionInterface walkActionKeyboard shortcuts?ActionBuildStationSettingsAll pagesSettingsNotifications on this deviceSettingsShared memorySettingsDelegatus memory sourceSettingsKeysSettingsRoles: engine and modelSettingsWorker limitSettingsDictationSettingsVoice DelegatusSettingsLinked installsSettingsChat relaySettingsInstall pingSettingsEnter inserts a new lineActionSearch in messages…↑↓ move · ↩ open · Esc close",
           "placeholder": "Go to a project, task or agent, or run an action…",
           "focused": true,
           "fits": true,
@@ -79,15 +79,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 432,
             "top": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "OverviewOverview",
+              "last": "ActionBuildStation"
             },
             "bottom": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "SettingsShared memory",
+              "last": "ActionSearch in messages…"
             }
           }
         },
@@ -357,7 +357,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -369,11 +369,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#10 Successandroid · main · 2h ago"
+              "last": "#10 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#12 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#12 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -388,7 +388,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -400,11 +400,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#10 Successandroid · main · 2h ago"
+              "last": "#10 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#12 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#12 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -465,7 +465,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -477,11 +477,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#11 Successandroid · main · 2h ago"
+              "last": "#11 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#11 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#11 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -523,7 +523,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -535,11 +535,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#11 Successandroid · main · 2h ago"
+              "last": "#11 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#11 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#11 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -606,7 +606,7 @@
           "fits": true,
           "textFits": true,
           "toastOverlap": false,
-          "toast": "✓Build #21 started: Nightly✕Could not start Nightly: Unavailable",
+          "toast": "✓BuildStation✓Build #21 started: Nightly✕Could not start Nightly: Unavailable",
           "scroll": {
             "scrollHeight": 72,
             "clientHeight": 72,
@@ -665,6 +665,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true
@@ -732,7 +740,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ActionBuildStationActionSearch messages for “buildstation”↑↓ move · ↩ open · Esc close",
+          "text": "OverviewOverviewActionHide the railBActionShow who is waiting for youPActionFocus mode\\ActionLanguage: switch to УкраїнськаActionActivityActionTeamActionUpdateActionSetup guideActionInterface walkActionKeyboard shortcuts?ActionBuildStationSettingsAll pagesSettingsNotifications on this deviceSettingsShared memorySettingsDelegatus memory sourceSettingsKeysSettingsRoles: engine and modelSettingsWorker limitSettingsDictationSettingsVoice DelegatusSettingsLinked installsSettingsChat relaySettingsInstall pingSettingsEnter inserts a new lineActionSearch in messages…↑↓ move · ↩ open · Esc close",
           "placeholder": "Go to a project, task or agent, or run an action…",
           "focused": true,
           "fits": true,
@@ -740,15 +748,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 432,
             "top": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "OverviewOverview",
+              "last": "ActionBuildStation"
             },
             "bottom": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "SettingsShared memory",
+              "last": "ActionSearch in messages…"
             }
           }
         },
@@ -1018,7 +1026,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -1030,11 +1038,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#10 Successandroid · main · 2h ago"
+              "last": "#10 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#12 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#12 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -1049,7 +1057,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -1061,11 +1069,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#10 Successandroid · main · 2h ago"
+              "last": "#10 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#12 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#12 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -1126,7 +1134,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -1138,11 +1146,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#11 Successandroid · main · 2h ago"
+              "last": "#11 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#11 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#11 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -1184,7 +1192,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -1196,11 +1204,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#11 Successandroid · main · 2h ago"
+              "last": "#11 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#11 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#11 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -1326,6 +1334,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true
@@ -1393,7 +1409,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ДіяBuildStationДіяШукати в повідомленнях «buildstation»↑↓ рух · ↩ відкрити · Esc закрити",
+          "text": "ОглядОглядДіяСховати рейкуBДіяПоказати, що чекає на васPДіяРежим фокусу\\ДіяМова: перемкнути на EnglishДіяАктивністьДіяКомандаДіяОновленняДіяПосібник із налаштуванняДіяЕкскурсія інтерфейсомДіяКлавіші?ДіяBuildStationНалаштуванняУсі сторінкиНалаштуванняСповіщення на цьому пристроїНалаштуванняСпільна пам’ятьНалаштуванняДжерело пам'яті DelegatusНалаштуванняКлючіНалаштуванняРолі: рушій і модельНалаштуванняЛіміт працівниківНалаштуванняДиктуванняНалаштуванняГолосовий DelegatusНалаштуванняПов’язані інсталяціїНалаштуванняРетранслятор чатівНалаштуванняАнонімний пінгНалаштуванняEnter — новий рядокДіяШукати в повідомленнях…↑↓ рух · ↩ відкрити · Esc закрити",
           "placeholder": "Перейти до проєкту, задачі чи агента або виконати дію…",
           "focused": true,
           "fits": true,
@@ -1401,15 +1417,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 432,
             "top": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "ОглядОгляд",
+              "last": "ДіяBuildStation"
             },
             "bottom": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "НалаштуванняСпільна пам’ять",
+              "last": "ДіяШукати в повідомленнях…"
             }
           }
         },
@@ -1679,7 +1695,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -1691,11 +1707,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#10 Успішноandroid · main · 2 год тому"
+              "last": "#10 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#12 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#12 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -1710,7 +1726,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -1722,11 +1738,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#10 Успішноandroid · main · 2 год тому"
+              "last": "#10 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#12 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#12 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -1787,7 +1803,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -1799,11 +1815,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#11 Успішноandroid · main · 2 год тому"
+              "last": "#11 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#11 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#11 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -1845,7 +1861,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -1857,11 +1873,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#11 Успішноandroid · main · 2 год тому"
+              "last": "#11 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#11 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#11 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -1928,7 +1944,7 @@
           "fits": true,
           "textFits": true,
           "toastOverlap": false,
-          "toast": "✓BuildStation✓Збірку #21 запущено: Nightly✕Не вдалося запустити Nightly: Unavailable",
+          "toast": "✓BuildStation",
           "scroll": {
             "scrollHeight": 72,
             "clientHeight": 72,
@@ -1987,6 +2003,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true
@@ -2054,7 +2078,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ДіяBuildStationДіяШукати в повідомленнях «buildstation»↑↓ рух · ↩ відкрити · Esc закрити",
+          "text": "ОглядОглядДіяСховати рейкуBДіяПоказати, що чекає на васPДіяРежим фокусу\\ДіяМова: перемкнути на EnglishДіяАктивністьДіяКомандаДіяОновленняДіяПосібник із налаштуванняДіяЕкскурсія інтерфейсомДіяКлавіші?ДіяBuildStationНалаштуванняУсі сторінкиНалаштуванняСповіщення на цьому пристроїНалаштуванняСпільна пам’ятьНалаштуванняДжерело пам'яті DelegatusНалаштуванняКлючіНалаштуванняРолі: рушій і модельНалаштуванняЛіміт працівниківНалаштуванняДиктуванняНалаштуванняГолосовий DelegatusНалаштуванняПов’язані інсталяціїНалаштуванняРетранслятор чатівНалаштуванняАнонімний пінгНалаштуванняEnter — новий рядокДіяШукати в повідомленнях…↑↓ рух · ↩ відкрити · Esc закрити",
           "placeholder": "Перейти до проєкту, задачі чи агента або виконати дію…",
           "focused": true,
           "fits": true,
@@ -2062,15 +2086,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 432,
             "top": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "ОглядОгляд",
+              "last": "ДіяBuildStation"
             },
             "bottom": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "НалаштуванняСпільна пам’ять",
+              "last": "ДіяШукати в повідомленнях…"
             }
           }
         },
@@ -2340,7 +2364,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -2352,11 +2376,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#10 Успішноandroid · main · 2 год тому"
+              "last": "#10 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#12 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#12 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -2371,7 +2395,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -2383,11 +2407,11 @@
             "clientHeight": 432,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#10 Успішноandroid · main · 2 год тому"
+              "last": "#10 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#12 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#12 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -2448,7 +2472,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -2460,11 +2484,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#11 Успішноandroid · main · 2 год тому"
+              "last": "#11 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#11 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#11 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -2506,7 +2530,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -2518,11 +2542,11 @@
             "clientHeight": 396,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#11 Успішноandroid · main · 2 год тому"
+              "last": "#11 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#11 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#11 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -2589,7 +2613,7 @@
           "fits": true,
           "textFits": true,
           "toastOverlap": false,
-          "toast": "✓Збірку #21 запущено: Nightly✕Не вдалося запустити Nightly: Unavailable",
+          "toast": "✓BuildStation",
           "scroll": {
             "scrollHeight": 72,
             "clientHeight": 72,
@@ -2648,6 +2672,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true
@@ -2715,7 +2747,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ActionBuildStationActionSearch messages for “buildstation”↑↓ move · ↩ open · Esc close",
+          "text": "OverviewOverviewActionHide the railBActionShow who is waiting for youPActionFocus mode\\ActionLanguage: switch to УкраїнськаActionActivityActionTeamActionUpdateActionSetup guideActionInterface walkActionKeyboard shortcuts?ActionBuildStationSettingsAll pagesSettingsNotifications on this deviceSettingsShared memorySettingsDelegatus memory sourceSettingsKeysSettingsRoles: engine and modelSettingsWorker limitSettingsDictationSettingsVoice DelegatusSettingsLinked installsSettingsChat relaySettingsInstall pingSettingsEnter inserts a new lineActionSearch in messages…↑↓ move · ↩ open · Esc close",
           "placeholder": "Go to a project, task or agent, or run an action…",
           "focused": true,
           "fits": true,
@@ -2723,15 +2755,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 504,
             "top": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "OverviewOverview",
+              "last": "SettingsNotifications on this device"
             },
             "bottom": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "SettingsAll pages",
+              "last": "ActionSearch in messages…"
             }
           }
         },
@@ -3001,7 +3033,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -3013,11 +3045,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#8 Successandroid · main · 2h ago"
+              "last": "#8 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#14 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#14 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3032,7 +3064,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -3044,11 +3076,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#8 Successandroid · main · 2h ago"
+              "last": "#8 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#14 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#14 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3109,7 +3141,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -3121,11 +3153,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#9 Successandroid · main · 2h ago"
+              "last": "#9 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#13 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#13 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3167,7 +3199,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -3179,11 +3211,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#9 Successandroid · main · 2h ago"
+              "last": "#9 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#13 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#13 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3309,6 +3341,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true
@@ -3376,7 +3416,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ActionBuildStationActionSearch messages for “buildstation”↑↓ move · ↩ open · Esc close",
+          "text": "OverviewOverviewActionHide the railBActionShow who is waiting for youPActionFocus mode\\ActionLanguage: switch to УкраїнськаActionActivityActionTeamActionUpdateActionSetup guideActionInterface walkActionKeyboard shortcuts?ActionBuildStationSettingsAll pagesSettingsNotifications on this deviceSettingsShared memorySettingsDelegatus memory sourceSettingsKeysSettingsRoles: engine and modelSettingsWorker limitSettingsDictationSettingsVoice DelegatusSettingsLinked installsSettingsChat relaySettingsInstall pingSettingsEnter inserts a new lineActionSearch in messages…↑↓ move · ↩ open · Esc close",
           "placeholder": "Go to a project, task or agent, or run an action…",
           "focused": true,
           "fits": true,
@@ -3384,15 +3424,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 504,
             "top": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "OverviewOverview",
+              "last": "SettingsNotifications on this device"
             },
             "bottom": {
-              "first": "ActionBuildStation",
-              "last": "ActionSearch messages for “buildstation”"
+              "first": "SettingsAll pages",
+              "last": "ActionSearch in messages…"
             }
           }
         },
@@ -3662,7 +3702,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -3674,11 +3714,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#8 Successandroid · main · 2h ago"
+              "last": "#8 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#14 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#14 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3693,7 +3733,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -3705,11 +3745,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#8 Successandroid · main · 2h ago"
+              "last": "#8 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#14 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#14 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3770,7 +3810,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": false,
           "fits": true,
@@ -3782,11 +3822,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#9 Successandroid · main · 2h ago"
+              "last": "#9 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#13 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#13 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3828,7 +3868,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 2h ago#19 Successandroid · main · 2h ago#18 Successandroid · main · 2h ago#17 Successandroid · main · 2h ago#16 Successandroid · main · 2h ago#15 Successandroid · main · 2h ago#14 Successandroid · main · 2h ago#13 Successandroid · main · 2h ago#12 Successandroid · main · 2h ago#11 Successandroid · main · 2h ago#10 Successandroid · main · 2h ago#9 Successandroid · main · 2h ago#8 Successandroid · main · 2h ago#7 Successandroid · main · 2h ago#6 Successandroid · main · 2h ago#5 Successandroid · main · 2h ago#4 Successandroid · main · 2h ago#3 Successandroid · main · 2h ago#2 Successandroid · main · 2h ago#1 Successandroid · main · 2h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
+          "text": "BuildStationSand FallTrigger build: Nightlyandroid · main#20 Runningandroid · main · 9h ago#19 Successandroid · main · 9h ago#18 Successandroid · main · 9h ago#17 Successandroid · main · 9h ago#16 Successandroid · main · 9h ago#15 Successandroid · main · 9h ago#14 Successandroid · main · 9h ago#13 Successandroid · main · 9h ago#12 Successandroid · main · 9h ago#11 Successandroid · main · 9h ago#10 Successandroid · main · 9h ago#9 Successandroid · main · 9h ago#8 Successandroid · main · 9h ago#7 Successandroid · main · 9h ago#6 Successandroid · main · 9h ago#5 Successandroid · main · 9h ago#4 Successandroid · main · 9h ago#3 Successandroid · main · 9h ago#2 Successandroid · main · 9h ago#1 Successandroid · main · 9h ago↑↓ move · ↩ open or start · ⌫ back · Esc close",
           "placeholder": "Find a preset or a build…",
           "focused": true,
           "fits": true,
@@ -3840,11 +3880,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Trigger build: Nightlyandroid · main",
-              "last": "#9 Successandroid · main · 2h ago"
+              "last": "#9 Successandroid · main · 9h ago"
             },
             "bottom": {
-              "first": "#13 Successandroid · main · 2h ago",
-              "last": "#1 Successandroid · main · 2h ago"
+              "first": "#13 Successandroid · main · 9h ago",
+              "last": "#1 Successandroid · main · 9h ago"
             }
           }
         },
@@ -3970,6 +4010,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true
@@ -4037,7 +4085,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ДіяBuildStationДіяШукати в повідомленнях «buildstation»↑↓ рух · ↩ відкрити · Esc закрити",
+          "text": "ОглядОглядДіяСховати рейкуBДіяПоказати, що чекає на васPДіяРежим фокусу\\ДіяМова: перемкнути на EnglishДіяАктивністьДіяКомандаДіяОновленняДіяПосібник із налаштуванняДіяЕкскурсія інтерфейсомДіяКлавіші?ДіяBuildStationНалаштуванняУсі сторінкиНалаштуванняСповіщення на цьому пристроїНалаштуванняСпільна пам’ятьНалаштуванняДжерело пам'яті DelegatusНалаштуванняКлючіНалаштуванняРолі: рушій і модельНалаштуванняЛіміт працівниківНалаштуванняДиктуванняНалаштуванняГолосовий DelegatusНалаштуванняПов’язані інсталяціїНалаштуванняРетранслятор чатівНалаштуванняАнонімний пінгНалаштуванняEnter — новий рядокДіяШукати в повідомленнях…↑↓ рух · ↩ відкрити · Esc закрити",
           "placeholder": "Перейти до проєкту, задачі чи агента або виконати дію…",
           "focused": true,
           "fits": true,
@@ -4045,15 +4093,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 504,
             "top": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "ОглядОгляд",
+              "last": "НалаштуванняСповіщення на цьому пристрої"
             },
             "bottom": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "НалаштуванняУсі сторінки",
+              "last": "ДіяШукати в повідомленнях…"
             }
           }
         },
@@ -4323,7 +4371,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -4335,11 +4383,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#8 Успішноandroid · main · 2 год тому"
+              "last": "#8 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#14 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#14 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -4354,7 +4402,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -4366,11 +4414,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#8 Успішноandroid · main · 2 год тому"
+              "last": "#8 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#14 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#14 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -4431,7 +4479,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -4443,11 +4491,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#9 Успішноandroid · main · 2 год тому"
+              "last": "#9 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#13 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#13 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -4489,7 +4537,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -4501,11 +4549,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#9 Успішноandroid · main · 2 год тому"
+              "last": "#9 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#13 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#13 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -4631,6 +4679,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true
@@ -4698,7 +4754,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "ДіяBuildStationДіяШукати в повідомленнях «buildstation»↑↓ рух · ↩ відкрити · Esc закрити",
+          "text": "ОглядОглядДіяСховати рейкуBДіяПоказати, що чекає на васPДіяРежим фокусу\\ДіяМова: перемкнути на EnglishДіяАктивністьДіяКомандаДіяОновленняДіяПосібник із налаштуванняДіяЕкскурсія інтерфейсомДіяКлавіші?ДіяBuildStationНалаштуванняУсі сторінкиНалаштуванняСповіщення на цьому пристроїНалаштуванняСпільна пам’ятьНалаштуванняДжерело пам'яті DelegatusНалаштуванняКлючіНалаштуванняРолі: рушій і модельНалаштуванняЛіміт працівниківНалаштуванняДиктуванняНалаштуванняГолосовий DelegatusНалаштуванняПов’язані інсталяціїНалаштуванняРетранслятор чатівНалаштуванняАнонімний пінгНалаштуванняEnter — новий рядокДіяШукати в повідомленнях…↑↓ рух · ↩ відкрити · Esc закрити",
           "placeholder": "Перейти до проєкту, задачі чи агента або виконати дію…",
           "focused": true,
           "fits": true,
@@ -4706,15 +4762,15 @@
           "toastOverlap": false,
           "toast": "✓BuildStation",
           "scroll": {
-            "scrollHeight": 72,
-            "clientHeight": 72,
+            "scrollHeight": 936,
+            "clientHeight": 504,
             "top": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "ОглядОгляд",
+              "last": "НалаштуванняСповіщення на цьому пристрої"
             },
             "bottom": {
-              "first": "ДіяBuildStation",
-              "last": "ДіяШукати в повідомленнях «buildstation»"
+              "first": "НалаштуванняУсі сторінки",
+              "last": "ДіяШукати в повідомленнях…"
             }
           }
         },
@@ -4984,7 +5040,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -4996,11 +5052,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#8 Успішноandroid · main · 2 год тому"
+              "last": "#8 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#14 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#14 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -5015,7 +5071,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -5027,11 +5083,11 @@
             "clientHeight": 504,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#8 Успішноandroid · main · 2 год тому"
+              "last": "#8 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#14 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#14 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -5092,7 +5148,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": false,
           "fits": true,
@@ -5104,11 +5160,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#9 Успішноandroid · main · 2 год тому"
+              "last": "#9 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#13 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#13 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -5150,7 +5206,7 @@
           ],
           "placeholderFits": true,
           "textWhole": true,
-          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 2 год тому#19 Успішноandroid · main · 2 год тому#18 Успішноandroid · main · 2 год тому#17 Успішноandroid · main · 2 год тому#16 Успішноandroid · main · 2 год тому#15 Успішноandroid · main · 2 год тому#14 Успішноandroid · main · 2 год тому#13 Успішноandroid · main · 2 год тому#12 Успішноandroid · main · 2 год тому#11 Успішноandroid · main · 2 год тому#10 Успішноandroid · main · 2 год тому#9 Успішноandroid · main · 2 год тому#8 Успішноandroid · main · 2 год тому#7 Успішноandroid · main · 2 год тому#6 Успішноandroid · main · 2 год тому#5 Успішноandroid · main · 2 год тому#4 Успішноandroid · main · 2 год тому#3 Успішноandroid · main · 2 год тому#2 Успішноandroid · main · 2 год тому#1 Успішноandroid · main · 2 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
+          "text": "BuildStationSand FallЗапустити збірку: Nightlyandroid · main#20 Збираєтьсяandroid · main · 9 год тому#19 Успішноandroid · main · 9 год тому#18 Успішноandroid · main · 9 год тому#17 Успішноandroid · main · 9 год тому#16 Успішноandroid · main · 9 год тому#15 Успішноandroid · main · 9 год тому#14 Успішноandroid · main · 9 год тому#13 Успішноandroid · main · 9 год тому#12 Успішноandroid · main · 9 год тому#11 Успішноandroid · main · 9 год тому#10 Успішноandroid · main · 9 год тому#9 Успішноandroid · main · 9 год тому#8 Успішноandroid · main · 9 год тому#7 Успішноandroid · main · 9 год тому#6 Успішноandroid · main · 9 год тому#5 Успішноandroid · main · 9 год тому#4 Успішноandroid · main · 9 год тому#3 Успішноandroid · main · 9 год тому#2 Успішноandroid · main · 9 год тому#1 Успішноandroid · main · 9 год тому↑↓ рух · ↩ відкрити чи запустити · ⌫ назад · Esc закрити",
           "placeholder": "Знайти пресет або збірку…",
           "focused": true,
           "fits": true,
@@ -5162,11 +5218,11 @@
             "clientHeight": 468,
             "top": {
               "first": "Запустити збірку: Nightlyandroid · main",
-              "last": "#9 Успішноandroid · main · 2 год тому"
+              "last": "#9 Успішноandroid · main · 9 год тому"
             },
             "bottom": {
-              "first": "#13 Успішноandroid · main · 2 год тому",
-              "last": "#1 Успішноandroid · main · 2 год тому"
+              "first": "#13 Успішноandroid · main · 9 год тому",
+              "last": "#1 Успішноandroid · main · 9 год тому"
             }
           }
         },
@@ -5292,6 +5348,14 @@
           "limit": "20"
         }
       ],
+      "keySettingsStates": [
+        "rejected",
+        "unreachable",
+        "save-failed",
+        "valid",
+        "cleared"
+      ],
+      "keyKeptInBrowserOnly": true,
       "modalKeyboardIsolation": true,
       "typedTriggerSuccess": true,
       "typedTriggerFailure": true

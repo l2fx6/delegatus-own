@@ -1,17 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Hammer } from "lucide-react";
 import { ProjectSettingRow } from "@/components/ProjectSettingRow";
 import { useLocale } from "@/lib/i18n";
 import { useActiveBuilds } from "./activeBuilds";
-import { loadApiKey, saveApiKey, clearApiKey, verifyApiKey } from "./client";
+import { clearApiKey, loadApiKey, onApiKeyChange, saveApiKey, verifyApiKey } from "./client";
 
 export const FORK_BUILDSTATION_ROW_COUNT = 1;
 
 export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
   const { t } = useLocale();
-  const [hasKey, setHasKey] = useState(() => !!loadApiKey());
+  const hasKey = useSyncExternalStore(onApiKeyChange, () => !!loadApiKey(), () => false);
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -19,25 +19,23 @@ export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
   const running = useActiveBuilds().count ?? 0;
 
   const handleSave = async () => {
-    const key = input.trim();
-    if (!key) return;
+    const typed = input.trim();
+    if (!typed) return;
     setVerifying(true);
     setError(null);
-    const valid = await verifyApiKey(key);
+    const result = await verifyApiKey(typed);
     setVerifying(false);
-    if (valid) {
-      saveApiKey(key);
-      setHasKey(true);
+    if (result === "valid") {
+      saveApiKey(typed);
       setEditing(false);
       setInput("");
     } else {
-      setError(t("fork.buildstation.apiKeyInvalid"));
+      setError(t(result === "rejected" ? "fork.buildstation.apiKeyRejected" : result === "unreachable" ? "fork.buildstation.apiKeyUnreachable" : "fork.buildstation.apiKeyCheckFailed"));
     }
   };
 
   const handleClear = () => {
     clearApiKey();
-    setHasKey(false);
     setEditing(false);
     setInput("");
     setError(null);
@@ -53,11 +51,12 @@ export function BuildStationRow({ variant }: { variant: "menu" | "inline" }) {
         <input
           data-fork-buildstation-key-input=""
           type="password"
-          value={input}
+          autoComplete="off"
+          autoFocus
           placeholder={t("fork.buildstation.apiKeyPlaceholder")}
           onInput={(e) => { setInput(e.currentTarget.value); setError(null); }}
           onKeyDown={(e) => { if (e.key === "Enter") void handleSave(); if (e.key === "Escape") setEditing(false); }}
-          autoFocus
+          value={input}
           className="h-9 w-full rounded-control border border-border bg-canvas px-2.5 text-ui font-semibold text-primary placeholder:font-normal placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         />
         {error && <span className="text-caption font-semibold text-danger">{error}</span>}

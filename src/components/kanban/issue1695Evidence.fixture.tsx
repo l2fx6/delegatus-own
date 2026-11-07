@@ -4194,7 +4194,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (["stale-working", "finished-work", "task-summary", "board-timeline"].includes(new URLSearchParams(location.search).get("scenario") ?? "")
     && ["/api/files", "/api/tasks"].includes(url.pathname)) return serverFetch(input, init);
 
-  if (SCENARIO === "buildstation" && url.hostname === "raccoons-builds.fly.dev") return serverFetch("/api/buildstation-fixture" + url.pathname + url.search, init);
+  if (SCENARIO === "buildstation" && url.pathname.startsWith("/api/fork/buildstation/proxy/")) {
+    const path = url.pathname.replace("/api/fork/buildstation/proxy", "");
+    return serverFetch("/api/buildstation-fixture" + path + url.search, init);
+  }
+  if (SCENARIO === "buildstation" && url.pathname === "/api/fork/buildstation/verify") return serverFetch(url.pathname, init);
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
   /* The lane review case answers these from the driver's own server, through
