@@ -1,7 +1,7 @@
 {
   "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
-  "revision": "efbd52be7be4ec1addde9419442178efac218bdb",
-  "recordedAt": "2026-11-06T11:21:30.086Z",
+  "revision": "working-tree",
+  "recordedAt": "2026-11-06T16:49:11.092Z",
   "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'fork screen space'",
   "sources": {
     "src/fork/layout/shell.ts": "647acaa7edf040b8a9ed9d30ca61c6e4c2854fecbff14d4c5e14373789e74221",

@@ -26,6 +26,7 @@ import { kanbanSeatChoice, seatCollapsed, setKanbanSeatChoice } from "@/componen
 import { focusActive, focusStep, readFocusRecord, writeFocusRecord } from "../layout/focusMode";
 import { openForkKeysHelp } from "../keys/ForkKeysHost";
 import { oldestDecision } from "../keys/waiting";
+import { useClientNavigate } from "../addresses/clientNav";
 import { paletteClock } from "./waits";
 import { forkBoardActions } from "./boardActions";
 import { PALETTE_EVENT, type PaletteEvent } from "./events";
@@ -74,6 +75,8 @@ export function CommandPalette(props: CommandPaletteProps) {
     latest.current = props;
   });
   const { locale } = useLocale();
+  /* Activity and Team open inside this document (src/fork/addresses/clientNav.tsx). */
+  const navigate = useClientNavigate();
   const localeRef = useRef(locale);
   useEffect(() => {
     localeRef.current = locale;
@@ -186,8 +189,8 @@ export function CommandPalette(props: CommandPaletteProps) {
         return;
       }
       case "language": chooseLocale(localeRef.current === "uk" ? "en" : "uk"); return;
-      case "activity": window.location.assign("/activity"); return;
-      case "team": window.location.assign("/team"); return;
+      case "activity": navigate("/activity"); return;
+      case "team": navigate("/team"); return;
       case "update": openSelfUpdate(); return;
       case "guide": openOnboarding("guide"); return;
       case "walk": startInterfaceWalk(); return;
@@ -199,7 +202,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "relay": openExternalRelaySettings(); return;
       case "ping": openTelemetrySettings(); return;
     }
-  }, [openTask, openDecision]);
+  }, [openTask, openDecision, navigate]);
 
   useEffect(() => {
     const onEvent = (event: Event) => {
@@ -215,7 +218,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         const p = latest.current;
         const shell = focusHandoffBus.shell();
         if (detail.to.kind === "overview") shell?.openOverview();
-        else if (detail.to.kind === "activity") window.location.assign("/activity");
+        else if (detail.to.kind === "activity") navigate("/activity");
         else {
           const target = goTargets(p)[detail.to.index];
           if (target) shell?.openProject(target);
@@ -224,7 +227,7 @@ export function CommandPalette(props: CommandPaletteProps) {
     };
     window.addEventListener(PALETTE_EVENT, onEvent);
     return () => window.removeEventListener(PALETTE_EVENT, onEvent);
-  }, [execute]);
+  }, [execute, navigate]);
 
   const run = useCallback((item: PaletteItem, query: string) => {
     setState(null);

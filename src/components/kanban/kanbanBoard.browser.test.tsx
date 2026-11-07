@@ -44328,3 +44328,262 @@ describe("fork screen space: seat defaults, focus mode and the desktop shell by 
     } finally { await browser.close(); server.stop(); }
   }, 1_800_000);
 });
+
+describe("fork addresses: task and pipeline links, Back from an agent window, Activity and Team without a page load", () => {
+  const readSources = (sources: string[]) => Object.fromEntries(sources.map((source) => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")]));
+  const where = (page: Page) => page.evaluate(() => document.querySelector("[data-rail-project][aria-current=page]")?.getAttribute("data-rail-project") ?? (document.querySelector("[data-rail-overview][aria-current=page]") ? "__overview__" : null));
+  const hashOf = (page: Page) => page.evaluate(() => location.hash);
+  const focusedCard = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>(".card[data-id]")?.dataset.id ?? null);
+  const calm = (page: Page) => page.locator("body").click({ position: { x: 2, y: 2 } }).catch(() => {});
+  const boardUp = (page: Page) => page.waitForSelector("[data-kanban-board] .card[data-id]", { state: "attached", timeout: 30_000 });
+  /* A card framed on the screen: its box inside the window and inside the column that scrolls it, and its title's text range whole. */
+  const framed = (page: Page, cardId: string) => page.evaluate((id) => {
+    const card = [...document.querySelectorAll<HTMLElement>(".card[data-id]")].find((element) => element.dataset.id === id);
+    if (!card) return null;
+    const box = card.getBoundingClientRect();
+    const scroller = card.closest<HTMLElement>(".col-body");
+    const edge = scroller?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
+    const range = document.createRange();
+    range.selectNodeContents(card);
+    const ink = range.getBoundingClientRect();
+    return {
+      inWindow: box.top >= -0.5 && box.bottom <= innerHeight + 0.5 && box.left >= -0.5 && box.right <= innerWidth + 0.5,
+      inColumn: box.top >= edge.top - 0.5 && box.bottom <= edge.bottom + 0.5,
+      textWhole: ink.top >= edge.top - 0.5 && ink.bottom <= edge.bottom + 0.5 && ink.left >= -0.5 && ink.right <= innerWidth + 0.5,
+    };
+  }, cardId);
+  const notice = (page: Page) => page.evaluate(() => {
+    const element = document.querySelector<HTMLElement>("[data-entity-fragment-notice]");
+    if (!element) return null;
+    const box = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const ink = range.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return {
+      kind: element.dataset.entityFragmentNotice ?? null, text: element.textContent ?? "",
+      fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+      textWhole: ink.left >= box.left - 0.5 && ink.right <= box.right + 0.5,
+      topmost: hit !== null && element.contains(hit),
+      unknownNotice: document.querySelector("[data-unknown-fragment-notice]") !== null,
+    };
+  });
+  const SIZES = [[1502, 806], [1000, 700]] as const;
+  const COMBOS = (["en", "uk"] as const).flatMap((lang) => (["light", "dark"] as const).flatMap((theme) => SIZES.map(([width, height]) => ({ lang, theme, width, height, tag: `${lang}-${theme}-${width}` }))));
+  const record = (name: string, readings: unknown[], sources: string[]) => {
+    fs.mkdirSync("evidence/fork", { recursive: true });
+    return { name, readings, sources: readSources(sources) };
+  };
+  const done: Record<string, ReturnType<typeof record>> = {};
+  const flush = () => {
+    fs.mkdirSync("evidence/fork", { recursive: true });
+    fs.writeFileSync("evidence/fork/addresses.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx",
+      revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
+      command: "LLV_KANBAN_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'fork addresses'",
+      cases: done }, null, 2) + "\n");
+  };
+
+  browserTest("F14: a task's and a pipeline's link opens its card on the desktop, Back returns to the board, the menu copies the link", async () => {
+    const out = path.resolve(".artifacts/fork-addresses"); fs.mkdirSync(out, { recursive: true });
+    const tasksServer = await serveEvidenceFixture(out);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const readings: unknown[] = [];
+    try {
+      for (const { lang, theme, width, height, tag } of COMBOS) {
+        const { context, page, pageErrors } = await openFixture(browser, `${tasksServer.base}?scenario=issue1820&lang=${lang}`, { width, height }, theme, lang, "reduce");
+        try {
+          await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(tasksServer.base).origin });
+          await boardUp(page);
+          await page.waitForTimeout(600);
+          /* Stand on a named project first: Back from the address returns to it. */
+          const names = await page.locator("[data-rail-project]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-rail-project")!));
+          const start = names.find((name) => !/mesh/i.test(name)) ?? names[0]!;
+          await page.locator(`[data-rail-project="${start}"]`).click();
+          await page.waitForFunction((name) => document.querySelector("[data-rail-project][aria-current=page]")?.getAttribute("data-rail-project") === name, start);
+          await page.waitForTimeout(400);
+          const reading: Record<string, unknown> = { tag, start, hashBefore: await hashOf(page) };
+          const entries = await page.evaluate(() => history.length);
+
+          /* A task on another project: the link selects the project and puts the keyboard on the card. */
+          await page.evaluate(() => { location.hash = "#task=t-mesh"; });
+          await page.waitForFunction(() => document.activeElement?.closest('.card[data-id="task:t-mesh"]') != null, undefined, { timeout: 15_000 });
+          await page.waitForTimeout(500);
+          reading.task = { project: await where(page), focused: await focusedCard(page), hash: await hashOf(page), steps: (await page.evaluate(() => history.length)) - entries, ...(await framed(page, "task:t-mesh")) };
+          expect(reading.task).toMatchObject({ focused: "task:t-mesh", steps: 1, inWindow: true, inColumn: true, textWhole: true });
+          expect(await where(page)).not.toBe(start);
+          expect(await page.locator("[data-unknown-fragment-notice]").count()).toBe(0);
+          await page.screenshot({ path: path.join(out, `${tag}-task.png`) });
+
+          /* Back: the project that stood before, on its board. */
+          await page.goBack();
+          await page.waitForFunction((name) => document.querySelector("[data-rail-project][aria-current=page]")?.getAttribute("data-rail-project") === name, start, { timeout: 10_000 });
+          await boardUp(page);
+          reading.back = { project: await where(page), hash: await hashOf(page), board: await page.locator("[data-kanban-board]").count() };
+          expect(reading.back).toMatchObject({ project: start, board: 1 });
+          await page.screenshot({ path: path.join(out, `${tag}-back.png`) });
+          await page.goForward();
+          await page.waitForFunction(() => document.activeElement?.closest('.card[data-id="task:t-mesh"]') != null, undefined, { timeout: 15_000 });
+          reading.forward = { project: await where(page), focused: await focusedCard(page) };
+
+          /* A link nobody can open says so, once, and in the reader's language. */
+          await page.evaluate(() => { location.hash = "#task=no-such-task"; });
+          await page.waitForSelector("[data-entity-fragment-notice]", { timeout: 10_000 });
+          reading.missing = await notice(page);
+          expect(reading.missing).toMatchObject({ kind: "task", fits: true, textWhole: true, topmost: true, unknownNotice: false });
+          expect((reading.missing as { text: string }).text).toContain(translate(lang, "fork.addresses.taskMissing"));
+          await page.screenshot({ path: path.join(out, `${tag}-missing.png`) });
+          await page.locator("[data-entity-fragment-dismiss]").click();
+          expect(await page.locator("[data-entity-fragment-notice]").count()).toBe(0);
+
+          /* Copy link, from the card's ⋯ menu. */
+          await calm(page);
+          const mesh = '.card[data-id="task:t-mesh"]';
+          await page.evaluate(() => { location.hash = "#task=t-mesh"; });
+          await page.waitForFunction(() => document.activeElement?.closest('.card[data-id="task:t-mesh"]') != null, undefined, { timeout: 15_000 });
+          await page.locator(`${mesh} [data-menu]`).click();
+          await page.waitForSelector(".menu [data-cm-shown]", { timeout: 10_000 });
+          await openMenuSection(page, "more");
+          const item = page.locator('.menu [data-cm-shown] [data-cm-item="copyEntityLink"]').first();
+          await item.waitFor({ timeout: 10_000 });
+          reading.copyLabel = (await item.textContent())?.trim() ?? null;
+          expect(reading.copyLabel).toBe(translate(lang, "fork.addresses.copyTaskLink"));
+          await item.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(500);
+          await page.screenshot({ path: path.join(out, `${tag}-menu.png`) });
+          await item.click();
+          reading.clipboard = await page.evaluate(() => navigator.clipboard.readText());
+          expect(reading.clipboard).toMatch(/#task=t-mesh$/);
+          expect(pageErrors).toEqual([]);
+          readings.push(reading);
+        } finally { await context.close(); }
+      }
+
+      /* A pipeline's link: the lane's card is framed and takes the keyboard. */
+      for (const { lang, theme, width, height, tag } of COMBOS.filter((combo) => combo.theme === "light")) {
+        const { context, page, pageErrors } = await openFixture(browser, `${tasksServer.base}?scenario=pipelines&lang=${lang}`, { width, height }, theme, lang, "reduce");
+        try {
+          await boardUp(page);
+          await page.waitForTimeout(600);
+          await page.evaluate(() => { location.hash = "#pipeline=p-upload"; });
+          await page.waitForFunction(() => document.activeElement?.closest(".card[data-id]") != null, undefined, { timeout: 15_000 });
+          await page.waitForTimeout(500);
+          const card = await focusedCard(page);
+          const reading = { tag: `pipeline-${tag}`, focused: card, hash: await hashOf(page), ...(card ? await framed(page, card) : {}), notice: await notice(page) };
+          expect(reading).toMatchObject({ inWindow: true, inColumn: true, textWhole: true, notice: null });
+          await page.screenshot({ path: path.join(out, `pipeline-${tag}.png`) });
+          expect(pageErrors).toEqual([]);
+          readings.push(reading);
+        } finally { await context.close(); }
+      }
+      done.F14 = record("F14", readings, ["src/fork/addresses/entityFragment.ts", "src/fork/addresses/reveal.ts", "src/fork/addresses/EntityFragmentHost.tsx", "src/fork/addresses/linkItem.ts", "src/components/Viewer.tsx"]);
+      flush();
+    } finally { await browser.close(); tasksServer.stop() }
+  }, 1_800_000);
+
+  browserTest("F15: an agent window opened from the board is one history step, and Back closes it", async () => {
+    const out = path.resolve(".artifacts/fork-addresses"); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const readings: unknown[] = [];
+    const windowOpen = (page: Page) => page.locator("[data-agent-window]").count();
+    try {
+      for (const { lang, theme, width, height, tag } of COMBOS) {
+        const { context, page, pageErrors } = await openFixture(browser, `${server.base}?scenario=issue1820&lang=${lang}`, { width, height }, theme, lang, "reduce");
+        try {
+          await boardUp(page);
+          await page.waitForTimeout(600);
+          await page.evaluate(() => { location.hash = "#task=t-ledger"; });
+          await page.waitForFunction(() => document.activeElement?.closest('.card[data-id="task:t-ledger"]') != null, undefined, { timeout: 15_000 });
+          await page.waitForTimeout(500);
+          const project = await where(page);
+          const entries = await page.evaluate(() => history.length);
+          const hashBefore = await hashOf(page);
+          const reading: Record<string, unknown> = { tag, project, hashBefore };
+
+          await page.locator('.card[data-id="task:t-ledger"] .tile').first().click();
+          await page.waitForSelector("[data-agent-window] .reader-slot:not([data-incoming]) [data-kanban-reader]", { timeout: 10_000 });
+          await page.waitForTimeout(400);
+          reading.opened = { windows: await windowOpen(page), steps: (await page.evaluate(() => history.length)) - entries, hash: await hashOf(page), project: await where(page) };
+          expect(reading.opened).toMatchObject({ windows: 1, steps: 1, project });
+          await page.screenshot({ path: path.join(out, `${tag}-window.png`) });
+
+          /* Back closes the window and leaves the board and the card where they were. */
+          await page.goBack();
+          await page.waitForFunction(() => !document.querySelector("[data-agent-window]"), undefined, { timeout: 10_000 });
+          await page.waitForTimeout(400);
+          reading.back = { windows: await windowOpen(page), board: await page.locator("[data-kanban-board]").count(), project: await where(page), hash: await hashOf(page), notice: await page.locator("[data-entity-fragment-notice]").count() };
+          expect(reading.back).toMatchObject({ windows: 0, board: 1, project, notice: 0 });
+          await page.screenshot({ path: path.join(out, `${tag}-window-back.png`) });
+
+          /* Forward opens it again. */
+          await page.goForward();
+          await page.waitForSelector("[data-agent-window] .reader-slot:not([data-incoming]) [data-kanban-reader]", { timeout: 10_000 });
+          reading.forward = { windows: await windowOpen(page), project: await where(page) };
+          expect(reading.forward).toMatchObject({ windows: 1, project });
+          expect(pageErrors).toEqual([]);
+          readings.push(reading);
+        } finally { await context.close(); }
+      }
+      done.F15 = record("F15", readings, ["src/fork/addresses/windowHistory.ts", "src/components/kanban/KanbanBoard.tsx", "src/lib/navigation/focusHistory.ts"]);
+      flush();
+    } finally { await browser.close(); server.stop(); }
+  }, 1_800_000);
+
+  browserTest("F16: Activity and Team in the rail menu go through the app router, without a page load", async () => {
+    const out = path.resolve(".artifacts/fork-addresses"); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const readings: unknown[] = [];
+    type Marked = { __marker?: number; routerPushes?: string[] };
+    const mark = (page: Page) => page.evaluate(() => { (window as unknown as Marked).__marker = 1; document.querySelector("[data-kanban-board]")?.setAttribute("data-node-mark", "same"); });
+    const state = (page: Page) => page.evaluate(() => ({ path: location.pathname, marker: (window as unknown as Marked).__marker ?? null, pushes: (window as unknown as Marked).routerPushes ?? null, node: document.querySelector("[data-kanban-board]")?.getAttribute("data-node-mark") ?? null }));
+    const openMenu = async (page: Page) => { await page.locator("[data-rail-menu]").first().click(); await page.waitForSelector("[data-rail-menu-panel]"); };
+    const cellFits = (page: Page, selector: string) => page.evaluate((sel) => {
+      const cell = document.querySelector<HTMLElement>(sel)!;
+      const panel = cell.closest<HTMLElement>("[data-rail-menu-panel]")!.getBoundingClientRect();
+      const box = cell.getBoundingClientRect();
+      return { inPanel: box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, label: cell.textContent?.trim() ?? "" };
+    }, selector);
+    try {
+      for (const { lang, theme, width, height, tag } of COMBOS) {
+        for (const [key, cell, target] of [["activity", "[data-rail-menu-activity]", "/activity"], ["team", "[data-rail-menu-team]", "/team"]] as const) {
+          const { context, page, pageErrors } = await openFixture(browser, `${server.base}?scenario=issue1820&lang=${lang}&router=1`, { width, height }, theme, lang, "reduce");
+          try {
+            await boardUp(page);
+            await page.waitForTimeout(600);
+            await mark(page);
+            await openMenu(page);
+            const fits = await cellFits(page, cell);
+            expect(fits.inPanel).toBe(true);
+            await page.screenshot({ path: path.join(out, `${tag}-${key}-menu.png`) });
+            await page.locator(cell).click();
+            await page.waitForFunction((to) => location.pathname === to, target, { timeout: 10_000 });
+            const after = await state(page);
+            expect(after).toMatchObject({ path: target, marker: 1, pushes: [target] });
+            await page.goBack();
+            await page.waitForFunction(() => location.pathname === "/", undefined, { timeout: 10_000 });
+            const back = await state(page);
+            expect(back).toMatchObject({ path: "/", marker: 1, node: "same" });
+            readings.push({ tag, key, fits, after, back });
+            expect(pageErrors).toEqual([]);
+          } finally { await context.close(); }
+        }
+      }
+      /* Control: the same click with no app router is a full page load — the document marker is lost. */
+      const { context, page } = await openFixture(browser, `${server.base}?scenario=issue1820&lang=en`, { width: 1502, height: 806 }, "light", "en", "reduce");
+      try {
+        await boardUp(page);
+        await page.waitForTimeout(600);
+        await mark(page);
+        await openMenu(page);
+        await Promise.all([page.waitForURL(/\/activity$/, { timeout: 10_000 }), page.locator("[data-rail-menu-activity]").click()]);
+        await page.waitForLoadState("load");
+        const control = await state(page);
+        expect(control).toMatchObject({ path: "/activity", marker: null });
+        readings.push({ tag: "control-no-router", control });
+      } finally { await context.close(); }
+      done.F16 = record("F16", readings, ["src/fork/addresses/clientNav.tsx", "src/fork/addresses/routerFixture.tsx", "src/components/headerMenu/HeaderMenu.tsx", "src/fork/palette/CommandPalette.tsx"]);
+      flush();
+    } finally { await browser.close(); server.stop(); }
+  }, 1_800_000);
+});

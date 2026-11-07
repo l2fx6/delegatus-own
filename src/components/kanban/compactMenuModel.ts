@@ -62,7 +62,7 @@ function cardLayout(items: readonly KanbanMenuItem[], words: MenuWords): Compact
   const statuses = actions.filter((item) => item.id?.startsWith("status:"));
   const priorities = actions.filter((item) => item.id?.startsWith("priority:"));
   const swatches = items.find((item): item is MenuSwatches => item.type === "swatches");
-  const [hold, icon, collapse, rename, describe, links, hide] = ["hold", "icon", "collapse", "rename", "describe", "links", "hide"].map(find);
+  const [hold, icon, collapse, rename, describe, links, hide, copyEntityLink] = ["hold", "icon", "collapse", "rename", "describe", "links", "hide", "copyEntityLink"].map(find);
   /* The card's ✓ and its Undo (docs/design/calm-task-cards-build.md §2.2): a
      full row that says what it does, while the card asks or holds a clearing. */
   const flag = find("dismissFlag") ?? find("undoFlag");
@@ -88,7 +88,7 @@ function cardLayout(items: readonly KanbanMenuItem[], words: MenuWords): Compact
       ...(fromConversation ? [{ node: "row" as const, action: fromConversation, hint: true }] : []),
       ...section({ id: "appearance", title: words.appearance, value: swatches ? swatches.names(swatches.value) : null, entries: present<MenuEntry>([swatches, icon]), hints: false }, "expand"),
       ...pipelines,
-      ...section({ id: "more", title: words.more, value: null, entries: present([hold, collapse]), hints: false }, "expand"),
+      ...section({ id: "more", title: words.more, value: null, entries: present([hold, collapse, copyEntityLink]), hints: false }, "expand"),
     ],
     removed: [],
   };

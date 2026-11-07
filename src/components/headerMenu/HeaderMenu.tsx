@@ -7,6 +7,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AccessQrButton } from "@/components/AccessQrButton";
+import { ClientNavLink } from "@/fork/addresses/clientNav";
 import { FORK_HELP_ROW_COUNT, ForkKeysHelpRow, openForkKeysHelp } from "@/fork/keys/ForkKeysHost";
 import { EnterNewlineRow, FORK_SETTINGS_ROW_COUNT } from "@/fork/prefs/EnterNewlineRow";
 import { activityMobileMenuEntry } from "@/components/activity/menuEntry";
@@ -297,9 +298,9 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
           <>
             <div role="group" aria-label={t("headerMenu.cells")} data-header-menu-cells="" className="grid grid-cols-3 gap-0.5 pb-1">
               {/* Your time and your agents' time, per day and per project. */}
-              <a href="/activity" data-rail-menu-activity="" title={t("activity.menu")} className={CELL}><Activity className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.activity")}</span></a>
+              <ClientNavLink href="/activity" data-rail-menu-activity="" title={t("activity.menu")} className={CELL}><Activity className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.activity")}</span></ClientNavLink>
               {/* Members, who did what, sessions and invitations (sign-in-and-team §6.9). */}
-              <a href="/team" data-rail-menu-team="" title={t("team.menu")} className={CELL}><Users className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.team")}</span></a>
+              <ClientNavLink href="/team" data-rail-menu-team="" title={t("team.menu")} className={CELL}><Users className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.team")}</span></ClientNavLink>
               {/* #2007: how this install updates itself. */}
               <button type="button" data-rail-menu-update="" title={t("selfUpdate.menu")} className={CELL} onClick={act(openSelfUpdate)}><CircleArrowUp className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.update")}</span></button>
             </div>

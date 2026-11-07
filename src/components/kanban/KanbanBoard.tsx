@@ -26,6 +26,8 @@ import { TaskIcon } from "@/components/tasks/TaskIcon";
 import { TaskIconPicker } from "@/components/tasks/TaskIconPicker";
 import { sendDismissal } from "@/components/attention/dismissalOverlay";
 import { focusHandoffBus } from "@/components/attention/focusHandoffBus";
+import { copyLinkItem } from "@/fork/addresses/linkItem";
+import { attachWindowBack, recordWindowOpen } from "@/fork/addresses/windowHistory";
 import { isCardHandle, startCardGesture } from "./cardDrag";
 import { kanbanColumnTracks, kanbanLayoutModeBeside, type KanbanLayoutMode } from "./kanbanLayout";
 import { KanbanColumnsSkeleton } from "@/components/skeletons";
@@ -633,6 +635,8 @@ export function KanbanBoard(props: KanbanBoardProps) {
     /* The pill brings the window back; it takes the keyboard. */
     focusAfterWindow("[data-open-agents-pill]");
   }, [setWindow, focusAfterWindow]);
+  /* Back from an agent opened here closes its window (src/fork/addresses/windowHistory.ts). */
+  useEffect(() => attachWindowBack(() => windowAgentRef.current !== null, leaveWindow), [leaveWindow]);
   const parkRef = useCallback((park: HTMLDivElement | null) => placement.setPark(park), [placement]);
   const filesByIdentity = useMemo(() => new Map(files.map((file) => [conversationIdentity(file), file] as const)), [files]);
   /* A conversation that has left this board's files keeps its reader mounted
@@ -1612,6 +1616,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
         { type: "item", id: "rename", label: t("kanban.rename"), kbd: "Enter", keepFocus: true, onSelect: () => startEdit(card, "title") },
         { type: "item", id: "describe", label: card.description ? t("kanban.editDescription") : t("kanban.addDescription"), kbd: "E", keepFocus: true, onSelect: () => startEdit(card, "description") },
         ...(card.task ? [linksItem({ kind: "task", id: card.task.id })] : []),
+        ...(card.task ? [copyLinkItem({ kind: "task", id: card.task.id }, { t, show })] : []),
         /* The foot's ✓ and its Undo (§2.2): stop flagging what the card asks, or flag it again. */
         ...(card.needsYou && card.reasons.length ? [{ type: "item" as const, id: "dismissFlag", label: t("cardState.dismissMenu"), why: t("needs.dismissHint"), onSelect: () => dismissCard(card) }]
           : !card.needsYou && card.cleared.length ? [{ type: "item" as const, id: "undoFlag", label: t("cardState.undoMenu"), why: clearedLine(t, card.cleared[0]!, modelNow), onSelect: () => undoDismissCard(card) }] : []),
@@ -1824,6 +1829,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
         { type: "item", id: "review-changes", label: t("laneReview.menu"), keepFocus: true, onSelect: () => openReview(pipeline, title) },
         /* In the card's ⋯ the task's own Attach sits a few rows up, so the lane's names what it attaches to. */
         linksItem({ kind: "pipeline", id: pipeline.id }, inCardMenu ? t("workLinks.attachPipeline") : undefined),
+        copyLinkItem({ kind: "pipeline", id: pipeline.id }, { t, show }),
         checksItem(pipeline.id),
         item(pauseOrResume, t(`kanban.pipelineAct.label.${pauseOrResume.action}`, { title, stage: "" }), pauseOrResume.action === "pause" ? t("kanban.pipelineAct.pauseWhy") : null),
         ...answerItems,
@@ -2109,6 +2115,8 @@ export function KanbanBoard(props: KanbanBoardProps) {
   const openReaderFor = useCallback((file: FileEntry, options: { focus?: boolean; handoff?: boolean; landing?: boolean } = {}) => {
     const key = conversationIdentity(file);
     if (!options.handoff) disown(key);
+    /* The operator's own open takes one history step; a handoff and a landing take none (src/fork/addresses). */
+    if (!options.handoff && !options.landing) recordWindowOpen(file, project);
     openedFrom.current = null;
     memory.update((readers) => openReader(readers, key, file.path));
     /* The seat's conversation is never the context the operator selected for
@@ -2119,7 +2127,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
     /* A launch shows its agent at once, in the commit its draft leaves the
        card, so the board settles under the window and not before it. */
     setWindow(key, options.landing ? key : undefined);
-  }, [memory, onConversationOpened, disown, setWindow]);
+  }, [memory, onConversationOpened, disown, setWindow, project]);
   useLayoutEffect(() => {
     openFromSeatRef.current = (file, from, placeholder) => {
       /* Its conversation draws no tile, so the board may not have read it yet. */
