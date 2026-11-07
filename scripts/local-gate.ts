@@ -1091,7 +1091,8 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
       for (const name of ["LLV_PRIVACY_KNOWN_VALUES_FILE", "LLV_PRIVACY_KNOWN_VALUE_FINGERPRINTS_FILE"] as const) {
         const file = privacyEnv[name];
         if (file && existsSync(file)) {
-          const copy = path.join(sandbox, name);
+          // macOS aliases /var and /tmp; the scanner requires symlink-free inputs.
+          const copy = path.join(realpathSync(sandbox), name);
           try { writeFileSync(copy, readSafeRegularFile(file)); }
           catch { throw new Error(`publication privacy inputs cannot be certified; changed components: privacy files (${name})`); }
           privacyEnv[name] = copy;

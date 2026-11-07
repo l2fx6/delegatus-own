@@ -227,6 +227,63 @@ test.each(["unrelated", "newly private", "missing"])("fresh transport privacy ch
   expect(fs.existsSync(f.receipt)).toBeFalse();
 }, 60_000);
 
+test.skipIf(process.platform === "win32").each(["unchanged", "LLV_PRIVACY_KNOWN_VALUES_FILE", "LLV_PRIVACY_KNOWN_VALUE_FINGERPRINTS_FILE"])("transport scans canonical sandbox copies and binds %s", change => {
+  const f = fixture();
+  const known = path.join(fs.realpathSync(f.dir), ".git", "known-values.txt");
+  fs.writeFileSync(known, "initial private phrase\n");
+  Object.assign(f.env, { LLV_PRIVACY_KNOWN_VALUES_FILE: known, HOOK_PRIVACY: path.join(root, "scripts/privacy-publication-gate.ts") });
+  fs.copyFileSync(path.join(root, "scripts/privacy-known-value-fingerprints.json"), path.join(f.dir, "scripts/privacy-known-value-fingerprints.json"));
+  // Force a symlinked sandbox ancestor on every Unix host, like macOS's /var.
+  const preload = path.join(f.dir, ".git", "sandbox-alias.ts");
+  fs.writeFileSync(preload, `import fs from "node:fs"; import path from "node:path"; import { mock } from "bun:test";
+    const records = await import(${JSON.stringify(path.join(root, "scripts/gateSandboxRecords.ts"))});
+    const record = records.recordGateSandbox;
+    mock.module(${JSON.stringify(path.join(root, "scripts/gateSandboxRecords.ts"))}, () => ({ ...records, recordGateSandbox(directory) {
+      const alias = path.resolve(".git/sandbox-parent");
+      if (!fs.existsSync(alias)) fs.symlinkSync(path.dirname(directory), alias, "dir");
+      return record(path.join(alias, path.basename(directory)));
+    } }));`);
+  f.env.HOOK_CLOCK = preload;
+  const scanner = `
+    if (process.argv[2] === "scripts/privacy-publication-gate.ts") {
+      const fs = require("node:fs");
+      require("node:child_process").execFileSync(process.execPath, [process.env.HOOK_PRIVACY, ...process.argv.slice(3)], { stdio: "inherit" });
+      if (process.env.LLV_GATE_PUBLICATION_OBSERVED) {
+        const names = ["LLV_PRIVACY_KNOWN_VALUES_FILE", "LLV_PRIVACY_KNOWN_VALUE_FINGERPRINTS_FILE"];
+        fs.writeFileSync(".git/scanned-copies.json", JSON.stringify(names.map(name => {
+          const file = process.env[name];
+          return { name, file, canonical: fs.realpathSync(file), content: fs.readFileSync(file, "utf8") };
+        })));
+        ${change === "unchanged" ? "" : `fs.appendFileSync(process.env[${JSON.stringify(change)}], "\\n");`}
+      }
+      process.exit(0);
+    }
+  `;
+  // Keep the scanner and its observations in the existing command recorder.
+  fs.writeFileSync(path.join(f.dir, "record.ts"), scanner + fs.readFileSync(path.join(f.dir, "record.ts"), "utf8"));
+  commitFixtureInputs(f);
+  const prepared = f.run(true);
+  expect(prepared.status, prepared.stderr).toBe(0);
+  const transported = f.run(false);
+  expect(transported.stderr).not.toContain("configuration_error");
+  const copies = JSON.parse(fs.readFileSync(path.join(f.dir, ".git/scanned-copies.json"), "utf8")) as Array<{ name: string; file: string; canonical: string; content: string }>;
+  expect(copies).toHaveLength(2);
+  for (const copy of copies) {
+    expect(copy.file).toBe(copy.canonical);
+    expect(copy.file).not.toBe(known);
+    expect(copy.file).not.toBe(path.join(f.dir, "scripts/privacy-known-value-fingerprints.json"));
+    expect(copy.content).toBe(fs.readFileSync(copy.name === "LLV_PRIVACY_KNOWN_VALUES_FILE" ? known : path.join(f.dir, "scripts/privacy-known-value-fingerprints.json"), "utf8"));
+  }
+  if (change === "unchanged") {
+    expect(transported.status, transported.stderr).toBe(0);
+    expect(transported.stderr).toContain("transport admitted");
+  } else {
+    expect(transported.status, transported.stderr).not.toBe(0);
+    expect(transported.stderr).toContain(`publication inputs changed during privacy checks; changed components: privacy files (${change})`);
+  }
+  expect(fs.existsSync(f.receipt)).toBeFalse();
+}, 60_000);
+
 nativeTest.each(["leaf", "ancestor"])("fresh transport refuses a known-values %s symlink", kind => {
   const f = fixture();
   const privacyDirectory = path.join(f.dir, ".git", "privacy-inputs");

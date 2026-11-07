@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -2851,28 +2852,40 @@ exec "$LLV_TEST_REAL_GIT" "$@"
     expect(catalog).toContain(createHash("sha256").update(knownLabel.replaceAll("-", "")).digest("hex"));
   });
 
-  test.concurrent("rejects fingerprint catalogs reached through symlinked ancestors", async () => {
-    const root = mkdtempSync(join(tmpdir(), "llv-privacy-gate-"));
+  test.each(["LLV_PRIVACY_KNOWN_VALUES_FILE", "LLV_PRIVACY_KNOWN_VALUE_FINGERPRINTS_FILE"])("rejects %s through a symlinked ancestor and accepts its canonical path", async (name) => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "llv-privacy-gate-")));
     temporaryDirectories.push(root);
     const realDirectory = join(root, "real-catalog");
     mkdirSync(realDirectory);
     const catalog = join(realDirectory, "known-values.json");
-    writeFingerprintCatalog(catalog, `fixture-${process.pid}-catalog-value`);
+    const value = "synthetic catalog private phrase";
+    writeFingerprintCatalog(catalog, value);
+    const known = join(realDirectory, "known-values.txt");
+    writeFileSync(known, value + "\n");
     const linkedDirectory = join(root, "linked-catalog");
     symlinkSync(realDirectory, linkedDirectory);
     const publication = join(root, "publication.md");
     writeFileSync(publication, "Synthetic publication.\n");
 
-    const result = await runGateArguments(["--require-known-values", "--paths", publication], {
-      LLV_PRIVACY_KNOWN_VALUE_FINGERPRINTS_FILE: join(linkedDirectory, "known-values.json"),
+    const env = {
+      LLV_PRIVACY_KNOWN_VALUE_FINGERPRINTS_FILE: "",
       LLV_PRIVACY_KNOWN_VALUES: "",
       LLV_PRIVACY_KNOWN_VALUES_FILE: "",
-    });
+      [name]: join(linkedDirectory, name === "LLV_PRIVACY_KNOWN_VALUES_FILE" ? "known-values.txt" : "known-values.json"),
+    };
+    const result = await runGateArguments(["--require-known-values", "--paths", publication], env);
 
     expect(result.exitCode).toBe(1);
     expect(result.stdout.toString()).toBe("PRIVACY GATE: FAIL\nconfiguration_error: 1\n");
     expect(result.stdout.toString()).not.toContain(root);
     expect(result.stderr.toString()).toBe("");
+
+    const canonical = await runGateArguments(["--require-known-values", "--paths", publication], {
+      ...env, [name]: realpathSync(env[name]),
+    });
+    expect(canonical.exitCode).toBe(0);
+    expect(canonical.stdout.toString()).toBe("PRIVACY GATE: PASS\n");
+    expect(canonical.stderr.toString()).toBe("");
   }, 15000);
 
   test.concurrent("rejects symlink publication inputs without reading their targets", async () => {
