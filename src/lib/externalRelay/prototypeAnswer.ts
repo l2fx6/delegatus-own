@@ -3,21 +3,31 @@ import { decidePrototype, prototypeDelivery, type PrototypeDelivery } from "@/li
 import { deliverPrototypeDecision } from "@/lib/prototypeReview/deliveryWorker";
 import { findPrototypeRound, withPrototypeState } from "@/lib/prototypeReview/store";
 import { PrototypeError } from "@/lib/prototypeReview/input";
-import { prototypeCopyLine, type PrototypeAnswerMatch } from "@/lib/prototypeReview/telegramAnswer";
+import type { PrototypeAnswerMatch } from "@/lib/prototypeReview/telegramAnswer";
 import { prototypeWorld, type PrototypeWorld } from "@/lib/prototypeReview/world";
+
+function answerHint(match: PrototypeAnswerMatch, original: string, reason?: string): string {
+  const ref = `#proto-${match.round.id.slice(3, 11)}`;
+  const words = original.replace(/#proto-[a-f0-9]{8}\b/gi, "");
+  return /\b[a-z]{2,}\b/i.test(words) && !/[а-яіїєґ]/i.test(words)
+    ? `Could not record ${ref}. Reply to the form with 1b, 2a; recommended; or your own words.`
+    : `Не записав: ${ref}${reason ? ` — ${reason}` : ""}. Дайте reply на форму: 1b, 2a; рекомендовані; або своїми словами.`;
+}
 
 /** An owner control with the runner's normal lease and cancellation lifetime. */
 export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string, authorize: () => void,
-  ports: { world?: PrototypeWorld; delivery?: PrototypeDelivery; telegramUserId?: string } = {}): EphemeralAgentRun {
+  ports: { world?: PrototypeWorld; delivery?: PrototypeDelivery; telegramUserId?: string;
+    recordedReply?: () => string | undefined; recordReply?: (text: string) => void; originalReply?: string } = {}): EphemeralAgentRun {
   let cancelled = false;
   const guard = () => { if (cancelled) throw new Error("cancelled"); authorize(); };
   const started = Date.now();
   const done = Promise.resolve().then(async () => {
     guard();
+    const recorded = ports.recordedReply?.();
+    if (recorded !== undefined) return { status: "done" as const, answer: { action: "reply", text: recorded, reply_to: replyTo }, durationMs: Date.now() - started, code: null, signal: null };
     const { round } = match;
-    const expected = prototypeCopyLine(round, round.variants[0]?.number);
     let text: string;
-    if (match.error !== undefined) text = `Не записав: ${match.error}. Уточніть відповідь одним текстовим reply. Формат: ${expected}`;
+    if (match.error !== undefined) text = answerHint(match, ports.originalReply ?? "", match.error);
     else {
       try {
         if (await withPrototypeState(() => decidePrototype({ kind: "operator-in-process", authorize: guard, telegramUserId: ports.telegramUserId }, round.taskId, match.input, ports.world))) {
@@ -38,10 +48,11 @@ export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string,
           : decision.delivery.state === "sent" ? "Оркестратор отримав його." : "Рішення збережено в Delegatus; стан доставки оркестратору — у вебрев’ю."}`;
       } catch (error) {
         guard();
-        text = `Не записав: ${error instanceof PrototypeError ? error.message : "рішення зараз недоступне"}. Формат: ${expected}`;
+        text = answerHint(match, ports.originalReply ?? match.input.originalReply ?? "", error instanceof PrototypeError ? error.message : "рішення зараз недоступне");
       }
     }
     guard();
+    ports.recordReply?.(text);
     return { status: "done" as const, answer: { action: "reply", text, reply_to: replyTo }, durationMs: Date.now() - started, code: null, signal: null };
   }).catch(() => ({ status: cancelled ? "cancelled" as const : "failed" as const,
     answer: null, durationMs: Date.now() - started, code: null, signal: null }));

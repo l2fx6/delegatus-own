@@ -20,6 +20,8 @@ import { ownerRelayAuthorized, ownerRelayAuthorizedAsync, ownerRelayFailureReply
 import { ownerRequestTimeoutText } from "./requestTimeout";
 import { matchPrototypeAnswer } from "@/lib/prototypeReview/telegramAnswer";
 import { runPrototypeAnswer } from "./prototypeAnswer";
+import { telegramBotService } from "@/lib/telegram/bot/service";
+import { publishedRelayReference } from "./publishedReferences";
 import { resolveOwnerBridgeContext } from "./ownerBridgeContext";
 import { runOwnerAgent, OwnerContinuationRefused, ownerContinuationPrompt, ownerInitialCursor, ownerRunPrompt, ownerAnswer, ownerFailureAnswer, ownerFailureCustody, type OwnerRunPorts } from "./ownerRun";
 import { ownerTurnDiagnostic, type OwnerTurnDiagnostic } from "./diagnostic";
@@ -672,7 +674,11 @@ export async function runClaimedRequest(
       && previousAnswer.chatKey === (request.chat?.key ?? null) ? previousAnswer.profile.prototype : undefined;
     const trigger = request.input.conversation.find(message => message.id === ownerMessage?.messageId);
     const parent = request.input.conversation.find(message => message.id === trigger?.reply_to && message.author.self);
-    const prototype = ownerMessage ? matchPrototypeAnswer(ownerMessage.text, undefined, replayReviewId, undefined, parent?.text) : null;
+    const localPrototype = ownerMessage && relay.owner.namespace === "telegram"
+      ? telegramBotService().prototypeReply(request.owner_delivery, relay.owner.id, ownerMessage.text) : null;
+    const postedParent = ownerMessage && trigger?.reply_to ? publishedRelayReference(relay.api_base, target.id, trigger.reply_to) : null;
+    const prototype = localPrototype?.match ?? (ownerMessage && postedParent ? telegramBotService().prototypeReplyTo(postedParent, ownerMessage.text) : null)
+      ?? (ownerMessage ? matchPrototypeAnswer(ownerMessage.text, undefined, replayReviewId, undefined, parent?.text) : null);
     owner = prototype ? ownerMessage : ownerTierFor(target, request);
     boundedOwnerTurn = !!owner && !prototype;
     ownerExecution = boundedOwnerTurn;
@@ -932,7 +938,8 @@ export async function runClaimedRequest(
         const localEngine = target.engine, localModel = target.model, localRunDir = runDir;
         const localRun = () => prototype ? runPrototypeAnswer(prototype, owner!.messageId, () => {
           if (leaseUnavailable || callAbort.signal.aborted || !ownerRelayAuthorized(relay.id, target.id, requestId)) throw new Error("owner relay authorization revoked");
-        }, { telegramUserId: relay.owner.namespace === "telegram" ? relay.owner.id : undefined }) : owner ? runOwnerAgent({
+        }, { telegramUserId: relay.owner.namespace === "telegram" ? relay.owner.id : undefined,
+          originalReply: owner!.text, recordedReply: localPrototype?.recordedReply, recordReply: localPrototype?.recordReply }) : owner ? runOwnerAgent({
           ...(conversation?.conversationId ? { continuation: { conversationId: conversation.conversationId, prompt: turn!.prompt } } : {}),
           authorize: () => { if (cloud && Date.now() >= executionDeadline || leaseUnavailable && !ownerExecution || callAbort.signal.aborted || !ownerRelayAuthorized(relay.id, target.id, requestId)) throw new Error("owner relay authorization revoked or execution deadline expired"); },
           credentials: ownerCredentials,

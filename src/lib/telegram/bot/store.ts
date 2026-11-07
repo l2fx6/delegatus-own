@@ -58,6 +58,13 @@ export type TgUpdate = {
   my_chat_member?: TgChatMemberUpdated;
 };
 
+/** Local correlation only: Telegram ids never enter replicated form metadata. */
+export interface PrototypeReplyRow {
+  chatId: string; messageId: number; topicId: number | null; parentId: number;
+  userId: string; text: string; date: number; reviewId: string; taskId: string | null;
+  reply?: string;
+}
+
 /* ---- rows --------------------------------------------------------------- */
 
 export type BotRow = {
@@ -222,6 +229,8 @@ const CHAT_SELECT = `
 
 const telegramIndexes = declaredIndexes([
   `CREATE INDEX IF NOT EXISTS messages_newest ON messages(chat_id, date DESC, message_id DESC)`,
+  `CREATE INDEX IF NOT EXISTS prototype_posts_date ON prototype_posts(date)`,
+  `CREATE INDEX IF NOT EXISTS prototype_replies_date ON prototype_replies(date)`,
   `CREATE INDEX IF NOT EXISTS report_replies_pending ON report_replies(key)
           WHERE json_extract(value_json, '$.state') = 'pending'`,
 ]);
@@ -306,6 +315,15 @@ export class TelegramBotStore {
           key TEXT PRIMARY KEY,
           value_json TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS prototype_posts (
+          chat_id TEXT NOT NULL, message_id INTEGER NOT NULL, topic_id INTEGER,
+          review_id TEXT NOT NULL, task_id TEXT, date INTEGER NOT NULL,
+          PRIMARY KEY (chat_id, message_id)
+        );
+        CREATE TABLE IF NOT EXISTS prototype_replies (
+          chat_id TEXT NOT NULL, message_id INTEGER NOT NULL, date INTEGER NOT NULL,
+          value_json TEXT NOT NULL, PRIMARY KEY (chat_id, message_id)
+        );
       `);
       telegramIndexes.install(db, path.dirname(filename));
       /* The name a posted document was shown under; stores from before
@@ -332,6 +350,41 @@ export class TelegramBotStore {
 
   close(): void {
     try { this.db.close(); } catch { /* already closed */ }
+  }
+
+  postedPrototype(chatId: string, messageId: number, topicId: number | null): { reviewId: string; taskId: string | null } | null {
+    return this.db.query<{ reviewId: string; taskId: string | null }, [string, number, number | null]>(`
+      SELECT review_id AS reviewId, task_id AS taskId FROM prototype_posts
+      WHERE chat_id = ?1 AND message_id = ?2 AND topic_id IS ?3
+    `).get(chatId, messageId, topicId);
+  }
+
+  /** Compatibility with receipts written before form-message indexing. */
+  legacyPrototypeText(chatId: string, messageId: number, topicId: number | null): string | null {
+    return this.db.query<{ text: string | null }, [string, number, number | null]>(`
+      SELECT m.text FROM messages m WHERE m.chat_id = ?1 AND m.message_id = ?2
+        AND m.direction = 'out' AND m.topic_id IS ?3 AND EXISTS (
+          SELECT 1 FROM sends s, json_each(s.message_ids) part
+          WHERE s.caller_key = 'prototype-review' AND s.state = 'sent'
+            AND s.chat_id = m.chat_id AND part.value = m.message_id)
+    `).get(chatId, messageId, topicId)?.text ?? null;
+  }
+
+  prototypeReply(chatId: string, messageId: number): PrototypeReplyRow | null {
+    const row = this.db.query<{ value_json: string }, [string, number]>(
+      "SELECT value_json FROM prototype_replies WHERE chat_id = ?1 AND message_id = ?2").get(chatId, messageId);
+    return row ? parseSqliteJson(row.value_json, this.db) as PrototypeReplyRow : null;
+  }
+
+  admitPrototypeReply(row: PrototypeReplyRow): PrototypeReplyRow {
+    this.db.query("INSERT OR IGNORE INTO prototype_replies(chat_id, message_id, date, value_json) VALUES (?, ?, ?, ?)")
+      .run(row.chatId, row.messageId, row.date, JSON.stringify(row));
+    return this.prototypeReply(row.chatId, row.messageId)!;
+  }
+
+  completePrototypeReply(row: PrototypeReplyRow, reply: string): void {
+    this.db.query("UPDATE prototype_replies SET value_json = ?3 WHERE chat_id = ?1 AND message_id = ?2")
+      .run(row.chatId, row.messageId, JSON.stringify({ ...row, reply }));
   }
 
   /** The report log's ids alone cannot prove which bot/chat posted them. */
@@ -577,6 +630,11 @@ export class TelegramBotStore {
     this.db.query("UPDATE OR IGNORE messages SET chat_id = ?2 WHERE chat_id = ?1").run(fromChatId, toChatId);
     this.db.query("DELETE FROM messages WHERE chat_id = ?1").run(fromChatId);
     this.db.query("UPDATE sends SET chat_id = ?2 WHERE chat_id = ?1").run(fromChatId, toChatId);
+    this.db.query("UPDATE OR IGNORE prototype_posts SET chat_id = ?2 WHERE chat_id = ?1").run(fromChatId, toChatId);
+    this.db.query("DELETE FROM prototype_posts WHERE chat_id = ?1").run(fromChatId);
+    this.db.query("UPDATE OR IGNORE prototype_replies SET chat_id = ?2, value_json = json_set(value_json, '$.chatId', ?2) WHERE chat_id = ?1")
+      .run(fromChatId, toChatId);
+    this.db.query("DELETE FROM prototype_replies WHERE chat_id = ?1").run(fromChatId);
     this.db.query("INSERT OR IGNORE INTO chat_bots(chat_id, bot_id, value_json) SELECT ?2, bot_id, value_json FROM chat_bots WHERE chat_id=?1").run(fromChatId, toChatId);
     this.db.query("DELETE FROM chat_bots WHERE chat_id=?").run(fromChatId);
   }
@@ -593,6 +651,8 @@ export class TelegramBotStore {
       `);
       for (const chatId of chatIds) prune.run(chatId, cutoff, bounds.messages);
       this.db.query("DELETE FROM sends WHERE created_at < ?1").run(new Date(cutoff * 1000).toISOString());
+      this.db.query("DELETE FROM prototype_posts WHERE date < ?1").run(cutoff);
+      this.db.query("DELETE FROM prototype_replies WHERE date < ?1").run(cutoff);
     });
   }
 
@@ -734,6 +794,7 @@ export class TelegramBotStore {
     conversationId: string | null;
     sent: Array<{ messageId: number; date: number; text: string | null; replyToMessageId: number | null; topicId: number | null; kind?: "text" | "photo" | "document"; filename?: string }>;
     now: Date;
+    prototype?: { id: string; taskId: string | null };
   }): void {
     const at = input.now.toISOString();
     this.transaction(() => {
@@ -743,6 +804,9 @@ export class TelegramBotStore {
       `);
       for (const message of input.sent) {
         insert.run(input.chatId, message.messageId, message.date, message.kind ?? "text", message.text, message.replyToMessageId, message.topicId, input.conversationId, input.conversationId ? 0 : 1, message.filename ?? null);
+        if (input.prototype) this.db.query(`INSERT OR REPLACE INTO prototype_posts
+          (chat_id, message_id, topic_id, review_id, task_id, date) VALUES (?, ?, ?, ?, ?, ?)`)
+          .run(input.chatId, message.messageId, message.topicId, input.prototype.id, input.prototype.taskId, message.date);
       }
       this.db.query(`
         UPDATE chats SET last_post_at = ?2, last_post_conversation_id = ?3, last_post_unidentified = ?4 WHERE chat_id = ?1
