@@ -28,6 +28,7 @@ import { sendDismissal } from "@/components/attention/dismissalOverlay";
 import { focusHandoffBus } from "@/components/attention/focusHandoffBus";
 import { copyLinkItem } from "@/fork/addresses/linkItem";
 import { attachWindowBack, recordWindowOpen } from "@/fork/addresses/windowHistory";
+import { generateTemplateId, saveCustomTemplate, stagesFromPipeline } from "@/fork/pipelines/customTemplates";
 import { isCardHandle, startCardGesture } from "./cardDrag";
 import { kanbanColumnTracks, kanbanLayoutModeBeside, type KanbanLayoutMode } from "./kanbanLayout";
 import { KanbanColumnsSkeleton } from "@/components/skeletons";
@@ -1847,6 +1848,12 @@ export function KanbanBoard(props: KanbanBoardProps) {
         linksItem({ kind: "pipeline", id: pipeline.id }, inCardMenu ? t("workLinks.attachPipeline") : undefined),
         copyLinkItem({ kind: "pipeline", id: pipeline.id }, { t, show }),
         checksItem(pipeline.id),
+        { type: "item", label: t("fork.pipelines.saveAsTemplate"), onSelect: () => {
+          const name = window.prompt(t("fork.pipelines.templateName"), pipelineTitle(t, pipeline));
+          if (!name) return;
+          saveCustomTemplate({ id: generateTemplateId(), name, stages: stagesFromPipeline(pipeline.stages), createdAt: new Date().toISOString() });
+          show(t("fork.pipelines.templateSaved"));
+        } },
         item(pauseOrResume, t(`kanban.pipelineAct.label.${pauseOrResume.action}`, { title, stage: "" }), pauseOrResume.action === "pause" ? t("kanban.pipelineAct.pauseWhy") : null),
         ...answerItems,
         ...finishItems,

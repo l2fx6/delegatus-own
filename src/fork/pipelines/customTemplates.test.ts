@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach } from "bun:test";
-import { loadCustomTemplates, saveCustomTemplate, deleteCustomTemplate, generateTemplateId, type CustomTemplate } from "./customTemplates";
+import { loadCustomTemplates, saveCustomTemplate, deleteCustomTemplate, generateTemplateId, stagesFromPipeline, type CustomTemplate } from "./customTemplates";
 
 // Minimal localStorage stub
 const store = new Map<string, string>();
@@ -70,5 +70,18 @@ describe("customTemplates", () => {
     const a = generateTemplateId();
     const b = generateTemplateId();
     expect(a).not.toBe(b);
+  });
+
+  test("stagesFromPipeline extracts template stages", () => {
+    const stages = stagesFromPipeline([
+      { kind: "run", role: { roleId: "builder" }, access: "read-write", prompt: "Build it" },
+      { kind: "run", role: { roleId: "reviewer" }, access: "read-only", prompt: "Review it" },
+      { kind: "run", role: null, prompt: "No role" },
+    ]);
+    expect(stages).toEqual([
+      { kind: "run", roleId: "builder", access: "read-write", prompt: "Build it" },
+      { kind: "run", roleId: "reviewer", access: "read-only", prompt: "Review it" },
+      { kind: "run", roleId: "", access: "read-only", prompt: "No role" },
+    ]);
   });
 });

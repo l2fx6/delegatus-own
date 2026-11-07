@@ -57,3 +57,13 @@ let counter = 0;
 export function generateTemplateId(): string {
   return `custom-${Date.now()}-${++counter}`;
 }
+
+/** Extract template stages from a live pipeline's stages. */
+export function stagesFromPipeline(stages: ReadonlyArray<{ kind: PipelineStageKind; role?: { roleId: PipelineRoleId } | null; access?: string; prompt: string }>): CustomTemplateStage[] {
+  return stages.map((s) => ({
+    kind: s.kind,
+    roleId: (s.role?.roleId ?? "") as PipelineRoleId | "",
+    access: (s.access === "read-write" ? "read-write" : "read-only") as "read-only" | "read-write",
+    prompt: s.prompt,
+  }));
+}
