@@ -61,7 +61,7 @@ export function OpenAgentsPill({ count, open, onOpen }: { count: number; open: b
   );
 }
 
-export function AgentWindow({ agents, current, pending, onJump, onStep, onClose, onCloseAll, onLeave, children }: {
+export function AgentWindow({ agents, current, pending, onJump, onStep, onClose, onCloseAll, onCloseFinished, finishedCount, onLeave, children }: {
   agents: readonly OpenAgent[];
   current: string | null;
   /** A first open whose agent is not ready yet: the window is laid out and
@@ -71,6 +71,8 @@ export function AgentWindow({ agents, current, pending, onJump, onStep, onClose,
   onStep: (step: 1 | -1) => void;
   onClose: (key: string) => void;
   onCloseAll: () => void;
+  onCloseFinished?: () => void;
+  finishedCount?: number;
   onLeave: () => void;
   /** The reader's slot, and the incoming agent's while it reads. */
   children: ReactNode;
@@ -158,7 +160,7 @@ export function AgentWindow({ agents, current, pending, onJump, onStep, onClose,
               </span>
             ) : null}
           </div>
-          <OpenAgentsList agents={agents} current={current} onJump={onJump} onClose={onClose} onCloseAll={onCloseAll} />
+          <OpenAgentsList agents={agents} current={current} onJump={onJump} onClose={onClose} onCloseAll={onCloseAll} onCloseFinished={onCloseFinished} finishedCount={finishedCount} />
         </nav>
         <div
           ref={readerRef}
@@ -174,12 +176,14 @@ export function AgentWindow({ agents, current, pending, onJump, onStep, onClose,
 }
 
 /** The rows, in the order the agents were opened. */
-export function OpenAgentsList({ agents, current, onJump, onClose, onCloseAll }: {
+export function OpenAgentsList({ agents, current, onJump, onClose, onCloseAll, onCloseFinished, finishedCount }: {
   agents: readonly OpenAgent[];
   current: string | null;
   onJump: (key: string) => void;
   onClose: (key: string) => void;
   onCloseAll: () => void;
+  onCloseFinished?: () => void;
+  finishedCount?: number;
 }) {
   const { t } = useLocale();
   const listRef = useRef<HTMLOListElement>(null);
@@ -237,6 +241,11 @@ export function OpenAgentsList({ agents, current, onJump, onClose, onCloseAll }:
           );
         })}
       </ol>
+      {onCloseFinished && finishedCount ? (
+        <button type="button" className="or-close-all" data-open-rail-close-finished="" onClick={onCloseFinished}>
+          {t("fork.agents.closeFinished")}
+        </button>
+      ) : null}
       <button type="button" className="or-close-all" data-open-rail-close-all="" onClick={onCloseAll}>
         {t("kanban.openAgents.closeAll")}
       </button>

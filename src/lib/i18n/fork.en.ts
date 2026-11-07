@@ -103,4 +103,5 @@ export const forkEn = {
   "fork.addresses.copyPipelineLink": "Copy link to pipeline",
   "fork.addresses.linkCopied": "Link copied",
   "fork.addresses.linkNotCopied": "The link could not be copied",
+  "fork.agents.closeFinished": "Close finished",
 } satisfies Dictionary;

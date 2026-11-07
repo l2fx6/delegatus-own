@@ -103,4 +103,5 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.addresses.copyPipelineLink": "Копіювати посилання на конвеєр",
   "fork.addresses.linkCopied": "Посилання скопійовано",
   "fork.addresses.linkNotCopied": "Не вдалося скопіювати посилання",
+  "fork.agents.closeFinished": "Закрити завершені",
 };

@@ -21,6 +21,7 @@ import { ConversationRoleScope, RoleAvatar } from "@/components/brand/RoleAvatar
 import { useAgentCapabilities } from "@/components/useAgentCapabilities";
 import { conversationFrameRole, type FrameRole } from "@/lib/roleFrames";
 import { cleanTitle, conversationModelLabel, fmtAge } from "@/components/utils";
+import { betterTitle } from "@/fork/agents/betterTitle";
 
 import { ConversationAccountChip } from "./AccountPicker";
 import { engineWord } from "./identityMarks";
@@ -234,9 +235,22 @@ export function readerFrameRole(view: Pick<ReaderView, "file" | "owner" | "seat"
 export function readerNames(t: TFunction, view: Pick<ReaderView, "file" | "owner" | "seat">): { name: string; card: string | null } {
   const { file, owner } = view;
   const place = owner?.stage ? stageAttemptPlace(owner.stage.pipeline, owner.stage.stage.id, file) : null;
-  const name = owner?.stage && place ? stageCardLabel(t, owner.stage.stage, place) : view.seat ? t("orchPanel.title") : cleanTitle(file.title ?? "", 90) || t("kanban.untitledConversation");
-  const card = owner?.cardTitle && owner.cardTitle !== name ? owner.cardTitle : null;
-  return { name, card };
+  // Stage conversations and seat keep their upstream names.
+  if (owner?.stage && place) {
+    const name = stageCardLabel(t, owner.stage.stage, place);
+    return { name, card: owner.cardTitle && owner.cardTitle !== name ? owner.cardTitle : null };
+  }
+  if (view.seat) return { name: t("orchPanel.title"), card: null };
+  // Fork F17: prefer task + role over raw scaffold titles.
+  const role = owner?.stage ? conversationFrameRole({ stage: owner.stage.stage }) : conversationFrameRole({ file });
+  const improved = betterTitle({
+    fileTitle: file.title ?? "",
+    role,
+    cardTitle: owner?.cardTitle ?? null,
+    userRenamed: file.autoTitle != null && file.autoTitle !== file.title,
+  });
+  if (improved.name) return improved;
+  return { name: cleanTitle(file.title ?? "", 90) || t("kanban.untitledConversation"), card: null };
 }
 
 /** The prototype's reader anatomy (`renderReader` + `renderConvHead`) over the

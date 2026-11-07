@@ -92,6 +92,7 @@ import { useBoardTimeline } from "./boardTimelineStore";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
 import { useForkBoardActions } from "@/fork/palette/boardActions";
+import { finishedReaderKeys, withoutExpired, type CleanupContext } from "@/fork/agents/listCleanup";
 
 /**
  * The desktop kanban board (#1695 K2): the approved prototype's columns and
@@ -724,6 +725,21 @@ export function KanbanBoard(props: KanbanBoardProps) {
   /* The agents open on the board, for the agent window's list: the
      conversations, then the waiting stages' first messages. */
   const openConversations = useMemo(() => openAgents(t, readerViews, openReaders, props.now), [t, readerViews, openReaders, props.now]);
+  /* Fork F18: cleanup context for the "Close finished" button and auto-expiry. */
+  const cleanupCtx = useMemo<CleanupContext>(() => ({
+    fileOf: (key) => filesByIdentity.get(key),
+    taskDone: (key) => {
+      const owner = owners.get(key);
+      if (!owner) return false;
+      return cardsById.get(owner.cardId)?.status === "done";
+    },
+  }), [filesByIdentity, owners, cardsById]);
+  const finishedKeys = useMemo(() => finishedReaderKeys(openReaders, cleanupCtx), [openReaders, cleanupCtx]);
+  /* Auto-expiry: silently remove readers that have been inactive 24+ hours with a done task. */
+  useEffect(() => {
+    const after = withoutExpired(openReaders, cleanupCtx, props.now);
+    if (after !== openReaders) memory.update(() => after);
+  }, [openReaders, cleanupCtx, props.now, memory]);
   const shownDrafts = useMemo(() => [...openDrafts].flatMap(([key, entry]) => {
     const found = draftStageOf(cards, cardsById, entry);
     return found ? [{ key, ...found }] : [];
@@ -2621,6 +2637,21 @@ export function KanbanBoard(props: KanbanBoardProps) {
     /* The window and the pill go with the last agent; the board keeps the keyboard. */
     focusAfterWindow(".board-frame");
   }, [memory, disown, setWindow, focusAfterWindow]);
+  /* Fork F18: close only the finished agents (inactive + done task). */
+  const finishedKeysRef = useRef(finishedKeys);
+  finishedKeysRef.current = finishedKeys;
+  const closeFinishedAgents = useCallback(() => {
+    const keys = new Set(finishedKeysRef.current);
+    if (!keys.size) return;
+    for (const key of keys) disown(key);
+    memory.update((readers) => readers.filter((reader) => !keys.has(reader.key)));
+    /* If the shown agent was finished, step away; if all were, leave the window. */
+    if (windowAgentRef.current && keys.has(windowAgentRef.current)) {
+      const remaining = windowKeysRef.current.filter((key) => !keys.has(key));
+      if (remaining.length) jumpToAgent(remaining[0]!);
+      else { setWindow(null, null); focusAfterWindow(".board-frame"); }
+    }
+  }, [memory, disown, jumpToAgent, setWindow, focusAfterWindow]);
   const agentStepRef = useRef({ stepAgent, reopenWindow });
   agentStepRef.current = { stepAgent, reopenWindow };
   /* Alt+J and Alt+K walk the open agents, from inside a composer too; with
@@ -3330,6 +3361,8 @@ export function KanbanBoard(props: KanbanBoardProps) {
           onStep={stepAgent}
           onClose={closeReaderFor}
           onCloseAll={closeAllAgents}
+          onCloseFinished={closeFinishedAgents}
+          finishedCount={finishedKeys.length}
           onLeave={leaveWindow}
         >
           {shownDraft ? (
