@@ -2,9 +2,11 @@
 
 Current routing, 2026-11-07: forms use the project's effective report destination
 and optional report-topic mapping. Bot selection and posting permissions are
-the same as report sends. A missing destination records `no_target` with
-`no_destination`; resend resolves current project settings rather than the
-private-owner pairing. New forms have no polls and request an authenticated
+the same as report sends. When neither project nor workspace configures a
+destination, forms fall back to the confirmed paired owner's private chat.
+An explicit "Log only" choice records `no_target` with `no_destination` and
+suppresses the fallback. Resend resolves current report settings and, when
+unset, the current owner pairing. New forms have no polls and request an authenticated
 owner text reply with the round reference. The investigation below describes
 the earlier private-owner route.
 

@@ -2,7 +2,10 @@
 
 Implementation update, 2026-11-07: forms follow the project's bridge-report
 chat, topic mapping and assigned bot, including workspace defaults and the
-chat posting allowlist. There is no automatic private-owner destination.
+chat posting allowlist. With no project or workspace report destination, forms
+fall back to the confirmed paired owner's private chat. An explicit "Log only"
+choice suppresses that fallback. The private route rechecks the pairing and
+report settings before emission and grants no general chat posting permission.
 New forms attach no polls. The prompt asks the owner to send the clone a text
 reply containing the round reference and answer; copy buttons include that
 reference. The authenticated relay records it through the existing decision

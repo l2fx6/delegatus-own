@@ -7,8 +7,8 @@ export { TelegramBotError } from "./errors";
 import path from "node:path";
 import { decodeHTML } from "entities";
 import type { TelegramPublishReceipt } from "@/lib/externalRelay/publish";
-import { publishDurableTelegramMessage, telegramPublicationTarget } from "@/lib/externalRelay/telegramPublication";
-import { effectiveReportTelegram } from "@/lib/projects/settings";
+import { ownerReviewDestination, publishDurableTelegramMessage, telegramPublicationTarget } from "@/lib/externalRelay/telegramPublication";
+import { effectiveReportTelegram, reportTelegramChoice } from "@/lib/projects/settings";
 import type { OwnerDestinationFailure } from "@/lib/externalRelay/ownerDestination";
 
 import { agentRegistry } from "@/lib/agent/registry";
@@ -1249,7 +1249,7 @@ export class TelegramBotService {
     };
   }
 
-  /** Forms use the report destination and the ordinary chat/bot permissions.
+  /** Forms follow reports, falling back to the paired owner only when unset.
    * Text replies are the decision surface; anonymous polls are never attached. */
   async sendOwnerReview(input: {
     project: string; clientRequestId: string; message: TelegramRichMessage;
@@ -1265,8 +1265,33 @@ export class TelegramBotService {
     };
     const selected = destination();
     if (!selected) {
-      onUnavailable?.({ reason: "no_target", detail: "no_destination" });
-      return null;
+      if (reportTelegramChoice(input.project)?.chat === null) {
+        onUnavailable?.({ reason: "no_target", detail: "no_destination" });
+        return null;
+      }
+      const owner = ownerReviewDestination();
+      if (owner.reason) {
+        onUnavailable?.(owner);
+        return null;
+      }
+      const store = this.connectedStore();
+      const transport = this.transport();
+      const botId = this.storedBotId();
+      if (!transport) throw new TelegramBotError("bot_not_connected", "no Telegram bot is connected");
+      const authorize = () => {
+        const current = ownerReviewDestination();
+        if (destination() || reportTelegramChoice(input.project)?.chat === null || this.storedBotId() !== botId
+          || current.reason || current.relay.id !== owner.relay.id || current.targetId !== owner.targetId
+          || current.chatId !== owner.chatId || current.relay.credential !== owner.relay.credential)
+          throw new TelegramBotError("chat_not_allowed", "review delivery is paused or its destination changed");
+      };
+      const found = await transport.call<TgChat>("getChat", { chat_id: Number(owner.chatId) });
+      if (!found.ok) throw lookupFailure(found);
+      if (!found.result || found.result.type !== "private" || String(found.result.id) !== owner.chatId)
+        throw new TelegramBotError("chat_not_allowed", "the paired owner's private chat could not be confirmed");
+      authorize();
+      store.recordLookedUpChat(found.result, null, this.deps.now());
+      return this.sendRich({ ...input, chat: owner.chatId }, { authorize, chat: store.chat(owner.chatId)! });
     }
     const store = this.connectedStore();
     const chat = this.resolveChat(store, selected.chat);

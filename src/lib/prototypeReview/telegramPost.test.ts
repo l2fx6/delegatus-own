@@ -309,6 +309,56 @@ test("review refuses a disabled report chat and never creates an owner private c
   expect(store.chat("41")).toBeNull();
 });
 
+test.each(["no_relay", "paused", "no_target", "invalid_owner", "not_configured"] as const)(
+  "an unconfigured project's owner fallback preserves %s diagnostics", async reason => {
+    const { service, transport } = await connected();
+    const paired = destinationRelay();
+    if (reason === "paused") paired.paused = true;
+    if (reason === "no_target") paired.targets = [];
+    if (reason === "invalid_owner") paired.owner.namespace = "other";
+    if (reason === "not_configured") paired.targets[0]!.engine = null;
+    updateRelayStore(s => ({ ...s, relays: reason === "no_relay" ? [] : [paired] }));
+    let failure: unknown;
+    expect(await service.sendOwnerReview({ project: "unconfigured-project", clientRequestId: `fallback-${reason}`,
+      message: renderPrototypeTelegram(telegramRound(), []) }, value => { failure = value; })).toBeNull();
+    expect(failure).toMatchObject({ reason, ...(reason === "no_target" ? { detail: "no_destination" } : {}) });
+    expect(transport.callsOf("getChat")).toHaveLength(0);
+    expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
+  });
+
+test.each(["group", "wrong-owner", "refused"] as const)("owner fallback rejects a %s lookup", async lookup => {
+  const { service, transport, store } = await connected();
+  updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
+  transport.script("getChat", lookup === "refused" ? refused(403, "Forbidden")
+    : ok({ id: lookup === "wrong-owner" ? 43 : 41, type: lookup === "group" ? "group" : "private" }));
+  await expect(service.sendOwnerReview({ project: "unconfigured-project", clientRequestId: `fallback-lookup-${lookup}`,
+    message: renderPrototypeTelegram(telegramRound(), []) })).rejects.toBeInstanceOf(bot.TelegramBotError);
+  expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
+  expect(store.chat("41")).toBeNull();
+});
+
+for (const phase of ["lookup", "selection"] as const) test.each(["report", "log-only", "paused", "credential", "owner"] as const)(
+  `owner fallback rechecks a %s change during ${phase}`, async change => {
+    const project = `fallback-${phase}-${change}`;
+    const mutate = () => {
+      if (change === "report") setReportTelegram(project, { chat: "reports", name: "Reports", topicId: 7 }, "operator");
+      else if (change === "log-only") setReportTelegram(project, null, "operator");
+      else updateRelayStore(s => ({ ...s, relays: s.relays.map(relay => ({ ...relay,
+        ...(change === "paused" ? { paused: true } : change === "credential" ? { credential: "r".repeat(43) }
+          : { owner: { ...relay.owner, id: "43" } }),
+      })) }));
+    };
+    const { service, transport } = await connected(phase === "selection" ? () => { mutate(); return null; } : undefined);
+    updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
+    transport.handlers.getChat = () => {
+      if (phase === "lookup") mutate();
+      return ok({ id: 41, type: "private" });
+    };
+    await expect(service.sendOwnerReview({ project, clientRequestId: project,
+      message: renderPrototypeTelegram(telegramRound(), []) })).rejects.toMatchObject({ code: "chat_not_allowed" });
+    expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
+  });
+
 test("rich sends follow chat migrations within the same journal claim", async () => {
   const { service, transport, store } = await connected();
   transport.script("sendRichMessage", refused(400, "migrated", { migrateToChatId: "-43" }), ok({ message_id: 10, date: 1 }));
