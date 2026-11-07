@@ -44868,10 +44868,13 @@ describe("desktop pipeline creation and guarded editing", () => {
               const clip = element.getBoundingClientRect();
               return [...range.getClientRects()].map(rect => element.matches(".pb-title") ? { left: Math.max(rect.left, clip.left), right: Math.min(rect.right, clip.right), top: rect.top, bottom: rect.bottom } : rect);
             });
-            return { overlaps: textRects.some(intersects), firstWordVisible: firstWord.left >= box.left && firstWord.right <= box.right + 1, titleWidth: box.width };
+            // An overflowing title ends in an ellipsis that takes its own room, so the first word is whole only when it ends before that room.
+            const probe = document.createElement("span"); probe.textContent = "…"; probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap"; title.append(probe);
+            const ellipsis = probe.getBoundingClientRect().width; probe.remove();
+            const clipped = title.scrollWidth > title.clientWidth;
+            return { overlaps: textRects.some(intersects), firstWordVisible: firstWord.left >= box.left && firstWord.right <= box.right - (clipped ? ellipsis : 0), titleWidth: box.width, laneWidth: head.closest(".pblock")!.getBoundingClientRect().width };
           });
-          expect(draftRow.overlaps).toBe(false);
-          expect(draftRow.firstWordVisible).toBe(true);
+          expect(draftRow).toMatchObject({ overlaps: false, firstWordVisible: true });
           await page.evaluate(() => localStorage.setItem("fork-custom-pipeline-templates", JSON.stringify(Array.from({ length: 32 }, (_, index) => ({ id: `library-${index}`, name: `Release checklist ${index + 1}`, createdAt: "2026-11-07T12:00:00Z", stages: [{ kind: "run", roleId: "builder", access: "read-write", prompt: "{{task}}" }] })))));
           await page.screenshot({ path: path.join(out, `${prefix}-entry.png`) });
           await button.focus(); await page.keyboard.press("Enter");

@@ -4,7 +4,7 @@
 
 /* A narrow card gives its draft identity and Start their own rows. */
 .kb .pblock:has(.pb-head .draft-start) { container: draft-lane / inline-size; }
-@container draft-lane (max-width: 360px) {
+@container draft-lane (max-width: 400px) {
   .kb .pblock .pb-head:has(.draft-start) { flex-wrap: wrap; }
   .kb .pblock .pb-head:has(.draft-start) .pb-open { flex: 1 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; max-width: 100%; }
   .kb .pblock .pb-head:has(.draft-start) .pb-title { max-width: 100%; }
