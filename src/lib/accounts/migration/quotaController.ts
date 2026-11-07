@@ -250,9 +250,11 @@ export class QuotaController {
      always shows the most recent known limits plus when they were observed.
      The carried observation keeps the previous limits and timestamps and is
      marked as cache provenance, which keeps it ineligible for auto-balance
-     decisions (those require a fresh live observation). */
-  private carryForward(engine: QuotaEngine, accountId: string, reason: string, now: number): QuotaObservation {
-    const previous = this.registry.quotaObservations(engine).find(row => row.accountId === accountId);
+     decisions (those require a fresh live observation). Without earlier
+     limits, keep a successful auth check as-is; a failed probe may only retain
+     earlier auth evidence at its original age. */
+  private carryForward(engine: QuotaEngine, accountId: string, reason: string, now: number,
+    previous: DurableQuotaObservation | undefined, observation: QuotaObservation | null): QuotaObservation {
     if (previous?.limits) {
       return {
         engine,
@@ -270,14 +272,18 @@ export class QuotaController {
         resetCredits: previous.resetCredits ?? null,
       };
     }
+    // A successful authentication check is evidence even when /usage is
+    // unavailable (for example, an older CLI with API consent disabled).
+    // Unknown quota must never manufacture a fresh sign-out.
+    if (observation) return observation;
     return {
       engine,
       accountId,
-      authenticated: false,
-      authCheckedAt: now,
+      authenticated: previous?.authenticated ?? false,
+      authCheckedAt: previous ? Date.parse(previous.authCheckedAt) : now,
       limits: null,
       provenance: { source: "unavailable", reason, staleSince: null },
-      observedAt: now,
+      observedAt: previous ? Date.parse(previous.observedAt) : now,
       envelope: null,
     };
   }
@@ -342,7 +348,7 @@ export class QuotaController {
         const providerWithUnknownLimits = engine === "claude" && "provider" in account && Boolean(account.provider);
         if (!observation || (observation.authenticated && (!observation.limits && engine !== "copilot" && !providerWithUnknownLimits
           || (previous?.limits && Date.parse(previous.observedAt) > observation.observedAt)))) {
-          observations.push(this.carryForward(engine, account.id, result.reason ?? observation?.provenance.reason ?? (observation?.limits ? "quota-probe-older" : "quota-probe-empty"), now));
+          observations.push(this.carryForward(engine, account.id, result.reason ?? observation?.provenance.reason ?? (observation?.limits ? "quota-probe-older" : "quota-probe-empty"), now, previous, observation));
         } else {
           observations.push(observation);
         }
