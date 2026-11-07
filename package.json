@@ -59,6 +59,7 @@
     "lucide-react": "^1.23.0",
     "next": "16.4.2",
     "pdfjs-dist": "^6.2.108",
+    "playwright-core": "1.62.1",
     "qrcode": "^1.5.4",
     "qrcode-terminal": "^0.12.0",
     "react": "19.2.8",
@@ -80,7 +81,6 @@
     "eslint": "^10",
     "eslint-config-next": "16.4.2",
     "happy-dom": "21.0.4",
-    "playwright-core": "1.62.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "@types/ws": "8.18.1"

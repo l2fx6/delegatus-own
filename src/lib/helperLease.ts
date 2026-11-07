@@ -15,6 +15,7 @@ export function helperLeaseEntry(cwd = process.cwd()): string {
   if (override) return override;
   const candidates = [cwd, STARTED_IN].flatMap((root) => [
     path.join(root, "bin", "helper-lease.mjs"),
+    path.join(root, "dist", "helper-lease.mjs"),
     path.join(root, "..", "..", "bin", "helper-lease.mjs"),
   ]);
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0]!;

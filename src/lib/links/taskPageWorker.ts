@@ -16,8 +16,9 @@ import { sharedLinkState } from "./runtimeState";
 export function taskPageWorkerLaunch(cwd = process.cwd()) {
   const source = path.join(cwd, "src/lib/taskPage.worker.ts");
   const bundled = path.join(cwd, ".next/server/task-page-worker.js");
+  const managed = path.join(cwd, "dist/task-page-worker.mjs");
   if (fs.existsSync(source) && fs.existsSync("/usr/local/bin/bun-container")) return { executable: "/usr/local/bin/bun-container", workerPath: source };
-  return { executable: process.versions.bun ? process.execPath : (process.env.LLV_BUN_EXECUTABLE || "bun"), workerPath: fs.existsSync(bundled) ? bundled : source };
+  return { executable: process.versions.bun ? process.execPath : (process.env.LLV_BUN_EXECUTABLE || "bun"), workerPath: fs.existsSync(bundled) ? bundled : fs.existsSync(managed) ? managed : source };
 }
 export type TaskPageWorkerRuntime = { cwd?: string; env?: Partial<NodeJS.ProcessEnv>; launch?: ReturnType<typeof taskPageWorkerLaunch>; timeoutMs?: number; onPhase?: (phase: "compile" | "match") => void };
 type WorkResult = PageBuildResult | PrivacyResult;
