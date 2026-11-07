@@ -1,0 +1,68 @@
+# Local hooks mirror the publication gate
+
+Run `git config core.hooksPath .githooks` once per clone. Worktrees inherit
+that config and run the hooks from their own checkout. Pre-commit runs staged
+whitespace, privacy with the committed fingerprints, and eslint. Pre-push checks
+commit publication, types, changed-file lint, touched tests, and scoped Linux,
+pinned Bun runtime, native Codex and supply-chain gates. Tests and builds use
+isolated state roots; heavy commands go through `scripts/gate-slot.sh`.
+Touched tests run the branch first, up to eight explicit head files at once, each
+with fresh state, HOME and TMPDIR under the OS temp root. Only files failing on
+the branch are sampled on the merge base with `origin/main`, filtered to the
+failing assertions; runner errors require the full file. A green branch needs
+no baseline checkout. Only complete baseline assertion samples with two matching
+fresh observations are cached for 24 hours; diagnostics and confirmation rounds
+always run fresh. Only new failures block;
+output retains pre-existing failures, describe ancestry, test names and
+between-tests errors. An incomplete baseline for a red branch blocks unless
+both sides are broken the same way, which lists as pre-existing.
+Samples report elapsed time. Budgets are five minutes per file and fifteen
+minutes per baseline/head test run. Privacy and isolated checks run concurrently
+and use the same publication budget as the pipeline's publisher: changes to
+the pipeline engine source/test family, `git.ts` or `parkedPublication.test.ts`
+get 25 minutes for the push, including one minute for the pack; other changes
+retain 15 minutes. An explicit caller deadline remains authoritative. The
+shared rule is `src/lib/pipelines/gateBudget.ts`. Both must pass; a refusal or
+timeout stops the peer and waits for owned process cleanup. Privacy retains its
+refusal text and exit behaviour. Pre-push takes one admission for independent types/lint,
+test, runtime and native lanes. Pre-commit lint on up to 40 files needs no
+admission. Privacy, types and ESLint retain their own checks.
+A push with no changed file against the merge base runs privacy with
+`--check-commits` and nothing else; a prose-only push (`.md`, `.mdx`, `.txt`)
+skips types; scoped Linux tests are compared against the merge base like touched
+tests. A pipeline's publication runs this hook without the Viewer's own
+settings (`pipelinePublicationHookEnv`): on 2026-10-04 the Viewer's `LLV_LANG`
+reached a CLI test through the hook and parked five lanes that had changed
+nothing. A publication stopped only by an execution deadline retries after 1,
+5 and 15 minutes, then parks after those three retries with the cause on its
+first line. CPU admission waits do not spend the check budget, including the
+handoff into the admitted hook process. A named failing assertion, another
+failed check or failed cleanup keeps the refusal decisive. A refused
+publication of an unchanged head retries
+after 1, 5 and 15 minutes, then parks with the cause on its first line. A push
+interrupted by a signal or a stopped Viewer before it reached the remote is
+counted the same way, whatever the stage changed. A refusal of a
+head that changes files, or of commits privacy refused, gets one repair turn
+from the producer that wrote them; its park keeps the cause on the first line.
+`LLV_SKIP_HOOKS=1` is the escape hatch for a false positive. Pre-push warns if
+the branch is behind `origin/main`. Missing local media tools defer named media
+files to the required CI OCR gate. See CONTRIBUTING.md for slot settings.
+
+## Heavy commands may run on the gate runner
+
+When `~/.config/delegatus/gate-runner.json` exists under the account's passwd
+home (`{"ssh": "<alias>"}`), a top-level `scripts/gate-slot.sh` call from a git
+work tree or a review export with its `export.json` runs on that SSH host
+instead of here (`docs/design/remote-gate-runner.md`, `scripts/gate-runner/`):
+the hook's admitted checks, `bun test`, `bunx tsc`, `local-gate-tests.ts`,
+`eslint-changes.ts` and the three browser test drivers. Privacy, fetch, push,
+pre-commit, builds, the board geometry capture and everything else stay here. The client ships the exact
+working tree as a git bundle after the tree's own privacy scan, and the runner
+starts nothing unless it reproduces the same tree id. Its lines start with
+`gate-runner:`. `running here: <reason>` means the command ran on this machine
+as before; a run that started there and lost its end record exits 75 with
+`gate-runner: no verdict: …`, which the publication retries, and gates then
+stay here for 30 minutes. `LLV_GATE_RUNNER=off` keeps one command here, and a
+campaign that measures this machine's gates must set it; `isolatedEnvironment`
+sets it for every isolated check. Decisions are logged to
+`~/.cache/delegatus-gate/runner-decisions.log` under the passwd home.
