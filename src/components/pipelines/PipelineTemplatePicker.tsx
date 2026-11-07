@@ -20,6 +20,7 @@ import {
   type PipelineTemplate,
 } from "./pipelineModel";
 import { Z } from "@/components/layers";
+import { loadCustomTemplates, deleteCustomTemplate, type CustomTemplate } from "@/fork/pipelines/customTemplates";
 
 /* A paste resolves at once; typing waits this long after the last key. */
 const LINK_SETTLE_MS = 350;
@@ -193,7 +194,9 @@ export function PipelineTemplatePicker({
     return () => { dialog.close(); if (opener?.isConnected) opener.focus(); };
   }, []);
   useModalLayer({ containerRef: panel, onClose: () => { if (!creating) onClose(); }, manageFocus: false });
-  const templates = PIPELINE_TEMPLATES.filter((template) => template.id !== "blank");
+  const builtInTemplates = PIPELINE_TEMPLATES.filter((template) => template.id !== "blank");
+  const [customTemplates, setCustomTemplates] = useState(() => loadCustomTemplates());
+  const removeCustom = (id: string) => { deleteCustomTemplate(id); setCustomTemplates(loadCustomTemplates()); };
   const blockedPath = state.phase === "blocked" ? (state.path || shownRepoDir).trim() : "";
   const blockedMessage = state.phase === "blocked"
     ? state.error ?? (blockedPath
@@ -311,7 +314,43 @@ export function PipelineTemplatePicker({
             attachFailure={state.phase === "attach-failed" ? { link: state.source.attachLink ?? "", error: state.error, retrying: state.retrying, onRetry: () => void retryAttach(), onOpen: () => onCreated(state.pipeline) } : null}
           />
           <div className="flex flex-col gap-1">
-            {templates.map((template) => (
+            {customTemplates.length > 0 && (
+              <>
+                <div className="mt-1 text-caption font-semibold uppercase tracking-wide text-muted">{t("fork.pipelines.customSection")}</div>
+                {customTemplates.map((ct) => (
+                  <div key={ct.id} className="group flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={!ready}
+                      onClick={() => void create({ id: ct.id, labelKey: "fork.pipelines.customSection" as any, stages: ct.stages })}
+                      className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 rounded-control px-3 py-2 text-left hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+                    >
+                      <span className="text-body font-semibold text-primary">{ct.name}</span>
+                      <span className="flex flex-wrap items-center gap-1" aria-hidden>
+                        {ct.stages.map((stage, index) => (
+                          <span key={index} className="flex items-center gap-1">
+                            {index ? <span className="text-label font-bold text-strong">→</span> : null}
+                            <span className="rounded-full bg-sunken px-2 py-0.5 text-caption font-semibold text-secondary">
+                              {stage.roleId || t("pipelineTemplates.noRole")}
+                            </span>
+                          </span>
+                        ))}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeCustom(ct.id)}
+                      aria-label={t("fork.pipelines.deleteTemplate")}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted opacity-0 hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 group-hover:opacity-100"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+                <div className="mt-1 text-caption font-semibold uppercase tracking-wide text-muted">{t("fork.pipelines.builtInSection")}</div>
+              </>
+            )}
+            {builtInTemplates.map((template) => (
               <button
                 key={template.id}
                 type="button"

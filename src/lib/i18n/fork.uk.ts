@@ -104,4 +104,10 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.addresses.linkCopied": "Посилання скопійовано",
   "fork.addresses.linkNotCopied": "Не вдалося скопіювати посилання",
   "fork.agents.closeFinished": "Закрити завершені",
+  "fork.pipelines.customSection": "Власні",
+  "fork.pipelines.builtInSection": "Вбудовані",
+  "fork.pipelines.deleteTemplate": "Видалити шаблон",
+  "fork.pipelines.saveAsTemplate": "Зберегти як шаблон",
+  "fork.pipelines.templateName": "Назва шаблону",
+  "fork.pipelines.templateSaved": "Шаблон збережено",
 };

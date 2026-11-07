@@ -104,4 +104,10 @@ export const forkEn = {
   "fork.addresses.linkCopied": "Link copied",
   "fork.addresses.linkNotCopied": "The link could not be copied",
   "fork.agents.closeFinished": "Close finished",
+  "fork.pipelines.customSection": "Custom",
+  "fork.pipelines.builtInSection": "Built-in",
+  "fork.pipelines.deleteTemplate": "Delete template",
+  "fork.pipelines.saveAsTemplate": "Save as template",
+  "fork.pipelines.templateName": "Template name",
+  "fork.pipelines.templateSaved": "Template saved",
 } satisfies Dictionary;
