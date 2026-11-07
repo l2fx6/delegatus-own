@@ -2,6 +2,9 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setReportTelegram } from "@/lib/projects/settings";
+import { telegramRound } from "@/lib/prototypeReview/telegram.fixture";
+import { renderPrototypeTelegram } from "@/lib/prototypeReview/telegramPost";
 import { inspect } from "node:util";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "telegram-multi-bot-"));
@@ -494,4 +497,34 @@ test("an ambiguous second bot keeps the first bot's refusal in the answer", asyn
   expect(error.extra.refusals).toMatchObject([{bot:{name:names[0]},code:"forbidden"}]);
   expect([count(0),count(1)]).toEqual([1,1]);
   expect(store.sendRow("text:conversation_writer","fallback-uncertain")?.state).toBe("pending");
+});
+
+
+test.each([false, true])("decision forms use the report assigned bot and topic (mapped %s), with no polls or private lookup", async mapped => {
+  const project = mapped ? "delegatus-own" : "project-a";
+  setReportTelegram(project, { chat: "reports", name: "Reports", topicId: 12 }, "operator");
+  await service.assignBot(String(group.id), usernames[1]);
+  fakes[1]!.script("sendRichMessage", sent(501));
+  const input = { project, clientRequestId: "assigned-form", message: renderPrototypeTelegram(telegramRound(), []) };
+  expect(await service.sendOwnerReview(input)).toMatchObject({ sentBy: { name: names[1] }, messageIds: [501] });
+  expect(await service.sendOwnerReview(input)).toMatchObject({ alreadySent: true, messageIds: [501] });
+  expect(fakes[0]!.callsOf("sendRichMessage")).toHaveLength(0);
+  expect(fakes[1]!.callsOf("sendRichMessage")).toHaveLength(1);
+  expect(fakes[1]!.callsOf("sendRichMessage")[0]!.params).toMatchObject({ chat_id: group.id, message_thread_id: mapped ? 2 : 12 });
+  for (const fake of fakes) expect(fake.callsOf("sendPoll")).toHaveLength(0);
+  expect(store.sendRow("prototype-review", "assigned-form")?.botId).toBe(ids[1]);
+});
+
+test.each(["topic", "log-only", "permission"])("a %s change during bot selection fences the form before emission", async change => {
+  setReportTelegram("project-a", { chat: "reports", name: "Reports", topicId: 12 }, "operator");
+  await service.assignBot(String(group.id), usernames[1]);
+  clock += 7 * 3600_000;
+  fakes[1]!.handlers.getChatMember = () => {
+    if (change === "permission") service.setChat(String(group.id), "reports", false);
+    else setReportTelegram("project-a", change === "log-only" ? null : { chat: "reports", name: "Reports", topicId: 13 }, "operator");
+    return ok({ status: "administrator" });
+  };
+  await expect(service.sendOwnerReview({ project: "project-a", clientRequestId: `changed-form-${change}`,
+    message: renderPrototypeTelegram(telegramRound(), []) })).rejects.toMatchObject({ code: "chat_not_allowed" });
+  for (const fake of fakes) expect(fake.callsOf("sendRichMessage")).toHaveLength(0);
 });
