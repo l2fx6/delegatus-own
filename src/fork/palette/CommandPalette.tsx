@@ -24,6 +24,7 @@ import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 import { openOperatorDecisions } from "@/components/decisions/decisionSurface";
 import { kanbanSeatChoice, seatCollapsed, setKanbanSeatChoice } from "@/components/kanban/kanbanSeatStore";
 import { focusActive, focusStep, readFocusRecord, writeFocusRecord } from "../layout/focusMode";
+import { useRegistered } from "../registry";
 import { openForkKeysHelp } from "../keys/ForkKeysHost";
 import { oldestDecision } from "../keys/waiting";
 import { useClientNavigate } from "../addresses/clientNav";
@@ -254,11 +255,12 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
   const listId = useId();
   const [query, setQuery] = useState(initial.query);
   const [mode, setMode] = useState<PaletteMode>(initial.mode);
+  const registeredPages = useRegistered(palettePages);
   /* A page a fork module registered keeps its state in its own store, which lives while the page is open. */
   const page = useMemo(() => {
     const id = pageIdOf(mode);
-    return id === null ? undefined : findPalettePage(id);
-  }, [mode]);
+    return id === null ? undefined : registeredPages.find((candidate) => candidate.id === id);
+  }, [mode, registeredPages]);
   useEffect(() => page?.enter(), [page]);
   const subscribePage = useCallback((listener: () => void) => (page ? page.subscribe(listener) : () => {}), [page]);
   const pageSnapshot = useCallback(() => (page ? page.getSnapshot() : null), [page]);
@@ -280,9 +282,9 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
       tasks: props.tasks, files: props.files, needsYou: props.needsYou, now: props.now, locale, railHidden: props.railHidden, panelOpen: props.panelOpen,
       focusActive: focusActive(readFocusRecord(), { railHidden: props.railHidden, panelOpen: props.panelOpen }, kanbanSeatChoice),
       board: board ? { project: board.project, newTask: Boolean(board.newTask), newAgent: Boolean(board.newAgent), toggleSeat: Boolean(board.toggleSeat) } : null,
-      pages: pageEntries(palettePages.list(), t),
+      pages: pageEntries(registeredPages, t),
     };
-  }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen, t]);
+  }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen, registeredPages, t]);
 
   const pageView = useMemo<PageView | null>(() => (page ? page.render(pageState, { t, nowMs: props.now * 1000 }) : null), [page, pageState, t, props.now]);
   const all = useMemo(

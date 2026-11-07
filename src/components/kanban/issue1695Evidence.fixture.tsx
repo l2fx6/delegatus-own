@@ -1,3 +1,6 @@
+import { RailHeaderWidgets } from "@/fork/slots/railHeader";
+import { HeaderMenuPanel } from "@/components/headerMenu/HeaderMenu";
+import { TaskToastHost, pushTaskToast } from "@/components/tasks/taskToast";
 import { AccountsPanel } from "@/components/AccountsPanel";
 import { useEngineAccounts } from "@/hooks/useEngineAccounts";
 import type { Flow as ArchivedReview } from "@/lib/reviewHistory/types";
@@ -4189,6 +4192,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (["stale-working", "finished-work", "task-summary", "board-timeline"].includes(new URLSearchParams(location.search).get("scenario") ?? "")
     && ["/api/files", "/api/tasks"].includes(url.pathname)) return serverFetch(input, init);
 
+  if (SCENARIO === "buildstation" && url.hostname === "raccoons-builds.fly.dev") return serverFetch("/api/buildstation-fixture" + url.pathname);
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
   /* The lane review case answers these from the driver's own server, through
@@ -5575,7 +5579,16 @@ function SpendCreditsScene() {
   </main>;
 }
 
-createRoot(document.getElementById("root")!).render(SCENARIO === "spend-credits" ? <SpendCreditsScene /> : SCENARIO === "retired-review" && new URLSearchParams(location.search).has("surface") ? <RetiredReviewScene /> : SCENARIO === "workspaces-team" ? <TeamPage initialTab={WORKSPACE_PARAMS.has("members") ? "members" : "workspaces"} initialCreate={WORKSPACE_PARAMS.has("create")} />
+function BuildStationScene() {
+  return <div className="min-h-screen bg-canvas p-4 text-primary">
+    <header className="flex items-center gap-2">Delegatus<RailHeaderWidgets /></header>
+    <button data-buildstation-toast="" onClick={() => pushTaskToast("ok", "BuildStation")}>Toast</button>
+    <div className="mt-4 max-w-[360px]"><HeaderMenuPanel project={null} onClose={() => {}} /></div>
+    <TaskToastHost />
+  </div>;
+}
+
+createRoot(document.getElementById("root")!).render(SCENARIO === "buildstation" ? <BuildStationScene /> : SCENARIO === "spend-credits" ? <SpendCreditsScene /> : SCENARIO === "retired-review" && new URLSearchParams(location.search).has("surface") ? <RetiredReviewScene /> : SCENARIO === "workspaces-team" ? <TeamPage initialTab={WORKSPACE_PARAMS.has("members") ? "members" : "workspaces"} initialCreate={WORKSPACE_PARAMS.has("create")} />
   : SCENARIO === "workspaces-page" ? <WorkspacePage id={FIXTURE_WORKSPACE_IDS[(WORKSPACE_PARAMS.get("page") ?? "client") as keyof typeof FIXTURE_WORKSPACE_IDS]} />
   /* `attach`: the draft is created and attaching its issue fails, so the picker keeps it with the reason. */
   : PIPELINE_LINK ? <PipelineTemplatePicker repoDir="/project" onCreate={async () => (PIPELINE_LINK === "attach" ? { pipeline: linkDraft, warning: "the pipeline store is busy; retry" } : {})} onCreated={() => {}} onClose={() => {}} />

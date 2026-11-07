@@ -189,15 +189,15 @@ test("the focus row carries \\ in both states and is found by its English and Uk
   expect(paletteItems(input(), tFor("en")).find((item) => item.id === "action:focus")!.label).toBe("Focus mode");
 });
 
-test("the BuildStation action shows only with a key, opens its page, and is found by name and by the word for builds in both languages", () => {
+test("a contributed page action opens its page and is found by name and translated keywords", () => {
   for (const locale of ["en", "uk"] as const) {
-    expect(ids(paletteItems(input({ locale }), tFor(locale)))).not.toContain("action:buildstation");
-    expect(ids(paletteItems(input({ locale, buildStation: false }), tFor(locale)))).not.toContain("action:buildstation");
-    const rows = paletteItems(input({ locale, buildStation: true }), tFor(locale));
-    const row = rows.find((item) => item.id === "action:buildstation")!;
-    expect(row.run).toEqual({ type: "command", id: "buildstation" });
+    expect(ids(paletteItems(input({ locale }), tFor(locale)))).not.toContain("action:page:buildstation");
+    expect(ids(paletteItems(input({ locale, pages: [] }), tFor(locale)))).not.toContain("action:page:buildstation");
+    const rows = paletteItems(input({ locale, pages: [{ id: "buildstation", label: "BuildStation", haystacks: ["BuildStation", translate(locale, "fork.buildstation.builds")] }] }), tFor(locale));
+    const row = rows.find((item) => item.id === "action:page:buildstation")!;
+    expect(row.run).toEqual({ type: "openPage", page: "buildstation" });
     for (const query of ["buildstation", translate(locale, "fork.buildstation.builds")]) {
-      expect(filterItems(rows, query).map((item) => item.id)).toContain("action:buildstation");
+      expect(filterItems(rows, query).map((item) => item.id)).toContain("action:page:buildstation");
     }
   }
 });

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { beforeEach, afterEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -60,9 +60,13 @@ const { openKeys } = await import("@/components/keys/openKeys");
 const { hidePhoneVoice, readPhoneVoice, resetPhoneVoiceForTests, setPhoneVoiceAvailable } = await import("@/components/voiceCompanion/phoneVoiceStore");
 const { setTeamViewForTests } = await import("@/components/team/teamClient");
 
+const { registerBuildStation } = await import("@/fork/buildstation/bootstrap");
+let removeBuildStation: () => void;
+beforeEach(() => { removeBuildStation = registerBuildStation(); });
+
 let root: Root | undefined;
 afterEach(() => {
-  act(() => root?.unmount()); root = undefined;
+  act(() => { root?.unmount(); removeBuildStation(); }); root = undefined;
   document.body.innerHTML = ""; localStorage.clear(); setLocale("en"); resetPhoneVoiceForTests();
   stopPosts.length = 0; stopAnswer = () => Response.json({ started: true, report: "stop-all.log" }, { status: 202 });
   setTeamViewForTests(null);
@@ -465,4 +469,14 @@ test("the fork's rows: the Enter setting ends the Settings page and the shortcut
   await click(host.querySelector("[data-rail-menu-settings]"));
   const page = host.querySelector("[data-header-menu-page='settings']")!;
   expect(page.querySelector("[data-fork-enter-newline]")).not.toBeNull();
+});
+
+test("removing optional contributions removes their settings row and count", async () => {
+  removeBuildStation();
+  const host = await mount(<HeaderMenuPanel project={null} onClose={() => {}} />);
+  const settings = host.querySelector("[data-rail-menu-settings]") as HTMLElement;
+  expect(settings.textContent).toContain("12");
+  await act(async () => { settings.click(); });
+  expect(host.querySelector("[data-fork-buildstation]")).toBeNull();
+  expect(host.querySelector("[data-fork-enter-newline]")).not.toBeNull();
 });

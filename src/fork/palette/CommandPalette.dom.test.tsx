@@ -772,8 +772,12 @@ test("the palette row reads Focus mode, then Leave focus mode, with \\ as its hi
   await act(async () => { setLocale("en"); });
 });
 
+const { registerBuildStation } = await import("../buildstation/bootstrap");
+let unregisterBuildStation = registerBuildStation();
+afterAll(() => unregisterBuildStation());
+
 const BS_KEY = "fork-buildstation-api-key";
-const bsRow = () => dom.document.querySelector('[data-palette-id="action:buildstation"]') as unknown as HTMLElement | null;
+const bsRow = () => dom.document.querySelector('[data-palette-id="action:page:buildstation"]') as unknown as HTMLElement | null;
 const notices = () => [...dom.document.querySelectorAll("[data-palette-notice]")].map((el) => el.textContent ?? "");
 const clickRow = (el: HTMLElement) => act(async () => { el.click(); await new Promise((r) => setTimeout(r, 0)); });
 const key = (name: string) => press(input() as unknown as EventTarget, { key: name });
@@ -807,14 +811,14 @@ test("the BuildStation page walks from the projects into one project's presets a
     await type("buildstation");
     await clickRow(bsRow()!);
     await tick();
-    expect(dom.document.querySelector('[data-palette-mode="buildstation"]')).not.toBeNull();
+    expect(dom.document.querySelector('[data-palette-mode="page:buildstation"]')).not.toBeNull();
     expect(input()!.getAttribute("placeholder")).toBe("Find a BuildStation project…");
     expect(labels()).toEqual(["Sand Fall" + "sand-fall"]);
     expect(buildStationCalls).toEqual(["GET /api/projects"]);
 
     await key("Enter");
     await tick();
-    expect(dom.document.querySelector("[data-palette-project]")?.textContent).toBe("Sand Fall");
+    expect(dom.document.querySelector("[data-palette-chip]")?.textContent).toBe("Sand Fall");
     expect(labels()).toEqual([
       "Trigger build: Nightlyandroid · dev",
       "#2 Runningandroid · dev · 1m ago",
@@ -832,10 +836,10 @@ test("the BuildStation page walks from the projects into one project's presets a
 
     await type("");
     await key("Backspace");
-    expect(dom.document.querySelector("[data-palette-project]")).toBeNull();
+    expect(dom.document.querySelector("[data-palette-chip]")).toBeNull();
     expect(labels()).toEqual(["Sand Fall" + "sand-fall"]);
     await key("Backspace");
-    expect(dom.document.querySelector('[data-palette-mode="buildstation"]')).toBeNull();
+    expect(dom.document.querySelector('[data-palette-mode="page:buildstation"]')).toBeNull();
     expect(labels().length).toBeGreaterThan(5);
   });
 });
@@ -879,4 +883,20 @@ test("a BuildStation answer that fails is said on the page, with the rows it cou
     expect(palette()).not.toBeNull();
     expect(input()!.hasAttribute("aria-activedescendant")).toBe(false);
   });
+});
+
+
+test("an optional page registered after the palette opens appears immediately and is removed on disposal", async () => {
+  unregisterBuildStation();
+  await mount();
+  await withBuildStationKey(async () => {
+    await open();
+    await type("buildstation");
+    expect(bsRow()).toBeNull();
+    await act(async () => { unregisterBuildStation = registerBuildStation(); });
+    expect(bsRow()).not.toBeNull();
+    await act(async () => { unregisterBuildStation(); });
+    expect(bsRow()).toBeNull();
+  });
+  unregisterBuildStation = registerBuildStation();
 });

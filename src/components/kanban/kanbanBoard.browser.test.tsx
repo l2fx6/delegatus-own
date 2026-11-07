@@ -44587,3 +44587,75 @@ describe("fork addresses: task and pipeline links, Back from an agent window, Ac
     } finally { await browser.close(); server.stop(); }
   }, 1_800_000);
 });
+
+
+describe("BuildStation optional contributions", () => {
+  browserTest("badge count, stale data and settings fit in both languages and themes", async () => {
+    const out = path.resolve(".artifacts/buildstation");
+    fs.mkdirSync(out, { recursive: true });
+    let mode: "active" | "zero" | "failed" = "active";
+    const server = await serveEvidenceFixture(out, undefined, {
+      "/api/buildstation-fixture/api/builds": () => mode === "failed"
+        ? Response.json({ error: "Unavailable" }, { status: 503 })
+        : Response.json({ data: mode === "zero" ? [] : [{ id: "build-a", status: "running" }, { id: "build-b", status: "queued" }] }),
+    });
+    const browser = await chromium.launch(LAUNCH);
+    const readings = [];
+    try {
+      for (const width of [1000, 1502]) for (const locale of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+        mode = "active";
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=buildstation`, { width, height: 806 }, theme, locale);
+        try {
+          const badge = page.locator("[data-fork-buildstation-badge]");
+          const changeKey = async (enabled: boolean) => page.evaluate((enabled) => {
+            if (enabled) localStorage.setItem("fork-buildstation-api-key", "fixture");
+            else localStorage.removeItem("fork-buildstation-api-key");
+            window.dispatchEvent(new Event("fork-buildstation-key"));
+          }, enabled);
+          await page.locator("[data-rail-menu-settings]").click();
+          await page.locator("[data-fork-buildstation]").waitFor();
+          expect(await badge.count()).toBe(0);
+          await changeKey(true);
+          await badge.waitFor();
+          await page.reload();
+          await page.locator("[data-rail-menu-settings]").click();
+          await badge.waitFor();
+          expect(await badge.innerText()).toBe("2");
+          mode = "failed";
+          await changeKey(true);
+          await page.locator("[data-fork-buildstation-badge][data-stale]").waitFor();
+          expect(await badge.innerText()).toBe("2");
+          expect(await badge.getAttribute("title")).toContain(translate(locale, "fork.buildstation.activeBuildsStale"));
+          await page.locator("[data-buildstation-toast]").click();
+          await page.locator("[data-task-toasts]").waitFor();
+          const geometry = await page.locator("[data-fork-buildstation]").evaluate(row => {
+            const box = row.getBoundingClientRect();
+            const toast = document.querySelector("[data-task-toasts]")!.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(row);
+            const rects = [...range.getClientRects()];
+            return { scrollHeight: row.scrollHeight, clientHeight: row.clientHeight,
+              first: row.textContent, last: row.textContent,
+              fits: rects.every(r => r.left >= box.left - 1 && r.right <= box.right + 1),
+              overlap: rects.some(r => r.left < toast.right && r.right > toast.left && r.top < toast.bottom && r.bottom > toast.top) };
+          });
+          expect(geometry.fits).toBe(true);
+          expect(geometry.overlap).toBe(false);
+          await page.screenshot({ path: path.join(out, `${width}-${locale}-${theme}.png`) });
+          mode = "zero";
+          await changeKey(true);
+          await badge.waitFor({ state: "detached" });
+          mode = "active";
+          await changeKey(true);
+          await badge.waitFor();
+          await changeKey(false);
+          await badge.waitFor({ state: "detached" });
+          expect(pageErrors).toEqual([]);
+          readings.push({ width, locale, theme, count: 2, stale: true, zeroHidden: true, noKeyHidden: true, ...geometry });
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/fork", { recursive: true });
+      const sources = ["src/fork/buildstation/bootstrap.ts", "src/fork/buildstation/BuildStationBadge.tsx", "src/components/headerMenu/HeaderMenu.tsx", "src/fork/slots/settings.tsx", "src/fork/buildstation/activeBuilds.ts", "src/fork/buildstation/BuildStationRow.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx"];
+      fs.writeFileSync("evidence/fork/buildstation.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx", revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(), command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'BuildStation optional contributions'", sources: Object.fromEntries(sources.map(source => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")])), readings }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 180_000);
+});
