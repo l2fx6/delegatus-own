@@ -48,18 +48,38 @@ export function auditArguments(allowlist: unknown, today = new Date().toISOStrin
 if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
-    const baseIndex = args.indexOf("--base");
-    const base = baseIndex === -1 ? undefined : args[baseIndex + 1];
-    if (!args.includes("--audit-only")) {
-      if (!base || base.startsWith("--")) throw new Error("--base is required for the lockfile check");
-      requireFrozenInstall();
-      requireMatchingLockfile(base);
-    }
-    if (!args.includes("--lockfile-only")) {
-      const auditArgs = auditArguments(JSON.parse(readFileSync("security/audit-allowlist.json", "utf8")));
-      const result = spawnSync("bash", ["scripts/audit-with-retry.sh", "--audit-level=high", ...auditArgs], { stdio: "inherit", env: process.env });
-      if (result.error) throw result.error;
-      process.exitCode = result.status ?? 1;
+    if (args[0] === "--audit-attempt") {
+      const timeout = Number(args[1]);
+      if (!Number.isSafeInteger(timeout) || timeout < 1) throw new Error("Audit attempt needs a positive finite deadline");
+      // Bun is already required by the audit. Its native deadline also works
+      // on macOS, where GNU timeout is not a system executable.
+      const child = Bun.spawn(["bun", "audit", ...args.slice(2)], {
+        stdin: "ignore", stdout: "inherit", stderr: "inherit", timeout, killSignal: "SIGKILL",
+      });
+      let interrupted = 0;
+      const cancel = (status: number) => { interrupted ||= status; child.kill("SIGKILL"); };
+      const interrupt = () => cancel(130), terminate = () => cancel(143);
+      process.on("SIGINT", interrupt); process.on("SIGTERM", terminate);
+      try {
+        const status = await child.exited;
+        process.exitCode = interrupted || status;
+      } finally {
+        process.off("SIGINT", interrupt); process.off("SIGTERM", terminate);
+      }
+    } else {
+      const baseIndex = args.indexOf("--base");
+      const base = baseIndex === -1 ? undefined : args[baseIndex + 1];
+      if (!args.includes("--audit-only")) {
+        if (!base || base.startsWith("--")) throw new Error("--base is required for the lockfile check");
+        requireFrozenInstall();
+        requireMatchingLockfile(base);
+      }
+      if (!args.includes("--lockfile-only")) {
+        const auditArgs = auditArguments(JSON.parse(readFileSync("security/audit-allowlist.json", "utf8")));
+        const result = spawnSync("bash", ["scripts/audit-with-retry.sh", "--audit-level=high", ...auditArgs], { stdio: "inherit", env: process.env });
+        if (result.error) throw result.error;
+        process.exitCode = result.status ?? 1;
+      }
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

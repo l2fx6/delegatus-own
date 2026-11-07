@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Both Ubuntu audit gates use this wrapper. Bun remains the authority for
+# Local and hosted audit gates use this wrapper. Bun remains the authority for
 # --audit-level and --ignore; every argument is forwarded unchanged.
 set -euo pipefail
 
-output="$(mktemp)"
+output="$(mktemp "${TMPDIR:-/tmp}/audit-output.XXXXXX")"
 child=""
 trap 'rm -f "$output"' EXIT
 cancel() {
@@ -19,11 +19,11 @@ trap 'cancel 130' INT
 trap 'cancel 143' TERM
 
 # Bun's observed request timeout is 300s. The outer deadline allows it to
-# report that error, then bounds even an unresponsive child (315s maximum).
-# Three attempts plus 5s/10s backoff take at most 960s.
+# report that error, then kills even an unresponsive child at 310s.
+# Three attempts plus 5s/10s backoff take at most 945s.
 for attempt in 1 2 3; do
   echo "Dependency audit attempt ${attempt}/3" >&2
-  NO_COLOR=1 FORCE_COLOR=0 timeout --foreground --kill-after=5s 310s bun audit "$@" >"$output" 2>&1 &
+  NO_COLOR=1 FORCE_COLOR=0 bun "$(dirname "${BASH_SOURCE[0]}")/supply-chain-check.ts" --audit-attempt 310000 "$@" >"$output" 2>&1 &
   child=$!
   status=0
   wait "$child" || status=$?
@@ -48,8 +48,13 @@ for attempt in 1 2 3; do
   diagnostic="$(sed -E -e $'s/\033\\[[0-9;]*m//g' -e '/^bun audit v[^[:space:]]+.*$/d; /^[[:space:]]*$/d' "$output")"
   # Bun 1.4 reports HTTP failures with the advisory endpoint's URL. Normalize
   # only its complete, single-line diagnostic for the same transient statuses.
-  if [[ "$diagnostic" =~ ^error:\ POST\ https?://[^[:space:]]+/-/npm/v1/security/advisories/bulk\ -\ (408|429|500|502|503|504)$ ]]; then
-    diagnostic="error: audit request failed (status ${BASH_REMATCH[1]})"
+  if [[ "$diagnostic" =~ ^error:\ POST\ https?://[^[:space:]]+/-/npm/v1/security/advisories/bulk\ -\ (408|429|500|502|503|504|Timeout|ConnectionRefused|ConnectionReset|ConnectionClosed|FailedToOpenSocket)$ ]]; then
+    failure="${BASH_REMATCH[1]}"
+    if [[ "$failure" =~ ^[0-9]+$ ]]; then
+      diagnostic="error: audit request failed (status ${failure})"
+    else
+      diagnostic="${failure}: audit request failed"
+    fi
   fi
   case "$diagnostic" in
     'Timeout: audit request failed'|\
@@ -79,7 +84,7 @@ for attempt in 1 2 3; do
       child=""
       ;;
     *)
-      if grep -Eq '^[1-9][0-9]* vulnerabilities \(.*[1-9][0-9]* (high|critical)(,|\))' <<< "$diagnostic"; then
+      if grep -Eq '^[1-9][0-9]* vulnerabilit(y|ies) \(.*[1-9][0-9]* (high|critical)(,|\))' <<< "$diagnostic"; then
         echo 'Dependency audit reported high/critical advisories; security gate remains blocked.' >&2
       else
         echo "Audit failed with an unrecognized error (exit ${status}); security gate remains blocked. No retry." >&2
