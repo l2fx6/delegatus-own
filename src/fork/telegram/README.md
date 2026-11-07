@@ -16,8 +16,11 @@ topics and unmapped topics are consumed without a reply or an owner relay.
 Ordinary messages retain their existing routing. No new poller or webhook is
 registered.
 
-Local updates require the active installation owner's linked Telegram identity,
-an ordinary unedited, unforwarded human message and a forum topic. Relay requests
+Local updates require the active team owner's linked Telegram identity, or the
+existing decision-form paired owner when there is no team owner record. An
+unlinked or revoked team owner never falls back to the pairing. Both paths use
+the numeric Telegram user id, never a username or the first incoming sender.
+Messages must be ordinary unedited, unforwarded human messages in a forum topic. Relay requests
 require the existing verified owner-tier check and the service's validated
 owner-delivery chat and topic. Both resolve the current project report
 destination, including inherited workspace settings and the step-1 topic map:
