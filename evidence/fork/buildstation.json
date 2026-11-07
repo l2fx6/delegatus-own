@@ -1,7 +1,7 @@
 {
   "driver": "src/components/kanban/kanbanBoard.browser.test.tsx",
-  "revision": "61bcc691d+review-fixes",
-  "recordedAt": "2026-11-07T12:33:50.629Z",
+  "revision": "3881fd9c3",
+  "recordedAt": "2026-11-07T12:46:22.963Z",
   "frameDirectory": ".artifacts/buildstation",
   "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'BuildStation optional contributions'",
   "sources": {
@@ -606,7 +606,7 @@
           "fits": true,
           "textFits": true,
           "toastOverlap": false,
-          "toast": "✓BuildStation✓Build #21 started: Nightly✕Could not start Nightly: Unavailable",
+          "toast": "✓Build #21 started: Nightly✕Could not start Nightly: Unavailable",
           "scroll": {
             "scrollHeight": 72,
             "clientHeight": 72,
@@ -2589,7 +2589,7 @@
           "fits": true,
           "textFits": true,
           "toastOverlap": false,
-          "toast": "✓BuildStation✓Збірку #21 запущено: Nightly✕Не вдалося запустити Nightly: Unavailable",
+          "toast": "✓Збірку #21 запущено: Nightly✕Не вдалося запустити Nightly: Unavailable",
           "scroll": {
             "scrollHeight": 72,
             "clientHeight": 72,
