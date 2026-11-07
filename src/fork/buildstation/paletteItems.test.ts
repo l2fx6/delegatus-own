@@ -40,14 +40,14 @@ describe("buildStationItems", () => {
       ["bs:project:p1", "Game", "game-repo"],
       ["bs:project:p2", "Tool", "p2"],
     ]);
-    expect(items[0]!.run).toEqual({ type: "buildstationProject", id: "p1", name: "Game" });
+    expect(items[0]!.run).toEqual({ type: "page", page: "buildstation", payload: { kind: "project", id: "p1", name: "Game" } });
   });
 
   test("shows a project's presets above its builds, each preset carrying what it starts", () => {
     const items = buildStationItems(view(ready([build(7, "running"), build(6, "success")]), ready([preset("s1", "Nightly", "android", "dev")])), en, NOW);
     expect(items.map((item) => item.id)).toEqual(["bs:preset:s1", "bs:build:b7", "bs:build:b6"]);
-    expect(items[0]).toMatchObject({ label: "Trigger build: Nightly", detail: "android · dev", run: { type: "buildstationTrigger", projectId: "p1", presetId: "s1", presetName: "Nightly" } });
-    expect(items[1]).toMatchObject({ label: "#7 Running", detail: "ios · release · 5m ago", run: { type: "buildstationBuild" } });
+    expect(items[0]).toMatchObject({ label: "Trigger build: Nightly", detail: "android · dev", run: { type: "page", page: "buildstation", payload: { kind: "trigger", projectId: "p1", presetId: "s1", presetName: "Nightly" } } });
+    expect(items[1]).toMatchObject({ label: "#7 Running", detail: "ios · release · 5m ago", run: { type: "page", page: "buildstation", payload: { kind: "build" } } });
   });
 
   test("shows a status the client does not know as the server wrote it", () => {

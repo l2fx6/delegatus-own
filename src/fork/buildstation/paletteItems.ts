@@ -100,7 +100,7 @@ function loadNotice(key: string, state: Loadable<unknown[]>, empty: MessageKey |
 }
 
 /** What the list says above its rows: still loading, failed, or nothing there. */
-export function buildStationNotices(view: BuildStationView, t: TFunction): BuildStationNotice[] {
+export function buildStationNotices(view: BuildStationView, t: TFunction): PageNotice[] {
   if (view.level === "projects") return loadNotice("projects", view.projects, "fork.buildstation.noProjects", t);
   return [
     ...loadNotice("presets", view.presets, null, t),
