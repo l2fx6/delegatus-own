@@ -7,7 +7,8 @@ export { TelegramBotError } from "./errors";
 import path from "node:path";
 import { decodeHTML } from "entities";
 import type { TelegramPublishReceipt } from "@/lib/externalRelay/publish";
-import { ownerReviewDestination, publishDurableTelegramMessage, telegramPublicationTarget } from "@/lib/externalRelay/telegramPublication";
+import { publishDurableTelegramMessage, telegramPublicationTarget } from "@/lib/externalRelay/telegramPublication";
+import { effectiveReportTelegram } from "@/lib/projects/settings";
 import type { OwnerDestinationFailure } from "@/lib/externalRelay/ownerDestination";
 
 import { agentRegistry } from "@/lib/agent/registry";
@@ -50,7 +51,7 @@ import { TelegramBotStore, type BotRow, type ChatRow, type TgChat, type TgUpdate
 import { admitReportReplies, drainReportReplies, productionReportReplyPorts, type ReportReplyPorts } from "./reportReplies";
 import { outboundPostingAllowed, recordOutbound, outboundState, type OutboundMessage, type PublicationTarget } from "./outbound";
 import { OutboundPublication } from "./outboundPublication";
-import { ReviewPollQueue, type ReviewPollInput } from "./reviewPolls";
+import type { ReviewPollInput } from "./reviewPolls";
 import {
   createBotApiTransport,
   removeBotToken,
@@ -300,9 +301,9 @@ function lookupFailure(result: Extract<BotCallResult, { ok: false }>): TelegramB
 }
 
 export class TelegramBotService {
-  private readonly reviewPolls = new ReviewPollQueue();
-  async waitForReviewPolls(): Promise<void> { await this.reviewPolls.idle(); }
-  hasReviewPollWork(reviewId: string, key: string): boolean { return this.reviewPolls.owns(reviewId, key); }
+  /** Compatibility for recovery of poll schedules written by older releases. */
+  async waitForReviewPolls(): Promise<void> { return; }
+  hasReviewPollWork(_reviewId: string, _key: string): boolean { return false; }
   readonly #sendingTransports = new Map<string, { fingerprint: string; transport: BotTransport }>();
   private selectorCache: BotSelector | null = null;
   private transportCache: BotTransport | null = null;
@@ -1248,47 +1249,38 @@ export class TelegramBotService {
     };
   }
 
-  /** The pairing's confirmed Telegram owner is the only automatic review
-   * recipient. This grants no general agent posting permission to that chat. */
+  /** Forms use the report destination and the ordinary chat/bot permissions.
+   * Text replies are the decision surface; anonymous polls are never attached. */
   async sendOwnerReview(input: {
-    clientRequestId: string; message: TelegramRichMessage;
+    project: string; clientRequestId: string; message: TelegramRichMessage;
     fallbackMarkdown?: string; fallbackPlainText?: string; limitFallback?: TelegramRichMessage;
   }, onUnavailable?: (failure: OwnerDestinationFailure) => void): Promise<TelegramBotSendAnswer | null> {
-    const selected = ownerReviewDestination();
-    if (selected.reason) {
-      // Capture the refusing selection. Reading again after the caller awaits
-      // this result could describe a replacement destination instead.
-      onUnavailable?.(selected);
+    // Match the bridge report's optional topic mapping in checkout and release.
+    const modulePath = ["dist/telegram/index.mjs", "src/fork/telegram/index.ts"]
+      .map(relative => path.join(process.cwd(), relative)).find(candidate => fs.existsSync(candidate));
+    const media = modulePath ? await import(/* webpackIgnore: true */ modulePath).catch(() => null) : null;
+    const destination = () => {
+      const configured = effectiveReportTelegram(input.project);
+      return media?.prepareDestination(input.project, configured) ?? configured;
+    };
+    const selected = destination();
+    if (!selected) {
+      onUnavailable?.({ reason: "no_target", detail: "no_destination" });
       return null;
     }
     const store = this.connectedStore();
-    const transport = this.transport();
-    const botId = this.storedBotId();
-    if (!transport) throw new TelegramBotError("bot_not_connected", "no Telegram bot is connected");
-    const found = await transport.call<TgChat>("getChat", { chat_id: Number(selected.chatId) });
-    if (!found.ok) throw lookupFailure(found);
-    if (!found.result || found.result.type !== "private" || String(found.result.id) !== selected.chatId)
-      throw new TelegramBotError("chat_not_allowed", "the paired owner's private chat could not be confirmed");
+    const chat = this.resolveChat(store, selected.chat);
     const authorize = () => {
-      const current = ownerReviewDestination();
-      if (this.storedBotId() !== botId || current.reason || current.relay.id !== selected.relay.id || current.targetId !== selected.targetId
-        || current.chatId !== selected.chatId || current.relay.credential !== selected.relay.credential)
-        throw new TelegramBotError("chat_not_allowed", "review delivery is paused or its destination changed");
+      const current = destination();
+      const live = current && store.resolveChat(current.chat);
+      if (!live || live.chatId !== chat.chatId || current?.chat !== selected.chat
+        || (current?.topicId ?? null) !== (selected.topicId ?? null))
+        throw new TelegramBotError("chat_not_allowed", "review delivery destination changed");
+      const refusal = postRefusal(live);
+      if (refusal) throw new TelegramBotError(refusal.code, refusal.reason);
     };
     authorize();
-    store.recordLookedUpChat(found.result, null, this.deps.now());
-    const result = await this.sendRich({ ...input, chat: selected.chatId }, { authorize, chat: store.chat(selected.chatId)! });
-    if (input.message.review && result.messageIds[0]) {
-      // Optional polls cannot prevent reconciliation of the form's receipt.
-      // Resolve their custody before enqueueing any new Telegram work.
-      try {
-        const pollPublication = this.publicationMetadata(botId, "poll", `review:${input.clientRequestId}`);
-        this.reviewPolls.enqueue({ review: input.message.review,
-          key: input.clientRequestId, chatId: result.chatId, messageId: result.messageIds[0], transport, authorize,
-          publish: (message, text) => this.publishConfirmed(botId, message, result.chatId, null, text, { ...pollPublication, replyToMessageId: result.messageIds[0]! }) });
-      } catch { console.warn("Telegram review polls unavailable", "publication_unavailable"); }
-    }
-    return result;
+    return this.sendRich({ ...input, chat: selected.chat, topicId: selected.topicId }, { authorize, chat });
   }
 
   /** One prototype message under a durable claim; ambiguous sends retain it. */

@@ -1,5 +1,14 @@
 # Prototype reviews in Telegram through Celestia
 
+Implementation update, 2026-11-07: forms follow the project's bridge-report
+chat, topic mapping and assigned bot, including workspace defaults and the
+chat posting allowlist. There is no automatic private-owner destination.
+New forms attach no polls. The prompt asks the owner to send the clone a text
+reply containing the round reference and answer; copy buttons include that
+reference. The authenticated relay records it through the existing decision
+writer. Historical poll schedules remain readable and recoverable without
+sending another poll. The implementation notes below describe older releases.
+
 Implementation update, 2026-10-15: decision forms now add advisory native polls
 below the media post. The authenticated owner's text reply decides. The relay
 receives each outgoing poll's reference and numbered options, so a direct reply

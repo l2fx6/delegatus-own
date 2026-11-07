@@ -3,8 +3,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
+import { setReportTelegram } from "@/lib/projects/settings";
 import { updateRelayStore } from "@/lib/externalRelay/store";
-import { destinationRelay, destinationTarget } from "@/lib/externalRelay/ownerDestination.fixture";
+import { destinationRelay } from "@/lib/externalRelay/ownerDestination.fixture";
 import * as bot from "@/lib/telegram/bot/service";
 import { TelegramBotStore } from "@/lib/telegram/bot/store";
 import { FakeBotTransport, fakeBotToken, ok, refused, unreachable } from "@/lib/telegram/bot/fakeTransport";
@@ -44,6 +45,7 @@ async function connected(publicationTarget?: bot.TelegramBotDependencies["public
   transport.script("getUpdates", ok([{ update_id: 1, message: { message_id: 1, date: 1, text: "Fixture", chat: { id: -42, type: "group", title: "Reports" } } }]));
   await service.pollOnce(new AbortController().signal);
   service.setChat("-42", "reports", true);
+  setReportTelegram("project-a", { chat: "reports", name: "Reports", topicId: 7 }, "operator");
   const factory = spyOn(bot, "telegramBotService").mockReturnValue(service);
   restores.push(() => factory.mockRestore());
   return { service, transport, store };
@@ -61,24 +63,16 @@ describe("pipeline and seat Telegram destinations", () => {
   const request = (body: unknown) => new NextRequest("http://localhost/api/prototype-reviews", {
     method: "POST", headers: { host: "localhost" }, body: JSON.stringify(body) });
   const form = (key: string) => ({ clientRequestId: key, title: "Review", questions: telegramRound().questions });
-  const pairing = () => destinationRelay([
-    { ...destinationTarget("hosted"), answered_by: "service" },
-    destinationTarget("owner", true),
-    { ...destinationTarget("unconfigured"), answered_by: "service", engine: null, model: null },
-  ]);
   beforeEach(() => {
     setSystemTime(new Date("2026-10-20T11:00:00Z"));
     saveTasks([telegramTask([])]);
     clearSeatRoundsForTests();
-    updateRelayStore(s => ({ ...s, relays: [pairing()] }));
   });
   afterEach(() => { setSystemTime(); });
   async function sender() {
     const fixture = await connected();
-    fixture.transport.handlers.getChat = () => ok({ id: 41, type: "private", first_name: "Owner" });
     let messageId = 10;
     fixture.transport.handlers.sendRichMessage = () => ok({ message_id: messageId++, date: 1 });
-    fixture.transport.handlers.sendPoll = () => ok({ message_id: messageId++, date: 1 });
     return fixture;
   }
   async function publish(world: PrototypeWorld, input: ReturnType<typeof form> & Record<string, unknown>) {
@@ -87,76 +81,37 @@ describe("pipeline and seat Telegram destinations", () => {
     const { taskId, reviewId } = await response.json();
     return findPrototypeRound(taskId, reviewId)!;
   }
-  test("a stage carousel and seat forms with and without a task reach the same owner", async () => {
-    const { service, transport } = await sender();
-    const root = await fs.mkdtemp(path.join(process.env.HOME!, "stage-review-")); roots.push(root);
-    const image = path.join(root, "frame.png");
-    await sharp({ create: { width: 40, height: 40, channels: 3, background: "white" } }).png().toFile(image);
-    const round = await publish(stage, { ...form("stage-carousel"), variants: [{ number: 1, name: "Compact",
-      description: "Keeps controls together.", frames: [{ path: image, caption: "Layout" }] }] });
+  test("stage and seat forms with and without a task use the project report topic without polls", async () => {
+    const { transport } = await sender();
+    // A paired private owner must not override the project destination.
+    updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
+    const round = await publish(stage, form("stage-form"));
     expect(round.source).toEqual({ conversationId: "conversation_stage", pipelineId: "prototype-lane", stageId: "publish", attempt: 1 });
     expect(round.telegramPost?.state).toBe("sent");
     expect((await publish(seat, form("seat-form"))).telegramPost?.state).toBe("sent");
     expect((await publish(seat, { ...form("seat-task-form"), taskId: "task-prototype" })).telegramPost?.state).toBe("sent");
-    await service.waitForReviewPolls();
-    expect(transport.callsOf("sendRichMessage").map(call => call.params.chat_id)).toEqual([41, 41, 41]);
-    expect((transport.callsOf("sendRichMessage")[0]!.params.rich_message as { media: unknown[] }).media).toHaveLength(1);
+    expect(transport.callsOf("sendRichMessage").map(call => [call.params.chat_id, call.params.message_thread_id]))
+      .toEqual([[-42, 7], [-42, 7], [-42, 7]]);
+    expect(transport.callsOf("sendPoll")).toHaveLength(0);
+    expect(transport.callsOf("getChat")).toHaveLength(0);
   });
-  test("stage and seat resend a stage review after its target returns, with replay sending once", async () => {
-    const { service, transport } = await sender();
-    updateRelayStore(s => ({ ...s, relays: [destinationRelay([])] }));
+  test("log-only never falls back to private chat, and a resend uses restored project settings", async () => {
+    const { transport } = await sender();
+    updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
+    setReportTelegram("project-a", null, "operator");
     const round = await publish(stage, form("initially-no-target"));
-    expect(round.telegramPost).toMatchObject({ state: "failed", reason: "no_target" });
-    updateRelayStore(s => ({ ...s, relays: [pairing()] }));
-    for (const [caller, world] of [["stage", stage], ["seat", seat]] as const) {
-      const body = { reviewId: round.id, clientRequestId: `resend-${caller}` };
-      for (let replay = 0; replay < 2; replay++) {
-        const response = await resendTelegramPOST(request(body), world);
-        expect(response.status).toBe(200);
-        expect((await response.json()).telegramPost).toMatchObject({ state: "sent" });
-      }
-      await service.waitForReviewPolls();
-    }
-    expect(transport.callsOf("sendRichMessage").map(call => call.params.chat_id)).toEqual([41, 41]);
-  });
-  test.each(["no_relay", "paused", "no_target", "not_configured", "invalid_owner"] as const)(
-    "destination configuration %s stays out of wake signals across publications and fresh-key resends", async reason => {
-      const { service, transport } = await sender();
-      const relay = destinationRelay();
-      if (reason === "paused") relay.paused = true;
-      if (reason === "no_target") relay.targets = [];
-      if (reason === "not_configured") relay.targets = [{ ...destinationTarget("unconfigured"), engine: null, model: null }];
-      if (reason === "invalid_owner") relay.owner.id = "0";
-      updateRelayStore(s => ({ ...s, relays: reason === "no_relay" ? [] : [relay] }));
-      const rounds = [
-        await publish(stage, form(`missing-${reason}-stage`)),
-        await publish(seat, form(`missing-${reason}-seat`)),
-        await publish(seat, { ...form(`missing-${reason}-task`), taskId: "task-prototype" }),
-      ];
-      const signals = () => telegramPostSignals("project-a", loadTasks(), loadSeatRounds("project-a"));
-      for (const round of rounds) expect(round.telegramPost).toMatchObject({ state: "failed", reason });
-      expect(signals()).toEqual([]);
-      for (const round of rounds) {
-        for (const [caller, world] of [["stage", stage], ["seat", seat]] as const) {
-          const clientRequestId = `still-missing-${reason}-${caller}`;
-          const response = await resendTelegramPOST(request({ reviewId: round.id, clientRequestId }), world);
-          expect(response.status).toBe(200);
-          expect((await response.json()).telegramPost).toEqual(round.telegramPost);
-          expect(findPrototypeRound(round.taskId, round.id)!.telegramPost).toEqual(round.telegramPost);
-          expect(findPrototypeRound(round.taskId, round.id)!.questions).toEqual(round.questions);
-          expect(signals()).toEqual([]);
-        }
-      }
-      expect(transport.callsOf("getChat")).toHaveLength(0);
-      expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
-      updateRelayStore(s => ({ ...s, relays: [pairing()] }));
-      const response = await resendTelegramPOST(request({ reviewId: rounds[0]!.id, clientRequestId: `still-missing-${reason}-seat` }), seat);
+    expect(round.telegramPost).toMatchObject({ state: "failed", reason: "no_target", destinationDetail: "no_destination" });
+    expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
+    setReportTelegram("project-a", { chat: "reports", name: "Reports", topicId: 9 }, "operator");
+    const body = { reviewId: round.id, clientRequestId: "restored-target" };
+    for (let replay = 0; replay < 2; replay++) {
+      const response = await resendTelegramPOST(request(body), seat);
       expect(response.status).toBe(200);
-      expect((await response.json()).telegramPost.state).toBe("sent");
-      await service.waitForReviewPolls();
-      expect(transport.callsOf("sendRichMessage")).toHaveLength(1);
-      expect(signals()).toEqual([]);
-    });
+      expect((await response.json()).telegramPost).toMatchObject({ state: "sent" });
+    }
+    expect(transport.callsOf("sendRichMessage")).toHaveLength(1);
+    expect(transport.callsOf("sendRichMessage")[0]!.params.message_thread_id).toBe(9);
+  });
   test.each(["forbidden", "send_uncertain", "unavailable", "destination_unavailable", "future_reason", "toString", "constructor", "__proto__", undefined])(
     "delivery failure %s keeps its task and seat wake signals", reason => {
       const taskRound = telegramRound("delivery-task");
@@ -188,60 +143,7 @@ describe("pipeline and seat Telegram destinations", () => {
     expect(transport.callsOf("sendRichMessage")).toHaveLength(2);
     expect(telegramPostSignals("project-a", [], loadSeatRounds("project-a"))).toEqual([]);
   });
-  test("a changed destination refusal updates the stored diagnostic without a wake", async () => {
-    const { transport } = await sender();
-    updateRelayStore(s => ({ ...s, relays: [destinationRelay([])] }));
-    const round = await publish(seat, form("changed-destination-refusal"));
-    expect(round.telegramPost?.destinationDetail).toBe("no_destination");
-    updateRelayStore(s => ({ ...s, relays: [destinationRelay([{ ...destinationTarget("disabled"), enabled: false }])] }));
-    const response = await resendTelegramPOST(request({ reviewId: round.id, clientRequestId: "changed-refusal" }), seat);
-    expect(response.status).toBe(200);
-    expect((await response.json()).telegramPost).toMatchObject({ state: "failed", reason: "no_target",
-      destinationDetail: "destination_disabled", key: `${round.id}:resend:changed-refusal` });
-    expect(findPrototypeRound(null, round.id)!.telegramPost?.destinationDetail).toBe("destination_disabled");
-    expect(telegramPostSignals("project-a", [], loadSeatRounds("project-a"))).toEqual([]);
-    expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
-  });
-  test("genuinely missing, disabled or service-only targets report no_target for both callers and resend", async () => {
-    const { transport } = await sender();
-    const targets = [[], [{ ...destinationTarget("disabled"), enabled: false }],
-      [{ ...destinationTarget("hosted"), answered_by: "service" as const }],
-      [{ ...destinationTarget("disabled-owner"), enabled: false }, { ...destinationTarget("hosted"), answered_by: "service" as const }]];
-    const details = ["no_destination", "destination_disabled", "service_only", "not_answered_by_owner"] as const;
-    for (const [index, absent] of targets.entries()) {
-      updateRelayStore(s => ({ ...s, relays: [destinationRelay(absent)] }));
-      for (const [caller, world] of [["stage", stage], ["seat", seat]] as const) {
-        const round = await publish(world, form(`no-target-${index}-${caller}`));
-        const expected = { state: "failed", reason: "no_target", destinationDetail: details[index] } as const;
-        expect(round.telegramPost).toEqual({ ...expected, key: round.id, at: "2026-10-20T11:00:00.000Z" });
-        const response = await resendTelegramPOST(request({ reviewId: round.id, clientRequestId: `missing-${index}-${caller}` }), seat);
-        expect(response.status).toBe(200);
-        expect((await response.json()).telegramPost).toEqual(round.telegramPost);
-        expect(findPrototypeRound(round.taskId, round.id)!.telegramPost).toMatchObject(expected);
-      }
-    }
-    expect(transport.callsOf("getChat")).toHaveLength(0);
-    expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
-  });
-  test("a refusal records the selection that refused even if the destination returns before recording", async () => {
-    const { service, transport } = await sender();
-    const send = service.sendOwnerReview.bind(service);
-    const refusal = spyOn(service, "sendOwnerReview").mockImplementation(async (...args) => {
-      const result = await send(...args);
-      updateRelayStore(s => ({ ...s, relays: [pairing()] }));
-      return result;
-    });
-    try {
-      updateRelayStore(s => ({ ...s, relays: [destinationRelay([])] }));
-      const round = await publish(stage, form("refusal-snapshot"));
-      expect(round.telegramPost).toMatchObject({ state: "failed", reason: "no_target", destinationDetail: "no_destination" });
-      const response = await resendTelegramPOST(request({ reviewId: round.id, clientRequestId: "recovered-snapshot" }), stage);
-      expect((await response.json()).telegramPost).toMatchObject({ state: "sent" });
-      expect(findPrototypeRound(round.taskId, round.id)!.telegramPost).not.toHaveProperty("destinationDetail");
-      await service.waitForReviewPolls();
-      expect(transport.callsOf("sendRichMessage")).toHaveLength(1);
-    } finally { refusal.mockRestore(); }
-  });
+
 });
 
 test("rich rendering labels slides, recommendations and bounded copy buttons and escapes input", () => {
@@ -344,7 +246,7 @@ test("only definite media errors resend without slides; uncertain sends and malf
   expect(transport.callsOf("sendRichMessage")).toHaveLength(5);
 });
 
-test("publication posts to the paired owner's private chat once and an unpaired install posts nothing", async () => {
+test("publication posts to the project topic once and log-only posts nothing", async () => {
   const { transport } = await connected();
   updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
   transport.handlers.getChat = () => ok({ id: 41, type: "private", first_name: "Owner" });
@@ -357,14 +259,14 @@ test("publication posts to the paired owner's private chat once and an unpaired 
   expect((await publish()).status).toBe(200);
   await Bun.sleep(30);
   expect(transport.callsOf("sendRichMessage")).toHaveLength(1);
-  expect(transport.callsOf("sendRichMessage")[0]!.params.chat_id).toBe(41);
+  expect(transport.callsOf("sendRichMessage")[0]!.params.chat_id).toBe(-42);
   transport.script("sendRichMessage", ok({ message_id: 11, date: 2 }));
   expect((await publish("next-publication")).status).toBe(200);
   for (let n = 0; n < 100 && transport.callsOf("sendRichMessage").length < 2; n++) await Bun.sleep(10);
   expect((await publish("next-publication")).status).toBe(200);
   await Bun.sleep(30);
   expect(transport.callsOf("sendRichMessage")).toHaveLength(2);
-  updateRelayStore(s => ({ ...s, relays: [] }));
+  setReportTelegram("project-a", null, "operator");
   await postPrototypeReviewToTelegram(telegramRound("no-destination"));
   expect(transport.callsOf("sendRichMessage")).toHaveLength(2);
 });
@@ -395,27 +297,16 @@ test("publication sends a schema-valid questionnaire when escaped Markdown excee
   expect(rich.markdown).toContain("type=\"copy_text\"");
 });
 
-test("owner review sends nothing with no target, a paused relay or a changed destination during lookup", async () => {
+test("review refuses a disabled report chat and never creates an owner private chat", async () => {
   const { service, transport, store } = await connected();
-  const input = { clientRequestId: "owner-review", message: renderPrototypeTelegram(telegramRound(), []) };
-  for (const relay of [destinationRelay([]), { ...destinationRelay(), paused: true },
-    destinationRelay([{ ...destinationRelay().targets[0]!, model: null }])]) {
-    updateRelayStore(s => ({ ...s, relays: [relay] }));
-    expect(await service.sendOwnerReview(input)).toBeNull();
-  }
-  expect(transport.callsOf("getChat")).toHaveLength(0);
-  updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
-  transport.handlers.getChat = () => {
-    updateRelayStore(s => ({ ...s, relays: [{ ...destinationRelay(), paused: true }] }));
-    return ok({ id: 41, type: "private", first_name: "Owner" });
-  };
+  const input = { project: "project-a", clientRequestId: "owner-review", message: renderPrototypeTelegram(telegramRound(), []) };
+  setReportTelegram("project-a", null, "operator");
+  expect(await service.sendOwnerReview(input)).toBeNull();
+  setReportTelegram("project-a", { chat: "reports", name: "Reports" }, "operator");
+  service.setChat("-42", "reports", false);
   await expect(service.sendOwnerReview(input)).rejects.toMatchObject({ code: "chat_not_allowed" });
   expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
   expect(store.chat("41")).toBeNull();
-  updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
-  transport.handlers.getChat = () => ok({ id: 77, type: "private" });
-  await expect(service.sendOwnerReview(input)).rejects.toMatchObject({ code: "chat_not_allowed" });
-  expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
 });
 
 test("rich sends follow chat migrations within the same journal claim", async () => {
@@ -438,15 +329,15 @@ test("a failed automatic post is durable and readable, including a missing desti
   expect(readPrototypeReviews(loadTasks()[0]!).rounds[0]).toMatchObject({ telegramPost: { state: "failed", reason: "forbidden" } });
   expect(telegramPostSignals("project-a", loadTasks(), [])).toMatchObject([{ actionable: true, label: expect.stringContaining("forbidden") }]);
   expect(telegramPostSignals("project-b", loadTasks(), [])).toEqual([]);
-  updateRelayStore(s => ({ ...s, relays: [] }));
+  setReportTelegram("project-a", null, "operator");
   const absent = telegramRound("absent-destination"); saveTasks([telegramTask([absent])]);
   await postPrototypeReviewToTelegram(absent);
-  expect(loadTasks()[0]!.prototypeReviews![0]!).toMatchObject({ telegramPost: { state: "failed", reason: "no_relay" } });
+  expect(loadTasks()[0]!.prototypeReviews![0]!).toMatchObject({ telegramPost: { state: "failed", reason: "no_target" } });
 });
 
 test("missing Telegram destinations never wake the seat, including repeated resends", async () => {
   await connected();
-  updateRelayStore(s => ({ ...s, relays: [] }));
+  setReportTelegram("project-a", null, "operator");
   const round = telegramRound("missing-destination-signals");
   saveTasks([telegramTask([round])]);
   await postPrototypeReviewToTelegram(round);
@@ -457,7 +348,7 @@ test("missing Telegram destinations never wake the seat, including repeated rese
       body: JSON.stringify({ taskId: round.taskId, reviewId: round.id, clientRequestId }),
     }));
     expect(response.status).toBe(200);
-    expect((await response.json()).telegramPost).toMatchObject({ state: "failed", reason: "no_relay" });
+    expect((await response.json()).telegramPost).toMatchObject({ state: "failed", reason: "no_target" });
     expect(telegramPostSignals("project-a", loadTasks(), [])).toEqual([]);
   }
 });
@@ -498,7 +389,7 @@ test("a 238-frame nine-variant round survives a definite Telegram size refusal a
   expect(loadTasks()[0]!.prototypeReviews![0]!).toMatchObject({ telegramPost: { state: "sent" } });
 });
 
-test("owner review admits new sends before transport and optional poll metadata cannot fail a confirmed form", async () => {
+test("review admits new sends before transport and replays a confirmed form without polls", async () => {
   let unavailable = true;
   const { service, transport, store } = await connected(() => {
     if (unavailable) throw Error("fixture metadata unavailable");
@@ -507,7 +398,7 @@ test("owner review admits new sends before transport and optional poll metadata 
   updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
   transport.handlers.getChat = () => ok({ id: 41, type: "private" });
   const round = telegramRound("poll-metadata"); saveTasks([telegramTask([round])]);
-  const input = { clientRequestId: round.id, message: renderPrototypeTelegram(round, []) };
+  const input = { project: "project-a", clientRequestId: round.id, message: renderPrototypeTelegram(round, []) };
   await expect(service.sendOwnerReview(input)).rejects.toThrow("fixture metadata unavailable");
   expect(transport.callsOf("sendRichMessage")).toHaveLength(0);
   expect(store.sendRow("prototype-review", round.id)).toMatchObject({ state: "failed", messageIds: [] });
@@ -544,15 +435,15 @@ test.each(["available", "refused"] as const)("a pending post after a lost comple
   mutatePrototypeRound(round.taskId, round.id, held => { held.telegramPost!.state = "pending"; });
   await sweepPrototypeDeliveries();
   expect(loadTasks()[0]!.prototypeReviews![0]!.telegramPost?.state).toBe("sent");
-  expect(await service.sendOwnerReview({ clientRequestId: round.id, message: renderPrototypeTelegram(round, []) }))
+  expect(await service.sendOwnerReview({ project: "project-a", clientRequestId: round.id, message: renderPrototypeTelegram(round, []) }))
     .toMatchObject({ alreadySent: true, messageIds: [21], sentAt: receipt.sentAt });
   await service.waitForReviewPolls();
   expect(transport.callsOf("sendPoll")).toHaveLength(pollCalls);
   expect(store.sendRow("prototype-review", round.id)).toEqual(receipt);
   expect(transport.callsOf("sendRichMessage")).toHaveLength(1);
-  updateRelayStore(s => ({ ...s, relays: [{ ...destinationRelay(), paused: true }] }));
-  expect(await service.sendOwnerReview({ clientRequestId: round.id, message: renderPrototypeTelegram(round, []) })).toBeNull();
-  updateRelayStore(s => ({ ...s, relays: [destinationRelay()] }));
+  setReportTelegram("project-a", null, "operator");
+  expect(await service.sendOwnerReview({ project: "project-a", clientRequestId: round.id, message: renderPrototypeTelegram(round, []) })).toBeNull();
+  setReportTelegram("project-a", { chat: "reports", name: "Reports", topicId: 7 }, "operator");
   unavailable = false;
   const uncertain = telegramRound("uncertain-post"); saveTasks([telegramTask([uncertain])]);
   transport.script("sendRichMessage", unreachable("timed_out"));

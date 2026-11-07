@@ -1,5 +1,13 @@
 # Prototype Telegram destination attribution
 
+Current routing, 2026-11-07: forms use the project's effective report destination
+and optional report-topic mapping. Bot selection and posting permissions are
+the same as report sends. A missing destination records `no_target` with
+`no_destination`; resend resolves current project settings rather than the
+private-owner pairing. New forms have no polls and request an authenticated
+owner text reply with the round reference. The investigation below describes
+the earlier private-owner route.
+
 ## Incident: 2026-10-20
 
 Read-only investigation on 2026-10-20, after merging `origin/main` at

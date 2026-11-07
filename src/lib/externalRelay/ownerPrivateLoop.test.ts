@@ -8,6 +8,7 @@ import { FakeBotTransport, fakeBotToken, ok } from "@/lib/telegram/bot/fakeTrans
 import { renderPrototypeTelegram } from "@/lib/prototypeReview/telegramPost";
 import { prototypeCopyLine } from "@/lib/prototypeReview/telegramAnswer";
 import { telegramRound, telegramTask } from "@/lib/prototypeReview/telegram.fixture";
+import { setReportTelegram } from "@/lib/projects/settings";
 import { loadTasks, saveTasks } from "@/lib/tasks/store";
 import { relayClaimBody } from "./poller";
 import { createTelegramPublisher } from "./telegramPublication";
@@ -66,13 +67,15 @@ test.each([true, false])("owner private loop captures real selection, claim, Tel
   try {
     transport.script("getMe", ok({ id: 123, is_bot: true, first_name: "Fixture" }));
     await service.connect(fakeBotToken()); await service.stopPoller();
-    transport.handlers.getChat = () => ok({ id: 41, type: "private", first_name: "Owner" });
+    store.recordLookedUpChat({ id: 41, type: "private", first_name: "Owner" }, null, new Date("2026-10-11T13:00:00Z"));
+    service.setChat("41", "owner", true);
+    setReportTelegram(round.project, { chat: "owner", name: "Owner" }, "operator");
     transport.script("sendRichMessage", ok({ message_id: 17, date: 1791724800, chat: { id: 41 } }));
     transport.script("sendPoll", ...[18, 19, 20].map(message_id => ok({ message_id, date: 1791724800 })));
     const rich = renderPrototypeTelegram(round, [], "Review layout");
-    await service.sendOwnerReview({ clientRequestId: round.id, message: rich });
+    await service.sendOwnerReview({ project: "project-a", clientRequestId: round.id, message: rich });
     expect(transport.callsOf("sendRichMessage")[0]!.params.chat_id).toBe(41);
-    expect(store.chat("41")!.postAllowed).toBe(false);
+    expect(store.chat("41")!.postAllowed).toBe(true);
     const sentMarkdown = (transport.callsOf("sendRichMessage")[0]!.params.rich_message as { markdown: string }).markdown;
     const copyButton = sentMarkdown.match(/<tg-button type="copy_text"[^>]* text="([^"]*)">Варіант 2<\/tg-button>/);
     expect(copyButton).not.toBeNull();
@@ -83,9 +86,10 @@ test.each([true, false])("owner private loop captures real selection, claim, Tel
     await published;
     expect((wire.publish as { text: string }).text).toBe(rich.plainText!);
     expect((wire.publish as { text: string }).text).not.toContain("<tg-");
-    await service.sendOwnerReview({ clientRequestId: round.id, message: rich });
+    await service.sendOwnerReview({ project: "project-a", clientRequestId: round.id, message: rich });
     await service.waitForReviewPolls();
-    expect(publishes).toBe(4);
+    expect(publishes).toBe(1);
+    expect(transport.callsOf("sendPoll")).toHaveLength(0);
     wire.copied_answer = copied;
     const request: ExternalRelayRequest = requestSchema.parse({ ...sampleRequest, request_id: `owner_private_${ownerTier}`, chat: { key: "private_chat_fixture" },
       answer: { max_chars: 4000, progress: "notes" }, input: { ...sampleRequest.input,
