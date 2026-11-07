@@ -1,4 +1,6 @@
 {
+  "revision": "ae6672d14ffc24d230a22881a46bb143974475a0 + source hashes",
+  "recordedAt": "2026-11-07T18:51:57.262Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'desktop drafts, running and parked'",
   "sources": {
     "src/components/pipelines/PipelineTemplatePicker.tsx": "37d10845b67ece26df780b4db4e543ddc7f8d4cfb061a6e1a8a4e7b9eadd89e8",
@@ -9,13 +11,13 @@
     "src/fork/pipelines/editActivity.ts": "4a0d3b1763573f959decaf9bec7f05c878c7a7eb0d9e450981261326ca0ed71a",
     "src/lib/i18n/fork.en.ts": "ec49004fe2474a4f586b3d75e4557e7fd4a88a5c0111df2c7cb7718e7561e6e1",
     "src/lib/i18n/fork.uk.ts": "256d89c0fb8ac5f0302d8b4819ee1f50b4c55f840da749dd3076148d47ebee11",
-    "src/components/kanban/kanbanBoard.browser.test.tsx": "1e56c2306ad16ee073e665113975a901ad94a8a2e80c71e50aa9afb4ff15cb06",
+    "src/components/kanban/kanbanBoard.browser.test.tsx": "314c7de1ec0100350079ca3b0ac84a7121bc5ca5118a41668c15bef25eb592ce",
     "src/components/kanban/issue1695Evidence.fixture.tsx": "9a6d6a299e0f0bb30cb61dc26a5df97396157452e9c9c80cd0c057949d709bfb",
-    "src/fork/pipelines/StageEditor.tsx": "8c8ddc8ffd7d17de8fef0700f605332c1351f1b4a6056bbeab3986d4e050c0a9",
+    "src/fork/pipelines/StageEditor.tsx": "45c107eae16e80ca52c948e89510208565a8a31c5beeab394c961a1860c855e5",
     "src/fork/pipelines/guardedEdit.ts": "0784409ea2a719d4021df9f6e75984c25cda526aedfbc698d37ef7de89ff36f9",
     "src/components/pipelines/StageEdgeControls.tsx": "84314fc1fa79c0fcd30e604056d12e09e63acf67b6976b4ee1df9ac29ce70e09",
     "src/components/pipelines/DraftStageControls.tsx": "05da50f8595d9c41cb9f0dcdcc43bd68289a59be3e1342d21374751229526db7",
-    "src/components/kanban/StagesSheet.tsx": "1f4cb3cb3f42f8faff5bdc889ad81599c7a4a0413d64e445649c937387e3d235",
+    "src/components/kanban/StagesSheet.tsx": "be6aca6943f1e8d6186d0f122d70ae60c4ed2ddfdbc09d2dac6ec132466360bf",
     "src/components/kanban/KanbanCard.tsx": "c85e2e312d6e053adadc107cd915a6ec69f3b57c24cdc583787fe544f6eb0fa5"
   },
   "frames": [
@@ -149,13 +151,39 @@
     },
     {
       "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 12,
+        "right": 516,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
       "locale": "en",
       "theme": "light",
       "state": "running",
       "screenshot": "560-en-light-running.png",
       "geometry": {
-        "scrollHeight": 937,
-        "clientHeight": 717,
+        "scrollHeight": 905,
+        "clientHeight": 737,
         "labels": [
           {
             "text": "role",
@@ -179,8 +207,83 @@
       "state": "running-bottom",
       "screenshot": "560-en-light-running-bottom.png",
       "geometry": {
-        "scrollTop": 220,
+        "scrollTop": 168,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "560-en-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 926,
+        "clientHeight": 717,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 560,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "560-en-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 209,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
       }
     },
     {
@@ -190,7 +293,7 @@
       "state": "parked-refresh",
       "screenshot": "560-en-light-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 958,
+        "scrollHeight": 926,
         "clientHeight": 717,
         "labels": [
           {
@@ -215,8 +318,21 @@
       "state": "parked-refresh-bottom",
       "screenshot": "560-en-light-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 241,
+        "scrollTop": 209,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
       }
     },
     {
@@ -349,13 +465,39 @@
     },
     {
       "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 12,
+        "right": 516,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
       "locale": "en",
       "theme": "dark",
       "state": "running",
       "screenshot": "560-en-dark-running.png",
       "geometry": {
-        "scrollHeight": 937,
-        "clientHeight": 717,
+        "scrollHeight": 905,
+        "clientHeight": 737,
         "labels": [
           {
             "text": "role",
@@ -379,8 +521,83 @@
       "state": "running-bottom",
       "screenshot": "560-en-dark-running-bottom.png",
       "geometry": {
-        "scrollTop": 220,
+        "scrollTop": 168,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "560-en-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 926,
+        "clientHeight": 717,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 560,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "560-en-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 209,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
       }
     },
     {
@@ -390,7 +607,7 @@
       "state": "parked-refresh",
       "screenshot": "560-en-dark-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 958,
+        "scrollHeight": 926,
         "clientHeight": 717,
         "labels": [
           {
@@ -415,8 +632,21 @@
       "state": "parked-refresh-bottom",
       "screenshot": "560-en-dark-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 241,
+        "scrollTop": 209,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
       }
     },
     {
@@ -549,13 +779,39 @@
     },
     {
       "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 12,
+        "right": 516,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
       "locale": "uk",
       "theme": "light",
       "state": "running",
       "screenshot": "560-uk-light-running.png",
       "geometry": {
-        "scrollHeight": 937,
-        "clientHeight": 717,
+        "scrollHeight": 905,
+        "clientHeight": 737,
         "labels": [
           {
             "text": "роль",
@@ -579,8 +835,83 @@
       "state": "running-bottom",
       "screenshot": "560-uk-light-running-bottom.png",
       "geometry": {
-        "scrollTop": 220,
+        "scrollTop": 168,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "560-uk-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 926,
+        "clientHeight": 717,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 560,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "560-uk-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 209,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
       }
     },
     {
@@ -590,7 +921,7 @@
       "state": "parked-refresh",
       "screenshot": "560-uk-light-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 958,
+        "scrollHeight": 926,
         "clientHeight": 717,
         "labels": [
           {
@@ -615,8 +946,21 @@
       "state": "parked-refresh-bottom",
       "screenshot": "560-uk-light-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 241,
+        "scrollTop": 209,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
       }
     },
     {
@@ -749,13 +1093,39 @@
     },
     {
       "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 12,
+        "right": 516,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
       "locale": "uk",
       "theme": "dark",
       "state": "running",
       "screenshot": "560-uk-dark-running.png",
       "geometry": {
-        "scrollHeight": 937,
-        "clientHeight": 717,
+        "scrollHeight": 905,
+        "clientHeight": 737,
         "labels": [
           {
             "text": "роль",
@@ -779,8 +1149,83 @@
       "state": "running-bottom",
       "screenshot": "560-uk-dark-running-bottom.png",
       "geometry": {
-        "scrollTop": 220,
+        "scrollTop": 168,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "560-uk-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 926,
+        "clientHeight": 717,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 560,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "560-uk-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 209,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
       }
     },
     {
@@ -790,7 +1235,7 @@
       "state": "parked-refresh",
       "screenshot": "560-uk-dark-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 958,
+        "scrollHeight": 926,
         "clientHeight": 717,
         "labels": [
           {
@@ -815,8 +1260,4661 @@
       "state": "parked-refresh-bottom",
       "screenshot": "560-uk-dark-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 241,
+        "scrollTop": 209,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 560,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 10,
+        "right": 514,
+        "stripLeft": 0,
+        "stripRight": 560
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "700-en-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "700-en-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "700-en-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 845,
+        "clientHeight": 389,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "700-en-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 456,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "700-en-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 361,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "700-en-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 638,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "700-en-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 371,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "700-en-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 522,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "700-en-light-running.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 330,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "700-en-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 563,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "700-en-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 365,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "700-en-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 549,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "700-en-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 375,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "700-en-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 539,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "700-en-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "700-en-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "700-en-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 845,
+        "clientHeight": 389,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "700-en-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 456,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "700-en-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 361,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "700-en-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 638,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "700-en-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 371,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "700-en-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 522,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "700-en-dark-running.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 330,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "700-en-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 563,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "700-en-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 365,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "700-en-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 549,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "700-en-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 375,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "700-en-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 539,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "700-uk-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "700-uk-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "700-uk-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 845,
+        "clientHeight": 389,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "700-uk-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 456,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "700-uk-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 1015,
+        "clientHeight": 361,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "700-uk-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 654,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "700-uk-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 371,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "700-uk-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 522,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "700-uk-light-running.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 330,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "700-uk-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 563,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "700-uk-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 365,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "700-uk-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 549,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "700-uk-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 375,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "700-uk-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 539,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "700-uk-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "700-uk-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "700-uk-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 845,
+        "clientHeight": 389,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "700-uk-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 456,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "700-uk-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 1015,
+        "clientHeight": 361,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "700-uk-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 654,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "700-uk-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 371,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "700-uk-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 522,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "700-uk-dark-running.png",
+      "geometry": {
+        "scrollHeight": 893,
+        "clientHeight": 330,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "700-uk-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 563,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "700-uk-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 365,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "700-uk-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 549,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "700-uk-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 914,
+        "clientHeight": 375,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "700-uk-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 539,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 700,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 687
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "1000-en-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "1000-en-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "1000-en-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 289,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "1000-en-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 540,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "1000-en-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 983,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "1000-en-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 722,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "1000-en-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1000-en-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 616,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "1000-en-light-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 264,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "1000-en-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 613,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1000-en-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1000-en-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "1000-en-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1000-en-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "1000-en-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "1000-en-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "1000-en-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 289,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "1000-en-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 540,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "1000-en-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 983,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "1000-en-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 722,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "1000-en-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1000-en-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 616,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "1000-en-dark-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 264,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "1000-en-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 613,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1000-en-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1000-en-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "1000-en-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1000-en-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "1000-uk-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "1000-uk-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "1000-uk-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 289,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "1000-uk-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 540,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "1000-uk-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "1000-uk-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 738,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "1000-uk-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1000-uk-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 616,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "1000-uk-light-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 264,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "1000-uk-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 613,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1000-uk-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1000-uk-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "1000-uk-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1000-uk-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "1000-uk-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "1000-uk-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "1000-uk-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 289,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "1000-uk-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 540,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "1000-uk-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "1000-uk-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 738,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "1000-uk-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 261,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1000-uk-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 616,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "1000-uk-dark-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 264,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "1000-uk-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 613,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1000-uk-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1000-uk-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "1000-uk-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 265,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1000-uk-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 633,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1000,
+      "height": 700,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 987
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "1220-en-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "1220-en-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "1220-en-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 426,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "1220-en-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 403,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "1220-en-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 983,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "1220-en-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 585,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "1220-en-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1220-en-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 479,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "1220-en-light-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 354,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "1220-en-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 523,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1220-en-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1220-en-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "1220-en-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1220-en-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "1220-en-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "1220-en-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "1220-en-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 426,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "1220-en-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 403,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "1220-en-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 983,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "1220-en-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 585,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "1220-en-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1220-en-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 479,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "1220-en-dark-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 354,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "1220-en-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 523,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1220-en-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1220-en-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "1220-en-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1220-en-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "1220-uk-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "1220-uk-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "1220-uk-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 426,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "1220-uk-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 403,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "1220-uk-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "1220-uk-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 601,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "1220-uk-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1220-uk-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 479,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "1220-uk-light-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 354,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "1220-uk-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 523,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1220-uk-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1220-uk-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "1220-uk-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1220-uk-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "1220-uk-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "1220-uk-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "1220-uk-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 426,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "1220-uk-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 403,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "1220-uk-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "1220-uk-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 601,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "1220-uk-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 398,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1220-uk-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 479,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "1220-uk-dark-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 354,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "1220-uk-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 523,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1220-uk-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1220-uk-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "1220-uk-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 402,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1220,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1220-uk-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 496,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1220,
+      "height": 800,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 625,
+        "stripLeft": 13,
+        "stripRight": 1207
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "1440-en-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "1440-en-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "1440-en-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 526,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "1440-en-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 303,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "1440-en-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 983,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "1440-en-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 485,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "1440-en-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1440-en-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 379,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 125.59375,
+        "right": 759.1875,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "1440-en-light-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 444,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "1440-en-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 433,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1440-en-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1440-en-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "1440-en-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1440-en-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "1440-en-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "1440-en-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "1440-en-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 526,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "1440-en-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 303,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "1440-en-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 983,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "This configuration changed elsewhere. Your edits are kept. Reload it or explicitly reapply your changes.",
+            "fits": true
+          },
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "1440-en-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 485,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "1440-en-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1440-en-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 379,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 125.59375,
+        "right": 759.1875,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "1440-en-dark-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 444,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "1440-en-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 433,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1440-en-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1440-en-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "1440-en-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1440-en-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "built-in-draft",
+      "screenshot": "1440-uk-light-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-template",
+      "screenshot": "1440-uk-light-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure",
+      "screenshot": "1440-uk-light-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 526,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "custom-configure-bottom",
+      "screenshot": "1440-uk-light-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 303,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict",
+      "screenshot": "1440-uk-light-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "conflict-bottom",
+      "screenshot": "1440-uk-light-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 501,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add",
+      "screenshot": "1440-uk-light-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1440-uk-light-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 379,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 125.59375,
+        "right": 759.1875,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running",
+      "screenshot": "1440-uk-light-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 444,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-bottom",
+      "screenshot": "1440-uk-light-running-bottom.png",
+      "geometry": {
+        "scrollTop": 433,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1440-uk-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1440-uk-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh",
+      "screenshot": "1440-uk-light-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1440-uk-light-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "built-in-draft",
+      "screenshot": "1440-uk-dark-built-in-draft.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-template",
+      "screenshot": "1440-uk-dark-custom-template.png",
+      "geometry": null
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure",
+      "screenshot": "1440-uk-dark-custom-configure.png",
+      "geometry": {
+        "scrollHeight": 829,
+        "clientHeight": 526,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "custom-configure-bottom",
+      "screenshot": "1440-uk-dark-custom-configure-bottom.png",
+      "geometry": {
+        "scrollTop": 303,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict",
+      "screenshot": "1440-uk-dark-conflict.png",
+      "geometry": {
+        "scrollHeight": 999,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "Конфігурацію змінено в іншому місці. Ваші зміни збережено. Завантажте поточні значення або явно застосуйте свої зміни повторно.",
+            "fits": true
+          },
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "conflict-bottom",
+      "screenshot": "1440-uk-dark-conflict-bottom.png",
+      "geometry": {
+        "scrollTop": 501,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add",
+      "screenshot": "1440-uk-dark-mcp-draft-add.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 498,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "mcp-draft-add-bottom",
+      "screenshot": "1440-uk-dark-mcp-draft-add-bottom.png",
+      "geometry": {
+        "scrollTop": 379,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 125.59375,
+        "right": 759.1875,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running",
+      "screenshot": "1440-uk-dark-running.png",
+      "geometry": {
+        "scrollHeight": 877,
+        "clientHeight": 444,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-bottom",
+      "screenshot": "1440-uk-dark-running-bottom.png",
+      "geometry": {
+        "scrollTop": 433,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1440-uk-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1440-uk-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh",
+      "screenshot": "1440-uk-dark-parked-refresh.png",
+      "geometry": {
+        "scrollHeight": 898,
+        "clientHeight": 502,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-refresh-bottom",
+      "screenshot": "1440-uk-dark-parked-refresh-bottom.png",
+      "geometry": {
+        "scrollTop": 396,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 658.59375,
+        "stripLeft": 13,
+        "stripRight": 1427
       }
     },
     {
@@ -949,13 +6047,39 @@
     },
     {
       "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 132.875,
+        "right": 793.75,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
       "locale": "en",
       "theme": "light",
       "state": "running",
       "screenshot": "1502-en-light-running.png",
       "geometry": {
-        "scrollHeight": 897,
-        "clientHeight": 524,
+        "scrollHeight": 865,
+        "clientHeight": 544,
         "labels": [
           {
             "text": "role",
@@ -979,8 +6103,83 @@
       "state": "running-bottom",
       "screenshot": "1502-en-light-running-bottom.png",
       "geometry": {
-        "scrollTop": 373,
+        "scrollTop": 321,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1502-en-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 886,
+        "clientHeight": 602,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1502-en-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 284,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
       }
     },
     {
@@ -990,7 +6189,7 @@
       "state": "parked-refresh",
       "screenshot": "1502-en-light-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 918,
+        "scrollHeight": 886,
         "clientHeight": 602,
         "labels": [
           {
@@ -1015,8 +6214,21 @@
       "state": "parked-refresh-bottom",
       "screenshot": "1502-en-light-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 316,
+        "scrollTop": 284,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
       }
     },
     {
@@ -1149,13 +6361,39 @@
     },
     {
       "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 132.875,
+        "right": 793.75,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
       "locale": "en",
       "theme": "dark",
       "state": "running",
       "screenshot": "1502-en-dark-running.png",
       "geometry": {
-        "scrollHeight": 897,
-        "clientHeight": 524,
+        "scrollHeight": 865,
+        "clientHeight": 544,
         "labels": [
           {
             "text": "role",
@@ -1179,8 +6417,83 @@
       "state": "running-bottom",
       "screenshot": "1502-en-dark-running-bottom.png",
       "geometry": {
-        "scrollTop": 373,
+        "scrollTop": 321,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1502-en-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 886,
+        "clientHeight": 602,
+        "labels": [
+          {
+            "text": "role",
+            "fits": true
+          },
+          {
+            "text": "On pass, continue to",
+            "fits": true
+          },
+          {
+            "text": "On fail, loop back to",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1502-en-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 284,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
       }
     },
     {
@@ -1190,7 +6503,7 @@
       "state": "parked-refresh",
       "screenshot": "1502-en-dark-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 918,
+        "scrollHeight": 886,
         "clientHeight": 602,
         "labels": [
           {
@@ -1215,8 +6528,21 @@
       "state": "parked-refresh-bottom",
       "screenshot": "1502-en-dark-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 316,
+        "scrollTop": 284,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "en",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
       }
     },
     {
@@ -1349,13 +6675,39 @@
     },
     {
       "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 132.875,
+        "right": 793.75,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
       "locale": "uk",
       "theme": "light",
       "state": "running",
       "screenshot": "1502-uk-light-running.png",
       "geometry": {
-        "scrollHeight": 897,
-        "clientHeight": 524,
+        "scrollHeight": 865,
+        "clientHeight": 544,
         "labels": [
           {
             "text": "роль",
@@ -1379,8 +6731,83 @@
       "state": "running-bottom",
       "screenshot": "1502-uk-light-running-bottom.png",
       "geometry": {
-        "scrollTop": 373,
+        "scrollTop": 321,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured",
+      "screenshot": "1502-uk-light-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 886,
+        "clientHeight": 602,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-configured-bottom",
+      "screenshot": "1502-uk-light-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 284,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
       }
     },
     {
@@ -1390,7 +6817,7 @@
       "state": "parked-refresh",
       "screenshot": "1502-uk-light-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 918,
+        "scrollHeight": 886,
         "clientHeight": 602,
         "labels": [
           {
@@ -1415,8 +6842,21 @@
       "state": "parked-refresh-bottom",
       "screenshot": "1502-uk-light-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 316,
+        "scrollTop": 284,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "light",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
       }
     },
     {
@@ -1549,13 +6989,39 @@
     },
     {
       "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "running-added",
+      "stripGeometry": {
+        "left": 132.875,
+        "right": 793.75,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
       "locale": "uk",
       "theme": "dark",
       "state": "running",
       "screenshot": "1502-uk-dark-running.png",
       "geometry": {
-        "scrollHeight": 897,
-        "clientHeight": 524,
+        "scrollHeight": 865,
+        "clientHeight": 544,
         "labels": [
           {
             "text": "роль",
@@ -1579,8 +7045,83 @@
       "state": "running-bottom",
       "screenshot": "1502-uk-dark-running-bottom.png",
       "geometry": {
-        "scrollTop": 373,
+        "scrollTop": 321,
         "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured",
+      "screenshot": "1502-uk-dark-parked-configured.png",
+      "geometry": {
+        "scrollHeight": 886,
+        "clientHeight": 602,
+        "labels": [
+          {
+            "text": "роль",
+            "fits": true
+          },
+          {
+            "text": "Після проходження — до",
+            "fits": true
+          },
+          {
+            "text": "У разі невдачі — назад до",
+            "fits": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1502,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-configured-bottom",
+      "screenshot": "1502-uk-dark-parked-configured-bottom.png",
+      "geometry": {
+        "scrollTop": 284,
+        "fieldWhole": true
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-revision",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-added",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
       }
     },
     {
@@ -1590,7 +7131,7 @@
       "state": "parked-refresh",
       "screenshot": "1502-uk-dark-parked-refresh.png",
       "geometry": {
-        "scrollHeight": 918,
+        "scrollHeight": 886,
         "clientHeight": 602,
         "labels": [
           {
@@ -1615,114 +7156,22 @@
       "state": "parked-refresh-bottom",
       "screenshot": "1502-uk-dark-parked-refresh-bottom.png",
       "geometry": {
-        "scrollTop": 316,
+        "scrollTop": 284,
         "fieldWhole": true
       }
+    },
+    {
+      "width": 1502,
+      "height": 1000,
+      "locale": "uk",
+      "theme": "dark",
+      "state": "parked-returned",
+      "stripGeometry": {
+        "left": 25,
+        "right": 685.875,
+        "stripLeft": 13,
+        "stripRight": 1489
+      }
     }
-  ],
-  "images": {
-    "560-en-light-built-in-draft.png": "5c2e971346a213fdcd3fb2f9409f544b3931683fc84efdf7f3e6abad59ac8bdc",
-    "560-en-light-custom-template.png": "6f7726a85d85addd46ec32974882a81fb22b405dbdce1def81209a0bec6108ea",
-    "560-en-light-custom-configure.png": "e9fff32402e13b1f39a927c35943e9f596df9587e09f2368ef68c1531f6034b5",
-    "560-en-light-custom-configure-bottom.png": "14ff7ed11b84b8d0f8eee6c66bdfd00b024fc3ba42b619a6e74dfd5d041e3f04",
-    "560-en-light-conflict.png": "2a13651b70fd41fef110badce1b8e9bbe89828a467dd10992c7d17a16aeb89a1",
-    "560-en-light-conflict-bottom.png": "2bf7ec5899ec3162fdd5a0c70c73d9c85cd0f117cbf2c8fcbe3dfd84bae03354",
-    "560-en-light-mcp-draft-add.png": "d16c90df525ba2d13e817ead92f65d7aa60bcb10dffd05ad5633742eb6cb4c82",
-    "560-en-light-mcp-draft-add-bottom.png": "54b37b47e94ca196c4b9d11a360f1ae5878de40667a131966447a656821200da",
-    "560-en-light-running.png": "4bf1b528a704816b0184d55567efeeab485a005ff4101e3b4f4fb5401aa5ee4a",
-    "560-en-light-running-bottom.png": "8220ef0f1062a7dee80334bc8d9edc005076b063d0197dedd57e4ea8a8ad9284",
-    "560-en-light-parked-refresh.png": "fb7a5f357a5643139e85414b0c2b4a12ab686f7401ce5a55bc87c90befcddc78",
-    "560-en-light-parked-refresh-bottom.png": "e156a6c84c084a691c6be25d7f6276b206a36271dfd0a7df3f61f952113d33dc",
-    "560-en-dark-built-in-draft.png": "1dd0f59d3f604567e261fb57542f5c428ff68f3a81622e2a49afcd13e332e3ca",
-    "560-en-dark-custom-template.png": "0f7c2b975f487d6cd3ae88ee9761c3feff1a280eb72221706d4f075d23c21c44",
-    "560-en-dark-custom-configure.png": "6ec5c75cff4f6f83bbb8bfceaef3c39cff03a8bdd4c759a695e22afd34d494cd",
-    "560-en-dark-custom-configure-bottom.png": "28904d9eccf9f492cd0ae5450a50080d1ec64176dce7cf02b19ca9290c36db40",
-    "560-en-dark-conflict.png": "2fb7da83096deb0c8e8a509e59758c9dd15cd356fc26cb5604f711c8eb20916a",
-    "560-en-dark-conflict-bottom.png": "86087f7b54c56c300b41a6cd7c902ad1ff2683d127e8506e1061a5585759cab7",
-    "560-en-dark-mcp-draft-add.png": "42d7052225f772e4720562e468560b647c1f78962d620856db6f0530d45676ec",
-    "560-en-dark-mcp-draft-add-bottom.png": "489defc574efe67abcb9394be6cf1adf21cf73daba4828675fa9ecb4e3d266d6",
-    "560-en-dark-running.png": "a13a58f3f97f71538e8cd06028742c3b151054b01a004b0fd2c7274bdeccd05f",
-    "560-en-dark-running-bottom.png": "97ec95e29bbd3c108d2be013e7a11cb1c12e57445b4ba67e8dcdca16b4a58be7",
-    "560-en-dark-parked-refresh.png": "2a887d76812685baf19eabba566cda195ba2cdce52b2f7f2cf748391b0f6361a",
-    "560-en-dark-parked-refresh-bottom.png": "a15d2e5cd0dacdc5bba869771702b3c7cb1a56d8eccab7a9c30bf2aec81fcd95",
-    "560-uk-light-built-in-draft.png": "c78d34dfa540e90b3ee56473c1303a07f1614acfdbefaadbae80863f14dfa508",
-    "560-uk-light-custom-template.png": "185bbe5199a61b6866c1fd58b7ac564c8fbfb00ce675445614976c67460e949b",
-    "560-uk-light-custom-configure.png": "c1402cedabd4c14d1fe18ecfaa252696d64b27e9d7502bc468b2568be920b134",
-    "560-uk-light-custom-configure-bottom.png": "a7de4477fab805b0028ad18081dbb7fe1d5a8db47e342c4b69285a0009fabde5",
-    "560-uk-light-conflict.png": "18dc3c0f94fe52541d0ac881e064d87310cb98f826243a6d24bde1b79546204b",
-    "560-uk-light-conflict-bottom.png": "0992df182e78a53d3b531fcb5c204b874011c56cf62dc888cc1c3b80edb0cb6e",
-    "560-uk-light-mcp-draft-add.png": "6bc6040b49e50741ec49756ae7e52fecb05afaf1c2a5dbd2835b9b22c4f17430",
-    "560-uk-light-mcp-draft-add-bottom.png": "646bc3eef228c2288b8f7c2534a6a06e06db2b0778c4b178278c7bb53e4187ff",
-    "560-uk-light-running.png": "b2c290eecab67e407997ca89fca7ea90770d6c8a8b09e4ad2352167dde11e155",
-    "560-uk-light-running-bottom.png": "00b2ddb5afaa455d7a6817a8515dd59c4f327c01d743b0d4fab3b914fbce0bbb",
-    "560-uk-light-parked-refresh.png": "49931b02808a575bf96da1471b7e759134f54427165ce3881a47dfbdf81c0a86",
-    "560-uk-light-parked-refresh-bottom.png": "126324ca543a028a21391a7462f7f39ee7bd449d70f09f53bafb8b1919c156ba",
-    "560-uk-dark-built-in-draft.png": "08ea6b1a6ea33451f4cbc044a39aeb6943eca65c6dea998e5c765f947b69cf5f",
-    "560-uk-dark-custom-template.png": "a470120fe2e61c143bd918e06486b4d146980f56b9218c751b7a01544825e06e",
-    "560-uk-dark-custom-configure.png": "037b960739d844f1b8e78c082cda984c805b0246de08c57e1f9af0a8d4c579f7",
-    "560-uk-dark-custom-configure-bottom.png": "92032daf753036d837d46426f425ebce3144b3064b5cd38291575e83077e8080",
-    "560-uk-dark-conflict.png": "6c6d6f938260b6a2c7f6f7a04d641fc7394485ee8db3122d5c10836bbf2576e0",
-    "560-uk-dark-conflict-bottom.png": "49a89ae5983f185a89b691a37b4443a53f60da9472aedfc2876c39f65496b3e9",
-    "560-uk-dark-mcp-draft-add.png": "447ba34ab951b154d3021f6893610d129ee575d57db4f0a367a2da46f8eaa1f8",
-    "560-uk-dark-mcp-draft-add-bottom.png": "df44986fc9fdf283e633446c1506c97566be87e6cb5d513b4ef6f9704a01564e",
-    "560-uk-dark-running.png": "6dc0df825bc6ba0215615988565e0d43ddaa01cb70f0ca86babd6a031837bfc7",
-    "560-uk-dark-running-bottom.png": "b4c819b131ae802b8288120675f1b56a3cf055a7b812035b5ae27ea761dda8d5",
-    "560-uk-dark-parked-refresh.png": "1939f83b9f685e38f9eb26b360bdd187ccdffdeedc6881991438db826bd7ce15",
-    "560-uk-dark-parked-refresh-bottom.png": "35120f1053b986f142b17558e4a271bdaef7f35c3a20c74e9f12ba62b20dc890",
-    "1502-en-light-built-in-draft.png": "ae7dd1a0d37be6bfdb1532017e880b871c65ac5035b2347518bb5e2209f147b9",
-    "1502-en-light-custom-template.png": "0d681425f96c7bcb5852e245f869583df902b301b6e080ff78efbd92079e0084",
-    "1502-en-light-custom-configure.png": "a5d985ba1e644a42b2a692bc37539355d5e74c1b47f50b0038d6de453dada382",
-    "1502-en-light-custom-configure-bottom.png": "028a05f548a54e02041b1d6db9137ea77652f5daec0b0f57b3686dc6628977a8",
-    "1502-en-light-conflict.png": "5fbfe781ad1d66a3eadaf06f4dd984c102b77ec415afeeaa7b2dff0d96479044",
-    "1502-en-light-conflict-bottom.png": "7235e52092a0f97e99171fc7a8af54a403e3c835f7c229dd3d087d392db3ec0a",
-    "1502-en-light-mcp-draft-add.png": "1cd6e305e216ad3d3bacefca3d6213252b288181262aad7324c4df9e41fa1338",
-    "1502-en-light-mcp-draft-add-bottom.png": "2791cf183eab4c6d77ad2bedcf7ac625a9769064c3a616a59606faf43ef2d5a6",
-    "1502-en-light-running.png": "9bf800f1467de4a4c9146797c69adcc3963431e5cd3fa7bacde55be4f2f09fb0",
-    "1502-en-light-running-bottom.png": "93c09bc55f5e100b69b1f73a1e3b09691ef0b52db530f1ffa4ec65fb3c0f2e68",
-    "1502-en-light-parked-refresh.png": "01074af89a841403b559047ab713a52937b30d086f6fb8c5e18638c1b369d2c7",
-    "1502-en-light-parked-refresh-bottom.png": "b06ee43826b09ad2b8bfeab33ea33dc03391b341525b49022c261bcf35a3f1bb",
-    "1502-en-dark-built-in-draft.png": "0e4d2aa3ad0dd295f7b7903f1174ab7049a03b8905f370f05f5caa8bc7694a5d",
-    "1502-en-dark-custom-template.png": "834eebb7d3072ec19691fff87a06d3335ead42ce5bb80c0123f265106a9c2e96",
-    "1502-en-dark-custom-configure.png": "3b839d2c1e5e2131c6462b3c5d20d021f31e1ff4cd2c568cd325d9686956e2f6",
-    "1502-en-dark-custom-configure-bottom.png": "c8a38a1763313b2ac3bb712184c4ff3165a4b4028fa4d65bcd662369f4f7f9b5",
-    "1502-en-dark-conflict.png": "a0ad1236aa245f1e1cae37dc81e62b649bc2dea343fdd6d4a8c50cdab7b9854b",
-    "1502-en-dark-conflict-bottom.png": "8359dcbd156191cd8a12470212476df3ed35b41b77b98c28b29c7b9bc5cc362c",
-    "1502-en-dark-mcp-draft-add.png": "23c2666fc86f790e7d4406641301dfe5fd1ef28fb3a5d5de11e2f9dc60e16a1e",
-    "1502-en-dark-mcp-draft-add-bottom.png": "58c2b8ff5b711406e16acd34c6ceea802e08c997cbd61204ad85a1a9b5de7aa4",
-    "1502-en-dark-running.png": "543cb26c8712850a35260742607b73f983424c1afe998f47f13917c61a2c75e9",
-    "1502-en-dark-running-bottom.png": "89773f89eb8363daf51a7c14395d3d7895f5303c702134a45e59049abf008573",
-    "1502-en-dark-parked-refresh.png": "da3cf5c6287f88b717066b06c16f219ebdfd563f92a40935e645ee054cf62698",
-    "1502-en-dark-parked-refresh-bottom.png": "9b4a6bc27df036c70ed9915ee0e8d84e1e0cbd11e1828028539d23f8fef739e7",
-    "1502-uk-light-built-in-draft.png": "3e28df7283abd05cd9158d150c49624e01fa6821e430e2ae7f22935427cededc",
-    "1502-uk-light-custom-template.png": "e86a2c60afe3d6a3229961a6a1e14613a35d540150ef1b83257aa264554dabb3",
-    "1502-uk-light-custom-configure.png": "ddcc7d718878d9eb6e88e302863b3dbad1ca484f8cf84d9bce0891f53a1024e2",
-    "1502-uk-light-custom-configure-bottom.png": "8bffceac823d97a7ff5056a1e5657b18fc293e803e6f59f1e165f3d9718fbb02",
-    "1502-uk-light-conflict.png": "b3151aeb29a9d717230705e44e35f1202393271aa56a96cb53987a1c7d0ec6d9",
-    "1502-uk-light-conflict-bottom.png": "adadd4285b60d772ea7571d212f25b662a31b48e9aa30e492098677a4f6279a9",
-    "1502-uk-light-mcp-draft-add.png": "ca39591fd0d087b600fb5cc96e73162b49cd2cf1a2f95a05f2b2eb6f3f7a40d5",
-    "1502-uk-light-mcp-draft-add-bottom.png": "a7ec854e76cfe47ca2bd132f454580643651f6781774b14f44fd3f8aed3f1f68",
-    "1502-uk-light-running.png": "8c05d8b9472b4d604ab1460b33c44643ddba9052f46ade6e55d70b8bdc813444",
-    "1502-uk-light-running-bottom.png": "b937070930e5bac2f4bd4b4d301a90490ee714b006153571bd06213e752abed2",
-    "1502-uk-light-parked-refresh.png": "8186b6ec0e05bbf13703d156d238bbec401067d2e6e6d6003137705b30b26c7e",
-    "1502-uk-light-parked-refresh-bottom.png": "110250a824886819730a3c8b5a93b1f5c879354ae4f7f3a37aeeebb9a74f2563",
-    "1502-uk-dark-built-in-draft.png": "95c3ced94d9c0f7d6db98d9c3358e28032aea1acb322e4f5a93ea9130a0e3598",
-    "1502-uk-dark-custom-template.png": "b8de33e8d05bfba7bcc4f9e339f9051fc91e1e5525ef2cdc2f35ac0716adcff8",
-    "1502-uk-dark-custom-configure.png": "375c39fb0bbcd0797d5089646aca04069f7ff4b64347a30a2421c46abc040470",
-    "1502-uk-dark-custom-configure-bottom.png": "44dad01f74f868065e8348b4043fcbd9e333d064df5ebbaf9b9bbea105444219",
-    "1502-uk-dark-conflict.png": "7f0341c3f0fa1414a8b41d032d6fa7df4484dc45a769ae53a0bba5514d300f81",
-    "1502-uk-dark-conflict-bottom.png": "7e22b8d4e18c26efc5b7a0bdc9e703e4c0e9a108b89481530b9952df668923be",
-    "1502-uk-dark-mcp-draft-add.png": "aefd442be4a8f12428ea2059a8a78fa49eb4abc3be29099e356b1842344aebba",
-    "1502-uk-dark-mcp-draft-add-bottom.png": "3e42ceb68da3b7091b349e2131dcf816fccdcbaba8ece6551b256409b43b5df6",
-    "1502-uk-dark-running.png": "84e007a280bfa898b9b8fc3d78a3797fc87e8138cfa35da9e72166e9b3cdbfac",
-    "1502-uk-dark-running-bottom.png": "14a8928ff13f86c8edc5755a5c913936eafe460ca662ab3349bc7b8a15a07e21",
-    "1502-uk-dark-parked-refresh.png": "befc8aa349772b01144d02c991c31aca19cb7fc1332806dda0521c0c4023442f",
-    "1502-uk-dark-parked-refresh-bottom.png": "9d20177674256e3c617e644f35de0062c6db1b566034e72a2798fd46cb739652"
-  },
-  "inspection": {
-    "frames": 96,
-    "allFramesViewed": true,
-    "sourceHashesVerified": true,
-    "verifiedAt": "2026-11-07T17:25:31.389640+00:00",
-    "mediaRoot": "$LLV_EVIDENCE_DIR/desktop-pipelines"
-  }
+  ]
 }

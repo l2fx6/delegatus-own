@@ -127,7 +127,8 @@ export function StagesSheet(props: {
     setFocus(stageId);
     if (!element || !pane) return;
     const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    element.scrollTo({ left: Math.max(0, pane.offsetLeft - 12), behavior: smooth && !reduce ? "smooth" : "auto" });
+    const left = element.scrollLeft + pane.getBoundingClientRect().left - element.getBoundingClientRect().left - 12;
+    element.scrollTo({ left: Math.max(0, left), behavior: smooth && !reduce ? "smooth" : "auto" });
     pane.classList.remove("pane-flash");
     void pane.offsetWidth;
     pane.classList.add("pane-flash");
@@ -337,6 +338,7 @@ export function StagesSheet(props: {
                     total={order.length}
                     names={names}
                     focused={focus === stage.id}
+                    onConfigure={() => scrollLaneTo(stage.id, false)}
                   />
                 </PaneSlot>
               );
@@ -363,6 +365,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
   total: number;
   names: ReadonlyMap<string, string>;
   focused: boolean;
+  onConfigure: () => void;
 }) {
   const { t } = useLocale();
   const { pane, index, total, names, summary } = props;
@@ -414,7 +417,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
   const bits = [
     facts.startedBy
       ? t("kanban.stages.startedBy", { stage: nameOf(facts.startedBy.stageId), edge: t(`kanban.graph.${facts.startedBy.edge}`) })
-      : after ? t("kanban.stages.runsAfter", { stage: nameOf(after.id) }) : t("kanban.stages.firstStage"),
+      : after ? t("kanban.stages.runsAfter", { stage: nameOf(after.id) }) : index === 0 ? t("kanban.stages.firstStage") : null,
     facts.nextAttempt ? t("kanban.graph.lastWas", { state: graphStateWord(t, facts.nextAttempt) }) : null,
     facts.onFail ? t("kanban.stages.onFail", { stage: nameOf(facts.onFail.to), fired: facts.onFail.fired, max: facts.onFail.max }) : null,
   ].filter(Boolean).join(" · ");
@@ -493,7 +496,10 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
             beside it is for the eye only. */}
         <span className="pstate"><StageGlyph state={state} model={ran} motion={motion} fallback="dot" badge={false} named /><span aria-hidden={modelGlyphKind(ran.engine, ran.model) ? true : undefined}>{word}</span></span>
         <span className="spacer" />
-        {!pipelineEnded(pipeline) ? <ConfigureToggle stage={stage} name={name} open={configuring} onToggle={() => setConfiguring((value) => !value)} /> : null}
+        {!pipelineEnded(pipeline) ? <ConfigureToggle stage={stage} name={name} open={configuring} onToggle={() => {
+          setConfiguring((value) => !value);
+          if (!configuring) props.onConfigure();
+        }} /> : null}
         <button type="button" className="icon-btn sm" data-pane-fold={stage.id} aria-label={t("kanban.stages.collapsePane", { stage: name })} title={t("kanban.readerCollapse")} onClick={() => props.onFold(stage.id, true)}>
           <CollapseGlyph />
         </button>
@@ -502,7 +508,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
         </button>
       </div>
       {/* A stage that never ran says when it starts once, in its draft. */}
-      {neverRan ? null : <div className="pane-sub">{bits}</div>}
+      {!neverRan && bits ? <div className="pane-sub">{bits}</div> : null}
       {!neverRan && shownPlace ? <StagePlaceLine place={shownPlace} /> : null}
       {agent.question ? <p className="m-0 max-h-40 shrink-0 overflow-y-auto whitespace-pre-wrap break-words text-ui text-primary" tabIndex={0} data-stage-question={stage.id}>{agent.question}</p> : null}
       {agent.target ? (

@@ -351,7 +351,7 @@ test("a held prompt save blocks duplicate writes, and its refusal keeps the type
 
 test("running and parked configuration edits keep typed values through refresh, fence conflicts and explicitly reapply", async () => {
   for (const state of ["running", "needs_decision", "paused"] as const) {
-    const shown = slot({ pipeline: { state, runs: [{ stageId: "architect", attempts: [{ n: 1, state: "running" }] }] as Pipeline["runs"] } });
+    const shown = slot({ pipeline: { state, runs: [{ stageId: "architect", attempts: [{ n: 1, state: state === "needs_decision" ? "passed" : "running" }] }] as Pipeline["runs"] } });
     let stored = structuredClone(shown.pipeline);
     const patches: PatchPipelineRequest[] = [];
     const ports = {
@@ -365,6 +365,9 @@ test("running and parked configuration edits keep typed values through refresh, 
     const { host, root } = mount(<RealStagePlaceholderPane slot={shown} interactive editMode="configuration" ports={ports} flow />);
     try {
       expect(host.textContent).toContain("Changes apply to the next attempt");
+      expect(host.textContent).not.toContain("Starting the");
+      expect(host.textContent).not.toContain("chat window opens here");
+      expect(host.textContent).not.toContain("stage 1/3");
       const textarea = host.querySelector("textarea")!;
       const propsKey = Object.keys(textarea).find(key => key.startsWith("__reactProps$"))!;
       const propsOf = () => (textarea as unknown as Record<string, { onChange(e: unknown): void; onBlur(e: unknown): void }>)[propsKey]!;

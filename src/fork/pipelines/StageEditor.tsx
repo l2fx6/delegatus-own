@@ -73,9 +73,11 @@ export function StageEditor({ slot, interactive, flow = false, editMode = "place
   const motion = stageGlyphMotion(pipeline, state, latestAttempt(pipeline, stage.id), false, new Map());
   const tone = STAGE_TONES[state];
   const label = stageChipLabel(t, stage);
-  /* Role first, then the stage id, then the position (#658) — never the prompt's
-     first line, which is the same shared preamble on every stage. */
-  const title = stagePaneTitle(t, stage, slot.index, slot.total);
+  /* The enclosing stage pane already supplies its graph position. A standalone
+     placeholder also needs its position; the configuration header needs only identity. */
+  const title = editMode === "configuration"
+    ? [label, stage.id !== label ? stage.id : null].filter(Boolean).join(" · ")
+    : stagePaneTitle(t, stage, slot.index, slot.total);
   const review = stage.kind === "review-loop";
   const draft = pipeline.state === "draft";
   /* A running attempt keeps its bound definition. Configuration mode edits
@@ -289,7 +291,7 @@ export function StageEditor({ slot, interactive, flow = false, editMode = "place
 
   const tint = engineTintOf(engine);
   const active = state !== "pending" && state !== "skipped";
-  const hint = review
+  const hint = editMode === "configuration" && !draft ? null : review
     ? t("pipelineSlot.reviewHint")
     : state === "running" || state === "reviewing" || state === "committing"
       ? t("pipelineSlot.starting", { role: label })
@@ -466,7 +468,7 @@ export function StageEditor({ slot, interactive, flow = false, editMode = "place
           <p className="mb-1 text-caption font-bold uppercase tracking-wide text-accent">{t("pipelineSlot.promptLabel")}</p>
           <p className="line-clamp-[12] whitespace-pre-wrap break-words">{promptPreview}</p>
         </div>
-        <div className="mt-auto pt-3 text-center text-ui leading-5 text-muted">{hint}</div>
+        {hint ? <div className="mt-auto pt-3 text-center text-ui leading-5 text-muted">{hint}</div> : null}
       </div>
 
       {interactive && configOpen ? (

@@ -1,4 +1,6 @@
 {
+  "revision": "ae6672d14ffc24d230a22881a46bb143974475a0 + source hashes",
+  "recordedAt": "2026-11-07T18:43:55.633Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'desktop entry and picker'",
   "sources": {
     "src/components/pipelines/PipelineTemplatePicker.tsx": "37d10845b67ece26df780b4db4e543ddc7f8d4cfb061a6e1a8a4e7b9eadd89e8",
@@ -9,7 +11,7 @@
     "src/fork/pipelines/editActivity.ts": "4a0d3b1763573f959decaf9bec7f05c878c7a7eb0d9e450981261326ca0ed71a",
     "src/lib/i18n/fork.en.ts": "ec49004fe2474a4f586b3d75e4557e7fd4a88a5c0111df2c7cb7718e7561e6e1",
     "src/lib/i18n/fork.uk.ts": "256d89c0fb8ac5f0302d8b4819ee1f50b4c55f840da749dd3076148d47ebee11",
-    "src/components/kanban/kanbanBoard.browser.test.tsx": "1e56c2306ad16ee073e665113975a901ad94a8a2e80c71e50aa9afb4ff15cb06",
+    "src/components/kanban/kanbanBoard.browser.test.tsx": "314c7de1ec0100350079ca3b0ac84a7121bc5ca5118a41668c15bef25eb592ce",
     "src/components/kanban/issue1695Evidence.fixture.tsx": "9a6d6a299e0f0bb30cb61dc26a5df97396157452e9c9c80cd0c057949d709bfb",
     "src/components/kanban/KanbanBoard.tsx": "909f1d299662bb5a854794344b395717e2f5f01e46462accae23476bf00c3743",
     "src/components/ProjectDashboard.tsx": "7bdfc5a8416f1e19cfcc2e695d1286db7401b03b37f4ed2763c63d30e8e086bd",
@@ -103,13 +105,13 @@
       ]
     },
     {
-      "width": 780,
+      "width": 700,
       "locale": "en",
       "theme": "light",
       "geometry": {
         "box": {
-          "left": 645.09375,
-          "right": 768,
+          "left": 565.09375,
+          "right": 688,
           "top": 55.5,
           "bottom": 87.5
         },
@@ -117,20 +119,20 @@
         "viewport": true
       },
       "screenshots": [
-        "780-en-light-entry.png",
-        "780-en-light-picker.png",
-        "780-en-light-picker-bottom.png",
-        "780-en-light-palette.png"
+        "700-en-light-entry.png",
+        "700-en-light-picker.png",
+        "700-en-light-picker-bottom.png",
+        "700-en-light-palette.png"
       ]
     },
     {
-      "width": 780,
+      "width": 700,
       "locale": "en",
       "theme": "dark",
       "geometry": {
         "box": {
-          "left": 645.09375,
-          "right": 768,
+          "left": 565.09375,
+          "right": 688,
           "top": 55.5,
           "bottom": 87.5
         },
@@ -138,20 +140,20 @@
         "viewport": true
       },
       "screenshots": [
-        "780-en-dark-entry.png",
-        "780-en-dark-picker.png",
-        "780-en-dark-picker-bottom.png",
-        "780-en-dark-palette.png"
+        "700-en-dark-entry.png",
+        "700-en-dark-picker.png",
+        "700-en-dark-picker-bottom.png",
+        "700-en-dark-palette.png"
       ]
     },
     {
-      "width": 780,
+      "width": 700,
       "locale": "uk",
       "theme": "light",
       "geometry": {
         "box": {
-          "left": 619.796875,
-          "right": 768,
+          "left": 539.796875,
+          "right": 688,
           "top": 55.5,
           "bottom": 87.5
         },
@@ -159,20 +161,20 @@
         "viewport": true
       },
       "screenshots": [
-        "780-uk-light-entry.png",
-        "780-uk-light-picker.png",
-        "780-uk-light-picker-bottom.png",
-        "780-uk-light-palette.png"
+        "700-uk-light-entry.png",
+        "700-uk-light-picker.png",
+        "700-uk-light-picker-bottom.png",
+        "700-uk-light-palette.png"
       ]
     },
     {
-      "width": 780,
+      "width": 700,
       "locale": "uk",
       "theme": "dark",
       "geometry": {
         "box": {
-          "left": 619.796875,
-          "right": 768,
+          "left": 539.796875,
+          "right": 688,
           "top": 55.5,
           "bottom": 87.5
         },
@@ -180,10 +182,10 @@
         "viewport": true
       },
       "screenshots": [
-        "780-uk-dark-entry.png",
-        "780-uk-dark-picker.png",
-        "780-uk-dark-picker-bottom.png",
-        "780-uk-dark-palette.png"
+        "700-uk-dark-entry.png",
+        "700-uk-dark-picker.png",
+        "700-uk-dark-picker-bottom.png",
+        "700-uk-dark-palette.png"
       ]
     },
     {
@@ -271,13 +273,13 @@
       ]
     },
     {
-      "width": 1251,
+      "width": 1220,
       "locale": "en",
       "theme": "light",
       "geometry": {
         "box": {
-          "left": 618.03125,
-          "right": 740.9375,
+          "left": 587.03125,
+          "right": 709.9375,
           "top": 7.5,
           "bottom": 39.5
         },
@@ -285,20 +287,20 @@
         "viewport": true
       },
       "screenshots": [
-        "1251-en-light-entry.png",
-        "1251-en-light-picker.png",
-        "1251-en-light-picker-bottom.png",
-        "1251-en-light-palette.png"
+        "1220-en-light-entry.png",
+        "1220-en-light-picker.png",
+        "1220-en-light-picker-bottom.png",
+        "1220-en-light-palette.png"
       ]
     },
     {
-      "width": 1251,
+      "width": 1220,
       "locale": "en",
       "theme": "dark",
       "geometry": {
         "box": {
-          "left": 618.03125,
-          "right": 740.9375,
+          "left": 587.03125,
+          "right": 709.9375,
           "top": 7.5,
           "bottom": 39.5
         },
@@ -306,20 +308,20 @@
         "viewport": true
       },
       "screenshots": [
-        "1251-en-dark-entry.png",
-        "1251-en-dark-picker.png",
-        "1251-en-dark-picker-bottom.png",
-        "1251-en-dark-palette.png"
+        "1220-en-dark-entry.png",
+        "1220-en-dark-picker.png",
+        "1220-en-dark-picker-bottom.png",
+        "1220-en-dark-palette.png"
       ]
     },
     {
-      "width": 1251,
+      "width": 1220,
       "locale": "uk",
       "theme": "light",
       "geometry": {
         "box": {
-          "left": 589.40625,
-          "right": 737.609375,
+          "left": 572.5625,
+          "right": 720.765625,
           "top": 7.5,
           "bottom": 39.5
         },
@@ -327,20 +329,20 @@
         "viewport": true
       },
       "screenshots": [
-        "1251-uk-light-entry.png",
-        "1251-uk-light-picker.png",
-        "1251-uk-light-picker-bottom.png",
-        "1251-uk-light-palette.png"
+        "1220-uk-light-entry.png",
+        "1220-uk-light-picker.png",
+        "1220-uk-light-picker-bottom.png",
+        "1220-uk-light-palette.png"
       ]
     },
     {
-      "width": 1251,
+      "width": 1220,
       "locale": "uk",
       "theme": "dark",
       "geometry": {
         "box": {
-          "left": 589.40625,
-          "right": 737.609375,
+          "left": 572.5625,
+          "right": 720.765625,
           "top": 7.5,
           "bottom": 39.5
         },
@@ -348,10 +350,94 @@
         "viewport": true
       },
       "screenshots": [
-        "1251-uk-dark-entry.png",
-        "1251-uk-dark-picker.png",
-        "1251-uk-dark-picker-bottom.png",
-        "1251-uk-dark-palette.png"
+        "1220-uk-dark-entry.png",
+        "1220-uk-dark-picker.png",
+        "1220-uk-dark-picker-bottom.png",
+        "1220-uk-dark-palette.png"
+      ]
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "light",
+      "geometry": {
+        "box": {
+          "left": 807.03125,
+          "right": 929.9375,
+          "top": 7.5,
+          "bottom": 39.5
+        },
+        "textFits": true,
+        "viewport": true
+      },
+      "screenshots": [
+        "1440-en-light-entry.png",
+        "1440-en-light-picker.png",
+        "1440-en-light-picker-bottom.png",
+        "1440-en-light-palette.png"
+      ]
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "theme": "dark",
+      "geometry": {
+        "box": {
+          "left": 807.03125,
+          "right": 929.9375,
+          "top": 7.5,
+          "bottom": 39.5
+        },
+        "textFits": true,
+        "viewport": true
+      },
+      "screenshots": [
+        "1440-en-dark-entry.png",
+        "1440-en-dark-picker.png",
+        "1440-en-dark-picker-bottom.png",
+        "1440-en-dark-palette.png"
+      ]
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "light",
+      "geometry": {
+        "box": {
+          "left": 778.40625,
+          "right": 926.609375,
+          "top": 7.5,
+          "bottom": 39.5
+        },
+        "textFits": true,
+        "viewport": true
+      },
+      "screenshots": [
+        "1440-uk-light-entry.png",
+        "1440-uk-light-picker.png",
+        "1440-uk-light-picker-bottom.png",
+        "1440-uk-light-palette.png"
+      ]
+    },
+    {
+      "width": 1440,
+      "locale": "uk",
+      "theme": "dark",
+      "geometry": {
+        "box": {
+          "left": 778.40625,
+          "right": 926.609375,
+          "top": 7.5,
+          "bottom": 39.5
+        },
+        "textFits": true,
+        "viewport": true
+      },
+      "screenshots": [
+        "1440-uk-dark-entry.png",
+        "1440-uk-dark-picker.png",
+        "1440-uk-dark-picker-bottom.png",
+        "1440-uk-dark-palette.png"
       ]
     },
     {
@@ -438,94 +524,5 @@
         "1502-uk-dark-palette.png"
       ]
     }
-  ],
-  "images": {
-    "560-en-light-entry.png": "03d1a1d0175134b0cfd06d51d79e74734b532fdabf5d1fa61affa95d530afae5",
-    "560-en-light-picker.png": "340b1526ef67913d807ccf192e0cc01302f0be6b10aa1db08dbcb25b3eb99b19",
-    "560-en-light-picker-bottom.png": "cda811e351a60da8e8730296e022367edd7c49086b9064c504182632b5a9ff9b",
-    "560-en-light-palette.png": "0fe0ac510d68f8d8fa2157435af09dade25907b03f3a298d0f440d7bb6bdd628",
-    "560-en-dark-entry.png": "97bf6a3092a4bac60cda371b89f551a6542a5860e1afac1af210776b67b49381",
-    "560-en-dark-picker.png": "5244e1462a8020853b0ad5146cddc1605f9e2a47650d0e985a2d9b55c6dd92c7",
-    "560-en-dark-picker-bottom.png": "e5851e0be4c2b1a0471cb38533be2f13b8a202d396a107198a46fbe024674ded",
-    "560-en-dark-palette.png": "96f399f27180f4dda47c3b06d27dd30f61476ae507cfd204617507c0a4fb4719",
-    "560-uk-light-entry.png": "17c986c5b841d0fdcd7fa62895ceb3aaa631b69254569beb154523b7b275cad3",
-    "560-uk-light-picker.png": "799a329664d792229b2bd0cb529148b86d464bf2978629c86f8a66c49ef173ed",
-    "560-uk-light-picker-bottom.png": "b93d6dfbd59ce5c4615643a6c9797b5fee8b852787b25b49596ff21bcc68de6a",
-    "560-uk-light-palette.png": "214c62e87564172315ec0719c9d2983d7d160f22917839cb88cbb082d85d2a69",
-    "560-uk-dark-entry.png": "171cae3b531ee4ec67d96f77143fb04244959d6d890c47bc41b107d58fc99401",
-    "560-uk-dark-picker.png": "5698824411e7b079e0c2c383ba9d11cf1357a897f05ccf9458f1a420884b4a9e",
-    "560-uk-dark-picker-bottom.png": "69e0c0f0748a9d97e3c4d5e28d23ba418ea6fab8b3b984f3365af93d0b98e21c",
-    "560-uk-dark-palette.png": "30c19704eb5a82050a62979a9c9bfa8f34b6c1b28eb623c8b36a75af5a780b90",
-    "780-en-light-entry.png": "8505e4cd551685e1b1fef8a649df2138f3df6ee4824224f64791425225be5e33",
-    "780-en-light-picker.png": "ddaf163795efe06f3c0baf60344c0dc34e40885ced4ab0b51a995aa66c29e1eb",
-    "780-en-light-picker-bottom.png": "3dabdd41d6e8c0945ae30cbefc3bdddc7865e0c401b8d71fc23fab07f8f471f4",
-    "780-en-light-palette.png": "0529382c81ca4bfbd92047f68f28a2a54100ce4ee2b45b555c80f0d6d66d56b1",
-    "780-en-dark-entry.png": "4a1cfd2331089a0b36b59415eaabcd5291842568c2991f820d85d6ae1ab7c3e1",
-    "780-en-dark-picker.png": "61aeee506cba85e1bb63e7944d245e333cd1a636295ab15501b3e5c5d38e4eb0",
-    "780-en-dark-picker-bottom.png": "0dd80df18df8bde4a65e0a5dbce8cfff49946811dae38db006b8b8aecc1afda2",
-    "780-en-dark-palette.png": "a4106dcf1584bd4eeddb92747bf989fb1b6fa20192563086a7d66a41871a2834",
-    "780-uk-light-entry.png": "f5f0bf636ae78ad55f8655188a5d8d116bcae12ae4614b2eb229ad7df5fc7537",
-    "780-uk-light-picker.png": "46cbec8222a91d241cef8fcfafb4c7a27091b073a2589cfc399e5c6b47dc743f",
-    "780-uk-light-picker-bottom.png": "a5db4bfe7f844c2017c3e1d4ce9691d8b898bf6ad66bfa71d062a74686a43cce",
-    "780-uk-light-palette.png": "c6d0cdbf01c7df67838bfe2c746d980a1e131c3db0760063b4395b15ad7da043",
-    "780-uk-dark-entry.png": "a2d5a82a3366ee54c45342b7de1dd2b5d3a7067946b8d397b4dd62bdf7baac63",
-    "780-uk-dark-picker.png": "dc39932eb696e35a6847420e85b0a7e3952c3b84a34caa68c5694405fdbe84b9",
-    "780-uk-dark-picker-bottom.png": "685f441bc8a2220ce1317bb2af6e1f0db04a3cf35ee12cd94a4d2b9fc5da7f26",
-    "780-uk-dark-palette.png": "242dc90fad174acd285dd4d262187d5c45f26cb4da9123db506fb4c11d589b5e",
-    "1000-en-light-entry.png": "50576d8933220081d462bd83fc1f96b19239f1ec4b31c7b61a3830d06b211a4f",
-    "1000-en-light-picker.png": "93ed3599d55a12219832d56724b4267216e68cf1a4bf1058b269de0ab0417514",
-    "1000-en-light-picker-bottom.png": "260e26eda4ce408e08d8f4f0296fe37d8b50ca9f9cd1d2b26f8352ad692f59f9",
-    "1000-en-light-palette.png": "c822494a1025bb220d667d07282183d717aa4c1c1680b59b0bdb650f60957fd9",
-    "1000-en-dark-entry.png": "ee15898de690dc722af10c8462a5017bf01a60a4c1845082056dd10a139aba13",
-    "1000-en-dark-picker.png": "056358233adc9ed8b42843fa85c62886822c07f8f3bd081c7947db791ae7272a",
-    "1000-en-dark-picker-bottom.png": "bbc02c9459a4d23708bb9dfd4f0ba6b9ce889c85e8c7d29708ebb1561bb0081a",
-    "1000-en-dark-palette.png": "6bc75bbe5a9a2cd0cb97a230b8d75959cbb1e7508aa87194cc4079d70a834946",
-    "1000-uk-light-entry.png": "41d4809824091deb3d48378f3014da10cb5b80fce2b846f03e011e8239142b91",
-    "1000-uk-light-picker.png": "774c7cd968ccb367a176cf7dbdeebb429c0ad96139d246c94a00b815c5b0cadc",
-    "1000-uk-light-picker-bottom.png": "f9a4096ff26ecec6600ce673f4d3d28ea3c93232b837dfd319c06e8483502dd9",
-    "1000-uk-light-palette.png": "86caf363907ae9b3c372c2803f8f891fc975fadb25a4f00bbe8a5ea607195626",
-    "1000-uk-dark-entry.png": "69140fc8c4dd23620adb2420c8d8d935a7966700546b9af4ea5fb4bf58202d92",
-    "1000-uk-dark-picker.png": "2e306a49d1c9093091d381b07d08494b7e25d2d8d1c47e93fb2bdddf0611b241",
-    "1000-uk-dark-picker-bottom.png": "4377cfb5c92e9b298ac863e939c09b4e48f08b5981fefd7c39edd4703af2b148",
-    "1000-uk-dark-palette.png": "919323532f05a7174e544112aaff26d66cff584a72a26cb54ca4a5ce9bafae33",
-    "1251-en-light-entry.png": "5f00d535240afb838b785e23917c0084509033c3955364cc0f0041987e3ee00a",
-    "1251-en-light-picker.png": "b32eef493371995ff5e639088380220804b377ed6e4c32150065963ad9a0056e",
-    "1251-en-light-picker-bottom.png": "dcaebd2d9fdef49d035b44cb5c597e6f5df981a663efe0e7b03e56c12c17083d",
-    "1251-en-light-palette.png": "66e45885a047c5d09f1074e1cde6ba34c3b250bd5d145bedea4f11b7dc9fef49",
-    "1251-en-dark-entry.png": "6848028b21fe2b8bed4c4a59df5ad8e7ddcf555988ecd6080d46d7cddd41148d",
-    "1251-en-dark-picker.png": "aff978708f694c8260e3e835aa125470a89272845b1a0856fba07fba00f407cf",
-    "1251-en-dark-picker-bottom.png": "27a80e663344f40f81f756b4550684613e4703c57401d23f20418aa73d4fdaa7",
-    "1251-en-dark-palette.png": "3cb447e785812e3a94e048f8291beefe75afba06b98612f0852c03681d55df5b",
-    "1251-uk-light-entry.png": "b6c2dc5b96c181f1839b5e4c5fd304a0932428699076c44c13949c967f836f3f",
-    "1251-uk-light-picker.png": "cff620e073e978da04cc0af5b8c285720cfc6a437ac65d4c9a7ecf7f8e49c529",
-    "1251-uk-light-picker-bottom.png": "a7458baac39146510054656cd8f8fcba3016fb11668293e436ff812c4c7c6a36",
-    "1251-uk-light-palette.png": "6afbeb08b59526d650725281ae2373483900c8dcaaca09e5ec63b64f476a672f",
-    "1251-uk-dark-entry.png": "9a1b89aa3c30545139c1b0c07dddbe01b68cc5047c3a5264b470e1437f23f77f",
-    "1251-uk-dark-picker.png": "fb2141ea4c80f428a82955d1ea5a614d329b0242c464e222f29936a7f17ea65a",
-    "1251-uk-dark-picker-bottom.png": "674c159cf9d1c6c57536e0f15ef9e87f448cb9443929673324370a0b3625e7e0",
-    "1251-uk-dark-palette.png": "b12d7e271af37673116f11932c4de19539f4026f5122eb12e4968b7e3a215830",
-    "1502-en-light-entry.png": "87534918f05ae2ce48805dabe714c1409e84991c0bfe24698768dc037c3505d4",
-    "1502-en-light-picker.png": "f77e2cf339751cfeacdb4d40775932df8446842e5f8cb0124ac0c156358221ad",
-    "1502-en-light-picker-bottom.png": "a60ec60b9a522d932a8cd51f607561ba9b5963836e635d9f019be267dcd17873",
-    "1502-en-light-palette.png": "f30b186bc164570ee13536ba222e32691341775b5d54cee8e4e89f2e31cf4ac2",
-    "1502-en-dark-entry.png": "a1d6d8716824356a0eba102d4cd1a24306b7363046dc4e019f5fba2f977de564",
-    "1502-en-dark-picker.png": "ceb3c95908abadf9a75fd6a458144e50c392d410ddd2356fa9f302a0cece76a2",
-    "1502-en-dark-picker-bottom.png": "02f1c599be6f5efb24d8eb5536aaa1789e419992731873e2b25b2c4a43c3bcb2",
-    "1502-en-dark-palette.png": "482879fb5c22d85d926c03abc11415cd1cdc5e2f7ab6c85a8e70509d9643f20e",
-    "1502-uk-light-entry.png": "783713d848f75da6bc70e6d6c95fa47328d649e8405f8f716da42767afadb4d7",
-    "1502-uk-light-picker.png": "e2fb2a83e3090e33fd0188bb878f94865d7fea62f373052ec0fa64000fd77248",
-    "1502-uk-light-picker-bottom.png": "3cd1e84aa938730225b5a98f9adb58e923fbf928d18aff9c3e0e156cd9de2fb3",
-    "1502-uk-light-palette.png": "9e1205edd105f5b89a2c13843b1f44567b4c06f9af626210c73b859c4b381c36",
-    "1502-uk-dark-entry.png": "32b055314433ec36e780a991b3ac1ffbeacda2979669bdc248189dbbf4019874",
-    "1502-uk-dark-picker.png": "ffd8246459aeb0d96e4c16141f21b6d363379e765e5c857ca513fb9b9fde9cb2",
-    "1502-uk-dark-picker-bottom.png": "e513b8b9b4fe30034c0aa684abbac8823d526af01685d9b739857ae58693c5b6",
-    "1502-uk-dark-palette.png": "295bc037bc4bf5da057798187512f318a7a7a025e458d0e5d9b3c9b30a061b74"
-  },
-  "inspection": {
-    "frames": 80,
-    "allFramesViewed": true,
-    "sourceHashesVerified": true,
-    "verifiedAt": "2026-11-07T17:25:31.330126+00:00",
-    "mediaRoot": "$LLV_EVIDENCE_DIR/desktop-pipelines"
-  }
+  ]
 }
