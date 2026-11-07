@@ -30,7 +30,7 @@ function input(over: Partial<PaletteInput> = {}): PaletteInput {
   return {
     project: "repo-alpha", loaded: true, catalog: [], names: { "repo-alpha": "Alpha", "repo-beta": "Beta" },
     order: ["repo-alpha", "repo-beta"], archived: new Set(), tasks: [], files: [], needsYou: [], now: NOW, locale: "en",
-    railHidden: false, panelOpen: false, board: { project: "repo-alpha", newTask: true, newAgent: true, toggleSeat: true }, ...over,
+    railHidden: false, panelOpen: false, board: { project: "repo-alpha", newPipeline: true, newTask: true, newAgent: true, toggleSeat: true }, ...over,
   };
 }
 
@@ -199,5 +199,18 @@ test("a contributed page action opens its page and is found by name and translat
     for (const query of ["buildstation", translate(locale, "fork.buildstation.builds")]) {
       expect(filterItems(rows, query).map((item) => item.id)).toContain("action:page:buildstation");
     }
+  }
+});
+
+
+test("New pipeline is localized, searchable and offered only by the current project board", () => {
+  for (const locale of ["en", "uk"] as const) {
+    const rows = paletteItems(input({ locale }), tFor(locale));
+    const row = rows.find(item => item.id === "action:newPipeline")!;
+    expect(row.label).toBe(translate(locale, "fork.pipeline.new"));
+    expect(row.run).toEqual({ type: "command", id: "newPipeline" });
+    for (const query of ["new pipeline", "новий пайплайн"]) expect(ids(filterItems(rows, query))).toContain(row.id);
+    expect(ids(paletteItems(input({ project: "__overview__", locale }), tFor(locale)))).not.toContain(row.id);
+    expect(ids(paletteItems(input({ board: null, locale }), tFor(locale)))).not.toContain(row.id);
   }
 });

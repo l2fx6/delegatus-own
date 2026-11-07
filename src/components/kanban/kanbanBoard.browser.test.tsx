@@ -42880,7 +42880,6 @@ describe("start a pipeline from a conversation", () => {
         await page.locator('[data-draft-configure="reviewer"]').first().click();
         await page.locator('[data-draft-configure-pane="reviewer"]').waitFor();
         /* The existing pane opens its role and runtime choices behind its own settings button. */
-        await page.locator(`[data-draft-configure-pane="reviewer"] button[aria-label="${t("groupOverride.applyStage")}"]`).click();
         await page.locator('[data-draft-configure-pane="reviewer"] [role="radiogroup"]').first().waitFor();
         await expectConfigure('[data-draft-configure-pane="reviewer"]');
         await shot("configure", ['[data-draft-configure="reviewer"]', '[data-draft-configure-pane="reviewer"] [role="radiogroup"]'], ['[data-draft-configure="reviewer"]']);
@@ -44835,4 +44834,285 @@ describe("BuildStation optional contributions", () => {
       fs.writeFileSync("evidence/fork/buildstation.json", JSON.stringify({ driver: "src/components/kanban/kanbanBoard.browser.test.tsx", revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(), frameDirectory: ".artifacts/buildstation", command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'BuildStation optional contributions'", sources: Object.fromEntries(sources.map(source => [source, createHash("sha256").update(fs.readFileSync(source)).digest("hex")])), readings }, null, 2) + "\n");
     } finally { await browser.close(); server.stop(); }
   }, 300_000);
+});
+
+describe("desktop pipeline creation and guarded editing", () => {
+  browserTest("desktop entry and picker remain visible in both languages and themes", async () => withAppConnectBrowserTemp(async () => {
+    const out = path.join(process.env.LLV_EVIDENCE_DIR ?? path.resolve(".artifacts"), "desktop-pipelines");
+    fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch(LAUNCH);
+    const frames: Array<Record<string, unknown>> = [];
+    try {
+      for (const [width, height] of [[560, 1000], [700, 800], [1000, 700], [1220, 800], [1440, 900], [1502, 1000]]) for (const locale of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=desktop-pipelines#p=atlas`, { width, height }, theme, locale, "reduce", false, 1, new Date("2026-11-07T12:00:00Z"));
+        const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+        const prefix = `${width}-${locale}-${theme}`;
+        try {
+          const button = page.locator("[data-new-pipeline]");
+          await button.waitFor();
+          expect(await button.innerText()).toBe(t("fork.pipeline.new"));
+          const geometry = await button.evaluate(element => {
+            const box = element.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(element.querySelector("span")!);
+            return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, textFits: [...range.getClientRects()].every(rect => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom), viewport: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
+          });
+          expect(geometry.textFits && geometry.viewport).toBe(true);
+          const draftRow = await page.locator('[data-draft-start="p-mcp-draft"]').evaluate(button => {
+            const head = button.closest(".pb-head")!, target = button.getBoundingClientRect();
+            const intersects = (rect: { left: number; right: number; top: number; bottom: number }) => rect.right > rect.left && rect.bottom > rect.top && rect.left < target.right && rect.right > target.left && rect.top < target.bottom && rect.bottom > target.top;
+            const title = head.querySelector<HTMLElement>(".pb-title")!, box = title.getBoundingClientRect();
+            const word = document.createRange(); word.setStart(title.firstChild!, 0); word.setEnd(title.firstChild!, title.textContent!.split(" ")[0]!.length);
+            const firstWord = word.getBoundingClientRect();
+            const textRects = [...head.querySelectorAll(".pb-title, .pb-meta")].flatMap(element => {
+              const range = document.createRange(); range.selectNodeContents(element);
+              const clip = element.getBoundingClientRect();
+              return [...range.getClientRects()].map(rect => element.matches(".pb-title") ? { left: Math.max(rect.left, clip.left), right: Math.min(rect.right, clip.right), top: rect.top, bottom: rect.bottom } : rect);
+            });
+            // An overflowing title ends in an ellipsis that takes its own room, so the first word is whole only when it ends before that room.
+            const probe = document.createElement("span"); probe.textContent = "…"; probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap"; title.append(probe);
+            const ellipsis = probe.getBoundingClientRect().width; probe.remove();
+            const clipped = title.scrollWidth > title.clientWidth;
+            return { overlaps: textRects.some(intersects), firstWordVisible: firstWord.left >= box.left && firstWord.right <= box.right - (clipped ? ellipsis : 0), titleWidth: box.width, laneWidth: head.closest(".pblock")!.getBoundingClientRect().width };
+          });
+          expect(draftRow).toMatchObject({ overlaps: false, firstWordVisible: true });
+          await page.evaluate(() => localStorage.setItem("fork-custom-pipeline-templates", JSON.stringify(Array.from({ length: 32 }, (_, index) => ({ id: `library-${index}`, name: `Release checklist ${index + 1}`, createdAt: "2026-11-07T12:00:00Z", stages: [{ kind: "run", roleId: "builder", access: "read-write", prompt: "{{task}}" }] })))));
+          await page.screenshot({ path: path.join(out, `${prefix}-entry.png`) });
+          await button.focus(); await page.keyboard.press("Enter");
+          const picker = page.getByRole("dialog").filter({ has: page.getByText(t("pipelineTemplates.buildReview"), { exact: true }) });
+          await picker.waitFor();
+          expect(await picker.evaluate(element => element.matches(":modal"))).toBe(true);
+          await button.evaluate(element => (element as HTMLElement).focus());
+          expect(await picker.evaluate(element => element.contains(document.activeElement))).toBe(true);
+          expect(await picker.getByRole("button", { name: t("fork.pipelines.importTemplates"), exact: true }).isEnabled()).toBe(true);
+          await page.screenshot({ path: path.join(out, `${prefix}-picker.png`) });
+          const blank = picker.getByRole("button", { name: t("pipelineTemplates.blank"), exact: false });
+          await blank.scrollIntoViewIfNeeded(); expect(await blank.isEnabled()).toBe(true);
+          await page.screenshot({ path: path.join(out, `${prefix}-picker-bottom.png`) });
+          await page.keyboard.press("Escape"); await picker.waitFor({ state: "detached" });
+          await page.keyboard.press("Meta+k");
+          const search = page.locator("[data-palette-input]"); await search.fill(t("fork.pipeline.new"));
+          await page.screenshot({ path: path.join(out, `${prefix}-palette.png`) });
+          await page.locator('[data-palette-id="action:newPipeline"]').waitFor();
+          await page.keyboard.press("Enter"); await picker.waitFor();
+          expect(pageErrors).toEqual([]);
+          frames.push({ width, locale, theme, geometry, draftRow, screenshots: [`${prefix}-entry.png`, `${prefix}-picker.png`, `${prefix}-picker-bottom.png`, `${prefix}-palette.png`] });
+        } catch (error) {
+          await page.screenshot({ path: path.join(out, `${prefix}-failed.png`) }).catch(() => {});
+          throw new Error(`${String(error)}; page errors: ${pageErrors.join(" | ")}; body: ${(await page.locator("body").innerText()).slice(0, 2000)}`);
+        } finally { await context.close(); }
+      }
+      const sources = ["src/components/pipelines/PipelineTemplatePicker.tsx", "src/fork/pipelines/TemplateLibraryControls.tsx", "src/fork/pipelines/desktop.css", "src/app/globals.css", "src/fork/pipelines/EditNotice.tsx", "src/fork/pipelines/editActivity.ts", "src/lib/i18n/fork.en.ts", "src/lib/i18n/fork.uk.ts", "src/components/kanban/kanbanBoard.browser.test.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/KanbanBoard.tsx", "src/components/ProjectDashboard.tsx", "src/fork/palette/CommandPalette.tsx", "src/fork/palette/items.ts", "src/fork/pipelines/NewPipelineButton.tsx", "src/lib/i18n/fork.en.ts", "src/lib/i18n/fork.uk.ts"];
+      fs.mkdirSync("evidence/desktop-pipelines", { recursive: true });
+      fs.writeFileSync("evidence/desktop-pipelines/entry.json", JSON.stringify({ revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(), command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'desktop entry and picker'", sources: Object.fromEntries(sources.map(file => [file, createHash("sha256").update(fs.readFileSync(file)).digest("hex")])), frames }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }), 240_000);
+});
+
+
+describe("desktop pipeline creation and guarded editing", () => {
+  browserTest("desktop drafts, running and parked edits retain conflicts and follow MCP revisions", async () => withAppConnectBrowserTemp(async () => {
+    const out = path.join(process.env.LLV_EVIDENCE_DIR ?? path.resolve(".artifacts"), "desktop-pipelines");
+    fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch(LAUNCH);
+    const frames: Array<Record<string, unknown>> = [];
+    try {
+      for (const [width, height] of [[560, 1000], [700, 800], [1000, 700], [1220, 800], [1440, 900], [1502, 1000]]) for (const locale of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=desktop-pipelines&streaming=1#p=atlas`, { width, height }, theme, locale, "reduce", false, 1, new Date("2026-11-07T12:00:00Z"));
+        const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+        const prefix = `${width}-${locale}-${theme}`;
+        const shot = async (state: string, preserveScroll = false) => {
+          await page.evaluate(() => (window as unknown as { evidence: { pipelineToast(): void } }).evidence.pipelineToast());
+          const editor = page.locator("[data-draft-configure-pane]").first();
+          const hasEditor = await editor.count() > 0 && await editor.isVisible();
+          if (hasEditor && !preserveScroll) await editor.evaluate(element => { element.scrollTop = 0; });
+          const screenshot = `${prefix}-${state}.png`;
+          const geometry = hasEditor ? await editor.evaluate(element => {
+            const bounds = element.getBoundingClientRect();
+            const labels = [...element.querySelectorAll<HTMLElement>("[data-stage-edges] label > span, [role=alert] > span, label[for]")].filter(label => {
+              const box = label.getBoundingClientRect();
+              return box.width > 0 && box.top >= bounds.top && box.bottom <= Math.min(bounds.bottom, innerHeight);
+            }).map(label => { const box = label.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(label); return { text: label.textContent, fits: [...range.getClientRects()].every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && rect.left >= box.left - 1 && rect.right <= box.right + 1) }; });
+            return { scrollHeight: element.scrollHeight, clientHeight: element.clientHeight, labels };
+          }) : null;
+          if (geometry) expect(geometry.labels.every(label => label.fits)).toBe(true);
+          await page.screenshot({ path: path.join(out, screenshot) });
+          frames.push({ width, locale, theme, state, screenshot, geometry });
+          if (hasEditor && geometry!.scrollHeight > geometry!.clientHeight) {
+            await editor.evaluate(element => { element.scrollTop = element.scrollHeight; });
+            const bottom = await editor.evaluate(element => {
+              const bounds = element.getBoundingClientRect(), field = element.querySelector("textarea")!.getBoundingClientRect();
+              return { scrollTop: element.scrollTop, fieldWhole: field.left >= bounds.left && field.right <= bounds.right && field.top >= bounds.top && field.bottom <= Math.min(bounds.bottom, innerHeight) + 1 };
+            });
+            expect(bottom.fieldWhole).toBe(true);
+            const screenshot = `${prefix}-${state}-bottom.png`;
+            await page.screenshot({ path: path.join(out, screenshot) });
+            frames.push({ width, locale, theme, state: `${state}-bottom`, screenshot, geometry: bottom });
+          }
+        };
+        const editorInStrip = async (state: string) => {
+          if (state.endsWith("-added")) await page.waitForFunction(() => document.querySelectorAll("[data-stages-sheet] .pane[data-stage]").length === 3);
+          // Measure without Playwright's automatic scrolling: the product must reveal the editor.
+          const geometry = await page.locator('[data-draft-configure-pane="build"]').evaluate(editor => {
+            const pane = editor.closest(".pane")!, strip = pane.closest(".lane")!;
+            const bounds = strip.getBoundingClientRect(), box = pane.getBoundingClientRect();
+            return { left: box.left, right: box.right, stripLeft: bounds.left, stripRight: bounds.right };
+          });
+          expect(geometry.left).toBeGreaterThanOrEqual(geometry.stripLeft - 1);
+          expect(geometry.right).toBeLessThanOrEqual(geometry.stripRight + 1);
+          const text = await page.locator('[data-draft-configure-pane="build"]').innerText();
+          expect(text).toContain(t("fork.pipeline.next"));
+          expect(text).not.toContain(translate(locale, "pipelineSlot.waiting", { role: translate(locale, "roleCopy.builder.name") }));
+          expect(text).not.toContain(translate(locale, "pipelineSlot.starting", { role: translate(locale, "roleCopy.builder.name") }));
+          expect(text).not.toContain(translate(locale, "pipelineSlot.stageOf", { k: 1, n: 3 }));
+          frames.push({ width, height, locale, theme, state, stripGeometry: geometry });
+        };
+        const stored = (id: string) => page.evaluate(id => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline(id), id);
+        const waitPrompt = (id: string, stageId: string, text: string) => page.waitForFunction(({ id, stageId, text }) => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline(id)?.stages.find(stage => stage.id === stageId)?.prompt.includes(text), { id, stageId, text });
+        const openStages = async (id: string) => {
+          const trigger = page.locator(`[data-open-stages="${id}"]`).first();
+          for (const column of ["assigned", "inbox", "blocked", "done"]) {
+            if (await trigger.isVisible()) break;
+            const tab = page.locator(`[role="tab"][data-tab="${column}"]`); if (await tab.count()) await tab.click();
+          }
+          await trigger.click(); await page.locator(`[data-stages-sheet="${id}"]`).waitFor();
+        };
+        const closeStages = async () => { await page.locator("[data-sheet-close]").click(); await page.locator("[data-stages-sheet]").waitFor({ state: "detached" }); };
+        const configure = async (stageId: string) => {
+          const toggle = page.locator(`[data-draft-configure="${stageId}"]`).first();
+          if (!await toggle.isVisible()) await page.locator(`[data-nav-stage="${stageId}"]`).click();
+          await toggle.click();
+          const pane = page.locator(`[data-draft-configure-pane="${stageId}"]`);
+          await pane.locator("textarea").waitFor();
+          return pane;
+        };
+        try {
+          await page.locator("[data-new-pipeline]").waitFor();
+          // Both the built-in and imported custom templates enter the same draft flow.
+          await page.locator("[data-new-pipeline]").click();
+          await page.getByRole("button", { name: t("pipelineTemplates.buildVerify"), exact: false }).click();
+          await page.locator('[data-draft-start="p-created-1"]').waitFor();
+          expect((await stored("p-created-1")).state).toBe("draft");
+          await shot("built-in-draft");
+          await page.locator("[data-new-pipeline]").click();
+          const templates = [{ id: "desktop-custom", name: "Export checklist", createdAt: "2026-11-07T12:00:00Z", stages: [{ kind: "run", roleId: "builder", access: "read-write", prompt: "{{task}}\n\nCheck the exported rows." }, { kind: "run", roleId: "verifier", access: "read-only", prompt: "{{prev.output}}" }] }];
+          const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: t("fork.pipelines.importTemplates"), exact: true }).click()]);
+          await chooser.setFiles({ name: "templates.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(templates)) });
+          await page.getByRole("button", { name: "Export checklist", exact: false }).waitFor();
+          const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: t("fork.pipelines.exportTemplates"), exact: true }).click()]);
+          const exported = await download.path();
+          expect(JSON.parse(fs.readFileSync(exported!, "utf8"))).toEqual(templates);
+          await shot("custom-template");
+          await page.getByRole("button", { name: "Export checklist", exact: false }).click();
+          await page.locator('[data-draft-start="p-created-2"]').waitFor();
+          await openStages("p-created-2");
+          const first = (await stored("p-created-2")).stages[0]!.id;
+          const config = await configure(first);
+          await config.locator("select").first().selectOption("verifier");
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-created-2").stages[0]!.role?.roleId === "verifier");
+          await config.getByRole("radio", { name: "Codex", exact: true }).click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-created-2").stages[0]!.effectiveRole.engine === "codex");
+          await config.getByLabel(t("runtimeConfig.model"), { exact: true }).selectOption("gpt-6.1-sol");
+          await config.getByLabel(t("runtimeConfig.effort"), { exact: true }).selectOption("high");
+          await config.getByRole("button", { name: t("runtimeConfig.apply"), exact: true }).click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-created-2").stages[0]!.effectiveRole.model === "gpt-6.1-sol");
+          await config.locator("textarea").fill("Retained desktop instructions");
+          await config.locator("textarea").press("Tab");
+          await waitPrompt("p-created-2", first, "Retained desktop instructions");
+          await shot("custom-configure");
+          await closeStages();
+          // MCP-created drafts have the same Start, Configure and graph controls.
+          await openStages("p-mcp-draft");
+          const mcp = await configure("build");
+          await mcp.locator("textarea").fill("My conflict instructions");
+          await page.evaluate(() => {
+            const w = window as unknown as { evidence: { writeStagePromptQuietly(id: string, stage: string, prompt: string): void }; runtimeEmit(event: unknown): void };
+            w.evidence.writeStagePromptQuietly("p-mcp-draft", "build", "{{task}}\n\nMCP instructions");
+            w.runtimeEmit({ schemaVersion: 1, seq: 100, eventId: "pipeline-mcp-revision", scope: { type: "system", id: "files" }, kind: "files.revision", payload: { filesRevision: 2 } });
+          });
+          await mcp.locator("textarea").press("Tab");
+          const conflict = mcp.locator("[data-pipeline-edit-conflict]"); await conflict.waitFor();
+          // No driver scrolling: the refused save must reveal the message and both actions.
+          const conflictGeometry = await conflict.evaluate(notice => {
+            const editor = notice.closest("[data-draft-configure-pane]")!.getBoundingClientRect();
+            const inside = (element: Element) => { const box = element.getBoundingClientRect(); return box.left >= editor.left && box.right <= editor.right + 1 && box.top >= editor.top && box.bottom <= Math.min(editor.bottom, innerHeight) + 1; };
+            const box = notice.getBoundingClientRect();
+            return { noticeVisible: inside(notice), buttonsVisible: [...notice.querySelectorAll("button")].map(inside), editor: { top: editor.top, bottom: editor.bottom }, notice: { top: box.top, bottom: box.bottom } };
+          });
+          expect(conflictGeometry.noticeVisible).toBe(true);
+          expect(conflictGeometry.buttonsVisible).toEqual([true, true]);
+          frames.push({ width, height, locale, theme, state: "conflict-asis", conflictGeometry });
+          expect(await mcp.locator("textarea").inputValue()).toBe("My conflict instructions");
+          await shot("conflict", true);
+          await conflict.getByRole("button", { name: t("fork.pipeline.reapply"), exact: true }).click();
+          await waitPrompt("p-mcp-draft", "build", "My conflict instructions");
+          await conflict.waitFor({ state: "detached" });
+          await page.locator("[data-draft-add-stage-toggle]").click();
+          await page.locator('[data-draft-add-role="verifier"]').click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-mcp-draft").stages.length === 3);
+          await shot("mcp-draft-add");
+          await mcp.locator('[data-stage-move="later"]').click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-mcp-draft").stages[1]!.id === "build");
+          await mcp.locator('[data-stage-move="earlier"]').click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-mcp-draft").stages[0]!.id === "build");
+          const added = await configure("verifier");
+          await added.getByRole("button", { name: t("groupOverride.removeStage"), exact: true }).click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-mcp-draft").stages.length === 2);
+          await closeStages();
+          await page.locator('[data-draft-start="p-mcp-draft"]').click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-mcp-draft").state === "running");
+          // An attempt already running keeps its bound configuration; the stage is editable for the next one.
+          await openStages("p-desktop-running");
+          const running = await configure("build");
+          await editorInStrip("running-configured");
+          expect(await running.innerText()).toContain(t("fork.pipeline.next"));
+          const pass = running.locator("[data-stage-edges] select").first(); expect(await pass.isEnabled()).toBe(true);
+          await running.locator("textarea").fill("Next running attempt"); await running.locator("textarea").press("Tab");
+          await waitPrompt("p-desktop-running", "build", "Next running attempt");
+          await pass.selectOption("");
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-desktop-running").stages[0]!.next === null);
+          await page.locator("[data-draft-add-stage-toggle]").click(); await page.locator('[data-draft-add-role="verifier"]').click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-desktop-running").stages.length === 3);
+          await editorInStrip("running-added");
+          expect(await page.locator('.pane[data-stage="build"] .pane-title .pname').innerText()).toMatch(/^2\./);
+          expect(await page.locator('.pane[data-stage="build"]').innerText()).not.toContain(t("kanban.stages.firstStage"));
+          await shot("running"); await closeStages();
+          await openStages("p-desktop-parked");
+          const parked = await configure("build");
+          await editorInStrip("parked-configured");
+          await shot("parked-configured");
+          expect(await parked.locator("[data-stage-edges] select").first().isDisabled()).toBe(true);
+          await parked.locator("textarea").fill("Next parked attempt"); await parked.locator("textarea").press("Tab");
+          await waitPrompt("p-desktop-parked", "build", "Next parked attempt");
+          // A clean open editor refreshes from files.revision alone, without a local write or transcript change.
+          await page.evaluate(() => {
+            const w = window as unknown as { evidence: { writeStagePromptQuietly(id: string, stage: string, prompt: string): void }; runtimeEmit(event: unknown): void };
+            w.evidence.writeStagePromptQuietly("p-desktop-parked", "build", "{{task}}\n\nMCP parked update");
+            w.runtimeEmit({ schemaVersion: 1, seq: 101, eventId: "parked-mcp-revision", scope: { type: "system", id: "files" }, kind: "files.revision", payload: { filesRevision: 3 } });
+          });
+          await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('[data-draft-configure-pane="build"] textarea')?.value === "MCP parked update");
+          await editorInStrip("parked-revision");
+          await page.locator("[data-draft-add-stage-toggle]").click(); await page.locator('[data-draft-add-role="verifier"]').click();
+          await page.waitForFunction(() => (window as unknown as { evidence: { storedPipeline(id: string): Pipeline } }).evidence.storedPipeline("p-desktop-parked").stages.length === 3);
+          await editorInStrip("parked-added");
+          await shot("parked-refresh");
+          // Configure updates the navigation cursor, and does not prevent visiting other panes.
+          await page.locator("[data-lane-next]").click();
+          expect(await page.locator('.pane[data-stage="review"]').getAttribute("class")).toContain("focus");
+          await page.locator("[data-lane-prev]").click();
+          await editorInStrip("parked-returned");
+          const patches = await page.evaluate(() => { const evidence = (window as unknown as { evidence: { pipelinePatches: Array<{ body: Record<string, unknown> }>; pipelineCreates: Array<{ autoStart: boolean }> } }).evidence; return { pipelinePatches: evidence.pipelinePatches, pipelineCreates: evidence.pipelineCreates }; });
+          expect(patches.pipelineCreates.every(body => body.autoStart === false)).toBe(true);
+          expect(patches.pipelinePatches.filter(({ body }) => ["override-stage", "set-edge", "add-stage"].includes(String(body.action))).every(({ body }) => /^[a-f0-9]{64}$/.test(String(body.expectedStageDigest)))).toBe(true);
+          expect(pageErrors).toEqual([]);
+        } catch (error) {
+          await page.screenshot({ path: path.join(out, `${prefix}-failed.png`) }).catch(() => {});
+          throw new Error(`${String(error)}; page errors: ${pageErrors.join(" | ")}; body: ${(await page.locator("body").innerText()).slice(0, 2000)}`);
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/desktop-pipelines", { recursive: true });
+      const sources = ["src/components/pipelines/PipelineTemplatePicker.tsx", "src/fork/pipelines/TemplateLibraryControls.tsx", "src/fork/pipelines/desktop.css", "src/app/globals.css", "src/fork/pipelines/EditNotice.tsx", "src/fork/pipelines/editActivity.ts", "src/lib/i18n/fork.en.ts", "src/lib/i18n/fork.uk.ts", "src/components/kanban/kanbanBoard.browser.test.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/fork/pipelines/StageEditor.tsx", "src/fork/pipelines/guardedEdit.ts", "src/components/pipelines/StageEdgeControls.tsx", "src/components/pipelines/DraftStageControls.tsx", "src/components/kanban/StagesSheet.tsx", "src/components/kanban/KanbanCard.tsx"];
+      fs.writeFileSync("evidence/desktop-pipelines/editing.json", JSON.stringify({ revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(), command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'desktop drafts, running and parked'", sources: Object.fromEntries(sources.map(file => [file, createHash("sha256").update(fs.readFileSync(file)).digest("hex")])), frames }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }), 720_000);
 });

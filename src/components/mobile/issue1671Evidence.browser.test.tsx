@@ -14526,7 +14526,7 @@ describe("a task card without inline conversations, on the phone", () => {
      to LLV_NO_INLINE_PHONE_OUT
      (default `.artifacts/task-card-no-inline-conversations-phone`), readings to
      evidence/task-card-no-inline-conversations/phone.json. */
-  browserTest("390×844, en and uk, light and dark: no card holds a conversation, a first message or a graph; stages open their own screens", async () => {
+  browserTest("390×844, en and uk, light and dark: no card holds a conversation, a first message or a graph; stages open their own screens", async () => withAppConnectBrowserTemp(async () => {
     const out = path.resolve(process.env.LLV_NO_INLINE_PHONE_OUT ?? ".artifacts/task-card-no-inline-conversations-phone");
     fs.mkdirSync(out, { recursive: true });
     const server = await serveEvidenceFixture(out);
@@ -14544,7 +14544,7 @@ describe("a task card without inline conversations, on the phone", () => {
         const { context, page, pageErrors } = await openFixture(browser, `${server.base}?scenario=stages`, { width: 390, height: 844 }, scheme, lang, "reduce", true);
         const taskScreen = async () => {
           await page.waitForSelector('[data-phone-kanban] [data-phone-card="task:t-search"]', { timeout: 30_000 });
-          await page.locator('[data-phone-card="task:t-search"]').first().tap();
+          await page.locator('[data-phone-card="task:t-search"] [data-phone-card-title]').first().tap();
           await page.waitForSelector(`${LANE} [data-stage-open="merge"]`, { timeout: 15_000 });
           await page.locator(`${LANE} [data-stage-open="merge"]`).scrollIntoViewIfNeeded();
           await pause(page, 500);
@@ -14678,7 +14678,7 @@ describe("a task card without inline conversations, on the phone", () => {
     fs.mkdirSync("evidence/task-card-no-inline-conversations", { recursive: true });
     fs.writeFileSync("evidence/task-card-no-inline-conversations/phone.json", `${JSON.stringify({ fixture: "issue1695Evidence.fixture.tsx?scenario=stages", readings, failures }, null, 2)}\n`);
     expect(failures).toEqual([]);
-  }, 600_000);
+  }), 600_000);
 });
 
 describe("fork screen space: the shell by pointer and size", () => {

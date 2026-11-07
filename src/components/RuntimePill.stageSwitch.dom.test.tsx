@@ -11,6 +11,7 @@ import { setLocale, translate } from "@/lib/i18n";
 import type { Pipeline, PipelineRuntimeSwitch } from "@/lib/pipelines/types";
 import type { FileEntry } from "@/lib/types";
 
+import { stageDigests } from "@/lib/pipelines/stageDigest";
 import { RuntimePill } from "./RuntimePill";
 import type { RuntimeSession } from "./runtime/runtimeModel";
 import { stageRunOf, switchFailureText } from "./stageRuntimeSwitch";
@@ -84,6 +85,7 @@ function pipeline(change: { state?: string; attemptState?: string; conversationI
 const calls: { url: string; method: string; body: Record<string, unknown> | null }[] = [];
 const realFetch = globalThis.fetch;
 /** What the pipeline answers a write with. */
+let readRecord: Pipeline;
 let answerPatch: () => Response = () => new Response("{}", { status: 500 });
 /** What the stage account's Codex tier catalog answers; null is no catalog. */
 let codexCatalog: unknown = null;
@@ -92,6 +94,7 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
 
 beforeEach(() => {
   phone = true;
+  readRecord = pipeline();
   setLocale("en");
   calls.length = 0;
   resetEngineAccountsStoresForTests();
@@ -107,7 +110,7 @@ beforeEach(() => {
         codex: { active: "acct-a", accounts: ACCOUNTS, migration: null, autoBalance: null },
       });
     }
-    if (url === "/api/pipelines/p-stage") return answerPatch();
+    if (url === "/api/pipelines/p-stage") return init?.method === "PATCH" ? answerPatch() : json({ pipeline: readRecord, stageDigests: stageDigests(readRecord.stages) });
     if (url.startsWith("/api/accounts/codex/models")) return codexCatalog ? json(codexCatalog) : json({ error: "not found" }, 404);
     if (url === "/api/tmux") return json({ ok: true, operationId: "op-parked" });
     return json({ ok: true });
@@ -130,6 +133,7 @@ async function settle(): Promise<void> {
 }
 
 async function publish(record: Pipeline): Promise<void> {
+  readRecord = structuredClone(record);
   await act(async () => { applyPipelineSnapshot(record, true); });
   await settle();
 }
@@ -245,7 +249,7 @@ test("a model chosen on a running stage continues the attempt on it through the 
   const { host, root } = await openSheet();
   await choose("Opus 5.5");
 
-  expect(writes()).toEqual([{ url: "/api/pipelines/p-stage", method: "PATCH", body: { action: "override-stage", stageId: "build", applyNow: true, expectedAttempt: 1, expectedConversationId: "conversation_stage", engine: "claude", model: "opus", effort: "high", serviceTier: null } }]);
+  expect(writes()).toEqual([{ url: "/api/pipelines/p-stage", method: "PATCH", body: { action: "override-stage", stageId: "build", applyNow: true, expectedStageDigest: stageDigests(readRecord.stages).build, expectedAttempt: 1, expectedConversationId: "conversation_stage", engine: "claude", model: "opus", effort: "high", serviceTier: null } }]);
   expect(calls.some((call) => call.url === "/api/tmux")).toBe(false);
   expect(pill(host).textContent).toContain("Opus 5.5");
   expect(pill(host).getAttribute("aria-busy")).toBe("true");
@@ -288,7 +292,7 @@ test("an account picked on a running stage moves the attempt now, and a rollback
   await act(async () => { (document.querySelector('[data-runtime-sheet-account="acct-b"]') as HTMLButtonElement).click(); });
   await settle();
 
-  expect(writes().map((call) => call.body)).toEqual([{ action: "override-stage", stageId: "build", applyNow: true, expectedAttempt: 1, expectedConversationId: "conversation_stage", engine: "claude", model: "fable", effort: "high", serviceTier: null, account: "acct-b" }]);
+  expect(writes().map((call) => call.body)).toEqual([{ action: "override-stage", stageId: "build", applyNow: true, expectedStageDigest: stageDigests(readRecord.stages).build, expectedAttempt: 1, expectedConversationId: "conversation_stage", engine: "claude", model: "fable", effort: "high", serviceTier: null, account: "acct-b" }]);
   expect(calls.some((call) => call.url === "/api/tmux")).toBe(false);
   expect(accountLine()).toBe("runs on Account A · moving to Account B");
 
@@ -466,3 +470,15 @@ for (const launchModel of [null, "gpt-6-luna"] as const) {
     }
   });
 }
+
+test("an open runtime selector pins the displayed stage guard through an orchestrator refresh", async () => {
+  const original = pipeline(); await publish(original);
+  const { host, root } = await openSheet();
+  try {
+    const changed = structuredClone(original); changed.stages[0]!.effectiveRole.model = "sonnet";
+    await publish(changed);
+    await choose("Opus 5.5");
+    expect(writes()).toHaveLength(0);
+    expect(host.querySelector("[data-runtime-pill-error]")?.textContent).toBe(translate("en", "stageRuntime.changed"));
+  } finally { await act(async () => root.unmount()); }
+});

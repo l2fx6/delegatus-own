@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useModalLayer } from "@/components/modalLayer";
 
 import { X } from "@/components/icons";
-import { Download, Pencil, Upload } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useLocale, type TFunction } from "@/lib/i18n";
 import type { PipelineLinkSource } from "@/lib/pipelines/linkSource";
 import type { Pipeline, PipelineRepoPreflightErrorCode } from "@/lib/pipelines/types";
@@ -21,6 +21,7 @@ import {
   type PipelineTemplate,
 } from "./pipelineModel";
 import { Z } from "@/components/layers";
+import { TemplateLibraryControls } from "@/fork/pipelines/TemplateLibraryControls";
 import { loadCustomTemplates, deleteCustomTemplate, saveCustomTemplate, exportCustomTemplatesJSON, importCustomTemplatesJSON, type CustomTemplate } from "@/fork/pipelines/customTemplates";
 
 /* A paste resolves at once; typing waits this long after the last key. */
@@ -350,24 +351,15 @@ export function PipelineTemplatePicker({
             attachFailure={state.phase === "attach-failed" ? { link: state.source.attachLink ?? "", error: state.error, retrying: state.retrying, onRetry: () => void retryAttach(), onOpen: () => onCreated(state.pipeline) } : null}
           />
           <div className="flex flex-col gap-1">
+            <TemplateLibraryControls hasTemplates={customTemplates.length > 0} onImport={doImport} onExport={doExport} />
             {customTemplates.length > 0 && (
               <>
-                <div className="mt-1 flex items-center gap-2">
-                  <span className="text-caption font-semibold uppercase tracking-wide text-muted">{t("fork.pipelines.customSection")}</span>
-                  <span className="flex-1" />
-                  <button type="button" onClick={doExport} className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-caption font-semibold text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-                    <Download className="h-3 w-3" aria-hidden />{t("fork.pipelines.exportTemplates")}
-                  </button>
-                  <button type="button" onClick={doImport} className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-caption font-semibold text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-                    <Upload className="h-3 w-3" aria-hidden />{t("fork.pipelines.importTemplates")}
-                  </button>
-                </div>
                 {customTemplates.map((ct) => (
                   <div key={ct.id} className="group flex items-center gap-1">
                     <button
                       type="button"
                       disabled={!ready}
-                      onClick={() => void create({ id: ct.id, labelKey: "fork.pipelines.customSection" as any, stages: ct.stages })}
+                      onClick={() => void create({ id: ct.id, labelKey: "fork.pipelines.customSection", stages: ct.stages })}
                       className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 rounded-control px-3 py-2 text-left hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
                     >
                       <span className="text-body font-semibold text-primary">{ct.name}</span>
@@ -400,9 +392,9 @@ export function PipelineTemplatePicker({
                     </button>
                   </div>
                 ))}
-                <div className="mt-1 text-caption font-semibold uppercase tracking-wide text-muted">{t("fork.pipelines.builtInSection")}</div>
               </>
             )}
+            <div className="mt-1 text-caption font-semibold uppercase tracking-wide text-muted">{t("fork.pipelines.builtInSection")}</div>
             {builtInTemplates.map((template) => (
               <button
                 key={template.id}

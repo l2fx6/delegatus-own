@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { Pipeline } from "@/lib/pipelines/types";
 import { setLocale, translate } from "@/lib/i18n";
-import { saveCustomTemplate, generateTemplateId, type CustomTemplate } from "@/fork/pipelines/customTemplates";
+import { saveCustomTemplate, generateTemplateId } from "@/fork/pipelines/customTemplates";
 
 import { PipelineTemplatePicker } from "./PipelineTemplatePicker";
 import type { PipelineClientResult, PipelineTemplate } from "./pipelineModel";
@@ -61,7 +61,7 @@ test("checks the selected directory before enabling templates and stays mounted 
   globalThis.fetch = (async (url: string) => {
     requests.push(url);
     return new Response(JSON.stringify({ ok: true, repoDir: "/canonical/repo", gitCommonDir: "/canonical/repo/.git", worktreeParent: "/canonical" }));
-  }) as unknown as typeof fetch;
+  }) as unknown as unknown as typeof fetch;
   const created: Array<{ template: PipelineTemplate | null; repoDir: string }> = [];
   let completed: Pipeline | null = null;
   const host = mount(
@@ -103,7 +103,7 @@ test("an empty repository directory mounts blocked with a focused input and no p
     const repoDir = JSON.parse(String(init?.body)).repoDir as string;
     requests.push(repoDir);
     return new Promise<Response>((resolve) => resolvers.set(repoDir, resolve));
-  }) as unknown as typeof fetch;
+  }) as unknown as unknown as typeof fetch;
   const host = mount(
     <PipelineTemplatePicker repoDir="" onCreate={async () => ({})} onCreated={() => undefined} onClose={() => undefined} />,
   );
@@ -148,7 +148,7 @@ test("an empty repository directory mounts blocked with a focused input and no p
 
 test("mount-empty and typed-empty share the same Ukrainian copy", async () => {
   setLocale("uk");
-  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as typeof fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as unknown as typeof fetch;
   const emptyHost = mount(
     <PipelineTemplatePicker repoDir="" onCreate={async () => ({})} onCreated={() => undefined} onClose={() => undefined} />,
   );
@@ -176,7 +176,7 @@ test("keeps a localized inline admission error and retries the current directory
     return attempts === 1
       ? new Response(JSON.stringify({ error: "directory does not exist: /missing", code: "missing", field: "repoDir", path: "/missing" }), { status: 400 })
       : new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }));
-  }) as unknown as typeof fetch;
+  }) as unknown as unknown as typeof fetch;
   const host = mount(
     <PipelineTemplatePicker repoDir="/missing" onCreate={async () => ({})} onCreated={() => undefined} onClose={() => undefined} />,
   );
@@ -198,7 +198,7 @@ test("keeps a localized inline admission error and retries the current directory
 
 test("localizes a coded create-time revalidation failure", async () => {
   setLocale("uk");
-  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as typeof fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as unknown as typeof fetch;
   const host = mount(
     <PipelineTemplatePicker
       repoDir="/repo"
@@ -228,7 +228,7 @@ test("a stale preflight response cannot replace a newer edited directory", async
   globalThis.fetch = ((_: string, init?: RequestInit) => {
     const repoDir = JSON.parse(String(init?.body)).repoDir as string;
     return new Promise<Response>((resolve) => resolvers.set(repoDir, resolve));
-  }) as unknown as typeof fetch;
+  }) as unknown as unknown as typeof fetch;
   let created: PipelineClientResult | null = null;
   const host = mount(
     <PipelineTemplatePicker
@@ -261,7 +261,7 @@ test("a stale preflight response cannot replace a newer edited directory", async
 });
 
 test("Escape and the close button both close while the picker is idle", async () => {
-  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as typeof fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as unknown as typeof fetch;
   let closed = 0;
   const host = mount(
     <PipelineTemplatePicker repoDir="/repo" onCreate={async () => ({})} onCreated={() => undefined} onClose={() => { closed += 1; }} />,
@@ -276,7 +276,7 @@ test("Escape and the close button both close while the picker is idle", async ()
 
 test("initialization refusal keeps the server's concrete reason visible", async () => {
   const reason = "initialization refused for the Delegatus state directory";
-  globalThis.fetch = (async () => new Response(JSON.stringify({ error: reason, code: "initialization_refused", path: "/project" }), { status: 403 })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ error: reason, code: "initialization_refused", path: "/project" }), { status: 403 })) as unknown as unknown as typeof fetch;
   const host = mount(<PipelineTemplatePicker repoDir="/project" onCreate={async () => ({})} onCreated={() => undefined} onClose={() => undefined} />);
   await settle();
   expect(host.textContent).toContain(reason);
@@ -323,7 +323,7 @@ function linkFetch(answer: (link: string) => { status: number; body: unknown }, 
     await hold;
     const { status, body: json } = answer(body.link);
     return new Response(JSON.stringify(json), { status });
-  }) as unknown as typeof fetch;
+  }) as unknown as unknown as typeof fetch;
 }
 
 test("a pasted PR resolves against the admitted checkout, shows base, head and fork, and drafts on the chosen task", async () => {
@@ -417,7 +417,7 @@ test("a late answer for an earlier link cannot replace the answer for the link n
     await new Promise<void>((resolve) => pending.set(link, resolve));
     const number = Number(link.split("/").at(-1));
     return new Response(JSON.stringify({ ok: true, repoDir: "/canonical/repo", source: { ...PR_SOURCE, number, title: `Title ${number}` } }));
-  }) as unknown as typeof fetch;
+  }) as unknown as unknown as typeof fetch;
   const host = mount(<PipelineTemplatePicker repoDir="/alias/repo" onCreate={async () => ({ pipeline })} onCreated={() => undefined} onClose={() => undefined} />);
   await settle();
   const input = host.querySelector<HTMLInputElement>("[data-pipeline-link-input]")!;
@@ -447,7 +447,7 @@ test("an issue draft whose attach failed stays open with the reason, and Retry a
     patches.push({ url, body });
     const answer = attachAnswers.shift()!;
     return new Response(JSON.stringify(answer.body), { status: answer.status });
-  }) as unknown as typeof fetch;
+  }) as unknown as unknown as typeof fetch;
   const createCalls: unknown[][] = [];
   const createdDrafts: Pipeline[] = [];
   const host = mount(
@@ -525,7 +525,7 @@ test("a fork whose remote is a bare URL names the fork once, and a named remote 
 });
 
 test("custom templates appear above built-in and can be deleted", async () => {
-  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as typeof fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" }))) as unknown as unknown as typeof fetch;
   saveCustomTemplate({
     id: generateTemplateId(),
     name: "My workflow",
@@ -553,5 +553,18 @@ test("custom templates appear above built-in and can be deleted", async () => {
   const deleteBtn = host.querySelector<HTMLButtonElement>(`[aria-label="${translate("en", "fork.pipelines.deleteTemplate")}"]`)!;
   flushSync(() => deleteBtn.click());
   expect(host.textContent).not.toContain("My workflow");
-  expect(host.textContent).not.toContain(translate("en", "fork.pipelines.customSection"));
+  expect([...host.querySelectorAll("button")].find(button => button.textContent === translate("en", "fork.pipelines.importTemplates"))?.disabled).toBe(false);
+});
+
+test("an empty custom library offers Import in both languages and disables only empty Export", async () => {
+  globalThis.fetch = (async () => Response.json({ ok: true, repoDir: "/repo", gitCommonDir: "/repo/.git", worktreeParent: "/" })) as unknown as typeof fetch;
+  for (const locale of ["en", "uk"] as const) {
+    setLocale(locale);
+    const host = mount(<PipelineTemplatePicker repoDir="/repo" onCreate={async () => ({})} onCreated={() => {}} onClose={() => {}} />);
+    await settle();
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.find(button => button.textContent === translate(locale, "fork.pipelines.importTemplates"))?.disabled).toBe(false);
+    expect(buttons.find(button => button.textContent === translate(locale, "fork.pipelines.exportTemplates"))?.disabled).toBe(true);
+    unmountPickers();
+  }
 });

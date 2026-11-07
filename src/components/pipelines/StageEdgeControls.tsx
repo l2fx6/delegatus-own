@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Select } from "@/components/ui/Select";
 import { MAX_FAIL_EDGE_ROUNDS } from "@/lib/pipelines/limits";
 import { useLocale } from "@/lib/i18n";
 import type { Pipeline, PipelineFailEdgeExhaustion, PipelineStage } from "@/lib/pipelines/types";
 
-import { setPipelineEdge, stageAttempts, stageChipLabel, stageFailEdgeFrozen } from "./pipelineModel";
+import { stageChipLabel, stageFailEdgeFrozen } from "./pipelineModel";
+
+import { browserPipelinePorts, type PipelinePorts } from "@/components/kanban/pipelinePorts";
+import { guardedEdit } from "@/fork/pipelines/guardedEdit";
+import { EditNotice } from "@/fork/pipelines/EditNotice";
+import { useEditActivity } from "@/fork/pipelines/editActivity";
+import { passEdgeTaken } from "@/lib/pipelines/edgeFreeze";
+import type { PatchPipelineRequest } from "@/lib/pipelines/types";
 
 /** What a spent budget does, as the board offers it (#2187 §3.3): the fix
     stage always takes the last findings, and the choice is whether the lane
@@ -28,16 +35,22 @@ export function StageEdgeControls({
   pipeline,
   stage,
   disabled = false,
+  ports = browserPipelinePorts,
 }: {
   pipeline: Pipeline;
   stage: PipelineStage;
   disabled?: boolean;
+  ports?: PipelinePorts;
 }) {
   const { t } = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<"changed" | "unknown" | null>(null);
+  const [pending, setPending] = useState<PatchPipelineRequest | null>(null);
+  const saving = useRef(false);
+  useEditActivity(pipeline.id, busy || Boolean(problem));
   const terminal = pipeline.state === "completed" || pipeline.state === "closed";
-  const passFrozen = stageAttempts(pipeline, stage.id).length > 0;
+  const passFrozen = passEdgeTaken(pipeline, stage.id);
   const failFrozen = stageFailEdgeFrozen(pipeline, stage);
   /* A pass edge targets a different stage so the pass graph stays acyclic. A fail
      edge legally loops back to the stage itself, the only cycle a one-stage
@@ -45,14 +58,35 @@ export function StageEdgeControls({
      the pass picker omits it. */
   const passTargets = pipeline.stages.filter((candidate) => candidate.id !== stage.id);
   const failTargets = pipeline.stages;
-  const apply = async (edge: "pass" | "fail", to: string | null, maxRounds?: number, onExhausted?: PipelineFailEdgeExhaustion) => {
-    if (busy) return;
+  const write = async (body: PatchPipelineRequest, base = pipeline) => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError(null);
-    setError(await setPipelineEdge(pipeline, stage.id, edge, to, maxRounds, onExhausted));
+    setPending(body);
+    const result = await guardedEdit(base, body, ports);
+    saving.current = false;
     setBusy(false);
+    if (result.ok) { setProblem(null); setPending(null); return; }
+    if (result.unknown || result.code === "STAGE_CHANGED") setProblem(result.unknown ? "unknown" : "changed");
+    else setError(result.error);
   };
-  const exhaustion: PipelineFailEdgeExhaustion = stage.onFail?.onExhausted ?? "advance";
+  const apply = async (edge: "pass" | "fail", to: string | null, maxRounds?: number, onExhausted?: PipelineFailEdgeExhaustion) => {
+    if (disabled || busy || problem || terminal || (edge === "pass" ? passFrozen : failFrozen)) return;
+    await write({ action: "set-edge", stageId: stage.id, edge, to, ...(maxRounds !== undefined ? { maxRounds } : {}), ...(onExhausted !== undefined ? { onExhausted } : {}) });
+  };
+  const resolve = async (reapply: boolean) => {
+    const read = await ports.read(pipeline.id);
+    if (!read) { setError(t("kanban.draft.failedRead")); return; }
+    ports.refresh();
+    if (reapply && pending) await write(pending, read.pipeline);
+    else { setProblem(null); setPending(null); setError(null); }
+  };
+  // A refused selection remains visible until the operator resolves it.
+  const held = problem ? pending : null;
+  const passValue = held?.edge === "pass" ? held.to : stage.next;
+  const failValue = held?.edge === "fail" ? held.to : stage.onFail?.to;
+  const exhaustion: PipelineFailEdgeExhaustion = held?.onExhausted ?? stage.onFail?.onExhausted ?? "advance";
   const fieldLabel = "text-caption font-semibold text-muted";
   const selectClass = "w-full";
 
@@ -64,8 +98,8 @@ export function StageEdgeControls({
           <span className={fieldLabel}>{t("pipelineSlot.passEdgeLabel")}</span>
           <Select
             className={selectClass}
-            value={stage.next ?? ""}
-            disabled={disabled || busy || terminal || passFrozen}
+            value={passValue ?? ""}
+            disabled={disabled || busy || Boolean(problem) || terminal || passFrozen}
             onChange={(event) => void apply("pass", event.target.value || null)}
           >
             <option value="">{t("pipelineSlot.passEdgeEnd")}</option>
@@ -78,8 +112,8 @@ export function StageEdgeControls({
           <span className={fieldLabel}>{t("pipelineSlot.failEdgeLabel")}</span>
           <Select
             className={selectClass}
-            value={stage.onFail?.to ?? ""}
-            disabled={disabled || busy || terminal || failFrozen}
+            value={failValue ?? ""}
+            disabled={disabled || busy || Boolean(problem) || terminal || failFrozen}
             onChange={(event) => void apply(
               "fail",
               event.target.value || null,
@@ -102,8 +136,8 @@ export function StageEdgeControls({
               type="number"
               min={1}
               max={MAX_FAIL_EDGE_ROUNDS}
-              value={stage.onFail.maxRounds}
-              disabled={disabled || busy || terminal || failFrozen}
+              value={held?.maxRounds ?? stage.onFail.maxRounds}
+              disabled={disabled || busy || Boolean(problem) || terminal || failFrozen}
               onChange={(event) => {
                 const rounds = Number.parseInt(event.target.value, 10);
                 if (Number.isInteger(rounds) && rounds >= 1 && rounds <= MAX_FAIL_EDGE_ROUNDS) {
@@ -122,7 +156,7 @@ export function StageEdgeControls({
             <Select
               className={selectClass}
               value={exhaustion}
-              disabled={disabled || busy || terminal || failFrozen}
+              disabled={disabled || busy || Boolean(problem) || terminal || failFrozen}
               onChange={(event) => void apply("fail", stage.onFail!.to, stage.onFail!.maxRounds, event.target.value as PipelineFailEdgeExhaustion)}
             >
               {EXHAUSTION_CHOICES.map((choice) => (
@@ -135,8 +169,9 @@ export function StageEdgeControls({
           </label>
         ) : null}
       </div>
-      {passFrozen && !terminal ? <span className="text-caption font-medium text-muted">{t("pipelineSlot.passEdgeFrozen")}</span> : null}
+      {passFrozen && !terminal ? <span className="text-caption font-medium text-muted">{t("fork.pipeline.passFrozen")}</span> : null}
       {failFrozen && !terminal ? <span className="text-caption font-medium text-muted">{t("pipelineSlot.failEdgeFrozen")}</span> : null}
+      {problem ? <EditNotice problem={problem} reload={() => void resolve(false)} reapply={() => void resolve(true)} /> : null}
       {error ? <span role="alert" className="text-caption font-semibold text-danger">{error}</span> : null}
     </div>
   );

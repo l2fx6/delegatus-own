@@ -3,10 +3,17 @@ import { Window } from "happy-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 
-import type { Pipeline, PipelineStage } from "@/lib/pipelines/types";
+import type { PatchPipelineRequest, Pipeline, PipelineStage } from "@/lib/pipelines/types";
 import type { StageSlot } from "@/components/scheme/layout";
 
-import { StagePlaceholderPane } from "./StagePlaceholderPane";
+import { StagePlaceholderPane as RealStagePlaceholderPane } from "./StagePlaceholderPane";
+import { stageDigest, stageDigests, graphDigest } from "@/lib/pipelines/stageDigest";
+import { browserPipelinePorts } from "@/components/kanban/pipelinePorts";
+
+function StagePlaceholderPane(props: React.ComponentProps<typeof RealStagePlaceholderPane>) {
+  const pipeline = props.slot.pipeline;
+  return <RealStagePlaceholderPane {...props} ports={props.ports ?? { ...browserPipelinePorts, read: async () => ({ pipeline, stageDigests: stageDigests(pipeline.stages), graphDigest: graphDigest(pipeline.stages) }) }} />;
+}
 
 const dom = new Window();
 Object.assign(globalThis, {
@@ -45,6 +52,7 @@ function slot(over: { pipeline?: Partial<Pipeline>; stage?: Partial<PipelineStag
   const pipeline = {
     id: "p1",
     task: "Ship it",
+    taskIds: [],
     project: "demo",
     repoDir: "/r",
     worktreeDir: "/w",
@@ -131,7 +139,7 @@ test("editing the effort + Apply PATCHes override-stage with ONLY the changed fi
   await Bun.sleep(0);
   expect(patches).toHaveLength(1);
   expect(patches[0]!.url).toBe("/api/pipelines/p1");
-  expect(patches[0]!.body).toEqual({ action: "override-stage", stageId: "architect", effort: "max" });
+  expect(patches[0]!.body).toEqual({ action: "override-stage", stageId: "architect", expectedStageDigest: stageDigest(slot().stage), effort: "max" });
   flushSync(() => root.unmount());
   host.remove();
 });
@@ -154,7 +162,7 @@ test.each(["high", "max"])("switching a stage at %s to an unresolved model keeps
   expect(codex.textContent?.toLowerCase()).toContain("codex");
   flushSync(() => codex.dispatchEvent(new dom.MouseEvent("click", { bubbles: true }) as unknown as Event));
   await Bun.sleep(0);
-  expect(patches).toEqual([{ action: "override-stage", stageId: "architect", engine: "codex", model: null, ...(effort === "max" ? { effort: null } : {}) }]);
+  expect(patches).toEqual([{ action: "override-stage", stageId: "architect", expectedStageDigest: stageDigest(slot({ stage: { effectiveRole: { ...stage().effectiveRole, effort } } }).stage), engine: "codex", model: null, ...(effort === "max" ? { effort: null } : {}) }]);
   flushSync(() => root.unmount());
   host.remove();
 });
@@ -196,7 +204,7 @@ test("editing the prompt saves on blur with ONLY the prompt", async () => {
   await Bun.sleep(0);
   /* The edited ADDITIONAL text is reassembled onto the stage's wiring (a
      token-less legacy prompt gains its position default) — issue #221 §5. */
-  expect(patches).toEqual([{ action: "override-stage", stageId: "architect", prompt: "{{task}}\n\nPlan the rework carefully" }]);
+  expect(patches).toEqual([{ action: "override-stage", stageId: "architect", expectedStageDigest: stageDigest(slot().stage), prompt: "{{task}}\n\nPlan the rework carefully" }]);
   flushSync(() => root.unmount());
   host.remove();
 });
@@ -231,7 +239,8 @@ test("placeholder runtime controls stay usable at 390px: the row wraps and every
 
 function draftSlot(stages: PipelineStage[], index: number): StageSlot {
   const pipeline = {
-    id: "p1", task: "Ship it", project: "demo", repoDir: "/r", worktreeDir: "/w", branch: "b", baseBranch: "main",
+    id: "p1", task: "Ship it",
+    taskIds: [], project: "demo", repoDir: "/r", worktreeDir: "/w", branch: "b", baseBranch: "main",
     baseRef: "a", lastPassedCommit: "a", stages, runs: [], cursor: null, state: "draft", pausedState: null,
     stateDetail: null, srcPath: null, srcConversationId: null, createdAt: "1970", closedAt: null,
   } as unknown as Pipeline;
@@ -257,7 +266,7 @@ test("on-canvas reorder: a middle draft card moves later with an optimistic reor
   expect(later.disabled).toBe(false);
   flushSync(() => later.dispatchEvent(new dom.MouseEvent("click", { bubbles: true }) as unknown as Event));
   await Bun.sleep(0);
-  expect(patches).toEqual([{ action: "reorder-stage", stageId: "builder", toIndex: 2 }]);
+  expect(patches).toEqual([{ action: "reorder-stage", stageId: "builder", expectedStageDigest: graphDigest(stages), toIndex: 2 }]);
   flushSync(() => root.unmount());
   host.remove();
 });
@@ -310,7 +319,7 @@ test("the lite (map) variant renders a static runtime summary instead of pickers
 });
 
 /* Audit B11: a configuration save takes no control lock, and a refusal keeps what was typed beside the reason. */
-test("a held prompt save leaves every control usable, and its refusal keeps the typed words with the reason", async () => {
+test("a held prompt save blocks duplicate writes, and its refusal keeps the typed words with the reason", async () => {
   const patches: Array<Record<string, unknown>> = [];
   let release: (value: unknown) => void = () => {};
   globalThis.fetch = (async (_url: string, init?: { method?: string; body?: string }) => {
@@ -328,13 +337,69 @@ test("a held prompt save leaves every control usable, and its refusal keeps the 
   flushSync(() => propsOf().onBlur({}));
   await Bun.sleep(0);
   expect(patches).toHaveLength(1);
-  /* Nothing waits on the answer: the field and the pickers stay enabled. */
-  expect(textarea.disabled).toBe(false);
-  expect([...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].map((radio) => radio.disabled)).not.toContain(true);
+  /* Pending writes cannot be submitted again. Typed values survive refusal. */
+  expect(textarea.disabled).toBe(true);
+  expect([...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].map((radio) => radio.disabled)).toContain(true);
   flushSync(() => release({ ok: false, status: 409, json: async () => ({ error: "stage has already started" }) }));
   await Bun.sleep(5);
   expect(host.textContent).toContain("stage has already started");
   expect((host.querySelector("textarea") as HTMLTextAreaElement).value).toBe("Plan the rework carefully");
   flushSync(() => root.unmount());
   host.remove();
+});
+
+
+test("running and parked configuration edits keep typed values through refresh, fence conflicts and explicitly reapply", async () => {
+  for (const state of ["running", "needs_decision", "paused"] as const) {
+    const shown = slot({ pipeline: { state, runs: [{ stageId: "architect", attempts: [{ n: 1, state: state === "needs_decision" ? "passed" : "running" }] }] as Pipeline["runs"] } });
+    let stored = structuredClone(shown.pipeline);
+    const patches: PatchPipelineRequest[] = [];
+    const ports = {
+      read: async () => ({ pipeline: stored, stageDigests: stageDigests(stored.stages) }),
+      patch: async (_id: string, body: PatchPipelineRequest) => {
+        patches.push(body); stored = structuredClone(stored); stored.stages[0]!.prompt = String(body.prompt);
+        return { ok: true as const, pipeline: stored };
+      },
+      refresh() {},
+    };
+    const { host, root } = mount(<RealStagePlaceholderPane slot={shown} interactive editMode="configuration" ports={ports} flow />);
+    try {
+      expect(host.textContent).toContain("Changes apply to the next attempt");
+      expect(host.textContent).not.toContain("Starting the");
+      expect(host.textContent).not.toContain("chat window opens here");
+      expect(host.textContent).not.toContain("stage 1/3");
+      const textarea = host.querySelector("textarea")!;
+      const propsKey = Object.keys(textarea).find(key => key.startsWith("__reactProps$"))!;
+      const propsOf = () => (textarea as unknown as Record<string, { onChange(e: unknown): void; onBlur(e: unknown): void }>)[propsKey]!;
+      flushSync(() => propsOf().onChange({ target: { value: "My retained instructions" } }));
+      stored.stages[0]!.prompt = "{{task}}\n\nOrchestrator instructions";
+      const fresh = { ...shown, pipeline: stored, stage: stored.stages[0]! };
+      flushSync(() => root.render(<RealStagePlaceholderPane slot={fresh} interactive editMode="configuration" ports={ports} flow />));
+      expect(textarea.value).toBe("My retained instructions");
+      flushSync(() => propsOf().onBlur({})); await Bun.sleep(0);
+      expect(patches).toHaveLength(0);
+      expect(host.querySelector("[data-pipeline-edit-conflict]")?.textContent).toContain("changed elsewhere");
+      const expectedDigest = stageDigest(fresh.stage);
+      const reapply = [...host.querySelectorAll("button")].find(button => button.textContent === "Reapply my changes")!;
+      flushSync(() => reapply.click()); await Bun.sleep(0);
+      expect(patches).toHaveLength(1);
+      expect(patches[0]?.prompt).toContain("My retained instructions");
+      expect(patches[0]?.expectedStageDigest).toBe(expectedDigest);
+    } finally { flushSync(() => root.unmount()); host.remove(); }
+  }
+});
+
+test("a clean configuration follows prompt, role and runtime refreshes without a remount", () => {
+  const shown = slot();
+  const { host, root } = mount(<RealStagePlaceholderPane slot={shown} interactive editMode="configuration" />);
+  try {
+    const stored = structuredClone(shown.pipeline);
+    const stage = stored.stages[0]!;
+    stage.prompt = "{{task}}\n\nUpdated clean prompt";
+    stage.effectiveRole.model = "opus";
+    stage.role = { roleId: "builder" };
+    flushSync(() => root.render(<RealStagePlaceholderPane slot={{ ...shown, pipeline: stored, stage }} interactive editMode="configuration" />));
+    expect(host.querySelector("textarea")?.value).toBe("Updated clean prompt");
+    expect([...host.querySelectorAll("select")].some(select => select.value === "opus")).toBe(true);
+  } finally { flushSync(() => root.unmount()); }
 });

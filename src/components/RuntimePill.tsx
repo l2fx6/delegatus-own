@@ -1,4 +1,5 @@
 "use client";
+import { guardedEdit } from "@/fork/pipelines/guardedEdit";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -265,6 +266,7 @@ export function RuntimePill({
     [pillSurface, stagePipeline, file.path, file.conversationId, file.durableLineage],
   );
   const stageRoute = stageRun?.live ? stageRun : null;
+  const stageSelection = useRef<StageRun | null>(null);
   const stageSwitch = stageRun?.attempt.runtimeSwitches?.at(-1) ?? null;
   const stageMoving = switchOpen(stageSwitch) && stageRun?.attempt.state !== "needs_decision";
   const stageFailure = useMemo(
@@ -417,7 +419,8 @@ export function RuntimePill({
     setSpeedPending(null);
     setError("");
     const displayedTier = !speedChanged && engine === "codex" && file.serviceTier && draft.fast === !["default", "standard"].includes(file.serviceTier) ? file.serviceTier : null;
-    const answer = await browserPipelinePorts.patch(run.pipeline.id, stageSwitchRequest(run, engine, draft, accountId, displayedTier));
+    const displayed = stageSelection.current?.pipeline.id === run.pipeline.id ? stageSelection.current : run;
+    const answer = await guardedEdit(displayed.pipeline, stageSwitchRequest(displayed, engine, draft, accountId, displayedTier), browserPipelinePorts);
     if (revision !== revisionRef.current) return answer.ok;
     if (!answer.ok) {
       const refusal = switchRefusalText(t, answer);
@@ -430,6 +433,7 @@ export function RuntimePill({
     }
     /* The record the answer carries shows the switch under way and is watched below; with none, the attempt
        already runs on the choice. */
+    stageSelection.current = stageRunOf(file, answer.pipeline);
     setApplyState(switchOpen(stageRunOf(file, answer.pipeline)?.attempt.runtimeSwitches?.at(-1)) ? "idle" : "applied");
     return true;
   }, [engine, file, t]);
@@ -824,13 +828,14 @@ export function RuntimePill({
   /* The popover opens where the pill is, in viewport coordinates, because it is
      portalled out of the composer's scrolling box (#1629). */
   const openPopover = useCallback(() => {
+    stageSelection.current = stageRoute;
     const rect = pillRef.current?.getBoundingClientRect();
     const view = pillRef.current?.ownerDocument.defaultView;
     if (rect && view) {
       setPopoverAt({ bottom: Math.max(8, view.innerHeight - rect.top + 6), left: Math.max(8, rect.left) });
     }
     setOpen(true);
-  }, []);
+  }, [stageRoute]);
 
   /* «Pick another account» on a held message opens this conversation's account choice (#1846). */
   useEffect(() => {
