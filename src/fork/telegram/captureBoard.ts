@@ -49,7 +49,26 @@ export async function captureTelegramBoard(env: NodeJS.ProcessEnv = process.env)
     await page.locator("[data-kanban-board]").waitFor({ state: "visible" });
     if (new URL(page.url()).hash !== `#p=${encodeURIComponent(project)}`) throw new Error("Board project changed during capture");
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: output, type: "png", timeout: 5_000 });
+    if (env.BOARD_REPORT_SAFE_TITLES) {
+      const titles = JSON.parse(env.BOARD_REPORT_SAFE_TITLES) as string[];
+      // A command needs board geometry and task labels, never sidebar names,
+      // paths, avatars, arbitrary media, input values or transient toasts.
+      await page.addStyleTag({ content: "*{background-image:none!important}img,video,canvas,iframe,input,textarea,select,[role=img]{visibility:hidden!important}*::before,*::after{content:none!important}" });
+      await page.evaluate(titles => {
+        // Disconnect React's live tree before masking; an in-flight refresh
+        // must not restore private text between masking and the screenshot.
+        document.body.replaceWith(document.body.cloneNode(true));
+        const allowed = new Set(titles);
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const text = node.textContent?.trim();
+          if (text && !allowed.has(text)) node.textContent = "•••";
+        }
+        // SVGs may carry names or remote assets as well as ordinary icons.
+        document.querySelectorAll("svg").forEach(node => node.remove());
+      }, titles);
+      await page.locator("[data-kanban-board]").screenshot({ path: output, type: "png", timeout: 5_000 });
+    } else await page.screenshot({ path: output, type: "png", timeout: 5_000 });
   } finally {
     await browser?.close();
     process.removeListener("SIGTERM", interrupted);
