@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { captureProcessIdentity, processIdentityStatus, type ProcessIdentity } from "../src/lib/processIdentity";
 import { procBackend } from "../src/lib/proc";
+import { cpuBudgetTimer, cpuInheritedWaitMs } from "../src/lib/runtime/cpuAdmissionBudget";
 import { recordedSupervisorObligation, recordedSupervisorRefusal, supervisorCancellation, writeEnvelope } from "../src/lib/recordedChecks/wire";
 
 const [ledger, ownerJson] = process.argv.slice(2);
@@ -31,7 +32,12 @@ let interrupted = false;
 process.on("SIGTERM", () => { interrupted = true; });
 process.on("SIGINT", () => { interrupted = true; });
 let expired = false;
-const bound = setTimeout(() => { expired = true; }, 15 * 60 * 1000);
+const limitMs = 15 * 60 * 1000;
+const initialWait = cpuInheritedWaitMs();
+const stopTimer = cpuBudgetTimer(limitMs, () => Math.max(0, cpuInheritedWaitMs() - initialWait), () => {
+  console.error(`owned test child guardian: ${limitMs} ms execution limit exceeded during child execution (CPU admission wait excluded)`);
+  expired = true;
+});
 try {
   while (!interrupted && !expired && !recordedSupervisorRefusal(recorded) && processIdentityStatus(owner) === "alive" && !procBackend.processExited(owner.pid) && !fs.existsSync(`${ledger}.done`)) {
     read(); await Bun.sleep(100);
@@ -56,4 +62,4 @@ try {
     writeEnvelope(`${ledger}.cleanup.json`, { owner, complete: true, cancellation });
   }
   process.exitCode = survivors.length || expired ? 1 : 0;
-} finally { clearTimeout(bound); }
+} finally { stopTimer(); }
