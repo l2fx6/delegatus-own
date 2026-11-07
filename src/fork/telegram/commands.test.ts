@@ -151,11 +151,26 @@ test.each(["en", "uk"] as const)("%s task replies cover success, usage, failure 
   };
   await answerCommand(parseCommand("/task !high Fix delivery\nDetails")!, destination, f.ports);
   expect(f.sent.pop()).toBe(locale === "en" ? "Created in Inbox: Fix delivery" : "Створено у Вхідних: Fix delivery");
-  for (const text of ["/task", "/task !high", "/task " + "x".repeat(201)]) {
+  for (const text of ["/task", "/task !high", "/task a\u0007" + "x".repeat(210), "/task " + "x".repeat(201) + "\n" + "d".repeat(20001)]) {
     await answerCommand(parseCommand(text)!, destination, f.ports);
     expect(f.sent.pop()).toStartWith(locale === "en" ? "Usage: /task" : "Вживання: /task");
   }
   expect(writes).toBe(1);
+  const tooLong = (n: number) => locale === "en"
+    ? `Title is too long: ${n} characters, the limit is 200 (${n - 200} over). Put a short title on the first line and the rest on the next lines.`
+    : `Назва задовга: ${n} символів, ліміт 200 (на ${n - 200} більше). Напишіть коротку назву в першому рядку, а решту з нового рядка.`;
+  await answerCommand(parseCommand("/task " + "x".repeat(211))!, destination, f.ports);
+  const reply = f.sent.pop()!;
+  expect(reply).toBe(tooLong(211));
+  expect(reply).toContain("211");
+  expect(reply).toContain("11");
+  await answerCommand(parseCommand("/task !high " + "x".repeat(201) + "\nDetails")!, destination, f.ports);
+  expect(f.sent.pop()).toBe(tooLong(201));
+  expect(writes).toBe(1);
+  f.ports.createTask = async draft => { writes++; return draft.title; };
+  await answerCommand(parseCommand("/task " + "x".repeat(200))!, destination, f.ports);
+  expect(f.sent.pop()).toStartWith(locale === "en" ? "Created in Inbox: " : "Створено у Вхідних: ");
+  expect(writes).toBe(2);
   f.ports.createTask = async () => { throw new Error("private diagnostic"); };
   await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
   expect(f.sent.pop()).toBe(locale === "en" ? "Project state is unavailable. Try again later." : "Стан проєкту недоступний. Спробуйте пізніше.");

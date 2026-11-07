@@ -235,7 +235,12 @@ test.each(["other-member", "forward", "other-topic", "other-chat"])("real poller
   const result = await fixture(caseRoot, "/task Fix delivery", mode);
   expect(result).toMatchObject({ deliveries: 0, pending: 0, tasks: [], replies: [] });
 });
-test.each(["/task", "/task !high", "/task " + "x".repeat(201)])("invalid task input is consumed with usage", async text => {
+test("a title over the limit is consumed with the length and the overflow", async () => {
+  const result = await fixture(caseRoot, "/task " + "x".repeat(211));
+  expect(result).toMatchObject({ deliveries: 0, pending: 0, tasks: [] });
+  expect(result.replies[0]!.text).toStartWith("Title is too long: 211 characters, the limit is 200 (11 over)");
+});
+test.each(["/task", "/task !high", "/task a\u0007" + "x".repeat(210)])("invalid task input is consumed with usage", async text => {
   const result = await fixture(caseRoot, text);
   expect(result).toMatchObject({ deliveries: 0, pending: 0, tasks: [] });
   expect(result.replies[0]!.text).toStartWith("Usage: /task");
