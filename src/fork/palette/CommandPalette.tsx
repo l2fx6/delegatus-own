@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { focusHandoffBus } from "@/components/attention/focusHandoffBus";
@@ -27,14 +27,11 @@ import { focusActive, focusStep, readFocusRecord, writeFocusRecord } from "../la
 import { openForkKeysHelp } from "../keys/ForkKeysHost";
 import { oldestDecision } from "../keys/waiting";
 import { useClientNavigate } from "../addresses/clientNav";
-import { loadApiKey } from "../buildstation/client";
-import { buildStationItems, buildStationNotices } from "../buildstation/paletteItems";
-import { runPresetBuild } from "../buildstation/runPreset";
-import { useBuildStationData } from "../buildstation/useBuildStationData";
 import { paletteClock } from "./waits";
 import { forkBoardActions } from "./boardActions";
 import { PALETTE_EVENT, type PaletteEvent } from "./events";
 import { EMPTY_TASK_ROWS, filterItems, goTargets, KIND_KEY, paletteItems, searchItem, type PaletteInput, type PaletteItem, type PaletteMode, type PaletteRun, type SettingsTarget } from "./items";
+import { findPalettePage, pageEntries, pageIdOf, pageMode, palettePages, type PageNotice, type PageView } from "./pages";
 import { SettingsDialog } from "./SettingsDialog";
 import { setSearchSeed } from "./searchSeed";
 
@@ -159,8 +156,8 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "task": void openTask(run.id, run.project, query); return;
       case "search": setSearchSeed(query.trim()); p.onOpenSearch(); return;
       case "settings": setDialog({ target: run.target }); return;
-      case "buildstationProject": case "buildstationBuild": return;
-      case "buildstationTrigger": void runPresetBuild(run); return;
+      case "openPage": setState({ mode: pageMode(run.page), query: "" }); return;
+      case "page": findPalettePage(run.page)?.execute(run.payload); return;
       case "command": break;
     }
     const actions = forkBoardActions();
@@ -207,7 +204,6 @@ export function CommandPalette(props: CommandPaletteProps) {
       case "linked": openLinkedSettings(); return;
       case "relay": openExternalRelaySettings(); return;
       case "ping": openTelemetrySettings(); return;
-      case "buildstation": setState({ mode: "buildstation", query: "" }); return;
     }
   }, [openTask, openDecision, navigate]);
 
@@ -258,9 +254,15 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
   const listId = useId();
   const [query, setQuery] = useState(initial.query);
   const [mode, setMode] = useState<PaletteMode>(initial.mode);
-  /* The BuildStation page drills from the projects into one project without leaving the palette. */
-  const [bsProject, setBsProject] = useState<{ id: string; name: string } | null>(null);
-  const bsView = useBuildStationData(mode === "buildstation", bsProject);
+  /* A page a fork module registered keeps its state in its own store, which lives while the page is open. */
+  const page = useMemo(() => {
+    const id = pageIdOf(mode);
+    return id === null ? undefined : findPalettePage(id);
+  }, [mode]);
+  useEffect(() => page?.enter(), [page]);
+  const subscribePage = useCallback((listener: () => void) => (page ? page.subscribe(listener) : () => {}), [page]);
+  const pageSnapshot = useCallback(() => (page ? page.getSnapshot() : null), [page]);
+  const pageState = useSyncExternalStore(subscribePage, pageSnapshot, pageSnapshot);
   const [capacity, setCapacity] = useState(() => listCapacity(window.innerHeight));
   useEffect(() => {
     const onResize = () => setCapacity(listCapacity(window.innerHeight));
@@ -278,36 +280,41 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
       tasks: props.tasks, files: props.files, needsYou: props.needsYou, now: props.now, locale, railHidden: props.railHidden, panelOpen: props.panelOpen,
       focusActive: focusActive(readFocusRecord(), { railHidden: props.railHidden, panelOpen: props.panelOpen }, kanbanSeatChoice),
       board: board ? { project: board.project, newTask: Boolean(board.newTask), newAgent: Boolean(board.newAgent), toggleSeat: Boolean(board.toggleSeat) } : null,
-      buildStation: Boolean(loadApiKey()),
+      pages: pageEntries(palettePages.list(), t),
     };
-  }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen]);
+  }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen, t]);
 
-  const buildStationMode = mode === "buildstation";
+  const pageView = useMemo<PageView | null>(() => (page ? page.render(pageState, { t, nowMs: props.now * 1000 }) : null), [page, pageState, t, props.now]);
   const all = useMemo(
-    () => (mode === "buildstation" ? buildStationItems(bsView, t, props.now * 1000) : paletteItems(input, t, mode)),
-    [input, t, mode, bsView, props.now],
+    () => (pageView ? pageView.items : paletteItems(input, t, mode === "settings" ? "settings" : "all")),
+    [input, t, mode, pageView],
   );
-  const filtered = useMemo(() => filterItems(all, query), [all, query]);
+  const filtered = useMemo(() => filterItems(all, query, !pageView), [all, query, pageView]);
   const trimmed = query.trim();
   const shown = useMemo(() => {
-    if (buildStationMode) return filtered.slice(0, MAX_ROWS);
+    if (pageView) return filtered.slice(0, MAX_ROWS);
     if (trimmed) return filtered.slice(0, MAX_ROWS - 1);
     let tasks = 0;
     return filtered.filter((item) => item.kind !== "task" || ++tasks <= EMPTY_TASK_ROWS);
-  }, [filtered, trimmed, buildStationMode]);
-  /* The message-search row belongs to the pages that search the board, not to BuildStation's lists. */
-  const rows = useMemo(() => (buildStationMode ? shown : [...shown, searchItem(query, t)]), [shown, query, t, buildStationMode]);
+  }, [filtered, trimmed, pageView]);
+  /* The message-search row belongs to the lists that search the board, not to a page's own rows. */
+  const rows = useMemo(() => (pageView ? shown : [...shown, searchItem(query, t)]), [shown, query, t, pageView]);
   const more = filtered.length - shown.length;
 
-  const scope = `${mode} ${bsProject?.id ?? ""} ${query}`;
+  const scope = `${mode} ${pageView?.scope ?? ""} ${query}`;
   const [activeOption, setActiveOption] = useState({ scope, index: 0 });
   const active = Math.min(activeOption.scope === scope ? activeOption.index : 0, rows.length - 1);
   const moveActive = (index: number) => setActiveOption({ scope, index: Math.max(0, index) });
   const choose = (item: PaletteItem) => {
-    if (item.run.type === "buildstationProject") {
-      setBsProject({ id: item.run.id, name: item.run.name });
+    const run = item.run;
+    if (run.type === "openPage") {
+      setMode(pageMode(run.page));
       setQuery("");
-    } else if (item.run.type !== "buildstationBuild") {
+    } else if (run.type === "page") {
+      const result = page?.choose(run.payload) ?? "none";
+      if (result === "run") onRun(item, query);
+      else if (result === "open") setQuery("");
+    } else {
       onRun(item, query);
     }
   };
@@ -315,12 +322,12 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
     listRef.current?.querySelector<HTMLElement>(`[data-palette-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
 
-  const notices: Array<{ key: string; role: "alert" | "status"; text: string }> = [];
+  const notices: PageNotice[] = [];
   if (initial.notice === "taskMissing") notices.push({ key: "missing", role: "alert", text: t("fork.palette.taskMissing") });
   if (!props.loaded && mode === "all") notices.push({ key: "loading", role: "status", text: t("fork.palette.loading") });
-  const bsNotices = buildStationMode ? buildStationNotices(bsView, t) : [];
-  notices.push(...bsNotices);
-  if (trimmed && !filtered.length && !bsNotices.length) notices.push({ key: "empty", role: "status", text: t("fork.palette.empty", { query: trimmed }) });
+  const pageNotices = pageView?.notices ?? [];
+  notices.push(...pageNotices);
+  if (trimmed && !filtered.length && !pageNotices.length) notices.push({ key: "empty", role: "status", text: t("fork.palette.empty", { query: trimmed }) });
   const height = Math.min(rows.length + notices.length, capacity) * ROW_HEIGHT;
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -344,10 +351,9 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
     } else if (event.key === "Backspace" && !query && mode === "settings") {
       event.preventDefault();
       setMode("all");
-    } else if (event.key === "Backspace" && !query && buildStationMode) {
+    } else if (event.key === "Backspace" && !query && page) {
       event.preventDefault();
-      if (bsProject) setBsProject(null);
-      else setMode("all");
+      if (!page.back()) setMode("all");
     }
   };
 
@@ -377,12 +383,12 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
           {mode === "settings" ? (
             <span data-palette-mode="settings" className="shrink-0 rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{t("fork.palette.kind.setting")}</span>
           ) : null}
-          {buildStationMode ? (
+          {page && pageView ? (
             <>
-              <span data-palette-mode="buildstation" className="shrink-0 rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{t("fork.buildstation.title")}</span>
-              {bsProject ? (
-                <span data-palette-project="" title={bsProject.name} className="min-w-0 max-w-[40%] shrink truncate rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{bsProject.name}</span>
-              ) : null}
+              <span data-palette-mode={mode} className="shrink-0 rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{page.title(t)}</span>
+              {pageView.chips.map((chip) => (
+                <span key={chip} data-palette-chip="" title={chip} className="min-w-0 max-w-[40%] shrink truncate rounded-full border border-border bg-canvas px-2 py-0.5 text-[10.5px] font-semibold text-secondary">{chip}</span>
+              ))}
             </>
           ) : null}
           <input
@@ -390,7 +396,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={t(buildStationMode ? (bsProject ? "fork.buildstation.placeholderProject" : "fork.buildstation.placeholderProjects") : mode === "settings" ? "fork.palette.placeholderSettings" : "fork.palette.placeholder")}
+            placeholder={pageView ? pageView.placeholder : t(mode === "settings" ? "fork.palette.placeholderSettings" : "fork.palette.placeholder")}
             aria-label={t("fork.palette.aria")}
             role="combobox"
             aria-expanded
@@ -416,7 +422,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
                 item={item}
                 active={index === active}
                 current={item.current ? t("fork.palette.current") : null}
-                kindWord={mode === "settings" || buildStationMode ? null : t(KIND_KEY[item.kind])}
+                kindWord={mode === "settings" || pageView ? null : t(KIND_KEY[item.kind])}
                 onHover={() => moveActive(index)}
                 onRun={() => choose(item)}
               />
@@ -424,7 +430,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
           </div>
         </div>
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-3 text-[11.5px] text-muted" style={{ height: FOOTER_HEIGHT }}>
-          <span className="min-w-0 truncate">{t(buildStationMode ? "fork.buildstation.legend" : "fork.palette.legend")}</span>
+          <span className="min-w-0 truncate">{pageView ? pageView.legend : t("fork.palette.legend")}</span>
           {more ? <span data-palette-more="" className="shrink-0">{t("fork.palette.more", { count: more })}</span> : null}
         </div>
       </div>

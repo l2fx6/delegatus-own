@@ -1,6 +1,19 @@
 import { translate, type MessageKey, type TFunction } from "@/lib/i18n/core";
-import type { PaletteItem } from "../palette/items";
+import type { PaletteItem, PaletteRun } from "../palette/items";
+import type { PageNotice } from "../palette/pages";
 import type { BSBuild, BSBuildStatus, BSPreset, BSProject } from "./types";
+
+export const BUILDSTATION_PAGE = "buildstation";
+
+/** What a row of the page does; the page's `choose` and `execute` read it back. */
+export type BuildStationPayload =
+  /** Opens a project's page; the palette stays open. */
+  | { kind: "project"; id: string; name: string }
+  /** A build row: it only informs. */
+  | { kind: "build" }
+  | { kind: "trigger"; projectId: string; presetId: string; presetName: string };
+
+const run = (payload: BuildStationPayload): PaletteRun => ({ type: "page", page: BUILDSTATION_PAGE, payload });
 
 /** What a request has answered so far. */
 export type Loadable<T> =
@@ -11,12 +24,6 @@ export type Loadable<T> =
 export type BuildStationView =
   | { level: "projects"; projects: Loadable<BSProject[]> }
   | { level: "project"; project: Pick<BSProject, "id" | "name">; builds: Loadable<BSBuild[]>; presets: Loadable<BSPreset[]> };
-
-export interface BuildStationNotice {
-  key: string;
-  role: "alert" | "status";
-  text: string;
-}
 
 const both = (key: MessageKey, params?: Record<string, string | number>) => [translate("en", key, params), translate("uk", key, params)];
 
@@ -38,22 +45,22 @@ export function agoText(iso: string, nowMs: number, t: TFunction): string {
 function projectRows(projects: readonly BSProject[]): PaletteItem[] {
   return projects.map((project) => ({
     id: `bs:project:${project.id}`,
-    kind: "buildstation",
+    kind: "action",
     label: project.name,
     detail: project.repoName ?? project.slug,
     haystacks: [project.name, project.slug, project.repoName ?? ""].filter(Boolean),
-    run: { type: "buildstationProject", id: project.id, name: project.name },
+    run: run({ kind: "project", id: project.id, name: project.name }),
   }));
 }
 
 function presetRows(projectId: string, presets: readonly BSPreset[], t: TFunction): PaletteItem[] {
   return presets.map((preset) => ({
     id: `bs:preset:${preset.id}`,
-    kind: "buildstation",
+    kind: "action",
     label: `${t("fork.buildstation.trigger")}: ${preset.name}`,
     detail: [preset.settings.platform, preset.settings.branch].filter(Boolean).join(" · "),
     haystacks: [preset.name, preset.settings.platform, preset.settings.branch, ...both("fork.buildstation.trigger"), ...both("fork.buildstation.presets")],
-    run: { type: "buildstationTrigger", projectId, presetId: preset.id, presetName: preset.name },
+    run: run({ kind: "trigger", projectId, presetId: preset.id, presetName: preset.name }),
   }));
 }
 
@@ -63,11 +70,11 @@ function buildRows(builds: readonly BSBuild[], nowMs: number, t: TFunction): Pal
     const status = key ? t(key) : build.status;
     return {
       id: `bs:build:${build.id}`,
-      kind: "buildstation",
+      kind: "action",
       label: `#${build.buildNumber} ${status}`,
       detail: [build.platform, build.branch, agoText(build.createdAt, nowMs, t)].filter(Boolean).join(" · "),
       haystacks: [`#${build.buildNumber}`, build.platform, build.branch, build.status, ...(key ? both(key) : []), ...both("fork.buildstation.builds")],
-      run: { type: "buildstationBuild" },
+      run: run({ kind: "build" }),
     };
   });
 }
@@ -85,7 +92,7 @@ export function buildStationItems(view: BuildStationView, t: TFunction, nowMs: n
   ];
 }
 
-function loadNotice(key: string, state: Loadable<unknown[]>, empty: MessageKey | null, t: TFunction): BuildStationNotice[] {
+function loadNotice(key: string, state: Loadable<unknown[]>, empty: MessageKey | null, t: TFunction): PageNotice[] {
   if (state.status === "loading") return [{ key: `${key}-loading`, role: "status", text: t("fork.palette.loading") }];
   if (state.status === "error") return [{ key: `${key}-error`, role: "alert", text: t("fork.buildstation.loadFailed", { error: state.message }) }];
   if (empty && !state.data.length) return [{ key: `${key}-empty`, role: "status", text: t(empty) }];
