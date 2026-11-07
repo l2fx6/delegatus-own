@@ -1922,7 +1922,7 @@ interface PullRequestEvidence {
 
 const execFileAsync = promisify(execFile);
 
-/** A local lane tip outside its recorded local base is actionable without any
+/** A local lane whose changes are missing from its recorded base is actionable without any
  * forge account, remote, or `gh` response. The lane row and its accepted SHA
  * identify the exact work; the signal version includes that SHA so a later
  * accepted revision is a new item. */
@@ -1953,7 +1953,6 @@ async function localFinishedLaneSignals(project: string, pipelines: readonly Pip
     firstLocalProbeFailure ??= detail;
   };
   {
-    const remaining = LOCAL_GIT_TIMEOUT_MS;
     const batch = candidates.slice(0, LOCAL_GIT_BATCH_SIZE);
     const outcomes = await Promise.all(batch.map(async (pipeline) => {
       const sha = pipeline.lastPassedCommit;
@@ -1962,16 +1961,35 @@ async function localFinishedLaneSignals(project: string, pipelines: readonly Pip
         || !base || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..") || base.startsWith("/")) return null;
       if (pipeline.merge?.state === "merged"
         && (pipeline.merge.reviewedHead === sha || pipeline.merge.chain.includes(sha) || pipeline.merge.mergedHead === sha)) return null;
+      // One deadline covers ancestry, ref fallback and content equivalence.
+      const options = {
+        cwd: pipeline.repoDir, signal: AbortSignal.timeout(LOCAL_GIT_TIMEOUT_MS),
+        encoding: "utf8" as const, maxBuffer: 16 * 1024,
+        env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+      };
       const refs = [`refs/remotes/origin/${base}`, `refs/heads/${base}`];
       for (const ref of refs) {
         try {
-          await execFileAsync("git", ["merge-base", "--is-ancestor", `${sha}^{commit}`, `${ref}^{commit}`], {
-            cwd: pipeline.repoDir, timeout: remaining, encoding: "utf8", maxBuffer: 16 * 1024,
-          });
+          await execFileAsync("git", ["merge-base", "--is-ancestor", `${sha}^{commit}`, `${ref}^{commit}`], options);
           return null;
         } catch (error) {
           const code = String((error as NodeJS.ErrnoException).code);
-          if (code === "1") return { pipeline, sha };
+          if (code === "1") {
+            try {
+              // Squashes and cherry-picks lose ancestry. Pin the target commit
+              // and tree together, then ask whether a merge would change it.
+              const target = await execFileAsync("git", ["log", "-1", "--format=%H%n%T", `${ref}^{commit}`, "--"], options);
+              const [commit, tree] = target.stdout.trim().split("\n");
+              if (commit && tree) {
+                const merged = await execFileAsync("git", ["merge-tree", "--write-tree", commit, sha], options);
+                if (merged.stdout.trim().split("\n")[0] === tree) return null;
+              }
+            } catch {
+              // Old Git, conflicts, missing objects and deadline expiry cannot
+              // prove equivalence: retain the pending-work signal.
+            }
+            return { pipeline, sha };
+          }
           if (code !== "128") {
             noteLocalProbeFailure(`${pipeline.id}: ${code}`);
             return null;

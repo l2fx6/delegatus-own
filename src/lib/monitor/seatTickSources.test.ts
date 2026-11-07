@@ -1130,6 +1130,98 @@ function openPullRequest(over: Partial<OpenPullRequest> = {}): OpenPullRequest {
   };
 }
 
+function localLaneRepo() {
+  const repo = fs.mkdtempSync(path.join(SANDBOX, "local-lane-"));
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], {
+      cwd: repo, stdout: "pipe", stderr: "pipe",
+      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+        GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" },
+    });
+    if (result.exitCode !== 0) throw new Error(`git ${args[0]}: ${result.stderr.toString()}`);
+    return result.stdout.toString().trim();
+  };
+  const commit = (file: string, text: string) => {
+    fs.writeFileSync(path.join(repo, file), text);
+    git("add", file);
+    git("commit", "-m", file);
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "-b", "main");
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture");
+  commit("base.txt", "base\n");
+  git("switch", "-c", "finished-lane");
+  const first = commit("first.txt", "first change\n");
+  const tip = commit("second.txt", "second change\n");
+  git("switch", "main");
+  // Main has unrelated work, so comparing the two tip trees is insufficient.
+  commit("main.txt", "unrelated main work\n");
+  const observe = () => gather({ pipelines: [finishedLane({ repoDir: repo, branch: "finished-lane", baseBranch: "main", lastPassedCommit: tip })] }, { ...emptySeatTickState(), ...OVERDUE });
+  return { repo, git, commit, first, tip, observe };
+}
+
+for (const target of ["local", "origin"] as const) {
+  for (const landing of ["ancestor", "squash replay", "cherry-pick replay", "partly landed", "not landed", "conflicting"] as const) {
+    test(`local lane content scan: ${landing} on ${target}`, async () => {
+      const { git, commit, first, tip, observe } = localLaneRepo();
+      if (landing === "ancestor") git("merge", "--no-edit", "finished-lane");
+      if (landing === "squash replay") {
+        git("switch", "-c", "replay");
+        git("cherry-pick", first, tip);
+        git("switch", "main");
+        git("merge", "--squash", "replay");
+        git("commit", "-m", "squashed replay");
+      }
+      if (landing === "cherry-pick replay") git("cherry-pick", first, tip);
+      if (landing === "partly landed") git("cherry-pick", first);
+      if (landing === "conflicting") commit("first.txt", "different main work\n");
+      const merged = ["ancestor", "squash replay", "cherry-pick replay"].includes(landing);
+      expect(Bun.spawnSync(["git", "merge-base", "--is-ancestor", tip, "main"], { cwd: git("rev-parse", "--show-toplevel") }).exitCode)
+        .toBe(landing === "ancestor" ? 0 : 1);
+      if (target === "origin") {
+        git("update-ref", "refs/remotes/origin/main", "HEAD");
+        git("switch", "--detach");
+        git("branch", "-D", "main");
+      }
+      git("branch", "-D", "finished-lane");
+      expect(git("remote")).toBe("");
+      const before = git("status", "--porcelain");
+      const input = await observe();
+      const signals = input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9");
+      expect(signals).toHaveLength(merged ? 0 : 1);
+      if (!merged) expect(signals[0]).toMatchObject({ actionable: true, episode: `main:${tip}` });
+      expect(git("status", "--porcelain")).toBe(before);
+    });
+  }
+}
+
+for (const failure of ["unsupported", "failed", "timeout", "invalid output", "target unreadable"] as const) {
+  test(`local lane content scan keeps the signal when ${failure}`, async () => {
+    const { repo, git, first, tip, observe } = localLaneRepo();
+    git("cherry-pick", first, tip);
+    const shim = path.join(repo, "shim");
+    fs.mkdirSync(shim);
+    const action = failure === "timeout" ? "exec sleep 10" : failure === "invalid output" ? "echo invalid; exit 0" : `exit ${failure === "unsupported" ? 129 : 128}`;
+    const previousPath = process.env.PATH;
+    // Forward directly to Git, avoiding another wrapper that searches PATH.
+    const realGit = Bun.which("git", { PATH: "/usr/bin:/bin" }) ?? Bun.which("git")!;
+    fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nif [ "$1" = ${failure === "target unreadable" ? "log" : "merge-tree"} ]; then : > "$0.reached"; ${action}; fi\nexec '${realGit.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
+    // Start the new executable before applying the production probe deadline.
+    expect(Bun.spawnSync([path.join(shim, "git"), "--version"], { cwd: repo, timeout: 5_000 }).exitCode).toBe(0);
+    process.env.PATH = `${shim}${path.delimiter}${previousPath ?? ""}`;
+    try {
+      const input = await observe();
+      expect(input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9"))
+        .toMatchObject([{ actionable: true, episode: `main:${tip}` }]);
+      expect(fs.existsSync(path.join(shim, "git.reached"))).toBe(true);
+    } finally {
+      if (previousPath === undefined) delete process.env.PATH;
+      else process.env.PATH = previousPath;
+    }
+  }, 5_000);
+}
+
 test("a finished lane whose branch still has an open pull request is carried, named by its lane", async () => {
   const input = await gather(
     { pipelines: [finishedLane()], openPullRequests: [openPullRequest()] },
