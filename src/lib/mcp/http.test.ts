@@ -777,6 +777,61 @@ test("the HTTP endpoint publishes exactly the stdio server's tools, schemas and 
   }
 });
 
+function launchRoleAgent(title: string, role: string): Agent {
+  const registry = agentRegistry();
+  const begun = registry.beginSpawnRequest({ engine: "claude", cwd: sandbox, launchProfile: { cwd: sandbox, title }, role });
+  if (begun.kind !== "created") throw new Error(`could not begin a ${role} launch: ${begun.kind}`);
+  return { conversationId: begun.receipt.conversationId, launchId: begun.receipt.launchId, capability: registry.rotateSpawnCapabilityForReceipt(begun.receipt.launchId) };
+}
+
+async function listedNames(agent: Agent): Promise<string[]> {
+  const client = await agentClient(agent);
+  try { return (await client.listTools()).tools.map(tool => tool.name); }
+  finally { await client.close(); }
+}
+
+test("tools/list shows a stage agent only its role's tools, the orchestrator and unrecorded roles everything", async () => {
+  const { MCP_TOOL_NAMES } = await import("./server");
+  const { mcpToolsVisibleToRole } = await import("./toolVisibility");
+  const full = [...MCP_TOOL_NAMES].sort();
+  const builder = launchRoleAgent("HTTP MCP builder", "builder");
+  const reviewer = launchRoleAgent("HTTP MCP visual critic", "visual-critic");
+  const orchestrator = launchRoleAgent("HTTP MCP orchestrator", "orchestrator");
+  const unlisted = launchRoleAgent("HTTP MCP deployer", "deployer");
+
+  const builderTools = await listedNames(builder);
+  expect(builderTools.sort()).toEqual([...mcpToolsVisibleToRole("builder")!].sort());
+  expect(builderTools).toEqual(expect.arrayContaining(["stage_report", "get_task", "search_memory", "leave_lesson", "recorded_check"]));
+  expect(builderTools.length).toBeLessThan(full.length / 3);
+  expect((await listedNames(reviewer)).sort()).toEqual([...mcpToolsVisibleToRole("visual-critic")!].sort());
+  expect((await listedNames(orchestrator)).sort()).toEqual(full);
+  expect((await listedNames(unlisted)).sort()).toEqual(full);
+  expect((await listedNames(alice)).sort()).toEqual(full);
+
+  /* Listing narrows names only: a listed schema is the one every caller sees. */
+  const [stage, all] = await Promise.all([agentClient(builder), agentClient(orchestrator)]);
+  try {
+    const wide = new Map((await all.listTools()).tools.map(tool => [tool.name, tool]));
+    for (const tool of (await stage.listTools()).tools) expect(tool).toEqual(wide.get(tool.name)!);
+  } finally { await Promise.all([stage.close(), all.close()]); }
+});
+
+test("a tool outside a stage agent's visible set is still callable over the wire", async () => {
+  const { mcpToolsVisibleToRole } = await import("./toolVisibility");
+  const reviewer = launchRoleAgent("HTTP MCP reviewer", "verifier");
+  expect(mcpToolsVisibleToRole("verifier")).not.toContain("list_tasks");
+  expect(await listedNames(reviewer)).not.toContain("list_tasks");
+  const response = await fetch(new URL("/api/mcp", origin), {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-llv-spawn-capability": reviewer.capability },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "list_tasks", arguments: { ids: ["task-fixture-absent"] } } }),
+  });
+  expect(response.status).toBe(200);
+  const answer = await response.json() as { result?: { isError?: boolean; content: Array<{ text: string }> } };
+  expect(answer.result?.isError).toBeUndefined();
+  expect(JSON.parse(answer.result!.content[0]!.text)).toMatchObject({ ok: true, toolName: "list_tasks" });
+});
+
 test("a missing, malformed, unknown or rotated capability is refused before any tool runs", async () => {
   const missing = await rawPost({});
   expect(missing.status).toBe(403);
