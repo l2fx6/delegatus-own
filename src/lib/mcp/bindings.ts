@@ -4003,6 +4003,9 @@ async function bridgeReport(
      still carries the old one as its conversation's project. */
   const callerProject = dependencies.callerProject ? dependencies.callerProject() : productionCallerProject();
   const project = callerProject ? canonicalOrchestratorProject(callerProject) : null;
+  const mediaModule = await optionalTelegramMedia();
+  const telegramDestination = mediaModule?.prepareDestination(project, project ? effectiveReportTelegram(project) : null)
+    ?? (project ? effectiveReportTelegram(project) : null);
   const autonomyEpisode = outcomeKind === "autonomy" && project && origin.kind === "manager"
     ? pendingAutonomyReports(readSeatTickSettings(project), Date.now()).find(episode => autonomyReportKey(episode) === key) : null;
   if (outcomeKind === "autonomy" && (origin.kind !== "manager" || reportClass !== "status" || (!autonomyEpisode && !(project && findBridgeReport(scopedReportId(project, key))?.outcome?.kind === "autonomy")))) {
@@ -4037,8 +4040,8 @@ async function bridgeReport(
     if (autonomyEpisode && project) markAutonomyReported(project, autonomyEpisode.startedAt, existing.at);
     const telegram = existing.telegram && existing.telegram.state === "failed" && existing.origin?.kind === "manager"
       && origin.kind === "manager" && isRetryableReportSend(existing.telegram.code)
-      && project !== null && effectiveReportTelegram(project)?.chat === existing.telegram.chat
-      && effectiveReportTelegram(project)?.topicId === existing.telegram.topicId
+      && project !== null && telegramDestination?.chat === existing.telegram.chat
+      && telegramDestination?.topicId === existing.telegram.topicId
       ? await postReportTelegram(existing.id, existing.telegram.chat, existing.telegram.html, existing.telegram.topicId, `bridge-report:${existing.id}:r${existing.telegram.attempts}`, dependencies, control)
       : existing.telegram ?? null;
     /* `alreadyRecorded`, because the tool service's envelope owns `replayed`
@@ -4064,7 +4067,7 @@ async function bridgeReport(
   if (outcomeKind !== null && origin.kind !== "manager") warnings.push("outcome was ignored: only the project's orchestrator marks an outcome.");
   if (origin.kind === "manager") {
     /* Only a chat the operator chose for the project is posted to (§5.6). */
-    const destination = project && bridgeReportsEnabled(project) ? effectiveReportTelegram(project) : null;
+    const destination = project && bridgeReportsEnabled(project) ? telegramDestination : null;
     const deployKey = [key, ...covers].find((entry) => entry.startsWith("deploy:")) ?? null;
     const tasks = deployKey && project ? deployReportTaskChanges(project, deployKey, dependencies) : null;
     if (deployKey && project && !tasks) warnings.push("No task changes are listed: this deploy has no board snapshot to compare, because it settled before snapshots existed or aged out.");
@@ -4199,6 +4202,11 @@ function isRetryableReportSend(code: string | null | undefined): boolean {
     && RETRYABLE_TELEGRAM_BOT_CODES.has(code as TelegramBotErrorCode);
 }
 
+async function optionalTelegramMedia() {
+  const modulePath = path.join(process.cwd(), "src/fork/telegram/index.ts");
+  return fs.existsSync(modulePath) ? import(/* webpackIgnore: true */ modulePath).catch(() => null) : null;
+}
+
 /**
  * Post a report's stored Telegram copy through the bot service, silently and
  * as HTML, attributed to the calling seat and idempotent under the given
@@ -4223,9 +4231,14 @@ async function postReportTelegram(
   }
   const at = new Date().toISOString();
   const evidence = { ...(outcome.bot ? { bot: outcome.bot } : {}), ...(outcome.refusals ? { refusals: outcome.refusals } : {}) };
-  return recordBridgeReportTelegram(reportId, outcome.ok
+  const recorded = recordBridgeReportTelegram(reportId, outcome.ok
     ? { state: "sent", messageIds: outcome.messageIds, at, ...evidence }
     : { state: outcome.code === "send_uncertain" ? "uncertain" : "failed", code: outcome.code, message: outcome.message ?? `Telegram report send failed (${outcome.code})`, at, ...evidence })?.telegram ?? null;
+  if (outcome.ok && recorded?.state === "sent" && control) {
+    try { await (await optionalTelegramMedia())?.attachReportMedia(reportId, (args: McpToolArgs) => telegramBotSendMedia(args, control)); }
+    catch { console.error("Optional Telegram media attachment failed"); }
+  }
+  return recorded;
 }
 
 export interface ReportTelegramSend {

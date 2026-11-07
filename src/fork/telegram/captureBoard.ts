@@ -1,0 +1,51 @@
+import { chromium, type Browser } from "playwright-core";
+import fs from "node:fs";
+
+/** Implementation of the existing board driver's telegram-report case.
+ * It only reads the selected board; no synthetic project or server is made. */
+export async function captureTelegramBoard(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const origin = new URL(env.BOARD_REPORT_ORIGIN ?? "");
+  if (origin.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname)
+    || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) {
+    throw new Error("Board capture requires a loopback Viewer origin");
+  }
+  const project = env.BOARD_REPORT_PROJECT;
+  const output = env.BOARD_REPORT_OUTPUT;
+  if (!project || !output?.endsWith(".png")) throw new Error("Board capture requires a project and PNG output");
+  const headers = JSON.parse(env.BOARD_REPORT_HEADERS ?? "{}") as Record<string, string>;
+  let browser: Browser | undefined;
+  const interrupted = () => { void browser?.close().finally(() => process.exit(1)); };
+  process.once("SIGTERM", interrupted);
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      timeout: 5_000,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+      ...(env.CHROME_BIN ? { executablePath: env.CHROME_BIN }
+        : fs.existsSync(chromium.executablePath()) ? {} : { channel: "chrome" }),
+    });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", serviceWorkers: "block" });
+    // Credentials stay on this origin, even if the board embeds remote media.
+    await context.route("**/*", route => {
+      const request = route.request();
+      return new URL(request.url()).origin === origin.origin && request.method() === "GET"
+        ? route.continue({ headers: { ...request.headers(), ...headers } }) : route.abort();
+    });
+    await context.addInitScript(locale => {
+      localStorage.setItem("llv_lang", locale);
+      localStorage.setItem("llvSound", "0");
+      localStorage.setItem("llvSchemeMode", "select");
+    }, env.BOARD_REPORT_LOCALE === "uk" ? "uk" : "en");
+    const page = await context.newPage();
+    page.setDefaultTimeout(5_000);
+    const response = await page.goto(`${origin.origin}/#p=${encodeURIComponent(project)}`, { waitUntil: "domcontentloaded", timeout: 8_000 });
+    if (!response?.ok()) throw new Error("Board navigation failed");
+    await page.locator("[data-kanban-board]").waitFor({ state: "visible" });
+    if (new URL(page.url()).hash !== `#p=${encodeURIComponent(project)}`) throw new Error("Board project changed during capture");
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: output, type: "png", timeout: 5_000 });
+  } finally {
+    await browser?.close();
+    process.removeListener("SIGTERM", interrupted);
+  }
+}

@@ -142,4 +142,6 @@ export const forkEn = {
   "fork.buildstation.noBuilds": "No builds yet",
   "fork.buildstation.buildTriggered": "Build triggered",
   "fork.buildstation.buildCancelled": "Build cancelled",
+  "fork.telegram.boardScreenshot": "Project board at report time",
+  "fork.telegram.mediaFailed": "The text report was sent, but its board screenshot could not be attached",
 } satisfies Dictionary;

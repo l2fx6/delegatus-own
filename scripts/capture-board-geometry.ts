@@ -250,6 +250,13 @@ import { idleCheck, idleUpdate, stoppedProcess, MANAGED_STEPS, pendingSteps, typ
 import { clearRoleOverrides, loadRoleOverrides, saveRoleOverrides } from "../src/lib/roles/store";
 import { StateLockDeferredError } from "../src/lib/state/lockWait";
 
+// Optional fork mount; the report case never seeds a home or starts a server.
+if (process.env.BOARD_CAPTURE_CASE === "telegram-report") {
+  const modulePath = path.resolve(import.meta.dir, "../src/fork/telegram/captureBoard.ts");
+  await (await import(/* webpackIgnore: true */ modulePath)).captureTelegramBoard();
+  process.exit(0);
+}
+
 const repoRoot = path.resolve(import.meta.dir, "..");
 /* The commit the record was captured from. A `git archive` export has no repository, so the caller
    names it in BOARD_CAPTURE_COMMIT; inside a checkout it is HEAD. */
