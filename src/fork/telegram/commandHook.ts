@@ -142,7 +142,9 @@ export async function interceptBotUpdates(context: BotCommandContext, runtime = 
       await answerCommand(command, destination, { locale: runtime.locale(), authorized, board: runtime.board, deny: runtime.deny,
         screenshot: (d, titles) => runtime.screenshot(d, titles, key, message.message_id, authorized, service, bot),
         reply: text => service.send({ conversationId: null, clientRequestId: key, chat: destination!.chat,
-          topicId: destination!.topicId, replyToMessageId: message.message_id, text, format: "plain", silent: true }),
+          topicId: destination!.topicId, replyToMessageId: message.message_id, text, format: "plain", silent: true }, () => {
+          if (!authorized()) throw new Error("Telegram command authority changed");
+        }),
       });
     } catch { /* Intake remains consumed if a read or send fails. */ }
   }

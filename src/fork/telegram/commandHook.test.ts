@@ -100,7 +100,7 @@ async function fixture(directory: string, text = "/tasks", mode = "", release?: 
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect(exit, stderr).toBe(0);
-  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; refusal?: string; mediaCalls?: number; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
+  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; selectionChecks?: number; refusal?: string; mediaCalls?: number; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
 }
 test.each(["/tasks", "/status", "/board", "/help", "/help@Fixture_bot", "/help invalid"])("real poller consumes %s before report-reply admission", async command => {
   const result = await fixture(caseRoot, command);
@@ -112,6 +112,15 @@ test.each(["other-member", "forward", "other-topic", "other-chat", "revoke-read"
   const result = await fixture(caseRoot, "/tasks", mode);
   expect(result.deliveries).toBe(0); expect(result.pending).toBe(0); expect(result.replies).toHaveLength(0);
 });
+for (const command of ["/tasks", "/status", "/board", "/help"]) {
+  test.each(["owner", "disabled", "project", "chat", "topic", "posting", "unchanged"])(`${command} rechecks %s authority after bot selection`, async change => {
+    const result = await fixture(caseRoot, command, `select-${change}`);
+    expect(result.hook).toBe(true); expect(result.selectionChecks).toBeGreaterThan(0);
+    expect(result.deliveries).toBe(0); expect(result.pending).toBe(0);
+    expect(result.replies).toHaveLength(change === "unchanged" ? 1 : 0);
+    if (change === "unchanged") expect(result.replies[0]).toMatchObject({ chat_id: -1000000000101, message_thread_id: 2 });
+  });
+}
 test.each(["read-failure", "capture-failure", "send-failure"])("real poller %s never falls through to seat delivery", async mode => {
   const result = await fixture(caseRoot, "/board", mode);
   expect(result.deliveries).toBe(0); expect(result.pending).toBe(0); expect(result.replies).toHaveLength(1);

@@ -5,6 +5,7 @@ import { TelegramBotService, productionTelegramBotDependencies } from "@/lib/tel
 import { TelegramBotStore, type TgUpdate } from "@/lib/telegram/bot/store";
 import { FakeBotTransport, fakeBotToken, ok, unreachable } from "@/lib/telegram/bot/fakeTransport";
 import { optionalTelegramCommands } from "@/lib/telegram/optionalCommands";
+import { BotSelector } from "@/lib/telegram/bot/multiBot";
 
 const root = process.env.COMMAND_FIXTURE_ROOT!;
 const mode = process.env.COMMAND_FIXTURE_MODE;
@@ -14,9 +15,11 @@ fs.mkdirSync(root, { recursive: true });
 const store = new TelegramBotStore(path.join(root, "bot.sqlite"));
 const transport = new FakeBotTransport();
 let token: string | null = null, owner: string | null = ownerId, deliveries = 0;
+let selectionChecks = 0;
+let destination = { project: "fixture", projectName: "Delegatus-own", topicId: 2, chat: String(chatId) };
 const hook = await optionalTelegramCommands();
 if (hook) Object.assign(hook.productionCommandRuntime, {
-  destinations: () => [{ project: "fixture", projectName: "Delegatus-own", topicId: 2, chat: String(chatId) }],
+  destinations: () => [destination],
   board: async () => {
     if (mode === "read-failure") throw new Error("private diagnostic");
     if (mode === "revoke-read") owner = null;
@@ -44,6 +47,20 @@ try {
   transport.script("sendMessage", ok({ message_id: 10, date }));
   await service.send({ conversationId: "conversation_fixture", clientRequestId: "bridge-report:fixture-report", chat: "fixture-reports", text: "Proceed?", topicId: 2 });
   const before = transport.callsOf("sendMessage").length;
+  if (mode?.startsWith("select-")) {
+    const check = BotSelector.prototype.check;
+    BotSelector.prototype.check = async function (...args) {
+      const result = await check.apply(this, args);
+      selectionChecks++;
+      if (mode === "select-owner") owner = null;
+      if (mode === "select-disabled") process.env.LLV_TELEGRAM_COMMANDS = "0";
+      if (mode === "select-project") destination = { ...destination, project: "other" };
+      if (mode === "select-chat") destination = { ...destination, chat: "-1000000000202" };
+      if (mode === "select-topic") destination = { ...destination, topicId: 4 };
+      if (mode === "select-posting") service.setChat(String(chatId), "fixture-reports", false);
+      return result;
+    };
+  }
   if (mode === "media-revoke") {
     const pending = service.sendMedia({ conversationId: null, clientRequestId: "fixture-media", chat: "fixture-reports", images: [] }, () => {
       if (!owner) throw new Error("authority changed");
@@ -62,7 +79,7 @@ try {
   transport.script("getUpdates", ok([update]));
   transport.script("sendMessage", mode === "send-failure" ? unreachable() : ok({ message_id: 21, date }));
   await service.pollOnce(new AbortController().signal);
-  console.log(JSON.stringify({ hook: !!hook, deliveries, pending: store.pendingReportReplies().length,
+  console.log(JSON.stringify({ hook: !!hook, deliveries, selectionChecks, pending: store.pendingReportReplies().length,
     replies: transport.callsOf("sendMessage").slice(before).map(c => c.params) }));
   }
 } finally { await service.stopPoller(); store.close(); }

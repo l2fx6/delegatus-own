@@ -1136,7 +1136,8 @@ export class TelegramBotService {
     replyToMessageId?: unknown;
     topicId?: unknown;
     silent?: unknown;
-  }): Promise<TelegramBotSendAnswer> {
+  }, authorize?: () => void): Promise<TelegramBotSendAnswer> {
+    authorize?.();
     const connected = this.storedBotId() !== null;
     const store = this.store();
     if (!connected && (typeof input.chat !== "string" || !store.resolveChat(input.chat))) {
@@ -1183,7 +1184,11 @@ export class TelegramBotService {
       throw new TelegramBotError("send_uncertain", "an earlier send under this clientRequestId never finished, so it may already be posted and the bot cannot check; send again under a new clientRequestId only if a duplicate is acceptable", { refusals: publicRefusals(claim.row.attempts) });
     }
 
-    const selection = this.selection(chat, sendCallerKey, clientRequestId, "canPost");
+    const selection = this.selection(chat, sendCallerKey, clientRequestId, "canPost", authorize ? () => {
+      authorize();
+      const current = store.chat(chat.chatId) ?? (chat.alias ? store.resolveChat(chat.alias) : null);
+      if (!current || !current.postAllowed || !current.alias) throw new TelegramBotError("chat_not_allowed", "posting permission changed");
+    } : undefined);
     const transport = selection.transport;
     let chatId = chat.chatId;
     let migrated = false;
