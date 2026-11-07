@@ -120,7 +120,7 @@ test.each(["before", "during"])("a destination changed %s capture cannot receive
 });
 
 test.each(["https://example.invalid", "http://127.0.0.1:1234/other", "http://localhost:1234/?query=1"])("capture refuses non-Viewer origin %s before launching a browser", async origin => {
-  await expect(captureTelegramBoard({ BOARD_REPORT_ORIGIN: origin, BOARD_REPORT_PROJECT: "fixture-project", BOARD_REPORT_OUTPUT: "board.png" })).rejects.toThrow("loopback Viewer origin");
+  await expect(captureTelegramBoard({ NODE_ENV: "test", BOARD_REPORT_ORIGIN: origin, BOARD_REPORT_PROJECT: "fixture-project", BOARD_REPORT_OUTPUT: "board.png" })).rejects.toThrow("loopback Viewer origin");
 });
 
 async function fixture(root: string, mode: string, origin: string, release?: string) {

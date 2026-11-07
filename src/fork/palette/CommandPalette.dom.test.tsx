@@ -913,7 +913,7 @@ async function changeBuildStationKey(source: "same-tab" | "storage", value: stri
       if (value === null) clearApiKey(); else saveApiKey(value);
     } else {
       if (value === null) dom.localStorage.removeItem(BS_KEY); else dom.localStorage.setItem(BS_KEY, value);
-      dom.dispatchEvent(new dom.StorageEvent("storage", { key: BS_KEY }) as unknown as Event);
+      dom.dispatchEvent(new dom.StorageEvent("storage", { key: BS_KEY }));
     }
   });
 }
@@ -1044,12 +1044,12 @@ test("the generic page availability subscription updates entries and revokes an 
 test("a floating toast stack leaves whole palette rows and the footer above its top edge", async () => {
   tasks = Array.from({ length: 30 }, (_, i) => task(`t${i}`));
   await mount(); await open(); await type("task"); await tick();
-  const list = dom.document.querySelector<HTMLElement>("[data-palette-list]")!;
+  const list = dom.document.querySelector<InstanceType<typeof dom.HTMLElement>>("[data-palette-list]")!;
   expect(list.style.height).toBe("504px");
   const toast = dom.document.createElement("div");
   toast.setAttribute("data-task-toasts", "");
   const card = dom.document.createElement("div");
-  card.getBoundingClientRect = () => ({ top: 400, bottom: 440, left: 300, right: 500, width: 200, height: 40, x: 300, y: 400, toJSON() {} });
+  card.getBoundingClientRect = () => new dom.DOMRect(300, 400, 200, 40);
   toast.appendChild(card); body().appendChild(toast as unknown as Node);
   await tick();
   expect(list.style.height).toBe("216px");

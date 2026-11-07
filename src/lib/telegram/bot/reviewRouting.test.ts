@@ -33,7 +33,7 @@ for (const route of ["group", "owner"] as const) test.each(["task", "seat"])(`%s
     publicationTarget: () => null, publishMessage: () => {}, clones: undefined,
     now: () => new Date("2026-10-11T13:00:00Z"),
   });
-  cleanups.push(() => service.remove());
+  cleanups.push(async () => { await service.remove(); });
   const factory = spyOn(bot, "telegramBotService").mockReturnValue(service);
   cleanups.push(() => factory.mockRestore());
   transport.script("getMe", ok({ id: 42, is_bot: true, first_name: "Fixture" }));

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { viewerMcpBindings } from "@/lib/mcp/bindings";
+import { productionDomainDependencies, viewerMcpBindings } from "@/lib/mcp/bindings";
 import { McpDispatchVerdictError } from "@/lib/mcp/server";
 import { persistProjectAliases } from "@/lib/projects/aliases";
 import { setBridgeReports, setReportTelegram } from "@/lib/projects/settings";
@@ -25,6 +25,7 @@ const bindings = viewerMcpBindings(undefined, {
     return { messageIds: [body.op === "send" ? 101 : 102], sentBy: { username: mode === "bot-mismatch" ? "other_fixture_bot" : "fixture_reports_bot" } };
   },
 }, {
+  ...productionDomainDependencies,
   callerAttribution: () => ({ kind: mode === "worker" ? "agent" : "manager", conversationId: "conversation_fixture", role: mode === "worker" ? "builder" : "orchestrator" }),
   callerProject: () => project,
   authorizedSeats: () => [{ project, path: null, conversationId: "conversation_fixture" }],
