@@ -2045,7 +2045,7 @@ test("a checkout killed at its bound is finished by the retry instead of parking
     h.ports.exec = realExec;
     // The production port, with the sixty-second checkout bound cut to half a second.
     h.ports.provisionExec = async (command, args, cwd, signal) => args[0] === "worktree" && args[1] === "add"
-      ? realProvisionExec("timeout", ["--signal=KILL", "0.5s", command, ...args], cwd, signal)
+      ? realProvisionExec(command, args, cwd, signal, { timeoutMs: 500 })
       : realProvisionExec(command, args, cwd, signal);
     const created = await createPipelineFromRequest({ task: "Loaded host", repoDir: repo, baseRef: base, stages: RUN_STAGES as never, publication: "internal" }, h.ports);
     const lane = created.pipeline!;
@@ -2089,7 +2089,7 @@ test("interrupted checkout recovery preserves an untracked directory that blocks
     const { realProvisionExec } = await import("./git");
     h.ports.exec = realExec;
     h.ports.provisionExec = async (command, args, cwd, signal) => args[0] === "worktree" && args[1] === "add"
-      ? realProvisionExec("timeout", ["--signal=KILL", "0.5s", command, ...args], cwd, signal)
+      ? realProvisionExec(command, args, cwd, signal, { timeoutMs: 500 })
       : realProvisionExec(command, args, cwd, signal);
     const created = await createPipelineFromRequest({ task: "Collision recovery", repoDir: repo, baseRef: base, stages: RUN_STAGES as never, publication: "internal" }, h.ports);
     const lane = created.pipeline!;
@@ -2130,7 +2130,7 @@ test("interrupted checkout recovery parks before overwriting a tracked edit", as
     const { realProvisionExec } = await import("./git");
     h.ports.exec = realExec;
     h.ports.provisionExec = async (command, args, cwd, signal) => args[0] === "worktree" && args[1] === "add"
-      ? realProvisionExec("timeout", ["--signal=KILL", "0.5s", command, ...args], cwd, signal)
+      ? realProvisionExec(command, args, cwd, signal, { timeoutMs: 500 })
       : realProvisionExec(command, args, cwd, signal);
     const created = await createPipelineFromRequest({ task: "Edit recovery", repoDir: repo, baseRef: base, stages: RUN_STAGES as never, publication: "internal" }, h.ports);
     const lane = created.pipeline!;

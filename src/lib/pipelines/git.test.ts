@@ -869,7 +869,7 @@ for (const interruption of ["timeout", "cancellation"] as const) {
         // Exercise a real killed checkout without making this regression wait
         // sixty seconds. All probes still use the production asynchronous port.
         if (interruption === "timeout" && args[0] === "worktree" && args[1] === "add") {
-          return (await realProvisionExec("timeout", ["--signal=KILL", "0.5s", command, ...args], cwd, signal));
+          return (await realProvisionExec(command, args, cwd, signal, { timeoutMs: 500 }));
         }
         return (await realProvisionExec(command, args, cwd, signal));
       }, abort.signal);
@@ -920,7 +920,7 @@ test("interrupted checkout recovery preserves whitespace paths and symlinks acro
     (await git(source, "config", "filter.slow.required", "true"));
     const subject = { ...pipeline(), repoDir: source, worktreeDir: path.join(root, "lane"), baseBranch: "main", baseRef: (await git(source, "rev-parse", "HEAD")) };
     const interrupted = await provisionPipelineWorktreeAsync(subject, async (command, args, cwd, signal) => {
-      if (args[0] === "worktree" && args[1] === "add") return (await realProvisionExec("timeout", ["--signal=KILL", "0.5s", command, ...args], cwd, signal));
+      if (args[0] === "worktree" && args[1] === "add") return (await realProvisionExec(command, args, cwd, signal, { timeoutMs: 500 }));
       return (await realProvisionExec(command, args, cwd, signal));
     });
     expect(interrupted.ok).toBe(false);
@@ -958,7 +958,7 @@ test("interrupted checkout recovery rejects and preserves a changed tracked syml
     (await git(source, "config", "filter.slow.required", "true"));
     const subject = { ...pipeline(), repoDir: source, worktreeDir: path.join(root, "lane"), baseBranch: "main", baseRef: (await git(source, "rev-parse", "HEAD")) };
     const interrupted = await provisionPipelineWorktreeAsync(subject, async (command, args, cwd, signal) => {
-      if (args[0] === "worktree" && args[1] === "add") return (await realProvisionExec("timeout", ["--signal=KILL", "0.5s", command, ...args], cwd, signal));
+      if (args[0] === "worktree" && args[1] === "add") return (await realProvisionExec(command, args, cwd, signal, { timeoutMs: 500 }));
       return (await realProvisionExec(command, args, cwd, signal));
     });
     expect(interrupted.ok).toBe(false);
