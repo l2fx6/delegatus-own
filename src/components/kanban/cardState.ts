@@ -176,9 +176,9 @@ function stageName(t: TFunction, pipeline: Pipeline, stageId: string | null): st
 
 /** Why a lane stopped, by its stop kind. `short` drops the stage, for a
     chronology entry that already names it. */
-export function laneStopWhy(t: TFunction, pipeline: Pipeline, stop: LaneStop, short = false): string {
+export function laneStopWhy(t: TFunction, pipeline: Pipeline, stop: LaneStop, short = false, withPr = true): string {
   if (stop.kind === "merge") {
-    const pr = pipeline.merge?.prNumber;
+    const pr = withPr ? pipeline.merge?.prNumber : null;
     const reason = mergeReasonText(t, pipeline.merge?.reason ?? null);
     return pr ? t("cardState.why.merge", { pr, reason }) : t("cardState.why.mergeNoPr", { reason });
   }
@@ -203,7 +203,7 @@ function memberRole(t: TFunction, file: FileEntry): string {
  * (the component draws `TaskMotionLine` then). `clock` writes an epoch-ms
  * time as HH:MM in the operator's locale.
  */
-export function cardStateText(t: TFunction, state: CardState, clock: (ms: number) => string): string | null {
+export function cardStateText(t: TFunction, state: CardState, clock: (ms: number) => string, withPr = true): string | null {
   const subject = state.subject;
   if (subject.kind === "form") return subject.title ? t("cardState.you.form", { title: subject.title }) : t("cardState.you.plain");
   if (subject.kind === "conversation") return t("cardState.you.conversation", { need: needLabel(t, subject.need) });
@@ -213,11 +213,11 @@ export function cardStateText(t: TFunction, state: CardState, clock: (ms: number
   }
   if (subject.kind === "motion") return null;
   const lane = subject.lane;
-  if (state.owner === "you") return lane.stop ? t("cardState.you.lane", { why: laneStopWhy(t, lane.pipeline, lane.stop) }) : t("cardState.you.plain");
-  if (state.owner === "seat") return lane.stop ? t("cardState.seat.lane", { why: laneStopWhy(t, lane.pipeline, lane.stop) }) : t("cardState.seat.plain");
+  if (state.owner === "you") return lane.stop ? t("cardState.you.lane", { why: laneStopWhy(t, lane.pipeline, lane.stop, false, withPr) }) : t("cardState.you.plain");
+  if (state.owner === "seat") return lane.stop ? t("cardState.seat.lane", { why: laneStopWhy(t, lane.pipeline, lane.stop, false, withPr) }) : t("cardState.seat.plain");
   if (state.owner === "waiting" && lane.retryAtMs !== null) return t("cardState.waiting.retry", { time: clock(lane.retryAtMs) });
   if (state.owner === "waiting" && lane.cleared) return t("cardState.waiting.cleared", { who: clearedWho(t, lane.cleared) });
-  const pr = lane.pipeline.merge?.prNumber ?? null;
+  const pr = withPr ? lane.pipeline.merge?.prNumber ?? null : null;
   if (state.owner === "waiting" && laneMergeWord(lane.pipeline) === "waiting") return pr ? t("cardState.waiting.checks", { pr }) : t("cardState.waiting.checksNoPr");
   if (state.owner === "working" && (laneMergeWord(lane.pipeline) === "updating" || laneMergeWord(lane.pipeline) === "merging")) return t(`pipelineBlock.merge.${laneMergeWord(lane.pipeline) as "updating" | "merging"}`);
   if (state.owner === "done") {

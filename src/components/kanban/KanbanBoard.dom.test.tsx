@@ -142,8 +142,9 @@ test("the layout mode follows the board's own width, tabbed from 640 px up to 76
   expect(kanbanLayoutMode(640)).toBe("tabs");
   expect(kanbanLayoutMode(767)).toBe("tabs");
   expect(kanbanLayoutMode(768)).toBe("scroll");
-  expect(kanbanLayoutMode(1199)).toBe("scroll");
-  expect(kanbanLayoutMode(1200)).toBe("narrow");
+  expect(kanbanLayoutMode(1185)).toBe("scroll");
+  expect(kanbanLayoutMode(1186)).toBe("narrow");
+  expect(kanbanLayoutMode(1192)).toBe("narrow");
   expect(kanbanLayoutMode(1399)).toBe("narrow");
   expect(kanbanLayoutMode(1400)).toBe("wide");
 });
@@ -588,11 +589,11 @@ test("on a large screen a project board balances its columns; narrow, scroll, ta
     expect(cross.mode).toBe("wide");
     expect(cross.tracks).toEqual({ inbox: CAPPED, assigned: WORK, ready: CAPPED, done: CAPPED });
   }
-  /* 1200–1399: 220 px shelves and a 440 px floor, on a project board and the Overview alike. */
+  /* 1186–1399: 196 px shelves, a 264 px Ready To Merge and a 440 px floor, on a project board and the Overview alike. */
   for (const extra of [{}, overview]) {
     const narrow = at(1300, extra);
     expect(narrow.mode).toBe("narrow");
-    expect(narrow.tracks).toEqual({ inbox: "220px", assigned: "minmax(440px, 1fr)", ready: "220px", done: "220px" });
+    expect(narrow.tracks).toEqual({ inbox: "196px", assigned: "minmax(440px, 1fr)", ready: "264px", done: "196px" });
   }
   /* The scroller and the tabs are flex rows: no grid tracks at all. */
   for (const [width, mode] of [[1000, "scroll"], [700, "tabs"]] as const) {
@@ -621,13 +622,13 @@ test("the column template function holds the reading width and the wide share in
   });
   /* Narrow and the Overview read exactly as before. */
   expect(kanbanColumnTracks("narrow", { overview: false, wide: null, reading })).toEqual({
-    "--c-inbox": "220px", "--c-assigned": "minmax(440px, 1fr)", "--c-ready": "minmax(420px, 460px)", "--c-done": "220px",
+    "--c-inbox": "196px", "--c-assigned": "minmax(440px, 1fr)", "--c-ready": "minmax(420px, 460px)", "--c-done": "196px",
   });
   expect(kanbanColumnTracks("wide", { overview: true, wide: null, reading })).toEqual({
     "--c-inbox": CAPPED, "--c-assigned": "minmax(440px, 1fr)", "--c-ready": "minmax(420px, 460px)", "--c-done": CAPPED,
   });
   expect(kanbanColumnTracks("narrow", { overview: false, wide: "inbox", reading: none })).toEqual({
-    "--c-inbox": "minmax(440px, 1fr)", "--c-assigned": "220px", "--c-ready": "220px", "--c-done": "220px",
+    "--c-inbox": "minmax(440px, 1fr)", "--c-assigned": "196px", "--c-ready": "264px", "--c-done": "196px",
   });
   /* A widened shelf that also holds reading keeps the wide share. */
   expect(kanbanColumnTracks("wide", { overview: false, wide: "ready", reading })).toEqual({
@@ -642,7 +643,7 @@ test("an open agent keeps its minimum width and an empty column folds to a strip
   expect(kanbanColumnTracks("scroll", { overview: false, wide: null, reading: none, agents: assigned, strips: ready })).toBeNull();
   /* An agent open in Assigned: the workspace never goes under the agent minimum. */
   expect(kanbanColumnTracks("narrow", { overview: false, wide: null, reading: none, agents: assigned })).toEqual({
-    "--c-inbox": "220px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-ready": "220px", "--c-done": "220px",
+    "--c-inbox": "196px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-ready": "264px", "--c-done": "196px",
   });
   /* One open in a shelf holds the same minimum, balanced beside the others. */
   expect(kanbanColumnTracks("wide", { overview: false, wide: null, reading: ready, agents: ready })).toEqual({
@@ -650,8 +651,8 @@ test("an open agent keeps its minimum width and an empty column folds to a strip
   });
   /* An empty shelf is a strip that opens to the track it would have had. */
   expect(kanbanColumnTracks("narrow", { overview: false, wide: null, reading: none, agents: assigned, strips: ready })).toEqual({
-    "--c-inbox": "220px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-ready": "var(--kb-open-ready, var(--strip-w))", "--c-done": "220px",
-    "--kb-track-ready": "220px",
+    "--c-inbox": "196px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-ready": "var(--kb-open-ready, var(--strip-w))", "--c-done": "196px",
+    "--kb-track-ready": "264px",
   });
   /* The wide share and reading are never folded. */
   expect(kanbanColumnTracks("wide", { overview: false, wide: "ready", reading: none, strips: ready })).toEqual({
@@ -768,7 +769,7 @@ test.each(["en", "uk"] as const)("a Ready To Merge card never carries the Done c
     expect(columnOf(host, "finished")).toBe("ready");
     const ready = host.querySelector<HTMLElement>('.card[data-id="task:finished"]')!;
     const line = ready.querySelector("[data-card-state-text]")!.textContent!;
-    expect(line).toContain(translate(language, "fork.board.cardReady", { pr: 2400 }));
+    expect(line).toContain(translate(language, "fork.board.cardReady"));
     const done = translate(language, "fork.board.column.done"), plain = translate(language, "cardState.done.plain");
     expect(line.split(" · ")[0]).not.toBe(plain);
     expect(line).not.toContain(done);

@@ -360,6 +360,7 @@
 /* A finished lane's state words wrap beside the PR badge instead of pushing it out of a narrow card. */
 .pblock .pb-line.ended { align-items: flex-start; }
 .pblock .pb-line.ended .pb-ended { flex: 0 1 auto; min-width: 0; align-items: flex-start; white-space: normal; overflow-wrap: anywhere; }
+.pblock .pb-nowrap { white-space: nowrap; }
 .pblock .pb-line.ended .pmark { flex: none; margin-top: 2px; }
 .pblock .pb-reason { font-size: var(--text-label); font-weight: 600; color: var(--color-warning); overflow-wrap: anywhere; }
 .pblock .pb-pr { flex: none; }

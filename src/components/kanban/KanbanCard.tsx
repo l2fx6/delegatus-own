@@ -748,7 +748,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
           onToggle={motionLinks ? undefined : () => props.onToggleCollapsed(card.id)}
           expanded={!collapsed}
           progress={card.task?.progress ? { progress: card.task.progress, running: card.workingSinceMs !== null, color: hex } : undefined}
-          ready={status === "ready" ? { pr: card.ready?.pr?.number ?? null } : undefined}
+          ready={status === "ready" ? { draft: card.ready?.pr?.state === "draft" } : undefined}
         />
       ) : collapsed && card.task && card.priority !== "normal" ? (
         /* A closed card that has not started keeps its priority mark, which is how the Inbox reads at a glance. */
@@ -780,6 +780,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
             nowMs={nowMs}
             taskTitle={card.titlePending ? null : card.title}
             reasonLine={false}
+            mergeInLine={status === "ready" || status === "done"}
             aside={otherOpen ? t("cardState.moreLanes", { count: otherOpen }) : undefined}
             onOpenStage={(pipeline, stage) => props.onOpenStage(pipeline, stage, card.id)}
           />

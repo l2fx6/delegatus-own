@@ -1873,7 +1873,7 @@ test("completed lanes with unanswered forms stay In Progress through derived Inb
     expect(card!.needsYou).toBe(true);
     for (const locale of ["en", "uk"] as const) {
       const t: TFunction = (key, params) => translate(locale, key, params);
-      expect(waitHint(t, card!, { column: "assigned", nowMs: NOW * 1000, clock: () => "12:00" })).toBe(locale === "en" ? "Needs your answer: Pick the layout" : "Потрібна ваша відповідь: Pick the layout");
+      expect(waitHint(t, card!, { column: "assigned", nowMs: NOW * 1000, clock: () => "12:00" })).toBe(locale === "en" ? "Continues after your answer · Pick the layout" : "Продовжиться після вашої відповіді · Pick the layout");
     }
     for (const override of ["inbox", "done"] as const) {
       expect(model([row], [], { ...options, overrides: new Map([[row.id, override]]) }).board[override].cards.map(card => card.task!.id)).toEqual([row.id]);

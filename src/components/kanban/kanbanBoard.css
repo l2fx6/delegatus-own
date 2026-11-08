@@ -238,7 +238,7 @@
 .kb .board {
   flex: 1 1 auto; min-height: 0; display: grid; gap: 16px; padding: var(--kb-stack) var(--kb-edge) 20px;
   /* The tracks come from `kanbanColumnTracks` in KanbanBoard.tsx, one per
-     column: balanced shelves wide, 220 px shelves narrow (1200–1399), the
+     column: balanced shelves wide, 220 px shelves narrow (1186–1399), the
      Overview's capped shelves, reading widths and the wide share (#1841). */
   grid-template-columns: var(--c-inbox) var(--c-assigned) var(--c-ready) var(--c-done);
   grid-template-areas: "inbox assigned ready done";
@@ -463,6 +463,8 @@
   display: flex; align-items: flex-start; min-height: var(--target);
 }
 .kb .card .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
+/* Ready To Merge cards are told apart by their titles: a narrow shelf gives a third line before the ellipsis. */
+.kb .column[data-status="ready"] .card .clamp { -webkit-line-clamp: 3; }
 .kb .card .title.pending { color: var(--color-muted); font-weight: 500; font-style: italic; }
 .kb .card .tools { display: flex; gap: 2px; flex-shrink: 0; margin-top: -4px; margin-right: -6px; }
 /* A 220 px shelf (the narrow layout) cannot hold the task icon, a readable

@@ -3956,7 +3956,7 @@ if (BOARD_COLUMNS_SCENE) {
         by: null, mergedAt: null, reason: key === "blocked" ? 'check "privacy-publication" failed' : null, requestedAt: iso(5 * MIN) };
     }
     pipelines.push(lane);
-    tasks.push(task(`t-board-${key}`, "assigned", title, "", 30 * MIN, [], { summary: { headline: L("The reviewed change is ready", "Перевірена зміна готова"), text: L("Preserves the queue receipt and shows a clear recovery action after a retry.", "Зберігає квитанцію черги й показує зрозумілу дію відновлення після повтору."), updatedAt: iso(5 * MIN), author: { kind: "operator" } } } as Partial<BoardTask>));
+    tasks.push(task(`t-board-${key}`, "assigned", title, "", 30 * MIN, [], { summary: { headline: L("Keeps the queue receipt after a retry", "Зберігає квитанцію черги після повтору"), text: L("Preserves the queue receipt and shows a clear recovery action after a retry.", "Зберігає квитанцію черги й показує зрозумілу дію відновлення після повтору."), updatedAt: iso(5 * MIN), author: { kind: "operator" } } } as Partial<BoardTask>));
   }
   // The merged status is derived; this fixture deliberately retains Assigned on disk.
   tasks.find(entry => entry.id === "t-calm-done")!.status = "assigned";

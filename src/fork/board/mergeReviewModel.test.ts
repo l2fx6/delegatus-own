@@ -88,11 +88,10 @@ describe("merge state", () => {
     expect(mergeView(cases[4]![0])).toMatchObject({ head: "bbbbbbb", reviewed: "aaaaaaa" });
   });
 
-  test("two neighbouring states never share their words", () => {
-    const keys = ["fork.review.state.ready", "fork.review.state.checksPending", "fork.review.state.checksRed", "fork.review.state.headMismatch", "fork.review.state.draft", "fork.review.state.noReview",
-      "fork.review.state.unknown", "fork.review.state.waiting", "fork.review.state.updating", "fork.review.state.merging", "fork.review.state.merged", "fork.review.state.noPr", "fork.review.state.closed", "fork.review.queued"] as const;
+  test("two neighbouring states never share their headline", () => {
+    const keys = ["ready", "checksPending", "checksRed", "headMismatch", "draft", "noReview", "unknown", "waiting", "updating", "merging", "merged", "noPr", "closed", "blocked", "requested"] as const;
     for (const locale of ["en", "uk"] as const) {
-      const words = keys.map((key) => translate(locale, key, { pr: 24, name: "x", head: "a", reviewed: "b", reason: "r", age: "1m" }));
+      const words = keys.map((key) => translate(locale, `fork.review.title.${key}`));
       expect(new Set(words).size).toBe(words.length);
     }
   });

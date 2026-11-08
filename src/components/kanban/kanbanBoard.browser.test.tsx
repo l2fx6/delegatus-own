@@ -45126,6 +45126,7 @@ describe("board columns: ready to merge", () => {
     const picture = async (after: boolean) => sharp(Buffer.from(`<svg width="640" height="240" xmlns="http://www.w3.org/2000/svg"><rect width="640" height="240" fill="${after ? "#182b48" : "#e7edf7"}"/><rect x="40" y="80" width="560" height="32" rx="8" fill="#7596c9"/><rect x="40" y="80" width="${after ? 420 : 240}" height="32" rx="8" fill="#2862cc"/><text x="40" y="160" fill="${after ? "#ffffff" : "#17233a"}" font-size="22">Export progress · ${after ? "75%" : "43%"}</text></svg>`)).png().toBuffer();
     const [before, after] = await Promise.all([picture(false), picture(true)]);
     let mode = "ready";
+    let shown: "en" | "uk" = "en";
     const HEAD = "4f1c2a9d3b7e6f5a8c0d1e2f3a4b5c6d7e8f9a0b", REVIEWED_BEFORE_PUSH = "9b2e7d4c1a0f3e6d5c8b7a6f9e0d1c2b3a4f5e6d";
     const responses: Record<string, unknown> = {
       "/board-before.png": () => new Response(before, { headers: { "content-type": "image/png" } }),
@@ -45134,13 +45135,18 @@ describe("board columns: ready to merge", () => {
     };
     for (const key of ["summary", "visual", "pending", "blocked", "draft"]) {
       const id = `p-board-${key}`;
-      responses[`/api/pipelines/${id}/merge-readiness`] = () => Response.json({
-        pr: { number: 2400 + ["summary", "visual", "pending", "blocked", "draft"].indexOf(key), url: "https://github.com/acme/atlas/pull/2400", state: mode === "merged" ? "merged" : mode === "closed" ? "closed" : "open", isDraft: key === "draft", head: HEAD },
-        reviewedHead: mode === "head-mismatch" ? REVIEWED_BEFORE_PUSH : HEAD, headInChain: mode !== "head-mismatch", reviewPassed: mode !== "no-review", readAt: "2026-11-08T00:00:00Z",
-        reviews: [{ stageId: "review", verdict: "passed", summary: "The reviewed head passed all focused checks." }],
-        checks: [{ name: "privacy-publication", verdict: mode === "checks-red" ? "red" : mode === "checks-pending" ? "pending" : "green" }],
-        ...(mode === "readiness-unknown" ? { error: "GitHub did not answer" } : {}),
-      });
+      const number = 2400 + ["summary", "visual", "pending", "blocked", "draft"].indexOf(key);
+      responses[`/api/pipelines/${id}/merge-readiness`] = () => {
+        const verdict = mode === "checks-red" || key === "blocked" ? "red" : mode === "checks-pending" || key === "pending" ? "pending" : "green";
+        const reviewFailed = mode === "no-review";
+        return Response.json({
+          pr: { number, url: `https://github.com/acme/atlas/pull/${number}`, state: mode === "merged" ? "merged" : mode === "closed" ? "closed" : "open", isDraft: key === "draft", head: HEAD },
+          reviewedHead: mode === "head-mismatch" ? REVIEWED_BEFORE_PUSH : HEAD, headInChain: mode !== "head-mismatch", reviewPassed: !reviewFailed, readAt: "2026-11-08T00:00:00Z",
+          reviews: [reviewFailed ? { stageId: "review", verdict: "failed", summary: shown === "uk" ? "Рев'юер попросив ще один прохід." : "The reviewer asked for another pass." } : { stageId: "review", verdict: "passed", summary: shown === "uk" ? "Перевірена версія пройшла всі цільові перевірки." : "The reviewed head passed all focused checks." }],
+          checks: [{ name: "privacy-publication", verdict }],
+          ...(mode === "readiness-unknown" ? { error: "GitHub did not answer" } : {}),
+        });
+      };
       responses[`/api/pipelines/${id}/changes`] = () => Response.json({ files: [{ path: "evidence/export/desktop.json" }] });
       responses[`/api/tasks/t-board-${key}/album`] = () => Response.json({ items: mode === "album" ? [
         { id: "clip", src: "/board-motion.webm", name: "progress.webm", kind: "video", ts: 1794096000000, via: "named", isNew: true, source: { key: "build", conversationId: null, path: "/fixture/build.jsonl", stage: { pipelineId: id, stageId: "build", attempt: 1 } } },
@@ -45159,6 +45165,7 @@ describe("board columns: ready to merge", () => {
     try {
       const widths = process.env.LLV_BOARD_WIDTH ? [Number(process.env.LLV_BOARD_WIDTH)] : [1000, 1200, 1440];
       for (const width of widths) for (const locale of (process.env.LLV_BOARD_LOCALE ? [process.env.LLV_BOARD_LOCALE as "en" | "uk"] : ["en", "uk"] as const)) for (const theme of (process.env.LLV_BOARD_THEME ? [process.env.LLV_BOARD_THEME as "light" | "dark"] : ["light", "dark"] as const)) {
+        shown = locale;
         const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=board-columns&lang=${locale}`, { width, height: 1000 }, theme, locale, "reduce", false, 1, new Date("2026-11-08T00:10:00Z"));
         const tag = `${width}-${locale}-${theme}`;
         try {
@@ -45213,12 +45220,19 @@ describe("board columns: ready to merge", () => {
                 return ink;
               }).filter(rect => rect.width > 1 && rect.height > 1 && rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top);
               const clipped = element.parentElement!.scrollWidth > Math.ceil(box.width) || element.parentElement!.scrollHeight > Math.ceil(box.height) || rects.some(rect => rect.left < box.left - 1 || rect.right > box.right + 1);
-              return { foreignOverlaps: foreign.length, text: element.textContent, lines: new Set(rects.map(rect => Math.round(rect.top))).size, clipped, box: { left: box.left, right: box.right }, fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
+              return { foreignOverlaps: foreign.length, overlapRows: foreign.map(rect => ({ top: rect.top, bottom: rect.bottom })), text: element.textContent, lines: new Set(rects.map(rect => Math.round(rect.top))).size, clipped, box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
             });
             expect(hint.lines).toBeLessThanOrEqual(3); expect(hint.clipped).toBe(false); // A column the window shows less than a readable bubble of may lend the bubble room to its left; a visible one holds it.
             if (Math.min(columnBox.right, width) - Math.max(columnBox.left, 0) >= 240) { expect(hint.box.left).toBeGreaterThanOrEqual(columnBox.left - 1); expect(hint.box.right).toBeLessThanOrEqual(columnBox.right + 1); }
             expect(hint.box.right).toBeLessThanOrEqual(width);
-            expect(hint.fits).toBe(true); expect(hint.foreignOverlaps).toBe(0);
+            expect(hint.fits).toBe(true);
+            const cardEdges = await card.evaluate(element => { const box = element.getBoundingClientRect(); return { top: box.top, bottom: box.bottom }; });
+            /* The bubble never covers the hovered card's own words; where the cards leave no free gap it crosses at most two lines of a neighbour's. */
+            expect(hint.overlapRows.filter(row => row.bottom > cardEdges.top && row.top < cardEdges.bottom)).toEqual([]);
+            expect(new Set(hint.overlapRows.map(row => Math.round(row.top))).size).toBeLessThanOrEqual(2);
+            expect(hint.box.bottom >= cardEdges.top - 2 && hint.box.top <= cardEdges.bottom + 2).toBe(true);
+            const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+            expect(squash(await page.locator("[data-wait-hint]").innerText())).not.toBe(squash(await card.locator("[data-card-state-text]").first().innerText()));
             const frame = `${tag}-${id}-hint.png`; await page.screenshot({ path: path.join(out, frame) });
             await page.mouse.move(0, 0); await card.focus(); await page.locator("[data-wait-hint]").waitFor();
             waiting.push({ id, colors, hint, frame });
@@ -45241,11 +45255,33 @@ describe("board columns: ready to merge", () => {
             return { id: card.dataset.id, words: words.textContent, wordsInside: ink.length > 0 && ink.every(inside), badgeInside: badge ? inside(badge) : true, collides, overflow: line.scrollWidth > line.clientWidth + 1 };
           }));
           expect(footers.length).toBeGreaterThan(0);
-          const readyStates = await page.locator('.column[data-status="ready"] .card [data-card-state-text]').allTextContents();
+          const readyWord = locale === "uk" ? /^Готово до мерджу/ : /^Ready to merge/;
+          const readyStates = await page.locator('.column[data-status="ready"] .card:not([data-waiting]) [data-card-state-text]').allTextContents();
           expect(readyStates.length).toBeGreaterThan(0);
-          for (const text of readyStates) expect(text).toMatch(locale === "uk" ? /^Готово до мерджу/ : /^Ready to merge/);
+          const waitingReady = await page.locator('.column[data-status="ready"] .card[data-waiting] [data-card-state-text]').allTextContents();
+          expect(waitingReady.length).toBeGreaterThan(0);
+          for (const text of waitingReady) expect(text).not.toMatch(readyWord);
+          /* Each fact once per card: a Ready card names its PR in the footer badge only, and never prints "no PR" beside it. */
+          for (const text of await page.locator('.column[data-status="ready"] .card, .column[data-status="done"] .card').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).innerText))) {
+            const numbers = text.match(/#\d{4}/g) ?? [];
+            expect(new Set(numbers).size).toBeLessThanOrEqual(1);
+            expect(numbers.length).toBeLessThanOrEqual(1);
+            if (numbers.length) expect(text).not.toMatch(/no PR|без PR/);
+          }
+          if (width >= 1400) {
+            const geometry = await page.evaluate(() => ({
+              columns: [...document.querySelectorAll<HTMLElement>(".column")].map(node => { const box = node.getBoundingClientRect(); return { status: node.dataset.status, left: box.left, right: box.right }; }),
+              clamped: [...document.querySelectorAll<HTMLElement>('.column[data-status="ready"] .card .title')].filter(node => node.scrollHeight > node.clientHeight + 1).map(node => node.textContent),
+              innerWidth,
+            }));
+            for (const column of geometry.columns) expect(column.left >= 0 && column.right <= geometry.innerWidth).toBe(true);
+            expect(geometry.clamped).toEqual([]);
+          }
+          for (const text of readyStates) expect(text).toMatch(readyWord);
           for (const footer of footers) expect({ ...footer }).toMatchObject({ wordsInside: true, badgeInside: true, collides: false, overflow: false });
           for (const edge of ["start", "end"]) {
+            await page.mouse.move(0, 0); await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+            expect(await page.locator(".kb .card:hover, .kb .card:focus-within").count()).toBe(0);
             await showColumn(edge === "start" ? "inbox" : "done");
             await page.locator(`.column[data-status="${edge === "start" ? "inbox" : "done"}"]`).evaluate(node => node.scrollIntoView({ inline: "nearest" }));
             // content-visibility:auto skips painting off-screen cards; wait until every card in the column is really rendered and its words have boxes.

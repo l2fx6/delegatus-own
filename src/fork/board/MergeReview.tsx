@@ -8,10 +8,11 @@ import { ImageGalleryProvider, Lightbox, type GalleryImage } from "@/components/
 import { TaskAlbum } from "@/components/taskAlbum/TaskAlbum";
 import { Z } from "@/components/layers";
 import { mergeReasonText } from "@/components/pipelines/pipelineBlockModel";
+import { stageNames } from "@/components/pipelines/pipelineModel";
 import { fmtAgeSeconds } from "@/components/utils";
 import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 import type { MergeReadiness } from "@/lib/forge/mergeReadiness";
-import { useLocale, type TFunction } from "@/lib/i18n";
+import { useLocale, type MessageKey, type TFunction } from "@/lib/i18n";
 import type { Pipeline } from "@/lib/pipelines/types";
 import type { BoardTask } from "@/lib/tasks/types";
 
@@ -39,32 +40,33 @@ export interface MergeReviewProps {
   ports?: MergeReviewPorts;
 }
 
-function footerText(t: TFunction, view: MergeView, pipeline: Pipeline, nowMs: number): string {
+const GITHUB_BUSY = /busy/i;
+const upFirst = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+const TITLE_KEY = {
+  loading: "fork.review.title.loading", ready: "fork.review.title.ready", "checks-pending": "fork.review.title.checksPending", "no-checks": "fork.review.title.noChecks",
+  "checks-red": "fork.review.title.checksRed", "head-mismatch": "fork.review.title.headMismatch", draft: "fork.review.title.draft", "no-review": "fork.review.title.noReview",
+  "readiness-unknown": "fork.review.title.unknown", "no-pr": "fork.review.title.noPr", waiting: "fork.review.title.waiting", updating: "fork.review.title.updating",
+  merging: "fork.review.title.merging", blocked: "fork.review.title.blocked", requested: "fork.review.title.requested", merged: "fork.review.title.merged", closed: "fork.review.title.closed",
+} as const satisfies Record<MergeView["key"], MessageKey>;
+
+function footerParts(t: TFunction, view: MergeView, pipeline: Pipeline, nowMs: number): { title: string; detail: string | null } {
+  const title = t(TITLE_KEY[view.key]);
   switch (view.key) {
-    case "loading": return t("fork.review.prChecks.loading");
-    case "ready": return t("fork.review.state.ready", { pr: view.pr ?? "?" });
-    case "checks-pending": return t("fork.review.state.checksPending");
-    case "no-checks": return t("fork.review.prChecks.none");
-    case "checks-red": return t("fork.review.state.checksRed", { name: view.check ?? "" });
-    case "head-mismatch": return t("fork.review.state.headMismatch", { head: view.head ?? "", reviewed: view.reviewed ?? "" });
-    case "draft": return t("fork.review.state.draft");
-    case "no-review": return t("fork.review.state.noReview");
-    case "readiness-unknown": return t("fork.review.state.unknown", { reason: view.reason ?? "" });
-    case "no-pr": return t("fork.review.state.noPr");
-    case "waiting": return t("fork.review.state.waiting", { pr: view.pr ?? "?", age: fmtAgeSeconds(Math.max(0, (nowMs - (view.since ?? nowMs)) / 1000)) });
-    case "updating": return t("fork.review.state.updating");
-    case "merging": return t("fork.review.state.merging");
-    case "blocked": {
-      const reason = mergeReasonText(t, pipeline.merge?.reason ?? view.reason ?? null);
-      return view.pr ? t("cardState.why.merge", { pr: view.pr, reason }) : t("cardState.why.mergeNoPr", { reason });
-    }
-    case "requested": return t("fork.review.queued");
-    case "merged": return t("fork.review.state.merged");
-    case "closed": return t("fork.review.state.closed");
+    case "checks-pending": return { title, detail: t("fork.review.detail.checksPending") };
+    case "checks-red": return { title, detail: t("fork.review.detail.checksRed", { name: view.check ?? "" }) };
+    case "head-mismatch": return { title, detail: t("fork.review.detail.headMismatch", { head: view.head ?? "", reviewed: view.reviewed ?? "" }) };
+    case "draft": return { title, detail: t("fork.review.detail.draft") };
+    case "no-review": return { title, detail: t("fork.review.detail.noReview") };
+    case "readiness-unknown": return { title, detail: t(GITHUB_BUSY.test(view.reason ?? "") ? "fork.review.detail.unknownBusy" : "fork.review.detail.unknown") };
+    case "no-pr": return { title, detail: t("fork.review.detail.noPr") };
+    case "waiting": return { title, detail: t("fork.review.detail.waiting", { age: fmtAgeSeconds(Math.max(0, (nowMs - (view.since ?? nowMs)) / 1000)) }) };
+    case "requested": return { title, detail: t("fork.review.detail.requested") };
+    case "blocked": return { title, detail: upFirst(mergeReasonText(t, pipeline.merge?.reason ?? view.reason ?? null)) };
+    default: return { title, detail: null };
   }
 }
 
-function ChecksSection({ readiness }: { readiness: MergeReadiness | null }) {
+function ChecksSection({ readiness, names }: { readiness: MergeReadiness | null; names: Map<string, string> }) {
   const { t } = useLocale();
   const reviews = readiness?.reviews ?? [];
   const checks = readiness?.checks ?? [];
@@ -76,11 +78,11 @@ function ChecksSection({ readiness }: { readiness: MergeReadiness | null }) {
         <ul className="merge-review-rows">
           {reviews.length ? reviews.map((review) => (
             <li key={review.stageId} data-review-verdict={review.verdict}>
-              <span className="merge-review-row-head"><strong>{review.stageId}</strong> · <span className="merge-review-verdict">{t(`fork.review.verdict.${review.verdict}`)}</span></span>
+              <span className="merge-review-row-head"><strong>{names.get(review.stageId) ?? review.stageId}</strong> · <span className="merge-review-verdict">{t(`fork.review.verdict.${review.verdict}`)}</span></span>
               {review.summary ? <span className="merge-review-row-line" title={review.summary}>{review.summary}</span> : null}
             </li>
           )) : <li data-review-verdict="none">{t("fork.review.noReviewRan")}</li>}
-          {readiness.error ? null : !checks.length ? <li data-pr-checks="none">{t("fork.review.prChecks.none")}</li>
+          {readiness.error ? <li data-pr-checks="unread">{t("fork.review.prChecks.unread")}</li> : !checks.length ? <li data-pr-checks="none">{t("fork.review.prChecks.none")}</li>
             : !notGreen.length ? <li data-pr-checks="green">{t("fork.review.prChecks.allGreen", { count: checks.length })}</li>
               : notGreen.map((check) => (
                 <li key={check.name} data-pr-check={check.verdict}>{t(check.verdict === "red" ? "fork.review.prChecks.failed" : "fork.review.prChecks.pending", { name: check.name })}</li>
@@ -94,7 +96,7 @@ function ChecksSection({ readiness }: { readiness: MergeReadiness | null }) {
 function MediaSection({ media, state, indexing, failed, onOpen, onAlbum }: { media: ReviewMedia | null; state: ReturnType<typeof mediaState>; indexing: boolean; failed: boolean; onOpen: (image: GalleryImage, all: GalleryImage[]) => void; onAlbum: () => void }) {
   const { t } = useLocale();
   if (state === "loading") return <p className="merge-review-muted" data-merge-review-media="loading">{t("fork.review.loading")}</p>;
-  const unavailable = failed ? <div role="alert" data-merge-review-media-error=""><p className="merge-review-muted">{t("fork.review.mediaUnavailable")}</p><button type="button" className="text-accent underline" onClick={onAlbum}>{t("fork.review.openAlbum")}</button></div> : null;
+  const unavailable = failed ? <p role="alert" className="merge-review-muted" data-merge-review-media-error="">{t("fork.review.mediaUnavailable")} <button type="button" className="merge-review-link" onClick={onAlbum}>{t("fork.review.openAlbum")}</button></p> : null;
   if (!media || state === "summary-only") return unavailable ?? (indexing ? <p className="merge-review-muted" data-merge-review-media="indexing">{t("fork.review.indexing")}</p> : null);
   const gallery: GalleryImage[] = [
     ...media.pairs.map((pair) => ({ src: pair.after, alt: pair.caption, caption: pair.caption, before: { src: pair.before, alt: pair.caption, caption: t("fork.review.before") } })),
@@ -145,7 +147,7 @@ function MediaSection({ media, state, indexing, failed, onOpen, onAlbum }: { med
           </div>
         </section>
       ) : null}
-      {media.more ? <button type="button" className="merge-review-muted text-left underline" data-merge-review-more={media.more} onClick={onAlbum}>{t("fork.review.moreInAlbum", { count: media.more })}</button> : null}
+      {media.more ? <button type="button" className="merge-review-link" data-merge-review-more={media.more} onClick={onAlbum}>{t("fork.review.moreInAlbum", { count: media.more })}</button> : null}
     </div>
   );
 }
@@ -183,6 +185,8 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
   const media = useMemo(() => (data.rounds && data.album ? reviewMedia(fullLane, data.rounds, data.album) : null), [fullLane, data.rounds, data.album]);
   const state = mediaState(media);
   const view = mergeView({ pipeline: fullLane, pr, readiness: data.readiness, requested: data.requested });
+  const names = useMemo(() => stageNames(t, fullLane), [t, fullLane]);
+  const foot = footerParts(t, view, fullLane, nowMs);
   const summary = task.summary;
   const writable = new Set(fullLane.stages.filter(stage => stage.effectiveRole?.access === "read-write").map(stage => stage.id));
   const lastReport = fullLane.runs.filter(run => writable.has(run.stageId)).flatMap(run => run.attempts)
@@ -192,7 +196,6 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
   const fallbackTitle = task.summary ? null : data.readiness?.pr?.title;
   const prNumber = view.pr;
   const prUrl = pr?.url ?? data.readiness?.pr?.url ?? null;
-  const prState = pr?.state === "merged" || pr?.state === "closed" ? pr.state : data.readiness?.pr ? (data.readiness.pr.isDraft ? "draft" : data.readiness.pr.state) : pr?.state ?? null;
   const refusal = data.refusal && "key" in data.refusal ? t(data.refusal.key, { reason: data.refusal.reason ?? "" }) : null;
   const trap = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab") return;
@@ -219,6 +222,7 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
         role="dialog"
         aria-modal="true"
         aria-label={t("fork.review.dialog", { title })}
+        data-media-state={state}
         className="merge-review flex min-h-0 flex-col overflow-hidden rounded-surface border border-border bg-card shadow-2"
         onKeyDown={trap}
       >
@@ -226,7 +230,7 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
           <GitMerge className="h-4 w-4 shrink-0 text-accent" aria-hidden />
           <h2 className="merge-review-title" title={title}>{title}</h2>
           {prNumber ? (
-            prUrl ? <a className="merge-review-pr" href={prUrl} target="_blank" rel="noreferrer" data-merge-review-pr={prNumber}>#{prNumber}{prState ? ` · ${t(`fork.review.prState.${prState as "open"}`)}` : ""}</a>
+            prUrl ? <a className="merge-review-pr" href={prUrl} target="_blank" rel="noreferrer" data-merge-review-pr={prNumber}>#{prNumber}</a>
               : <span className="merge-review-pr" data-merge-review-pr={prNumber}>#{prNumber}</span>
           ) : <span className="merge-review-pr" data-merge-review-pr="none">{t("fork.review.noPr")}</span>}
           <button type="button" className="merge-review-close" aria-label={t("fork.review.close")} title={t("fork.review.close")} data-merge-review-close="" onClick={onClose}>
@@ -245,24 +249,33 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
             {others ? <p className="merge-review-muted" data-merge-review-others={others}>{t("fork.review.otherLanes", { count: others })}</p> : null}
           </section>
           <MediaSection media={media} state={state} indexing={data.indexing} failed={data.mediaFailed} onOpen={(image, all) => setOpen({ image, all })} onAlbum={() => setAlbumOpen(true)} />
-          <ChecksSection readiness={data.readiness} />
-          {data.evidence.length ? <ul className="merge-review-rows" data-merge-review-evidence="">{data.evidence.map(path => <li key={path}>{prUrl ? <a href={`${prUrl}/files`} target="_blank" rel="noreferrer">{path}</a> : path}</li>)}</ul> : null}
+          <ChecksSection readiness={data.readiness} names={names} />
+          {data.evidence.length ? (
+            <section className="merge-review-section" aria-labelledby="merge-review-evidence">
+              <h3 id="merge-review-evidence">{t("fork.review.evidence")}</h3>
+              <ul className="merge-review-rows" data-merge-review-evidence="">{data.evidence.map(path => <li key={path}>{prUrl ? <a href={`${prUrl}/files`} target="_blank" rel="noreferrer">{path}</a> : path}</li>)}</ul>
+            </section>
+          ) : null}
         </div>
         <footer className="merge-review-foot" data-merge-state={view.key}>
           <div className="merge-review-state">
-            <span data-merge-review-state-text="">{footerText(t, view, fullLane, nowMs)}</span>
+            <span className="merge-review-state-text" data-merge-review-state-text="">
+              <strong data-merge-review-state-title="">{foot.title}</strong>
+              {foot.detail ? <span className="merge-review-state-detail" data-merge-review-state-detail="">{foot.detail}</span> : null}
+            </span>
             {refusal ? <span className="merge-review-refusal" role="alert" data-merge-review-refusal="">{refusal}</span> : null}
           </div>
           {view.button ? (
             <button
               type="button"
               className="merge-review-merge"
+              data-quiet={view.key === "readiness-unknown" ? "" : undefined}
               data-merge-review-button={view.button}
               disabled={!view.enabled || data.sending}
               onClick={() => void data.merge()}
             >
               <GitMerge className="h-4 w-4" aria-hidden />
-              {data.sending ? t("fork.review.sending") : view.button === "retry" ? t("kanban.pipelineAct.label.retry-merge") : t("fork.review.merge")}
+              {data.sending ? t("fork.review.sending") : view.button === "retry" ? t("kanban.pipelineAct.label.retry-merge") : view.key === "readiness-unknown" || view.key === "checks-pending" ? t("fork.review.mergeWhenChecks") : t("fork.review.merge")}
             </button>
           ) : null}
         </footer>

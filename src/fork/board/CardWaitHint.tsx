@@ -48,6 +48,7 @@ export function useWaitHint(text: string | null, id: string, ref: RefObject<HTML
     bubble.style.maxWidth = `${maxWidth}px`;
     const size = bubble.getBoundingClientRect();
     const ink: DOMRect[] = [];
+    const chrome = new Set<DOMRect>();
     const board = card.closest(".kb") ?? card;
     const walker = document.createTreeWalker(board, window.NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -55,16 +56,31 @@ export function useWaitHint(text: string | null, id: string, ref: RefObject<HTML
       const range = document.createRange(); range.selectNodeContents(node);
       const clip = node.parentElement?.closest(".col-body")?.getBoundingClientRect();
       for (const box of range.getClientRects()) if (box.width > 1 && box.height > 1 && box.bottom > 0 && box.top < window.innerHeight
-        && (!clip || box.top >= clip.top && box.bottom <= clip.bottom)) ink.push(box);
+        && (!clip || box.top >= clip.top && box.bottom <= clip.bottom)) { ink.push(box); if (!clip) chrome.add(box); }
     }
     const xs = [anchor.left, anchor.right - size.width].map(x => Math.max(room.left, Math.min(x, room.right - size.width)));
-    const ys = [anchor.top - size.height, anchor.bottom, ...ink.map(box => box.bottom + 1)]
-      .filter(y => y >= 8 && y + size.height <= window.innerHeight - 8 && (y + size.height <= anchor.top || y >= anchor.bottom))
+    /* The bubble touches its card: a place beside the card's own edge or inside its blank part, never a free spot elsewhere on the board. */
+    const touches = (y: number) => y + size.height >= anchor.top - 2 && y <= anchor.bottom + 2;
+    const ys = [anchor.top - size.height, anchor.bottom, anchor.bottom - size.height, ...ink.map(box => box.bottom + 1), ...ink.map(box => box.top - size.height - 1)]
+      .filter(y => y >= 8 && y + size.height <= window.innerHeight - 8 && touches(y))
       .sort((a, b) => Math.min(Math.abs(a - anchor.bottom), Math.abs(a + size.height - anchor.top)) - Math.min(Math.abs(b - anchor.bottom), Math.abs(b + size.height - anchor.top)));
+    /* Text outside the columns' scrolling bodies (a column's heading, a toast) counts four times: a bubble that must cross something crosses a neighbour's line before a heading. */
+    const covered = (left: number, top: number) => ink.reduce((sum, box) => {
+      const w = Math.min(box.right, left + size.width) - Math.max(box.left, left);
+      const h = Math.min(box.bottom, top + size.height) - Math.max(box.top, top);
+      return w > 0 && h > 0 ? sum + w * h * (chrome.has(box) ? 4 : 1) : sum;
+    }, 0);
     for (const top of ys) for (const left of xs) {
-      if (!ink.some(box => box.left < left + size.width && box.right > left && box.top < top + size.height && box.bottom > top)) return { left, top, maxWidth };
+      if (covered(left, top) === 0) return { left, top, maxWidth };
     }
-    return null;
+    /* Cards stand too close for a free gap: the bubble still touches its card, outside it, and crosses the least of a neighbour's text. */
+    let best: { left: number; top: number; maxWidth: number } | null = null;
+    let least = Infinity;
+    for (const top of [anchor.bottom, anchor.top - size.height]) {
+      if (top < 8 || top + size.height > window.innerHeight - 8) continue;
+      for (const left of xs) { const area = covered(left, top); if (area < least) { least = area; best = { left, top, maxWidth }; } }
+    }
+    return best;
   }, [ref]);
   const describedBy = text ? id : undefined;
   const description = text ? <span id={id} className="sr-only" data-wait-hint-text="">{text}</span> : null;

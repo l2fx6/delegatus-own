@@ -10,7 +10,7 @@ import type { BoardTask, TaskHold } from "@/lib/tasks/types";
 import { WAIT_HINT_MAX, waitHint } from "./waitHint";
 
 /* docs/design/board-columns.md §4: yellow exactly when there are words, and
-   the words come from the card's existing lines, in their order. */
+   the words say what ends the wait, not the card line over again. */
 
 const NOW = Date.parse("2026-11-07T12:00:00Z");
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -46,57 +46,57 @@ describe("waitHint", () => {
   test("a pending decision form names its title, in en and uk", () => {
     const task = { id: "t1", status: "assigned", prototypeReview: { latestReviewId: "r1", waitingReviewId: "r1", title: "Board columns layout", rounds: 1, createdAt: iso(10) } } as unknown as BoardTask;
     const value = card({ task, needsYou: true, motion: motion("needs-you") });
-    expect(hint(en, value)).toBe("Needs your answer: Board columns layout");
-    expect(hint(uk, value)).toBe("Потрібна ваша відповідь: Board columns layout");
+    expect(hint(en, value)).toBe("Continues after your answer · Board columns layout");
+    expect(hint(uk, value)).toBe("Продовжиться після вашої відповіді · Board columns layout");
   });
 
   test("a parked lane names its stop", () => {
-    expect(hint(en, card({ motion: motion("needs-you") }, [lane("commit", "needs_decision")]))).toBe("Needs your answer: the build commit failed");
+    expect(hint(en, card({ motion: motion("needs-you") }, [lane("commit", "needs_decision")]))).toBe("Continues after your answer · the build commit failed");
   });
 
   test("a task hold names its kind and note, in en and uk", () => {
     const value = card({ task: { id: "t1", status: "blocked", hold: hold("pr", "rebase lands first", "31") } as BoardTask, motion: motion("waiting", hold("pr", "rebase lands first", "31")) });
-    expect(hint(en, value)).toBe("Waiting for PR #31 · rebase lands first");
+    expect(hint(en, value)).toBe("Continues when PR #31 is merged · rebase lands first");
     expect(hint(uk, value)).toContain("#31");
     const limit = card({ task: { id: "t1", status: "blocked", hold: hold("limit") } as BoardTask, motion: motion("waiting", hold("limit")) });
-    expect(hint(en, limit)).toBe("Queued: usage limit");
+    expect(hint(en, limit)).toBe("Resumes when the usage limit resets");
     const bare = card({ task: { id: "t1", status: "blocked", hold: hold("unstated") } as BoardTask, motion: motion("stopped", hold("unstated")) });
-    expect(hint(en, bare)).toBe("Stopped, no reason given");
+    expect(hint(en, bare)).toBe("Nothing says what ends the wait");
   });
 
   test("paused, and a draft PR on a Ready card", () => {
-    expect(hint(en, card({ motion: motion("waiting", "paused") }))).toBe("Waiting: paused");
-    expect(hint(en, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("The PR is a draft");
-    expect(hint(uk, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("PR — чернетка");
+    expect(hint(en, card({ motion: motion("waiting", "paused") }))).toBe("Continues when you resume it");
+    expect(hint(en, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("Mark the PR ready on GitHub to merge it");
+    expect(hint(uk, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("Позначте PR готовим на GitHub, щоб змерджити");
   });
 
   test("a merge waiting on checks says so on a Ready card", () => {
     const waiting = lane("m1", "completed", { merge: { state: "waiting-checks", prNumber: 24, repository: "o/r", requestedAt: iso(12), chain: [] } as unknown as Pipeline["merge"] });
-    expect(hint(en, card({ motion: motion("done") }, [waiting]), "ready")).toBe("Waiting for PR #24 checks");
+    expect(hint(en, card({ motion: motion("done") }, [waiting]), "ready")).toBe("Merges by itself when the checks pass");
   });
 
   test("the form wins over a hold: the operator's answer comes first", () => {
     const task = { id: "t1", status: "blocked", hold: hold("pr", "", "31"), prototypeReview: { latestReviewId: "r1", waitingReviewId: "r1", title: "Pick one", rounds: 1, createdAt: iso(10) } } as unknown as BoardTask;
-    expect(hint(en, card({ task, needsYou: true, motion: motion("needs-you", hold("pr", "", "31")) }))).toBe("Needs your answer: Pick one");
+    expect(hint(en, card({ task, needsYou: true, motion: motion("needs-you", hold("pr", "", "31")) }))).toBe("Continues after your answer · Pick one");
   });
 
   test("no hint (so not yellow) for working, a hold still set while work runs, a stop with no reason, Inbox and Done", () => {
     expect(hint(en, card({ motion: motion("working"), working: 1 }))).toBeNull();
     expect(hint(en, card({ task: { id: "t1", status: "blocked", hold: hold("pr", "", "31") } as BoardTask, motion: { ...motion("working", hold("pr", "", "31")), holdStillSet: true }, working: 1 }))).toBeNull();
     expect(hint(en, card({ motion: motion("stopped") }))).toBeNull();
-    expect(hint(en, card({ task: { id: "t1", status: "blocked" } as BoardTask, motion: motion("stopped") }))).toBe("Stopped, no reason given");
+    expect(hint(en, card({ task: { id: "t1", status: "blocked" } as BoardTask, motion: motion("stopped") }))).toBe("Nothing says what ends the wait");
     const held = card({ task: { id: "t1", status: "blocked", hold: hold("pr", "", "31") } as BoardTask, motion: motion("waiting", hold("pr", "", "31")) });
     expect(hint(en, held, "inbox")).toBeNull();
     expect(hint(en, held, "done")).toBeNull();
     expect(hint(en, card({ motion: motion("done") }), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "open" }, others: [] })).toBeNull();
   });
 
-  test("a long note without a clause break is clipped to a short line", () => {
+  test("a long note without a clause break leaves the short lead", () => {
     const note = "word ".repeat(60).trim();
     const value = card({ task: { id: "t1", status: "blocked", hold: hold("external", note) } as BoardTask, motion: motion("waiting", hold("external", note)) });
     const line = hint(en, value)!;
     expect(line.length).toBeLessThanOrEqual(WAIT_HINT_MAX);
-    expect(line.endsWith("…")).toBe(true);
+    expect(line).toBe("Continues when the outside party answers");
   });
 
   test("a long reason is cut at a whole clause and keeps the clause that names it", () => {

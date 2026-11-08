@@ -89,10 +89,12 @@ test("the summary-only layout: what changed, checks and verdict, the PR link, an
   expect(dialog().querySelector("[data-merge-review-summary]")!.textContent).toContain("Four columns on the desktop board");
   expect(dialog().querySelector("[data-merge-review-media]")).toBeNull();
   expect(dialog().querySelector("[data-review-verdict='passed']")!.textContent).toContain("No findings");
-  expect(dialog().querySelector("[data-pr-checks='green']")!.textContent).toBe("All 1 checks passed");
+  expect(dialog().querySelector("[data-pr-checks='green']")!.textContent).toBe("The check passed");
   expect(dialog().querySelector<HTMLAnchorElement>("[data-merge-review-pr='24']")!.href).toBe("https://github.com/o/r/pull/24");
   expect(dialog().querySelector("[data-merge-state]")!.getAttribute("data-merge-state")).toBe("ready");
-  expect(dialog().querySelector("[data-merge-review-state-text]")!.textContent).toBe("PR #24 · all checks passed");
+  expect(dialog().querySelector("[data-merge-review-state-title]")!.textContent).toBe("Ready to merge");
+  expect(dialog().querySelector("[data-merge-review-state-detail]")).toBeNull();
+  expect(dialog().querySelector("[data-merge-review-pr='24']")!.textContent).toBe("#24");
   expect(button()!.disabled).toBe(false);
 });
 
@@ -114,7 +116,7 @@ test("a 409 shows its sentence and the button returns", async () => {
   answers["PATCH /api/pipelines/l1"] = () => Response.json({ error: "lane has not met the review merge bar" }, { status: 409 });
   await act(async () => { button()!.click(); });
   await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
-  expect(dialog().querySelector("[data-merge-review-refusal]")!.textContent).toBe("No review passed on this lane");
+  expect(dialog().querySelector("[data-merge-review-refusal]")!.textContent).toBe("This work's review no longer counts as passed; reopen the review");
   expect(button()!.disabled).toBe(false);
 });
 
@@ -130,7 +132,8 @@ test("a stale merge refusal whose recovery read fails still explains the failure
 
 test("red checks and a moved head disable Merge with their reason", async () => {
   await render({ ...ready, checks: [{ name: "privacy-publication", verdict: "red" }] });
-  expect(dialog().querySelector("[data-merge-review-state-text]")!.textContent).toBe("Check «privacy-publication» failed");
+  expect(dialog().querySelector("[data-merge-review-state-title]")!.textContent).toBe("A check failed");
+  expect(dialog().querySelector("[data-merge-review-state-detail]")!.textContent).toBe("Merge stays off until «privacy-publication» passes");
   expect(button()!.disabled).toBe(true);
   await act(async () => root.unmount());
   document.body.innerHTML = "";

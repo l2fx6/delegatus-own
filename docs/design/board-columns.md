@@ -223,26 +223,26 @@ when it stopped with no reason and has no hold. That card waits on nothing
 it can name, and the existing Stopped divider already gathers it. Inbox and
 Done cards are never yellow.
 
-### 4.2 The hint text: one short line, from text that already exists
+### 4.2 The hint text: one short line that says what ends the wait
 
-`src/fork/board/waitHint.ts`:
-`waitHint(t, card, state) = cardStateText(t, state) ?? motionLabel(t, card.motion, …)`.
-The second half is a pure function pulled out of `TaskMotionLine`, which then
-calls it too. The first source in this order that applies wins:
+`src/fork/board/waitHint.ts`. The card's own state line says what state the
+card is in; the hint adds what ends the wait and never repeats that line. The
+first source in this order that applies wins, and the line is clipped at a
+clause end:
 
-| Order | What it waits for | Text (existing keys) | Example (en) |
+| Order | What it waits for | Text (`fork.board.hint.*`) | Example (en) |
 |---|---|---|---|
-| 1 | A pending decision form | `cardState.you.form` with the round's title (`task.prototypeReview.title`) | Needs your answer: Board columns layout |
-| 2 | A conversation need | `cardState.you.conversation` | Needs your answer: permission to run a command |
-| 3 | A parked or stopped lane | `cardState.you.lane` / `seat.lane` with `laneStopWhy` (stop kind and stage); a stopped merge gives `cardState.why.merge` plus `mergeReasonText` | Needs your answer: review used up its review rounds |
-| 4 | A lane wait | `cardState.waiting.retry / cleared / checks` | Waiting for PR #24 checks |
-| 5 | The task hold | `kanban.hold.<kind>` with its note or ref (`TaskMotionLine` label), then ` · note` for kinds that carry one | Waiting for PR #31 · rebase lands first |
-| 6 | Paused | `kanban.motion.paused` | Waiting: paused |
-| 7 | Draft PR (Ready) | new `fork.board.hint.draft` "The PR is a draft" / "PR — чернетка" | — |
+| 1 | The operator or the seat owes an answer: a form, a conversation need, a parked or stopped lane | `you` / `seat` (or the plain form) with the form title, the need or the stop's reason | Continues after your answer · Board columns layout |
+| 2 | A retry time, or a merge waiting for checks | `retry`, `checks` | Merges by itself when the checks pass |
+| 3 | A stop someone cleared | `cleared` | Someone cleared the stop; it waits for the next start |
+| 4 | The task hold | `hold.<kind>` (with the PR or issue number when the hold names one), then ` · note` | Continues when PR #31 is merged · rebase lands first |
+| 5 | Blocked with no hold | `hold.unstated` | Nothing says what ends the wait |
+| 6 | Paused | `paused` | Continues when you resume it |
+| 7 | Draft PR (Ready) | `draft` | Mark the PR ready on GitHub to merge it |
 
-The line is clipped to 96 characters with an ellipsis. Notes are at most 200
-characters, so this cut is a safety net and not the normal case. The opened
-card's state line still carries the whole sentence.
+A Ready To Merge card does not print its PR number in its state line: the
+footer badge names the PR once. A waiting Ready card never reads "Ready to
+merge"; a draft reads "Draft PR".
 
 ### 4.3 How it looks and how to reach it
 
@@ -257,7 +257,9 @@ card's state line still carries the whole sentence.
   It is portalled, kept inside the window, and on the side that fits. It opens
   after the pointer rests 300 ms on the card and on keyboard focus of the card.
   The card gets `aria-describedby` pointing at the bubble. The bubble never
-  covers the card's own text: it opens above or below the card, never inside it.
+  covers the card's own text: it opens above or below the card, touching it,
+  never inside it, in a free gap when the cards leave one. Where they stand too
+  close for a free gap it crosses the least of a neighbour's text, two lines at most.
 - `KanbanCard.tsx` takes only the attribute, the `aria-describedby` and the
   bubble mount, outside `.head`. Lane 5238a127 adds the task key inside
   `.head`, so the two changes do not touch the same lines.
@@ -642,8 +644,9 @@ Assertions, measured from text ranges:
 - exactly four column headings with the §3.1 words;
 - each yellow card's computed background is the warning-soft token;
 - muted and body text on yellow have contrast ≥ 4.5:1 in both themes;
-- the hover hint bubble shows one line, sits inside the window, and covers
-  no foreign text (checked against the cards above and below);
+- the hover hint bubble shows one line, sits inside the window, touches
+  its card and covers none of the card's own words and at most two lines of a
+  neighbour's (checked against the cards above and below);
 - the same bubble appears on keyboard focus;
 - for each review-screen state: its defining text is visible on the first
   screen, Merge is whole and inside the dialog, Tab stays inside the dialog,
