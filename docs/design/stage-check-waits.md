@@ -23,6 +23,16 @@ background completion notification. A stage that must exit while a check runs
 still needs the manifest-bound custody handoff and its accepted receipt.
 The foreground wait makes no survival claim across that exit.
 
+## Ordinary foreground checks
+
+A foreground gate invocation without `--record` that yields a live native exec
+session is still running. Retain that session and await completion; it has no
+recorded-check waiter refusal. On recovery, read the exact invocation's retained
+output and exit receipt first, then resume its native session if available.
+If neither terminal evidence nor a recoverable session exists, preserve the
+owner gap without launching a duplicate check. The unknown-result stop above
+applies when a recorded-check waiter actually refused or returned nonterminal.
+
 ## macOS completion identity and retained-run recovery
 
 The November 8 identity refusal originates in
@@ -84,8 +94,9 @@ Recovery belongs to the lane's owning controller:
    waiter and recorder, a fresh authorized stage can verify its preserved
    source in a scratch export, using isolated state and fresh recording paths.
    It must run every outstanding required check; the original unknown result
-   never becomes a pass. The trust change requires three review rounds before
-   publication. This investigation performs no installation, restart or deploy.
+   never becomes a pass. The configured three review rounds are a failure budget,
+   not three required approvals. This investigation performs no installation,
+   restart or deploy.
 
 ## Mechanism
 
