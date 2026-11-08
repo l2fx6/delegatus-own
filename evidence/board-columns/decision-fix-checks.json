@@ -31,7 +31,7 @@
   },
   "remainingChecks": {
     "touchedConsumers": "not run after unknown recorded-check result",
-    "desktopEvidence": "Existing driver extended for derived Inbox with a completed design lane; not regenerated after unknown recorded-check result."
+    "desktopEvidence": "Regenerated at 3ec68fa327f044c8fb7e04d83299619517dc8e96 in evidence/board-columns/desktop.json (run, frameHashes, inspection)."
   },
   "sources": {
     "src/app/api/files/deliveryAttention.integration.test.ts": "f40450472f38e8cecb391eb03ac14fa84cfa6781b6716783e947315f22ff6548",
