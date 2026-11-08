@@ -40,14 +40,17 @@ export function storedPrototypeMatch(row: PrototypeReplyRow): PrototypeAnswerMat
   return round ? parsePrototypeAnswer(round, row.text, true) : null;
 }
 
-export async function answerPrototypeReply(store: TelegramBotStore, row: PrototypeReplyRow): Promise<string | null> {
+export async function answerPrototypeReply(store: TelegramBotStore, row: PrototypeReplyRow,
+  acknowledge?: () => Promise<boolean>): Promise<string | null> {
   const match = storedPrototypeMatch(row);
   const authorize = () => { if (!prototypeReplyOwner(row.userId)) throw new Error("Telegram owner authority revoked"); };
   if (!match) return null;
   const result = await runPrototypeAnswer(match, String(row.messageId), authorize, {
     telegramUserId: row.userId, originalReply: row.text, telegramReplyKey: row.replyKey,
     recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
-    recordReply: text => store.completePrototypeReply(row, text),
+    recordReply: (text, recorded) => store.completePrototypeReply(row, text, recorded),
+    recordedOutcome: () => store.prototypeReply(row.chatId, row.messageId)?.recorded === true,
+    acknowledge,
   }).done;
   const answer = result.answer;
   return answer && typeof answer === "object" && "text" in answer && typeof answer.text === "string" ? answer.text : null;

@@ -14,6 +14,7 @@ import type { OwnerDestinationFailure } from "@/lib/externalRelay/ownerDestinati
 
 import { agentRegistry } from "@/lib/agent/registry";
 import { stateDir } from "@/lib/configDir";
+import { withViewerOperation } from "@/lib/viewerLoopMonitor";
 import { homeDirectory } from "@/lib/platformHome";
 import { teamTelegramHook } from "@/lib/team";
 
@@ -53,6 +54,8 @@ import { admitReportReplies, drainReportReplies, productionReportReplyPorts, typ
 import { outboundPostingAllowed, recordOutbound, outboundState, type OutboundMessage, type PublicationTarget } from "./outbound";
 import { OutboundPublication } from "./outboundPublication";
 import type { ReviewPollInput } from "./reviewPolls";
+import { permittedCheck, type ReactionTarget } from "./reactions";
+import { withFileTransactionAsync } from "@/lib/state/fileTransaction";
 import { admitPrototypeReply, answerPrototypeReply, prototypeReplyOwner, storedPrototypeMatch } from "./prototypeReplies";
 import { findPrototypeRound } from "@/lib/prototypeReview/store";
 import { matchPrototypeAnswer, parsePrototypeAnswer } from "@/lib/prototypeReview/telegramAnswer";
@@ -995,12 +998,12 @@ export class TelegramBotService {
         const row = update.message && !update.edited_message && !update.edited_channel_post
           ? admitPrototypeReply(store, update.message) : null;
         if (!row) { ordinaryUpdates.push(update); continue; }
-        const text = await answerPrototypeReply(store, row);
+        const authorize = () => {
+          if (signal.aborted || !prototypeReplyOwner(row.userId)) throw new Error("Telegram owner reply no longer authorized");
+        };
+        const text = await answerPrototypeReply(store, row, () => this.react({ chatId: row.chatId, messageId: row.messageId }, authorize));
         if (text && !signal.aborted) {
           try {
-            const authorize = () => {
-              if (signal.aborted || !prototypeReplyOwner(row.userId)) throw new Error("Telegram owner reply no longer authorized");
-            };
             await this.sendText({ conversationId: null, clientRequestId: `prototype-answer:${row.chatId}:${row.messageId}`,
               chat: row.chatId, topicId: row.topicId ?? undefined, replyToMessageId: row.messageId, text }, authorize,
               row.chatId === row.userId && store.chat(row.chatId)?.type === "private"
@@ -1086,9 +1089,7 @@ export class TelegramBotService {
     if (!store) return null;
     const row = store.prototypeReply(String(delivery.chat_id), delivery.reply_to_message_id);
     if (!row || row.userId !== userId || row.text !== text || row.topicId !== delivery.message_thread_id) return null;
-    const match = storedPrototypeMatch(row);
-    return match ? { match, replyKey: row.replyKey, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
-      recordReply: (reply: string) => store.completePrototypeReply(row, reply) } : null;
+    return this.prototypeReplyRow(store, row);
   }
 
   /** Relay-first answers create the same durable intake row the poller will
@@ -1121,7 +1122,59 @@ export class TelegramBotService {
   private prototypeReplyRow(store: TelegramBotStore, row: import("./store").PrototypeReplyRow) {
     const match = storedPrototypeMatch(row);
     return match ? { match, replyKey: row.replyKey, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
-      recordReply: (reply: string) => store.completePrototypeReply(row, reply) } : null;
+      recordedOutcome: () => store.prototypeReply(row.chatId, row.messageId)?.recorded === true,
+      recordReply: (reply: string, recorded?: boolean) => store.completePrototypeReply(row, reply, recorded) } : null;
+  }
+
+  /** One persisted receipt and one asynchronous acknowledgement lock serve polling,
+   * relay and replay, including separate service instances/processes. Network
+   * work holds no database transaction or shared poll/state lock. */
+  async react(target: ReactionTarget, authorize: () => void): Promise<boolean> {
+    if (!Number.isSafeInteger(target.messageId) || target.messageId <= 0
+      || !/^-?\d+$/.test(target.chatId) || !Number.isSafeInteger(Number(target.chatId))) return false;
+    try {
+      authorize();
+      const store = this.prototypeStore();
+      if (!store) return false;
+      return await withViewerOperation("telegram.acknowledgement", () => withFileTransactionAsync(
+        `${store.filename}.acknowledgements`, "Telegram acknowledgement busy", async () => {
+          authorize();
+          if (store.reaction(target.chatId, target.messageId) !== null) return true;
+          if (!store.chat(target.chatId)) return false;
+          for (const bot of this.postingBots()) {
+            const guard = () => {
+              authorize();
+              const current = store.chat(target.chatId);
+              const live = this.postingBots().find(b => b.id === bot.id && b.transport === bot.transport && b.tokenState !== "rejected");
+              if (!current || !live || bot.receiving && ["left", "kicked"].includes(current.botStatus ?? ""))
+                throw new Error("Telegram acknowledgement destination changed");
+            };
+            if (bot.tokenState === "rejected") continue;
+            const chat = store.chat(target.chatId)!;
+            if (chat.type === "private" && !bot.receiving) continue;
+            guard();
+            if (chat.type !== "private") {
+              const member = await bot.transport.call<{ status: string; is_member?: boolean }>("getChatMember",
+                { chat_id: Number(target.chatId), user_id: Number(bot.id) }, { timeoutMs: 5000 });
+              guard();
+              if (!member.ok || !member.result || !["creator", "administrator", "member", "restricted"].includes(member.result.status)
+                || member.result.status === "restricted" && member.result.is_member !== true) continue;
+            }
+            const reaction = await permittedCheck(bot.transport, target.chatId, guard);
+            guard();
+            if (!reaction) continue;
+            const result = await bot.transport.call<boolean>("setMessageReaction", { chat_id: Number(target.chatId), message_id: target.messageId,
+              reaction: [reaction] }, { timeoutMs: 8000 });
+            // Preserve the confirmed effect even if authority changes during the call.
+            if (result.ok && result.result === true) {
+              store.recordReaction(target.chatId, target.messageId, reaction.custom_emoji_id, Math.floor(this.deps.now().getTime() / 1000));
+              return true;
+            }
+            guard();
+          }
+          return false;
+        }, { waitMs: 30_000 }));
+    } catch { return false; }
   }
 
   /** A relay publication receipt proves a parent even when its conversation

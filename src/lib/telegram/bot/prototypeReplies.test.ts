@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { TelegramBotService, productionTelegramBotDependencies } from "./service";
 import { TelegramBotStore, type TgMessage } from "./store";
-import { FakeBotTransport, fakeBotToken, ok } from "./fakeTransport";
+import { FakeBotTransport, fakeBotToken, ok, refused, unreachable } from "./fakeTransport";
 import { telegramRound, telegramTask } from "@/lib/prototypeReview/telegram.fixture";
 import { renderPrototypeTelegram } from "@/lib/prototypeReview/telegramPost";
 import { loadTasks, saveTasks } from "@/lib/tasks/store";
@@ -517,4 +517,168 @@ test("linked team owner is authoritative over members and conflicting pairings, 
     resetTeamStoreForTests();
     for (const suffix of ["", "-wal", "-shm"]) fs.rmSync(`${filename}${suffix}`, { force: true });
   }
+});
+
+/* ---- acknowledgement reaction instead of the confirmation text ------------ */
+
+describe("acknowledgement reactions", () => {
+beforeEach(() => {
+  transport.handlers.getChatMember = () => ok({ status: "administrator" });
+  transport.handlers.getChat = () => ok({ available_reactions: [{ type: "custom_emoji", custom_emoji_id: "fixture-check" }] });
+  transport.handlers.getCustomEmojiStickers = () => ok([{ type: "custom_emoji", custom_emoji_id: "fixture-check", emoji: "✅" }]);
+});
+const reactions = () => transport.callsOf("setMessageReaction");
+const ACK = { type: "custom_emoji", custom_emoji_id: "fixture-check" };
+async function formRelay(requestId: string, text = "1b, 2a") {
+  const relayServer = await startTestRelay(() => ({ body: { status: "ok" } }));
+  const paired = { ...destinationRelay([destinationTarget("target_1", true)]), origin: relayServer.origin, api_base: `${relayServer.origin}/v1` };
+  updateRelayStore(s => ({ ...s, relays: [paired] }));
+  recordSentRelayReference(paired.api_base, "target_1", { messageKey: "posted-form", chatId: "-42", messageId: 10, topicId: 7 });
+  const request = { ...contextRequest, request_id: requestId, answer: { ...contextRequest.answer, max_chars: 4000 },
+    owner_delivery: { chat_id: -42, reply_to_message_id: 11, message_thread_id: 7 },
+    input: { ...contextRequest.input, requester: { ...contextRequest.input.requester, is_owner: true }, respond_to: "incoming-trigger",
+      conversation: [{ ...contextRequest.input.conversation[0]!, id: "incoming-trigger", text, reply_to: "posted-form" }] } };
+  return { paired, request, close: () => relayServer.close() };
+}
+const IGNORED = { action: "ignore", text: "", reply_to: null };
+
+test("polling: a recorded form answer is confirmed by a reaction and no text", async () => {
+  await post();
+  transport.handlers.setMessageReaction = () => ok(true);
+  await poll(reply());
+  expect(reactions().map(c => c.params)).toEqual([{ chat_id: -42, message_id: 11, reaction: [ACK] }]);
+  expect(transport.callsOf("sendMessage")).toHaveLength(0);
+  expect(loadTasks()[0]!.prototypeReviews![0]!.decision?.originalReply).toBe("1b, 2a");
+  expect(store.reaction("-42", 11)).toBe("fixture-check");
+  expect(store.prototypeReply("-42", 11)).toMatchObject({ recorded: true, reply: expect.stringContaining("✅ Записав") });
+});
+
+test.each([
+  ["refused", () => refused(400, "REACTION_INVALID")],
+  ["chat forbids", () => refused(400, "Bad Request: REACTION_INVALID")],
+  ["bot not allowed", () => refused(403, "Forbidden: bot was kicked")],
+  ["network", () => unreachable("timed_out")],
+  ["not confirmed", () => ok(false)],
+])("polling: when the reaction cannot be set (%s) the confirmation text stays", async (_name, result) => {
+  await post();
+  transport.handlers.setMessageReaction = result;
+  await poll(reply());
+  expect(reactions()).toHaveLength(1);
+  expect(String(transport.callsOf("sendMessage")[0]!.params.text)).toContain("✅ Записав");
+  expect(store.reaction("-42", 11)).toBeNull();
+  expect(loadTasks()[0]!.prototypeReviews![0]!.decision?.originalReply).toBe("1b, 2a");
+});
+
+test("polling: a bot that left the chat sets no reaction and the text stays", async () => {
+  await post();
+  transport.handlers.setMessageReaction = () => ok(true);
+  store.applyUpdates([{ update_id: 5, my_chat_member: { chat, date: now.getTime() / 1000, new_chat_member: { status: "kicked" } } }], now);
+  await poll(reply());
+  expect(reactions()).toHaveLength(0);
+  expect(String(transport.callsOf("sendMessage")[0]!.params.text)).toContain("✅ Записав");
+});
+
+test.each(["1z", "yes", "так"])("polling: a reply that cannot be recorded (%s) keeps its text and sets no reaction", async text => {
+  await post();
+  transport.handlers.setMessageReaction = () => ok(true);
+  await poll(reply(text));
+  expect(reactions()).toHaveLength(0);
+  expect(transport.callsOf("sendMessage")).toHaveLength(1);
+  expect(store.prototypeReply("-42", 11)?.recorded).toBeUndefined();
+  // A replay of the same refused reply stays a text answer.
+  await poll(reply(text));
+  expect(reactions()).toHaveLength(0);
+});
+
+test("polling: revoked owner authority sets no reaction", async () => {
+  await post();
+  transport.handlers.setMessageReaction = () => ok(true);
+  const row = admitPrototypeReply(store, reply())!;
+  const controller = new AbortController();
+  const answer = await answerPrototypeReply(store, row, async () => { controller.abort(); return service.react({ chatId: "-42", messageId: 11 }, () => { throw new Error("revoked"); }); });
+  expect(reactions()).toHaveLength(0);
+  expect(answer).toContain("✅ Записав");
+});
+
+test.each(["polling", "relay"])("%s first, then the other intake: the reaction is set once and neither posts text", async firstIntake => {
+  await post();
+  transport.handlers.setMessageReaction = () => ok(true);
+  const relay = await formRelay(`reaction-once-${firstIntake}`);
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  try {
+    const viaRelay = () => runClaimedRequest(relay.paired, relay.request, undefined, { command: "/missing-agent" });
+    if (firstIntake === "polling") { await poll(reply()); expect(await viaRelay()).toMatchObject({ outcome: "answered", answer: IGNORED }); }
+    else { expect(await viaRelay()).toMatchObject({ outcome: "answered", answer: IGNORED }); await poll(reply()); }
+    // Both intakes replay once more.
+    await poll(reply());
+    expect(await runClaimedRequest(relay.paired, { ...relay.request, request_id: `${relay.request.request_id}-replay` }, undefined, { command: "/missing-agent" }))
+      .toMatchObject({ outcome: "answered", answer: IGNORED });
+    expect(reactions()).toHaveLength(1);
+    expect(transport.callsOf("sendMessage")).toHaveLength(0);
+    expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toMatchObject({ revision: 1, originalReply: "1b, 2a" });
+  } finally { factory.mockRestore(); await relay.close(); }
+});
+
+test("both intakes arriving at the same moment make one reaction call", async () => {
+  await post();
+  let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+  let entered!: () => void; const started = new Promise<void>(resolve => { entered = resolve; });
+  transport.handlers.setMessageReaction = async () => { entered(); await gate; return ok(true); };
+  const relay = await formRelay("reaction-concurrent");
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  try {
+    const viaRelay = runClaimedRequest(relay.paired, relay.request, undefined, { command: "/missing-agent" });
+    const polled = poll(reply());
+    await started;
+    release();
+    expect(await viaRelay).toMatchObject({ outcome: "answered", answer: IGNORED });
+    await polled;
+    expect(reactions()).toHaveLength(1);
+    expect(transport.callsOf("sendMessage")).toHaveLength(0);
+  } finally { release(); factory.mockRestore(); await relay.close(); }
+});
+
+test("relay alone: a recorded form answer is a reaction, and a failed reaction keeps the text", async () => {
+  await post();
+  const relay = await formRelay("reaction-relay-only");
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  try {
+    transport.handlers.setMessageReaction = () => refused(400, "REACTION_INVALID");
+    const failed = await runClaimedRequest(relay.paired, relay.request, undefined, { command: "/missing-agent" });
+    expect(failed).toMatchObject({ outcome: "answered", answer: { action: "reply", reply_to: "incoming-trigger" } });
+    expect(failed?.outcome === "answered" ? failed.answer.text : "").toContain("✅ Записав");
+    expect(reactions()).toHaveLength(1);
+    // The same message later succeeds: the stored answer is confirmed by the reaction.
+    transport.handlers.setMessageReaction = () => ok(true);
+    expect(await runClaimedRequest(relay.paired, { ...relay.request, request_id: "reaction-relay-retry" }, undefined, { command: "/missing-agent" }))
+      .toMatchObject({ outcome: "answered", answer: IGNORED });
+    expect(reactions()).toHaveLength(2);
+    expect(loadTasks()[0]!.prototypeReviews![0]!.decision).toMatchObject({ revision: 1 });
+  } finally { factory.mockRestore(); await relay.close(); }
+});
+
+test("relay: an unparseable answer and a keyless late copy keep their text and set no reaction", async () => {
+  await post();
+  transport.handlers.setMessageReaction = () => ok(true);
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  const hint = await formRelay("reaction-relay-hint", "yes");
+  try {
+    const result = await runClaimedRequest(hint.paired, hint.request, undefined, { command: "/missing-agent" });
+    expect(result).toMatchObject({ outcome: "answered", answer: { action: "reply" } });
+    expect(result?.outcome === "answered" ? result.answer.text : "").toContain("Reply to the form");
+    expect(reactions()).toHaveLength(0);
+  } finally { factory.mockRestore(); await hint.close(); }
+  await poll(reply("1b, 2a", { message_id: 13 }));
+  expect(reactions()).toHaveLength(1);
+  const late = await formRelay("reaction-relay-late");
+  late.request.input.conversation[0]!.text = "1a, 2b";
+  delete (late.request as { owner_delivery?: unknown }).owner_delivery;
+  const second = spyOn(botService, "telegramBotService").mockReturnValue(service);
+  try {
+    const result = await runClaimedRequest(late.paired, late.request, undefined, { command: "/missing-agent" });
+    expect(result?.outcome === "answered" ? result.answer.text : "").toContain("уже має записане рішення");
+    expect(reactions()).toHaveLength(1);
+  } finally { second.mockRestore(); await late.close(); }
+});
+
 });
