@@ -9,7 +9,8 @@ import { requestSchema } from "@/lib/externalRelay/protocol";
 import { updateRelayStore, type PairedRelay, type RelayTargetSettings } from "@/lib/externalRelay/store";
 import { persistProjectAliases } from "@/lib/projects/aliases";
 import { resetProjectSettingsForTests, setReportTelegram } from "@/lib/projects/settings";
-import { answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, productionCommandRuntime, type CommandRuntime } from "./commandHook";
+import { answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, commandBoardTasks, productionCommandRuntime, type CommandRuntime } from "./commandHook";
+import type { BoardTask } from "@/lib/tasks/types";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "telegram-command-tests-"));
 const previousState = process.env.LLV_STATE_DIR;
@@ -103,7 +104,7 @@ async function fixture(directory: string, text = "/tasks", mode = "", release?: 
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect(exit, stderr).toBe(0);
-  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; tasks: Array<{ id: string; project: string; text: string; details?: string; priority?: string; status: string; note?: string }>; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
+  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; screenshotBots?: (string | null)[]; sendsBeforeScreenshot?: number | null; tasks: Array<{ id: string; project: string; text: string; details?: string; priority?: string; status: string; note?: string }>; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
 }
 for (const command of ["/tasks", "/status", "/board", "/help", "/task Fix delivery"]) {
   test.each(["solo-paired", "solo-empty-team", "team-owner"])(`${command} uses the production owner resolver for %s`, async mode => {
@@ -119,16 +120,46 @@ for (const command of ["/tasks", "/status", "/board", "/help", "/task Fix delive
     expect(result.reportReplies).toBe(["solo-other-member", "team-relay-sender"].includes(mode) ? "receiving_unavailable" : "operator_unlinked");
   });
 }
-test.each(["solo-revoke-read", "solo-revoke-capture", "solo-revoke-select", "solo-replace-select"])("production pairing change during %s prevents output", async mode => {
+test.each(["solo-revoke-read", "solo-revoke-select", "solo-replace-select"])("production pairing change during %s prevents output", async mode => {
   const result = await fixture(caseRoot, "/board", mode);
   expect(result).toMatchObject({ deliveries: 0, pending: 0 });
   expect(result.replies).toHaveLength(0);
+  expect(result.screenshotBots).toEqual([]);
+});
+test("a pairing change during the capture comes after the text: the text stands and the capture runs no further", async () => {
+  const result = await fixture(caseRoot, "/board", "solo-revoke-capture");
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.replies).toHaveLength(1);
+  expect(result.screenshotBots).toHaveLength(1);
+});
+test("/board posts one HTML text, then asks for the photo through the bot that posted the text", async () => {
+  const result = await fixture(caseRoot, "/board");
+  expect(result.replies).toHaveLength(1);
+  expect(result.replies[0]).toMatchObject({ parse_mode: "HTML", chat_id: -1000000000101, message_thread_id: 2 });
+  expect((result.replies[0] as unknown as { text: string }).text).toStartWith("<b>Delegatus-own</b> · open tasks: 1");
+  expect(result.sendsBeforeScreenshot).toBeGreaterThan(0);
+  expect(result.screenshotBots).toEqual(["fixture_bot"]);
+});
+test("the photo is skipped before any capture when the posting bot is not the configured report bot", async () => {
+  const previous = process.env.LLV_TELEGRAM_REPORT_BOT;
+  process.env.LLV_TELEGRAM_REPORT_BOT = "configured_bot";
+  let media = 0;
+  try {
+    const sent = await productionCommandRuntime.screenshot({ project: "fixture", projectName: "Delegatus-own", chat: "-1000000000101", topicId: 2 },
+      ["Implement commands"], "fixture-key", 20, () => true, { sendMedia: async () => { media++; throw new Error("must not send"); } }, "posting_bot");
+    expect(sent).toBe(false);
+    expect(media).toBe(0);
+  } finally {
+    if (previous === undefined) delete process.env.LLV_TELEGRAM_REPORT_BOT; else process.env.LLV_TELEGRAM_REPORT_BOT = previous;
+  }
 });
 test.each(["/tasks", "/status", "/board", "/help", "/help@Fixture_bot", "/help invalid"])("real poller consumes %s before report-reply admission", async command => {
   const result = await fixture(caseRoot, command);
   expect(result.hook).toBe(true); expect(result.deliveries).toBe(0); expect(result.pending).toBe(0); expect(result.replies).toHaveLength(1);
   expect(result.replies[0]).toMatchObject({ chat_id: -1000000000101, message_thread_id: 2 });
-  expect(result.replies[0]!.parse_mode).toBeUndefined();
+  // The board answers are HTML; the other answers stay plain text.
+  if (command === "/tasks" || command === "/board") expect(result.replies[0]!.parse_mode).toBe("HTML");
+  else expect(result.replies[0]!.parse_mode).toBeUndefined();
 });
 test.each(["other-member", "forward", "other-topic", "other-chat", "revoke-read"])("real poller consumes %s silently", async mode => {
   const result = await fixture(caseRoot, "/tasks", mode);
@@ -195,6 +226,30 @@ test("board reader keeps task and lane records scoped to the requested project",
   })));
   const snapshot = await commandBoard("fixture");
   expect(snapshot.tasks.map(t => t.id)).toEqual(["fixture-task-0"]); expect(snapshot.runningLanes).toBe(1); expect(snapshot.waitingDecisions).toBe(2);
+  expect(snapshot.tasks[0]!.key).toMatch(/^[A-Z]{2,5}-1$/);
+});
+
+test("board rows drop the seat's own task and mark tasks waiting on the operator", () => {
+  const at = "2026-11-07T12:00:00Z";
+  const task = (id: string, extra: Partial<BoardTask> = {}): BoardTask => ({ id, project: "fixture", text: `Task ${id}`, status: "assigned",
+    placement: "unplaced", assignments: [], createdAt: at, updatedAt: at, ...extra });
+  const tasks = [
+    task("seat", { text: "orchestrator · You are this project's orchestrator", assignments: [{ path: "/sessions/seat.jsonl", panePid: null, state: "delivered", error: null, at, conversationId: "seat-conversation" }] }),
+    task("held", { key: "DLG-2", hold: { kind: "operator", note: "Waits for the operator", since: at, by: "agent" } }),
+    task("other-hold", { hold: { kind: "pr", note: "Waits for a PR", since: at, by: "agent" } }),
+    task("decision", { status: "inbox" }),
+    task("running", { key: "DLG-5", progress: { value: 80, setAt: at, by: { kind: "operator" } } as BoardTask["progress"], priority: "high" }),
+  ];
+  const lanes = [{ state: "needs_decision" as const, taskIds: ["decision"] }, { state: "running" as const, taskIds: ["running"] }];
+  const rows = commandBoardTasks(tasks, lanes, "fixture", [{ project: "fixture", conversationId: "seat-conversation", path: null }, { project: "other", conversationId: "x", path: null }]);
+  expect(rows).toEqual([
+    { id: "held", text: "Task held", status: "assigned", key: "DLG-2", waiting: true },
+    { id: "other-hold", text: "Task other-hold", status: "assigned" },
+    { id: "decision", text: "Task decision", status: "inbox", waiting: true },
+    { id: "running", text: "Task running", status: "assigned", key: "DLG-5", progress: 80, priority: "high" },
+  ]);
+  // Without an active seat the task is an ordinary row.
+  expect(commandBoardTasks(tasks, [], "fixture", []).map(row => row.id)).toContain("seat");
 });
 
 test.each([false, true])("the real relay runner consumes commands before account selection and owner launch (lease worker: %s)", async leaseWorker => {

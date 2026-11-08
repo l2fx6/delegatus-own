@@ -21,6 +21,8 @@ const store = new TelegramBotStore(path.join(root, "bot.sqlite"));
 const transport = new FakeBotTransport();
 let token: string | null = null, owner: string | null = ownerId, deliveries = 0;
 let selectionChecks = 0;
+const screenshotBots: (string | null)[] = [];
+let sendsBeforeScreenshot: number | null = null;
 let destination = { project: "fixture", projectName: "Delegatus-own", topicId: 2, chat: String(chatId) };
 const productionOwner = mode?.startsWith("solo-") || mode?.startsWith("team-");
 if (productionOwner) {
@@ -44,7 +46,9 @@ if (hook) Object.assign(hook.productionCommandRuntime, {
     return { tasks: [{ id: "a", text: "Implement commands", status: "inbox" }], runningLanes: 1, waitingDecisions: 2, agents: 3 };
   },
   deny: () => EMPTY_DENY_LIST, locale: () => process.env.COMMAND_FIXTURE_LOCALE === "uk" ? "uk" : "en",
-  screenshot: async () => {
+  screenshot: async (...args: unknown[]) => {
+    screenshotBots.push(args.at(-1) as string | null);
+    sendsBeforeScreenshot = transport.callsOf("sendMessage").length;
     if (mode === "capture-failure") throw new Error("private diagnostic");
     if (mode === "solo-revoke-capture") revokePairing();
     return false;
@@ -117,7 +121,7 @@ try {
   transport.script("getUpdates", ok([update]));
   transport.script("sendMessage", mode === "send-failure" ? unreachable() : ok({ message_id: 21, date }));
   await service.pollOnce(new AbortController().signal);
-  console.log(JSON.stringify({ hook: !!hook, deliveries, selectionChecks, reportReplies: service.status().reportReplies, pending: store.pendingReportReplies().length,
+  console.log(JSON.stringify({ hook: !!hook, deliveries, selectionChecks, screenshotBots, sendsBeforeScreenshot, reportReplies: service.status().reportReplies, pending: store.pendingReportReplies().length,
     tasks: loadTasksForList().map(t => ({ id: t.id, project: t.project, text: t.text, details: t.details, priority: t.priority, status: t.status, note: t.note?.text })),
     replies: transport.callsOf("sendMessage").slice(before).map(c => c.params) }));
   }

@@ -266,6 +266,7 @@ import { refineTask } from "@/lib/tasks/membership";
 import { isoNow } from "@/lib/tasks/helpers";
 import { refuseBusyBeforeAdmission, StoreBusyBeforeAdmissionError } from "@/lib/state/fileTransaction";
 import { loadTasks, loadTasksForList, taskSelectionSource, mutateTasks, mutateTasksAsync, mutateTasksFile } from "@/lib/tasks/store";
+import { parseTaskKey, taskIdForKey } from "@/lib/tasks/taskKey";
 import { refreshCurationKnownValuesAsync } from "@/lib/memory/privacy";
 import { withViewerOperation } from "@/lib/viewerLoopMonitor";
 import { waitForStateLock } from "@/lib/state/lockWait";
@@ -6299,6 +6300,13 @@ function taskReferenceIds(dependencies: ViewerMcpDomainDependencies, project: st
     || recordMatchesPr(task.text, taskWorkLinks(task, []), number)).map(task => task.id).sort();
 }
 
+/** The cached task snapshot holds every key; a reference read carries none. */
+function taskKeyIds(dependencies: ViewerMcpDomainDependencies, project: string, key: string): string[] {
+  const tasks = (dependencies.listTaskRecords?.() ?? dependencies.loadTasks()).filter(row => !project || canonicalProject(row.project) === project);
+  const id = taskIdForKey(tasks, key);
+  return id ? [id] : [];
+}
+
 /** Lists reuse the store's immutable generation and materialize one page. */
 async function listPipelines(
   args: McpToolArgs,
@@ -6408,6 +6416,8 @@ function listTasks(args: McpToolArgs, dependencies: ViewerMcpDomainDependencies,
     priorities: stringSet(args.priority, [...TASK_PRIORITIES]) };
   const number = pullRequestQuery(scope.query);
   if (number !== null) scope.queryIds = taskReferenceIds(dependencies, scope.project, number);
+  /* A query that is a whole task key (docs/design/task-keys.md §5) names its one task. */
+  else if (parseTaskKey(scope.query)) scope.queryIds = taskKeyIds(dependencies, scope.project, scope.query);
   const source = dependencies.taskSelectionSource?.();
   const project = (source: TaskPipelineReadModel) => {
     const task = projectReadText(source, context);
