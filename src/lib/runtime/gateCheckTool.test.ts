@@ -10,8 +10,8 @@ import * as completionIdentity from "./gateCompletionIdentity";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
-function fixture(bootSession = false) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-tool-")); roots.push(root);
+function fixture(bootSession = false, temporaryRoot = os.tmpdir()) {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(temporaryRoot), "gate-tool-")); roots.push(root);
   const log = path.join(root, "check.log"), dir = `${log}.gate`;
   fs.mkdirSync(dir); fs.writeFileSync(log, "working\n");
   const recorder = cpuOwnerIdentity(process.pid);
@@ -26,6 +26,18 @@ function finish(dir: string, exit: number) {
   fs.writeFileSync(path.join(dir, "exit.tmp"), `${exit}\n`);
   fs.renameSync(path.join(dir, "exit.tmp"), path.join(dir, "exit"));
 }
+
+test.each(["physical", "alias"] as const)("a %s temporary root yields the same terminal answer while indirect check paths stay refused", async kind => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-tool-alias-"))); roots.push(base);
+  const link = path.join(base, "alias"); fs.symlinkSync(base, link);
+  const f = fixture(false, kind === "alias" ? link : base);
+  expect(path.resolve(f.root)).toBe(fs.realpathSync(f.root));
+  finish(f.dir, 37);
+  const result = await f.call();
+  expect(result.success).toBe(true);
+  expect(JSON.parse(result.contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+  expect(() => physical(path.join(link, path.basename(f.root), "check.log.gate"))).toThrow("indirect parent");
+});
 
 for (const bootSession of [false, true]) test.each([0, 37, 124])(`one callback spans progress and preserves terminal exit %s (boot-session ${bootSession})`, async exit => {
   const f = fixture(bootSession);
