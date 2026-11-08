@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,7 +9,11 @@ import { requestSchema } from "@/lib/externalRelay/protocol";
 import { updateRelayStore, type PairedRelay, type RelayTargetSettings } from "@/lib/externalRelay/store";
 import { persistProjectAliases } from "@/lib/projects/aliases";
 import { resetProjectSettingsForTests, setReportTelegram } from "@/lib/projects/settings";
-import { answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, commandBoardTasks, productionCommandRuntime, type CommandRuntime } from "./commandHook";
+import { TelegramBotService, productionTelegramBotDependencies } from "@/lib/telegram/bot/service";
+import * as botService from "@/lib/telegram/bot/service";
+import { TelegramBotStore } from "@/lib/telegram/bot/store";
+import { FakeBotTransport, fakeBotToken, ok, refused } from "@/lib/telegram/bot/fakeTransport";
+import { interceptBotUpdates, answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, commandBoardTasks, productionCommandRuntime, type CommandRuntime } from "./commandHook";
 import type { BoardTask } from "@/lib/tasks/types";
 import { taskText } from "./commands";
 
@@ -51,10 +55,11 @@ function relayRequest(text = "/tasks") {
     owner_delivery: { chat_id: -1000000000101, reply_to_message_id: 20, message_thread_id: 2 }, input: { ...contextRequest.input,
       requester: { ...contextRequest.input.requester, is_owner: true }, conversation: [{ ...contextRequest.input.conversation[0], text }] } });
 }
+const productionReact = productionCommandRuntime.react;
 function runtime(): CommandRuntime {
   return { destinations: () => [{ project: "fixture", projectName: "Delegatus-own", chat: "-1000000000101", topicId: 2 }],
     board: async () => ({ tasks: [{ id: "a", text: "Implement commands", status: "inbox" }], runningLanes: 1, waitingDecisions: 0, agents: 2 }),
-    createTask: createCommandTask, deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false };
+    createTask: createCommandTask, deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false, react: productionReact };
 }
 test.each(["/tasks", "/status", "/board", "/help", "/task Fix delivery"])("paired relay %s answers without an agent", async command => {
   updateRelayStore(s => ({ ...s, relays: [relay] }));
@@ -450,3 +455,124 @@ test.each(["owner", "project", "chat", "topic", "disabled", "unchanged"])("bot t
   expect(result.tasks).toHaveLength(change === "unchanged" ? 1 : 0);
   expect(result.replies).toHaveLength(change === "unchanged" ? 1 : 0);
 });
+
+/* ---- reaction instead of the /task confirmation --------------------------- */
+
+const taskChat = { id: -1000000000101, type: "supergroup", is_forum: true, title: "Reports" };
+async function reactionHarness() {
+  const dir = await fs.mkdtemp(path.join(caseRoot, "bot-"));
+  const store = new TelegramBotStore(path.join(dir, "bot.sqlite"));
+  const transport = new FakeBotTransport();
+  let token: string | null = null;
+  const now = new Date("2026-11-07T12:00:00Z");
+  const service = new TelegramBotService({ ...productionTelegramBotDependencies(), openStore: () => store, removeStoreFiles: () => {},
+    transportFor: () => transport, now: () => now, saveToken: value => { token = value; }, removeToken: () => { token = null; },
+    withStoredToken: consume => token ? consume(token, "42") : null, publishMessage: () => {}, reportReplies: undefined, clones: undefined,
+    publicationTarget: () => null });
+  transport.script("getMe", ok({ id: 42, is_bot: true, first_name: "Fixture", username: "fixture_bot" }));
+  await service.connect(fakeBotToken());
+  await service.stopPoller();
+  store.applyUpdates([{ update_id: 1, message: { message_id: 1, date: now.getTime() / 1000, chat: taskChat, text: "hello" } }], now);
+  service.setChat("-1000000000101", "fixture-reports", true);
+  transport.handlers.sendMessage = () => ok({ message_id: 21, date: now.getTime() / 1000, chat: taskChat });
+  transport.handlers.getChatMember = () => ok({ status: "administrator" });
+  transport.handlers.getChat = () => ok({ available_reactions: [{ type: "custom_emoji", custom_emoji_id: "fixture-check" }] });
+  transport.handlers.getCustomEmojiStickers = () => ok([{ type: "custom_emoji", custom_emoji_id: "fixture-check", emoji: "✅" }]);
+  const update = (text: string, message_id = 20) => ({ update_id: 2, message: { message_id, date: now.getTime() / 1000, chat: taskChat, text,
+    from: { id: 700000505, is_bot: false }, message_thread_id: 2, is_topic_message: true } });
+  const ports = runtime();
+  const poll = (text: string, message_id = 20) => interceptBotUpdates({ service, store, updates: [update(text, message_id)], botId: "42",
+    operatorId: () => "700000505" }, ports);
+  const texts = () => transport.callsOf("sendMessage").map(c => String(c.params.text));
+  const reactions = () => transport.callsOf("setMessageReaction");
+  return { service, store, transport, ports, poll, texts, reactions, close: async () => { await service.remove(); store.close(); } };
+}
+
+test("polling /task confirms with a reaction on the command and posts no text", async () => {
+  const h = await reactionHarness();
+  try {
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    await h.poll("/task Fix delivery");
+    expect(h.reactions().map(c => c.params)).toEqual([{ chat_id: -1000000000101, message_id: 20, reaction: [{ type: "custom_emoji", custom_emoji_id: "fixture-check" }] }]);
+    expect(h.texts()).toEqual([]);
+    expect(h.store.reaction("-1000000000101", 20)).toBe("fixture-check");
+  } finally { await h.close(); }
+});
+
+test.each([["refused", () => refused(400, "REACTION_INVALID")], ["bot not allowed", () => refused(403, "Forbidden")]] as const)(
+  "polling /task falls back to the text when the reaction fails (%s)", async (_name, result) => {
+    const h = await reactionHarness();
+    try {
+      h.transport.handlers.setMessageReaction = result;
+      await h.poll("/task Fix delivery");
+      expect(h.reactions()).toHaveLength(1);
+      expect(h.texts()).toEqual(["Created in Inbox: Fix delivery"]);
+    } finally { await h.close(); }
+  });
+
+test("polling /task failures and content commands keep their text and set no reaction", async () => {
+  const h = await reactionHarness();
+  try {
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    for (const [n, text] of ["/task", "/task " + "x".repeat(211), "/tasks", "/status", "/help"].entries()) await h.poll(text, 30 + n);
+    expect(h.reactions()).toHaveLength(0);
+    expect(h.texts()).toHaveLength(5);
+  } finally { await h.close(); }
+});
+
+test.each(["polling", "relay"])("the same /task arriving through both intakes (%s first) is reacted to once", async first => {
+  const h = await reactionHarness();
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(h.service);
+  try {
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    updateRelayStore(s => ({ ...s, relays: [relay] }));
+    const viaRelay = () => answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), runtime());
+    if (first === "polling") await h.poll("/task Fix delivery");
+    else expect(await viaRelay()).toEqual({ action: "ignore", text: "", reply_to: null });
+    if (first === "polling") expect(await viaRelay()).toEqual({ action: "ignore", text: "", reply_to: null });
+    else await h.poll("/task Fix delivery");
+    await h.poll("/task Fix delivery");
+    expect(h.reactions()).toHaveLength(1);
+    expect(h.texts()).toEqual([]);
+    const created = (await import("@/lib/tasks/store")).loadTasksForList().filter(t => t.text === "Fix delivery");
+    expect(created).toHaveLength(1);
+  } finally { factory.mockRestore(); await h.close(); }
+});
+
+test("relay /task answers with the text when the reaction cannot be set, and ignores a failed command", async () => {
+  const h = await reactionHarness();
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(h.service);
+  try {
+    updateRelayStore(s => ({ ...s, relays: [relay] }));
+    h.transport.handlers.setMessageReaction = () => refused(400, "REACTION_INVALID");
+    expect(await answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), runtime())).toMatchObject({ action: "reply", text: "Created in Inbox: Fix delivery" });
+    expect(await answerRelayCommand(relay, target, relayRequest("/task"), runtime())).toMatchObject({ action: "reply", text: expect.stringContaining("Usage: /task") });
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    const before = h.reactions().length;
+    expect(await answerRelayCommand(relay, target, relayRequest("/tasks"), runtime())).toMatchObject({ action: "reply" });
+    expect(await answerRelayCommand(relay, target, relayRequest("/task " + "x".repeat(211)), runtime())).toMatchObject({ action: "reply" });
+    expect(h.reactions()).toHaveLength(before);
+  } finally { factory.mockRestore(); await h.close(); }
+});
+
+for (const intake of ["polling", "relay"] as const)
+  for (const phase of ["getChatMember", "getChat", "getCustomEmojiStickers"])
+    test(`${intake} /task suppresses reaction and fallback after destination changes during ${phase}`, async () => {
+      const h = await reactionHarness();
+      const factory = spyOn(botService, "telegramBotService").mockReturnValue(h.service);
+      updateRelayStore(s => ({ ...s, relays: [relay] }));
+      const previous = h.transport.handlers[phase]!;
+      h.transport.handlers[phase] = async (params, options) => {
+        const result = await previous(params, options);
+        h.ports.destinations = () => [];
+        return result;
+      };
+      try {
+        h.transport.handlers.setMessageReaction = () => ok(true);
+        if (intake === "polling") await h.poll("/task Fix delivery");
+        else expect(await answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), h.ports))
+          .toEqual({ action: "ignore", text: "", reply_to: null });
+        expect(h.reactions()).toHaveLength(0);
+        expect(h.texts()).toEqual([]);
+      } finally { factory.mockRestore(); await h.close(); }
+    });

@@ -105,6 +105,8 @@ export interface CommandPorts {
   limit?: number;
   /** `sentBy` names the bot that posted the text answer, when it said. */
   screenshot(destination: CommandDestination, safeTitles: readonly string[], sentBy: string | null): Promise<boolean>;
+  /** Confirms a created task with a reaction on the command; false keeps the text. */
+  acknowledge?(): Promise<boolean>;
   reply(text: string, format: "plain" | "html"): Promise<{ sentBy?: string | null } | void>;
 }
 /** Once admitted, failures remain connector replies and never become owner requests. */
@@ -124,6 +126,7 @@ export async function answerCommand(command: ParsedCommand, destination: Command
         if (!ports.createTask) throw new Error("Task creation unavailable");
         const title = await ports.createTask(draft);
         if (!ports.authorized()) return;
+        if (ports.acknowledge && await ports.acknowledge().catch(() => false)) return;
         text = `${w.created}: ${safeTitle(title, ports.locale, ports.deny())}`;
       }
     }

@@ -218,3 +218,40 @@ test("task confirmation applies the existing title privacy filter", async () => 
   await answerCommand(parseCommand("/task Ask Fixture Person")!, destination, f.ports);
   expect(f.sent).toEqual(["Created in Inbox: Private task"]);
 });
+
+test.each(["en", "uk"] as const)("%s /task confirms with the reaction alone, and every other outcome keeps its text", async locale => {
+  const f = ports(); f.ports.locale = locale;
+  let acknowledged = 0, reacts: boolean | "throws" = true, allowed = true;
+  f.ports.authorized = () => allowed;
+  f.ports.createTask = async draft => draft.title;
+  f.ports.acknowledge = async () => { acknowledged++; if (reacts === "throws") throw new Error("private diagnostic"); return reacts; };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(acknowledged).toBe(1); expect(f.sent).toEqual([]);
+  // The reaction cannot be set: today's confirmation is posted.
+  for (reacts of [false, "throws"] as const) {
+    await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+    expect(f.sent.pop()).toBe(locale === "en" ? "Created in Inbox: Fix delivery" : "Створено у Вхідних: Fix delivery");
+  }
+  expect(acknowledged).toBe(3);
+  // Failures never ask for a reaction.
+  reacts = true; acknowledged = 0;
+  for (const text of ["/task", "/task " + "x".repeat(211)]) {
+    await answerCommand(parseCommand(text)!, destination, f.ports);
+    expect(f.sent.pop()).toBeTruthy();
+  }
+  f.ports.createTask = async () => { throw new Error("private diagnostic"); };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(f.sent.pop()).toContain(locale === "en" ? "unavailable" : "недоступний");
+  // Authority revoked after the write: neither reaction nor text.
+  f.ports.createTask = async () => { allowed = false; return "Fix delivery"; };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(f.sent).toEqual([]);
+  expect(acknowledged).toBe(0);
+});
+test.each(["/tasks", "/status", "/board", "/help", "/tasks extra"])("content command %s never asks for a reaction", async command => {
+  const f = ports(); let acknowledged = 0;
+  f.ports.acknowledge = async () => { acknowledged++; return true; };
+  f.ports.screenshot = async () => false;
+  await answerCommand(parseCommand(command)!, destination, f.ports);
+  expect(acknowledged).toBe(0); expect(f.sent).toHaveLength(1);
+});

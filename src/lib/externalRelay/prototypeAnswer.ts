@@ -40,7 +40,12 @@ function alreadyDecidedReply(match: PrototypeAnswerMatch, original: string): str
 export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string, authorize: () => void,
   ports: { world?: PrototypeWorld; delivery?: PrototypeDelivery; telegramUserId?: string;
     telegramReplyKey?: string; recordedReply?: () => string | undefined;
-    recordReply?: (text: string) => string | undefined; originalReply?: string;
+    recordReply?: (text: string, recorded?: boolean) => string | undefined; originalReply?: string;
+    /** Whether the stored receipt confirms a recorded decision. */
+    recordedOutcome?: () => boolean;
+    /** Confirms a recorded decision with a reaction on the owner's message.
+     * True means it is in place and no text is posted; false keeps the text. */
+    acknowledge?: () => Promise<boolean>;
     /** Set when the reply carries no durable Telegram identity (no reply key). */
     firstDecisionOnly?: boolean } = {}): EphemeralAgentRun {
   let cancelled = false;
@@ -48,10 +53,18 @@ export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string,
   const started = Date.now();
   const done = Promise.resolve().then(async () => {
     guard();
+    const finish = async (text: string, confirmed: boolean) => {
+      guard();
+      const reacted = confirmed && !!ports.acknowledge && await ports.acknowledge().catch(() => false);
+      guard();
+      return { status: "done" as const, answer: reacted ? { action: "ignore", text: "", reply_to: null } : { action: "reply", text, reply_to: replyTo },
+        durationMs: Date.now() - started, code: null, signal: null };
+    };
     const recorded = ports.recordedReply?.();
-    if (recorded !== undefined) return { status: "done" as const, answer: { action: "reply", text: recorded, reply_to: replyTo }, durationMs: Date.now() - started, code: null, signal: null };
+    if (recorded !== undefined) return finish(recorded, ports.recordedOutcome?.() === true);
     const { round } = match;
     let text: string;
+    let confirmed = false;
     if (match.error !== undefined) text = answerHint(match, ports.originalReply ?? "", match.error);
     else {
       try {
@@ -61,7 +74,7 @@ export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string,
           // Recheck after acquiring the shared state lock. The receipt and the
           // decision effect stay in one serialized admission, including retries.
           const existing = ports.recordedReply?.();
-          if (existing !== undefined) return existing;
+          if (existing !== undefined) { confirmed = ports.recordedOutcome?.() === true; return existing; }
           if (ports.firstDecisionOnly && findPrototypeRound(round.taskId, round.id)?.decision)
             return alreadyDecidedReply(match, ports.originalReply ?? match.input.originalReply ?? "");
           if (decidePrototype({ kind: "operator-in-process", authorize: guard, telegramUserId: ports.telegramUserId }, round.taskId, match.input, ports.world, ports.telegramReplyKey)) {
@@ -73,7 +86,8 @@ export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string,
           const answer = `✅ Записав рішення «${round.title}»: ${decisionSummary(decision)}.${note} ${decision.delivery.state === "no-orchestrator"
             ? "Оркестратора зараз немає; рішення збережено в Delegatus."
             : decision.delivery.state === "sent" ? "Оркестратор отримав його." : "Рішення збережено в Delegatus; стан доставки оркестратору — у вебрев’ю."}`;
-          return ports.recordReply?.(answer) ?? answer;
+          confirmed = true;
+          return ports.recordReply?.(answer, true) ?? answer;
         });
         // Start network delivery after releasing the state lock. The decision
         // and Telegram receipt are already committed in their serialized turn.
@@ -81,12 +95,13 @@ export function runPrototypeAnswer(match: PrototypeAnswerMatch, replyTo: string,
           delivery: ports.delivery ?? prototypeDelivery, now: Date.now });
       } catch (error) {
         guard();
+        confirmed = false;
         text = answerHint(match, ports.originalReply ?? match.input.originalReply ?? "", error instanceof PrototypeError ? error.message : "рішення зараз недоступне");
       }
     }
     guard();
     if (ports.recordReply && (ports.recordedReply?.() === undefined)) text = ports.recordReply(text) ?? text;
-    return { status: "done" as const, answer: { action: "reply", text, reply_to: replyTo }, durationMs: Date.now() - started, code: null, signal: null };
+    return finish(text, confirmed);
   }).catch(() => ({ status: cancelled ? "cancelled" as const : "failed" as const,
     answer: null, durationMs: Date.now() - started, code: null, signal: null }));
   // Done settles like an agent run even when the lease or authority was revoked.

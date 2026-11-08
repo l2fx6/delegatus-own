@@ -47,6 +47,7 @@ export interface CommandRuntime {
       report bot stand in (the relay path, which posts no text itself). */
   screenshot(destination: CommandDestination, titles: readonly string[], key: string, messageId: number, authorized: () => boolean,
     service: Pick<TelegramBotService, "sendMedia">, bot: string | null): Promise<boolean>;
+  react(destination: CommandDestination, messageId: number, authorized: () => boolean, service: Pick<TelegramBotService, "react">): Promise<boolean>;
 }
 
 /** Read-only bot lookup; never opens a writable bot store in a relay worker. */
@@ -177,6 +178,9 @@ function repliedText(message: { reply_to_message?: { message_id: number } }): st
 
 export const productionCommandRuntime: CommandRuntime = {
   destinations: commandDestinations, board: commandBoard, createTask: createCommandTask, deny: commandDenyList, locale: () => operatorLocale() ?? "en",
+  react: (destination, messageId, authorized, service) => service.react({ chatId: destination.chat, messageId }, () => {
+    if (!authorized()) throw new Error("Telegram command authority changed");
+  }),
   screenshot: async (destination, titles, key, messageId, authorized, service, bot) => {
     const origin = viewerControlOrigin();
     const token = viewerControlToken(process.env, origin);
@@ -201,7 +205,7 @@ function sameDestination(current: CommandDestination | null, expected: CommandDe
 }
 
 interface BotCommandContext {
-  service: Pick<TelegramBotService, "send" | "sendMedia">;
+  service: Pick<TelegramBotService, "send" | "sendMedia" | "react">;
   store: TelegramBotStore;
   updates: readonly TgUpdate[];
   botId: string | null;
@@ -233,6 +237,7 @@ export async function interceptBotUpdates(context: BotCommandContext, runtime = 
         // The photo goes through the bot that posted the text, the rule report
         // media follows; a reply that names no bot gets no photo.
         screenshot: async (d, titles, sentBy) => !!sentBy && runtime.screenshot(d, titles, key, message.message_id, authorized, service, sentBy),
+        acknowledge: () => runtime.react(destination!, message.message_id, authorized, service),
         reply: async (text, format) => {
           const sent = await service.send({ conversationId: null, clientRequestId: key, chat: destination!.chat,
             topicId: destination!.topicId, replyToMessageId: message.message_id, text, format, silent: true }, () => {
@@ -280,6 +285,7 @@ export async function answerRelayCommand(relay: PairedRelay, target: RelayTarget
       createTask: draft => runtime.createTask(destination!, draft, taskMessageKey(String(delivery.data.chat_id), delivery.data.reply_to_message_id), authorized),
       screenshot: (d, titles) => runtime.screenshot(d, titles, `relay-command:${relay.id}:${request.request_id}`, delivery.data.reply_to_message_id,
         authorized, telegramBotService(), null),
+      acknowledge: () => runtime.react(destination!, delivery.data.reply_to_message_id, authorized, telegramBotService()),
       reply: async text => { answer = { action: "reply", text: [...text].slice(0, Math.min(BOARD_MESSAGE_LIMIT, request.answer.max_chars)).join(""), reply_to: owner.messageId }; },
     });
   } catch { /* Never hand a recognized command to an owner agent on failure. */ }
