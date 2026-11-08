@@ -23,6 +23,70 @@ background completion notification. A stage that must exit while a check runs
 still needs the manifest-bound custody handoff and its accepted receipt.
 The foreground wait makes no survival claim across that exit.
 
+## macOS completion identity and retained-run recovery
+
+The November 8 identity refusal originates in
+`src/lib/runtime/gateWait.ts`, in `waitForGateCompletion`'s validation of
+`owner.bootEpoch`. `src/lib/processIdentity.ts` caches a `kern.boottime`
+estimate for each process. The retained launch proof and the check recorders
+had the same boot-time seconds and different microseconds. The serving
+process's cached estimate therefore differed from fresh recorders' estimates.
+This is separate from the earlier `root=null` refusal in
+`src/lib/runtime/gateCheckTool.ts`, where recovering the listener's launch
+temporary-root proof failed before ticket validation.
+
+The original task-key, types and Telegram recordings were inspected without
+waiting on, rerunning or cancelling them. Their `completion.json.recorder`
+fields matched `owner.json` (`pid`, `startIdentity`, `bootEpoch`), and each
+`directoryIdentity` matched its original directory. Each completion deadline
+was the recorder's four-hour uptime bound. None used `--manifest`, so none
+had `descriptor.json`, `result.json` or separate supervisor cleanup receipts.
+The retained source-stage tool records and original files are preserved in
+the investigation stage's private evidence, with file hashes. Raw identities,
+paths and transcripts are excluded from this document.
+
+| Original recording | Evidence at the read-only reconciliation | Meaning |
+| --- | --- | --- |
+| Task-key focused tests | Queue receipt; no running or exit receipt | Unknown; no test result or cleanup proof |
+| Types baseline, first recording | Queue receipt and persisted exit 143 after its source stage requested cancellation | Recorder terminal cancellation; no compiler verdict or independent descendant-cleanup proof |
+| Types baseline, second recording | Queue receipt and persisted exit 143 after its source stage requested cancellation | Recorder terminal cancellation; no compiler verdict or independent descendant-cleanup proof |
+| Telegram reactions test | Queue receipt; no running or exit receipt | Unknown; the source command also used the lane checkout instead of its prepared scratch export |
+
+New foreground completion tickets add `clockBootEpoch`. On macOS,
+`src/lib/runtime/gateCompletionIdentity.ts` obtains it from the kernel's
+`kern.bootsessionuuid`, independent of wall-clock boot estimates. Other
+platforms retain the existing boot/namespace identity. A missing kernel proof
+refuses recording or observation. The reader still pins the original ticket,
+directory, recorder PID and start identity, original deadline and stage root,
+and revalidates after the asynchronous wait. Only after proving the same macOS
+boot session does it compare a live recorder's PID/start token in the
+observer's cached wall-clock domain. Existing process-ownership records and
+manifest-based custody keep their existing protocol.
+
+Legacy completion tickets have no independent boot-session proof. They retain
+their previous boot validation; the fix cannot retroactively certify them or
+repair a missing listener-root proof. An old serving waiter also cannot use
+the new field. Updating repository source alone does not update that waiter.
+
+Recovery belongs to the lane's owning controller:
+
+1. Preserve the source stage's commit, dirty diff, original recording and
+   retained receipts. Record unknown results separately from terminal exits.
+2. Keep an unknown lane parked. Neither PID absence, a queue receipt, an expired
+   observation deadline nor a wait-tool error proves a command result or cleanup.
+   Do not poll, rerun or cancel its original check. Unresolved execution or
+   cleanup needs the original owner's supported reconciliation.
+3. Once ownership and cleanup are resolved, use the controller's recovery path
+   that preserves the committed head and any draft. Do not issue `retry-stage`
+   blindly: it resets to `lastPassedCommit` and cleans untracked work. A dirty
+   draft requires preservation/adoption or an explicit operator decision.
+4. After a separately approved installation supplies the corrected serving
+   waiter and recorder, a fresh authorized stage can verify its preserved
+   source in a scratch export, using isolated state and fresh recording paths.
+   It must run every outstanding required check; the original unknown result
+   never becomes a pass. The trust change requires three review rounds before
+   publication. This investigation performs no installation, restart or deploy.
+
 ## Mechanism
 
 The recorder persists `completion.json` beside its owner and exit records.
