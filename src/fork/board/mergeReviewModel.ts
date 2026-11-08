@@ -91,7 +91,7 @@ export function mediaState(media: ReviewMedia | null): MediaState {
 
 export type MergeStateKey =
   | "loading" | "ready" | "checks-pending" | "no-checks" | "checks-red" | "head-mismatch" | "draft" | "no-review" | "readiness-unknown"
-  | "no-pr" | "waiting" | "updating" | "merging" | "blocked" | "requested" | "merged" | "closed";
+  | "no-pr" | "waiting" | "updating" | "merging" | "blocked" | "requested" | "refused" | "merged" | "closed";
 
 export interface MergeView {
   key: MergeStateKey;
@@ -125,19 +125,27 @@ export function mergeView({ pipeline, pr, readiness, requested = false }: {
   if (merge && ["queued", "checking", "waiting-checks"].includes(merge.state)) return { ...base, key: "waiting", button: null, enabled: false, since: Date.parse(merge.requestedAt) || null };
   if (merge?.state === "updating" || merge?.state === "refreshing") return { ...base, key: "updating", button: null, enabled: false };
   if (merge?.state === "merging") return { ...base, key: "merging", button: null, enabled: false };
-  if (merge?.state === "blocked") return { ...base, key: "blocked", button: "retry", enabled: true, reason: merge.reason };
+  /* What the readiness read says about the PR now: the same words whether or not a merge was tried and stopped. */
+  const facts = (): MergeView => {
+    if (!readiness) return { ...base, key: "loading", button: "merge", enabled: false };
+    if (!readiness.reviewPassed) return { ...base, key: "no-review", button: "merge", enabled: false };
+    if (!number) return { ...base, key: "no-pr", button: "merge", enabled: false };
+    if (readiness.pr?.isDraft || pr?.state === "draft") return { ...base, key: "draft", button: "merge", enabled: false };
+    if (readiness.error || !readiness.pr) return { ...base, key: "readiness-unknown", button: "merge", enabled: true, reason: readiness.error ?? null };
+    if (readiness.headInChain === false) return { ...base, key: "head-mismatch", button: "merge", enabled: false, head: short(readiness.pr.head), reviewed: short(readiness.reviewedHead) };
+    const red = readiness.checks.find((check) => check.verdict === "red");
+    if (red) return { ...base, key: "checks-red", button: "merge", enabled: false, check: red.name };
+    if (readiness.checks.some((check) => check.verdict === "pending")) return { ...base, key: "checks-pending", button: "merge", enabled: true };
+    if (!readiness.checks.length) return { ...base, key: "no-checks", button: "merge", enabled: true };
+    return { ...base, key: "ready", button: "merge", enabled: true };
+  };
+  if (merge?.state === "blocked") {
+    /* A retry the read already knows will be refused is not offered. */
+    const known = facts();
+    return known.button && !known.enabled && known.key !== "loading" ? known : { ...base, key: "blocked", button: "retry", enabled: true, reason: merge.reason };
+  }
   if (requested) return { ...base, key: "requested", button: null, enabled: false };
-  if (!readiness) return { ...base, key: "loading", button: "merge", enabled: false };
-  if (!readiness.reviewPassed) return { ...base, key: "no-review", button: "merge", enabled: false };
-  if (!number) return { ...base, key: "no-pr", button: "merge", enabled: false };
-  if (readiness.pr?.isDraft || pr?.state === "draft") return { ...base, key: "draft", button: "merge", enabled: false };
-  if (readiness.error || !readiness.pr) return { ...base, key: "readiness-unknown", button: "merge", enabled: true, reason: readiness.error ?? null };
-  if (readiness.headInChain === false) return { ...base, key: "head-mismatch", button: "merge", enabled: false, head: short(readiness.pr.head), reviewed: short(readiness.reviewedHead) };
-  const red = readiness.checks.find((check) => check.verdict === "red");
-  if (red) return { ...base, key: "checks-red", button: "merge", enabled: false, check: red.name };
-  if (readiness.checks.some((check) => check.verdict === "pending")) return { ...base, key: "checks-pending", button: "merge", enabled: true };
-  if (!readiness.checks.length) return { ...base, key: "no-checks", button: "merge", enabled: true };
-  return { ...base, key: "ready", button: "merge", enabled: true };
+  return facts();
 }
 
 /* ── Refusals (§7.2) ──────────────────────────────────────────────────── */
@@ -159,4 +167,24 @@ const REFUSALS: Array<[RegExp, MessageKey | "refresh"]> = [
 export function refusalOf(error: string): Refusal {
   for (const [pattern, key] of REFUSALS) if (pattern.test(error)) return key === "refresh" ? { refresh: true } : { key };
   return { key: "fork.review.refused.other", reason: error };
+}
+
+/** The view once the server refused the press: a refusal it named for this lane stands until pressed again, so Merge is off; a reason this screen has no word for may pass, so the press stays. */
+export function refusedView(view: MergeView, refusal: Refusal | null): MergeView {
+  if (!refusal || !("key" in refusal) || refusal.key === "fork.review.refused.network") return view;
+  return { ...view, key: "refused", button: "merge", enabled: refusal.key === "fork.review.refused.other" };
+}
+
+const wordsOf = (text: string) => text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const sameWord = (a: string, b: string) => {
+  if (a === b) return true;
+  let shared = 0;
+  while (shared < a.length && shared < b.length && a[shared] === b[shared]) shared += 1;
+  return shared >= 3 && shared >= Math.max(a.length, b.length) - 3;
+};
+
+/** Two lines that say one thing in inflected forms ("Keep the queue receipt" / "Keeps the queue receipt"): the screen draws it once. */
+export function sameWords(a: string, b: string): boolean {
+  const left = wordsOf(a), right = wordsOf(b);
+  return left.length > 0 && left.length === right.length && left.every((word, index) => sameWord(word, right[index]!));
 }

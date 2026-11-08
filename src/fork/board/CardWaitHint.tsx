@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FocusEvent, type Pointer
 
 import { TooltipBubble } from "@/components/TooltipBubble";
 
+import { dropRepeated } from "./waitHint";
+
 /** How long the pointer rests on a card before its hint opens. */
 export const WAIT_HINT_DELAY_MS = 300;
 const MIN_WIDTH = 240;
@@ -16,6 +18,14 @@ const MIN_WIDTH = 240;
  */
 export function useWaitHint(text: string | null, id: string, ref: RefObject<HTMLElement | null>) {
   const [open, setOpen] = useState(false);
+  /* What the bubble says: the hint minus what the card itself shows, read when it opens. */
+  const [shown, setShown] = useState<string | null>(null);
+  const show = useCallback(() => {
+    const card = ref.current?.cloneNode(true) as HTMLElement | undefined;
+    card?.querySelectorAll(".sr-only").forEach(node => node.remove());
+    setShown(text && card ? dropRepeated(text, card.textContent ?? "") : text);
+    setOpen(true);
+  }, [text, ref]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clear = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -28,11 +38,11 @@ export function useWaitHint(text: string | null, id: string, ref: RefObject<HTML
   const handlers = text ? {
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "mouse" || timer.current) return;
-      timer.current = setTimeout(() => { timer.current = null; setOpen(true); }, WAIT_HINT_DELAY_MS);
+      timer.current = setTimeout(() => { timer.current = null; show(); }, WAIT_HINT_DELAY_MS);
     },
     onPointerLeave: () => { clear(); setOpen(false); },
     onPointerDownCapture: () => { clear(); setOpen(false); },
-    onFocus: (event: FocusEvent<HTMLElement>) => { if (event.target === event.currentTarget) setOpen(true); },
+    onFocus: (event: FocusEvent<HTMLElement>) => { if (event.target === event.currentTarget) show(); },
     onBlur: (event: FocusEvent<HTMLElement>) => { if (event.target === event.currentTarget) setOpen(false); },
   } : {};
   const place = useCallback((bubble: HTMLElement) => {
@@ -86,7 +96,7 @@ export function useWaitHint(text: string | null, id: string, ref: RefObject<HTML
   const description = text ? <span id={id} className="sr-only" data-wait-hint-text="">{text}</span> : null;
   const bubble = text && open ? (
     <TooltipBubble anchorRef={ref} side="top" align="left" className="board-wait-hint" place={place}>
-      <span data-wait-hint="">{text}</span>
+      <span data-wait-hint="">{shown ?? text}</span>
     </TooltipBubble>
   ) : null;
   return { handlers, describedBy, description, bubble };

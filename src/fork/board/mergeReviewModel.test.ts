@@ -4,7 +4,7 @@ import type { MergeReadiness } from "@/lib/forge/mergeReadiness";
 import { translate } from "@/lib/i18n";
 import type { Pipeline } from "@/lib/pipelines/types";
 
-import { MAX_SCREENS, mediaState, mergeView, refusalOf, reviewMedia, type AlbumInput, type RoundInput } from "./mergeReviewModel";
+import { MAX_SCREENS, mediaState, mergeView, refusalOf, refusedView, reviewMedia, sameWords, type AlbumInput, type RoundInput } from "./mergeReviewModel";
 
 /* docs/design/board-columns.md §6.3 and §7.2, from fixed facts. */
 
@@ -73,6 +73,10 @@ describe("merge state", () => {
       [{ pipeline: withMerge("updating"), pr, readiness: ready }, "updating", null, false],
       [{ pipeline: withMerge("merging"), pr, readiness: ready }, "merging", null, false],
       [{ pipeline: withMerge("blocked", { reason: "conflict with the base branch" }), pr, readiness: ready }, "blocked", "retry", true],
+      /* A stopped merge whose read already shows the failed check offers what checks-red offers. */
+      [{ pipeline: withMerge("blocked", { reason: "check privacy-publication failed" }), pr, readiness: { ...ready, checks: [{ name: "privacy-publication", verdict: "red" }] } }, "checks-red", "merge", false],
+      [{ pipeline: withMerge("blocked", { reason: "conflict" }), pr: { ...pr, state: "draft" }, readiness: ready }, "draft", "merge", false],
+      [{ pipeline: withMerge("blocked", { reason: "conflict" }), pr, readiness: null }, "blocked", "retry", true],
       [{ pipeline: completed, pr, readiness: ready, requested: true }, "requested", null, false],
       [{ pipeline: withMerge("merged"), pr, readiness: ready }, "merged", null, false],
       [{ pipeline: completed, pr: { ...pr, state: "merged" }, readiness: null }, "merged", null, false],
@@ -89,7 +93,7 @@ describe("merge state", () => {
   });
 
   test("two neighbouring states never share their headline", () => {
-    const keys = ["ready", "checksPending", "checksRed", "headMismatch", "draft", "noReview", "unknown", "waiting", "updating", "merging", "merged", "noPr", "closed", "blocked", "requested"] as const;
+    const keys = ["ready", "checksPending", "checksRed", "headMismatch", "draft", "noReview", "unknown", "waiting", "updating", "merging", "merged", "noPr", "closed", "blocked", "requested", "refused"] as const;
     for (const locale of ["en", "uk"] as const) {
       const words = keys.map((key) => translate(locale, `fork.review.title.${key}`));
       expect(new Set(words).size).toBe(words.length);
@@ -110,5 +114,26 @@ describe("refusals", () => {
     expect(refusalOf("lane has no resolved repository")).toEqual({ key: "fork.review.refused.noRepository" });
     expect(refusalOf("the merge is waiting-checks; only a stopped merge can be tried again")).toEqual({ refresh: true });
     expect(refusalOf("only the operator can merge outside the merge setting")).toEqual({ key: "fork.review.refused.other", reason: "only the operator can merge outside the merge setting" });
+  });
+});
+
+describe("the view after a refusal", () => {
+  const view = mergeView({ pipeline: completed, pr, readiness: ready });
+  test("a named refusal names itself and turns Merge off; one the screen has no word for keeps the press; a network failure changes nothing", () => {
+    expect(refusedView(view, { key: "fork.review.refused.noReview" })).toMatchObject({ key: "refused", button: "merge", enabled: false });
+    expect(refusedView(view, { key: "fork.review.refused.other", reason: "x" })).toMatchObject({ key: "refused", button: "merge", enabled: true });
+    expect(refusedView(view, { key: "fork.review.refused.network" })).toBe(view);
+    expect(refusedView(view, { refresh: true })).toBe(view);
+    expect(refusedView(view, null)).toBe(view);
+  });
+});
+
+describe("one line said twice", () => {
+  test("inflected forms of the same words match; a different line does not", () => {
+    expect(sameWords("Keep the queue receipt after a retry", "Keeps the queue receipt after a retry.")).toBe(true);
+    expect(sameWords("Зберігати квитанцію черги", "Зберігає квитанцію черги")).toBe(true);
+    expect(sameWords("Keep the queue receipt", "Keep the queue receipt after a retry")).toBe(false);
+    expect(sameWords("Fix the export", "Fixture of the export")).toBe(false);
+    expect(sameWords("", "")).toBe(false);
   });
 });

@@ -341,9 +341,9 @@ trapped and returned to the card on close, Escape to close
    and 12 screens; past that, a "N more in the album" link opens `TaskAlbum`.
 4. **Checks**: one row per review stage with its verdict and one-line
    summary. Below that, the PR checks: collapsed to "All 5 checks passed" when
-   all are green, otherwise one row per check that is not green. Then the
-   evidence records the lane changed (`evidence/**/*.json`, names only, each
-   linking to the PR's file view).
+   all are green (it names the check when there is one), otherwise one row per
+   check that is not green. Repository paths are not shown: an operator reads
+   the verdicts, not file names.
 5. **Footer**: the merge state and the Merge button (§7).
 
 ### 6.2 Where each part comes from (read-only, existing APIs)
@@ -356,7 +356,6 @@ trapped and returned to the card on close, Escape to close
 | Screens | Round frames without `original`, then task-album images (`GET /api/tasks/[id]/album`) whose `source.stage.pipelineId === L.id`. Images from the lane's `visual-critic` stage come first, then images from evidence roots (the `LLV_EVIDENCE_ROOTS` files served by `/api/artifact?path=…`) named by any stage of `L`. This is the rule `done/world.ts:158-164` already uses. Pictures an agent only read (references, pasted screenshots) are excluded. |
 | Review verdicts | The subject lane from `GET /api/pipelines/[id]`. For each stage the merge bar counts as a review (read-only run stage with a fail edge, or a legacy review loop), its latest attempt is shown as "Passed", "Accepted by you" (`skip-stage` / `accept-head`) or "Last fix passed" (budget spent). The line under it is that attempt's `stageReports` summary. A lane with no review stage shows "No review ran" / "Рев'ю не проводилося". |
 | PR checks | `GET /api/pipelines/[id]/merge-readiness` (§7.3): name and verdict per check, the PR head and the reviewed head. |
-| Evidence records | The lane's changed files from the existing `GET /api/pipelines/[id]/changes` (`laneChangesGET`), filtered to `evidence/**/*.json`. |
 | PR link and state | `FilesWorkLinks.pipelines[L.id]` (already on the board). |
 
 `evidence/**/*.json` is **not** a media source. These are free-form

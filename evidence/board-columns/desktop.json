@@ -9460,11 +9460,10 @@
     ]
   },
   "stale": {
-    "reason": "The kanban driver fixtures changed after this run: Ready To Merge cards now read as ready to merge instead of the Done column's word, and the head-mismatch state uses two different short SHAs. The frame hashes below describe the earlier fixtures and cover neither change.",
+    "reason": "The board, merge-review and card copy changed after this run (state headlines, hover controls, wait hints, per-card summaries, column widths at 1440, review video size). The frame hashes below describe the earlier UI. The driver was rerun on the working tree at 1000 and 1440 (en/uk, light/dark; 1 pass, 0 fail, 1104 and 1140 expect() calls); those frames were inspected and are not committed. 1200 was not rerun.",
     "pendingRegeneration": [
-      "board-start and board-limit-hint frames (Ready card state line)",
-      "every head-mismatch frame (footer short SHAs)"
+      "every frame at 1000, 1200 and 1440"
     ],
-    "nextStep": "The desktop-evidence stage reruns the driver and copies the frames into the lane's evidence directory, then replaces this record."
+    "nextStep": "The desktop-evidence stage reruns the driver on the committed revision, copies the frames into the lane's evidence directory, then replaces this record."
   }
 }

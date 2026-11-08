@@ -480,17 +480,19 @@
 @media (hover: hover) and (pointer: fine) {
   .kb .board.narrow .card.shelf .head { position: relative; flex-wrap: nowrap; }
   .kb .board.narrow .card.shelf .tools { flex: none; justify-content: flex-start; margin-top: -4px; }
+  /* The two shortcuts would cover the title's last words, which the narrow shelf shows whole: they stay in the ⋯ menu. */
   .kb .board.narrow .card.shelf .tools .icon-btn.fold,
-  .kb .board.narrow .card.shelf .tools .icon-btn.hide {
-    position: absolute; top: -4px; z-index: 1; right: 54px; opacity: 0; pointer-events: none;
-    background: var(--surface-card); box-shadow: 0 0 0 1px var(--border-default);
-  }
-  .kb .board.narrow .card.shelf .tools .icon-btn.hide { right: 24px; }
-  .kb .board.narrow .card.shelf:hover .tools .icon-btn.fold,
-  .kb .board.narrow .card.shelf:hover .tools .icon-btn.hide,
-  .kb .board.narrow .card.shelf:focus-within .tools .icon-btn.fold,
-  .kb .board.narrow .card.shelf:focus-within .tools .icon-btn.hide { opacity: 1; pointer-events: auto; }
+  .kb .board.narrow .card.shelf .tools .icon-btn.hide { display: none; }
 }
+/* A narrow shelf shows a title and a state line whole: the clamp that cuts them on a wide shelf would end a sentence on an ellipsis. */
+.kb .board.narrow .column:not([data-status="assigned"]) .card.shelf .clamp,
+.kb .board.narrow .column:not([data-status="assigned"]) .card.shelf .card-state-words:not(.motion) { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+/* In Progress keeps its 440 px floor on the narrow board: its stopped and no-reason counters take the short form the shelves use, so the live and needs-you words stay whole. */
+.kb .board.narrow .column[data-status="assigned"] .col-head :is([data-column-stopped], [data-column-no-reason]) { font-size: 0; }
+.kb .board.narrow .column[data-status="assigned"] .col-head [data-column-stopped]::before { content: "■"; }
+.kb .board.narrow .column[data-status="assigned"] .col-head [data-column-no-reason]::before { content: "⏸"; }
+.kb .board.narrow .column[data-status="assigned"] .col-head :is([data-column-stopped], [data-column-no-reason])::before { font-size: var(--text-label); }
+.kb .board.narrow .column[data-status="assigned"] .col-head :is([data-column-stopped], [data-column-no-reason])::after { content: attr(data-count); font-size: var(--text-label); margin-left: 2px; }
 /* The task's icon (#2102) leads the title in a fixed box; the title keeps
    `flex: 1`, so the icon never takes its room. Both sit on the title's first
    baseline: a zero-width letter gives the icon box a baseline, and its content

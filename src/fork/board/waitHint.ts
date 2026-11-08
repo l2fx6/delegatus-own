@@ -29,6 +29,17 @@ function clip(text: string): string {
   return `${(word >= CLAUSE_MIN ? head.slice(0, word) : head.slice(0, WAIT_HINT_MAX - 1)).trimEnd()}…`;
 }
 
+const plain = (text: string) => text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** The hint without the clauses its card already shows in its own words (compared by letters and digits only); the first clause stays, so a hint never empties. */
+export function dropRepeated(hint: string, visible: string): string {
+  const seen = ` ${plain(visible)} `;
+  const clauses = hint.split(" · ");
+  const kept = clauses.filter((clause, index) => index === 0 ? true : !seen.includes(` ${plain(clause)} `));
+  const first = clauses[0]!;
+  return (plain(first) && seen.includes(` ${plain(first)} `) && kept.length > 1 ? kept.slice(1) : kept).join(" · ");
+}
+
 /** What the operator or the seat owes, in the hint's words. */
 function owed(t: TFunction, state: CardState): string | null {
   const subject = state.subject;

@@ -89,7 +89,7 @@ test("the summary-only layout: what changed, checks and verdict, the PR link, an
   expect(dialog().querySelector("[data-merge-review-summary]")!.textContent).toContain("Four columns on the desktop board");
   expect(dialog().querySelector("[data-merge-review-media]")).toBeNull();
   expect(dialog().querySelector("[data-review-verdict='passed']")!.textContent).toContain("No findings");
-  expect(dialog().querySelector("[data-pr-checks='green']")!.textContent).toBe("The check passed");
+  expect(dialog().querySelector("[data-pr-checks='green']")!.textContent).toBe("build: passed");
   expect(dialog().querySelector<HTMLAnchorElement>("[data-merge-review-pr='24']")!.href).toBe("https://github.com/o/r/pull/24");
   expect(dialog().querySelector("[data-merge-state]")!.getAttribute("data-merge-state")).toBe("ready");
   expect(dialog().querySelector("[data-merge-review-state-title]")!.textContent).toBe("Ready to merge");
@@ -111,13 +111,38 @@ test("Merge sends retry-merge with the operator's flag and shows the request", a
   expect(button()).toBeNull();
 });
 
-test("a 409 shows its sentence and the button returns", async () => {
+test("a 409 names the refusal in the footer, reads the facts again and does not offer the same merge", async () => {
   await render();
   answers["PATCH /api/pipelines/l1"] = () => Response.json({ error: "lane has not met the review merge bar" }, { status: 409 });
+  answers["/api/pipelines/l1/merge-readiness"] = () => Response.json({ ...ready, reviewPassed: false, reviews: [{ stageId: "review", verdict: "failed", summary: "Reopened" }] });
   await act(async () => { button()!.click(); });
   await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+  expect(dialog().querySelector("[data-merge-state]")!.getAttribute("data-merge-state")).toBe("refused");
+  expect(dialog().querySelector("[data-merge-review-state-title]")!.textContent).toBe("Merge refused");
   expect(dialog().querySelector("[data-merge-review-refusal]")!.textContent).toBe("This work's review no longer counts as passed; reopen the review");
+  expect(dialog().querySelectorAll("[data-merge-review-refusal]")).toHaveLength(1);
+  expect(calls.filter((call) => call.url.endsWith("/merge-readiness"))).toHaveLength(2);
+  expect(dialog().querySelector("[data-review-verdict='passed']")).toBeNull();
+  expect(button()!.disabled).toBe(true);
+});
+
+test("a reason this screen has no word for still lets the operator press again", async () => {
+  await render();
+  answers["PATCH /api/pipelines/l1"] = () => Response.json({ error: "only the operator can merge outside the merge setting" }, { status: 409 });
+  await act(async () => { button()!.click(); });
+  await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+  expect(dialog().querySelector("[data-merge-review-state-title]")!.textContent).toBe("Merge refused");
+  expect(dialog().querySelector("[data-merge-review-refusal]")!.textContent).toBe("Reason: only the operator can merge outside the merge setting");
   expect(button()!.disabled).toBe(false);
+});
+
+test("the dialog reads no evidence-record list and shows the title once", async () => {
+  await render();
+  expect(calls.some((call) => call.url.endsWith("/changes"))).toBe(false);
+  expect(dialog().textContent).not.toContain("evidence/");
+  const twin = { ...task, summary: { ...task.summary!, headline: "Board column" } } as unknown as BoardTask;
+  await act(async () => { root.render(<MergeReview task={twin} title="Board columns" pipeline={lane} pr={null} others={0} nowMs={NOW} onClose={() => {}} ports={ports} />); });
+  expect(dialog().querySelector(".merge-review-headline")).toBeNull();
 });
 
 test("a stale merge refusal whose recovery read fails still explains the failure", async () => {

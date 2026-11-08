@@ -103,6 +103,16 @@ export function WorkLinkText({ resolved, testId, className }: { resolved: Resolv
   );
 }
 
+/** A merged pull request known only from the lane's merge record: drawn as the resolved link would be. */
+export function MergedPrText({ number, testId, className }: { number: number; testId: string; className?: string }) {
+  return (
+    <span className={`wl-text${className ? ` ${className}` : ""}`} data-work-links-text={testId} data-tone="merged">
+      <Glyph tone="merged" />
+      <span className="wl-num">#{number}</span>
+    </span>
+  );
+}
+
 /** The passive clause a phone row's sentence carries (§6.4): a row is one
     tap target, so a link cannot sit inside it. */
 export function workLinkClause(t: TFunction, resolved: ResolvedWorkLinks | null): string | null {

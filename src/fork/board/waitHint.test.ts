@@ -7,7 +7,7 @@ import type { Pipeline } from "@/lib/pipelines/types";
 import type { TaskMotion } from "@/lib/tasks/motion";
 import type { BoardTask, TaskHold } from "@/lib/tasks/types";
 
-import { WAIT_HINT_MAX, waitHint } from "./waitHint";
+import { WAIT_HINT_MAX, dropRepeated, waitHint } from "./waitHint";
 
 /* docs/design/board-columns.md §4: yellow exactly when there are words, and
    the words say what ends the wait, not the card line over again. */
@@ -66,13 +66,13 @@ describe("waitHint", () => {
 
   test("paused, and a draft PR on a Ready card", () => {
     expect(hint(en, card({ motion: motion("waiting", "paused") }))).toBe("Continues when you resume it");
-    expect(hint(en, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("Mark the PR ready on GitHub to merge it");
-    expect(hint(uk, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("Позначте PR готовим на GitHub, щоб змерджити");
+    expect(hint(en, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("Mark the PR ready on GitHub");
+    expect(hint(uk, card(), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "draft" }, others: [] })).toBe("Позначте PR готовим на GitHub");
   });
 
   test("a merge waiting on checks says so on a Ready card", () => {
     const waiting = lane("m1", "completed", { merge: { state: "waiting-checks", prNumber: 24, repository: "o/r", requestedAt: iso(12), chain: [] } as unknown as Pipeline["merge"] });
-    expect(hint(en, card({ motion: motion("done") }, [waiting]), "ready")).toBe("Merges by itself when the checks pass");
+    expect(hint(en, card({ motion: motion("done") }, [waiting]), "ready")).toBe("Merges when the checks pass");
   });
 
   test("the form wins over a hold: the operator's answer comes first", () => {
@@ -105,5 +105,19 @@ describe("waitHint", () => {
     expect(line.length).toBeLessThanOrEqual(WAIT_HINT_MAX);
     expect(line.endsWith("…")).toBe(false);
     expect(line).toContain("PR #2403 merge stopped");
+  });
+});
+
+describe("dropRepeated", () => {
+  test("a clause the card already shows is left out, whatever its case and punctuation", () => {
+    const visible = "Waiting for PR #31 · The shared dependency must land first";
+    expect(dropRepeated("Continues when PR #31 is merged · The shared dependency must land first", visible)).toBe("Continues when PR #31 is merged");
+    expect(dropRepeated("Continues after your answer · merge stopped: check privacy-publication failed", "Blocked. Merge stopped: check privacy-publication failed")).toBe("Continues after your answer");
+  });
+
+  test("what the card does not say stays, and a hint never empties", () => {
+    expect(dropRepeated("Continues after your answer · Pick the wording", "Needs your answer")).toBe("Continues after your answer · Pick the wording");
+    expect(dropRepeated("Mark the PR ready on GitHub", "Mark the PR ready on GitHub")).toBe("Mark the PR ready on GitHub");
+    expect(dropRepeated("Continues after your answer · Keep the banner?", "Continues after your answer")).toBe("Keep the banner?");
   });
 });

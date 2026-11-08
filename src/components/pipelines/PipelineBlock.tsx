@@ -11,7 +11,7 @@ import { pipelineTaskFinishState } from "@/lib/pipelines/taskFinish";
 import type { Pipeline, PipelineStage, PipelineStageReportEntry, StageFinding } from "@/lib/pipelines/types";
 import { humanizeDuration } from "@/components/turnDuration";
 import { fmtAge } from "@/components/utils";
-import { WorkLinkRow, WorkLinkText } from "@/components/workLinks/WorkLinkChips";
+import { MergedPrText, WorkLinkRow, WorkLinkText } from "@/components/workLinks/WorkLinkChips";
 import { useWorkLinks, type WorkLinkTarget } from "@/components/workLinks/workLinksContext";
 import { CountCircle, identityTitle, StageIdentity, StagePlaceLine, StagePlaceMark } from "@/components/kanban/identityMarks";
 import type { KanbanPipeline, KanbanStageChip } from "@/components/kanban/kanbanModel";
@@ -588,11 +588,14 @@ export interface StageConversation {
 
 const NO_STAGES: ReadonlySet<string> = new Set();
 
-/** The ended line's words, then its age with its separator as one unbreakable piece, so the line never wraps a lone dot or splits "2h 40m". One element, because the line is a flex row and loose text beside a span would shrink as separate letters-wide items. */
+/** The ended line's words, then the last word with its age as one unbreakable piece, so the line never wraps a lone dot, a lone age or splits "2h 40m". One element, because the line is a flex row and loose text beside a span would shrink as separate letters-wide items. */
 function EndedLine({ words, age }: { words: Array<string | null>; age: string }) {
   const head = words.filter(Boolean).join(" · ");
   if (!age) return <span>{head}</span>;
-  return head ? <span>{head}{" "}<span className="pb-nowrap">· {age}</span></span> : <span className="pb-nowrap">{age}</span>;
+  if (!head) return <span className="pb-nowrap">{age}</span>;
+  const cut = head.lastIndexOf(" ");
+  const lead = cut < 0 ? "" : head.slice(0, cut + 1);
+  return <span>{lead}<span className="pb-nowrap">{head.slice(cut + 1)} · {age}</span></span>;
 }
 
 export function PipelineBlock(props: PipelineBlockProps) {
@@ -630,7 +633,7 @@ export function PipelineBlock(props: PipelineBlockProps) {
     /* A merge record that names its PR is the lane's link even when no link row resolved: "no PR" never sits beside a named PR. */
     const mergePr = pipeline.merge?.prNumber ?? null;
     const text = props.managedOn ? null : mergePr && !links?.links.some((link) => link.kind === "pr")
-      ? <span className="wl-text pb-pr" data-work-links-text={pipeline.id}><span className="wl-num">#{mergePr}</span></span>
+      ? <MergedPrText number={mergePr} testId={pipeline.id} className="pb-pr" />
       : <WorkLinkText resolved={links} testId={pipeline.id} className="pb-pr" />;
     if (pipelineEnded(pipeline)) {
       return (

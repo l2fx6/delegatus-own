@@ -40,11 +40,19 @@ export interface MergeReviewData {
   indexing: boolean;
   mediaFailed: boolean;
   readiness: MergeReadiness | null;
-  evidence: string[];
   sending: boolean;
   requested: boolean;
   refusal: Refusal | null;
   merge: () => Promise<void>;
+}
+
+const unanswered = (): MergeReadiness => ({ pr: null, reviewedHead: null, headInChain: null, checks: [], mergeStateStatus: null, reviewPassed: true, reviews: [], readAt: "", error: "Delegatus did not answer" });
+
+async function readReadiness(get: MergeReviewPorts["fetch"], pipelineId: string): Promise<MergeReadiness | null> {
+  try {
+    const response = await get(`/api/pipelines/${encodeURIComponent(pipelineId)}/merge-readiness`, { cache: "no-store" });
+    return response.ok ? (await response.json()) as MergeReadiness : null;
+  } catch { return null; }
 }
 
 export function useMergeReview(taskId: string, pipelineId: string, ports: MergeReviewPorts = defaultPorts()): MergeReviewData {
@@ -56,7 +64,6 @@ export function useMergeReview(taskId: string, pipelineId: string, ports: MergeR
   const [indexing, setIndexing] = useState(false);
   const [mediaFailed, setMediaFailed] = useState(false);
   const [readiness, setReadiness] = useState<MergeReadiness | null>(null);
-  const [evidence, setEvidence] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [requested, setRequested] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -73,13 +80,8 @@ export function useMergeReview(taskId: string, pipelineId: string, ports: MergeR
       } catch { return null; }
     };
     void json<{ pipeline?: Pipeline }>(`/api/pipelines/${encodeURIComponent(pipelineId)}`).then(body => { if (live) setPipeline(body?.pipeline ?? null); });
-    void json<{ files?: Array<{ path: string }> }>(`/api/pipelines/${encodeURIComponent(pipelineId)}/changes`).then((body) => {
-      if (live) setEvidence((body?.files ?? []).map(file => file.path).filter(path => /^evidence\/.*\.json$/.test(path)));
-    });
     void json<{ rounds?: RoundInput[] }>(`/api/tasks/${encodeURIComponent(taskId)}/prototypes`).then((body) => { if (live) { setRounds(body?.rounds ?? []); if (!body) setMediaFailed(true); } });
-    void json<MergeReadiness>(`/api/pipelines/${encodeURIComponent(pipelineId)}/merge-readiness`).then((body) => {
-      if (live) setReadiness(body ?? { pr: null, reviewedHead: null, headInChain: null, checks: [], mergeStateStatus: null, reviewPassed: true, reviews: [], readAt: "", error: "Delegatus did not answer" });
-    });
+    void readReadiness(get, pipelineId).then((body) => { if (live) setReadiness(body ?? unanswered()); });
     const readAlbum = (left: number) => {
       void json<{ items?: AlbumInput[]; indexing?: boolean }>(`/api/tasks/${encodeURIComponent(taskId)}/album?limit=200`).then((body) => {
         if (!live) return;
@@ -123,6 +125,8 @@ export function useMergeReview(taskId: string, pipelineId: string, ports: MergeR
         }
         setRefusal(found);
         requestKey.current = null;
+        /* The server refused on facts the screen showed as fine: read them again, so its rows agree with the refusal. */
+        if ("key" in found && found.key !== "fork.review.refused.network") { const fresh = await readReadiness(send, pipelineId); if (fresh) setReadiness(fresh); }
       }
     } catch {
       setRefusal({ key: "fork.review.refused.network" });
@@ -131,5 +135,5 @@ export function useMergeReview(taskId: string, pipelineId: string, ports: MergeR
     }
   }, [pipelineId]);
 
-  return { pipeline, rounds, album, indexing, mediaFailed, readiness, evidence, sending, requested, refusal, merge };
+  return { pipeline, rounds, album, indexing, mediaFailed, readiness, sending, requested, refusal, merge };
 }

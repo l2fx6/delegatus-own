@@ -3956,7 +3956,14 @@ if (BOARD_COLUMNS_SCENE) {
         by: null, mergedAt: null, reason: key === "blocked" ? 'check "privacy-publication" failed' : null, requestedAt: iso(5 * MIN) };
     }
     pipelines.push(lane);
-    tasks.push(task(`t-board-${key}`, "assigned", title, "", 30 * MIN, [], { summary: { headline: L("Keeps the queue receipt after a retry", "Зберігає квитанцію черги після повтору"), text: L("Preserves the queue receipt and shows a clear recovery action after a retry.", "Зберігає квитанцію черги й показує зрозумілу дію відновлення після повтору."), updatedAt: iso(5 * MIN), author: { kind: "operator" } } } as Partial<BoardTask>));
+    const changed = {
+      summary: [L("Keeps the queue receipt after a retry", "Зберігає квитанцію черги після повтору"), L("Preserves the queue receipt and shows a clear recovery action after a retry.", "Зберігає квитанцію черги й показує зрозумілу дію відновлення після повтору.")],
+      visual: [L("Export progress moves and contrasts more clearly", "Прогрес експорту рухається й контрастує виразніше"), L("The progress bar eases between steps, and its fill meets the contrast bar on both themes.", "Смуга прогресу плавно переходить між кроками, а її заливка відповідає порогу контрасту в обох темах.")],
+      pending: [L("Interrupted uploads continue from the last chunk", "Перервані завантаження продовжуються з останнього фрагмента"), L("An upload that stopped halfway resumes instead of starting over, and the row shows how much is left.", "Завантаження, що обірвалося посередині, продовжується, а не починається заново, а рядок показує, скільки лишилося.")],
+      blocked: [L("The task album reads frames from the repaired index", "Альбом задачі читає кадри з виправленого індексу"), L("Frames of a finished lane come back after a reindex, so the album lists them again.", "Кадри завершеної лінії повертаються після переіндексації, тож альбом знову їх показує.")],
+      draft: [L("Export presets get their own review screen", "Пресети експорту отримують власний екран перегляду"), L("Each preset shows its size and quality before the export starts, with a note on what it changes.", "Кожен пресет показує розмір і якість до початку експорту, із приміткою про те, що він змінює.")],
+    }[key]!;
+    tasks.push(task(`t-board-${key}`, "assigned", title, "", 30 * MIN, [], { summary: { headline: changed[0], text: changed[1], updatedAt: iso(5 * MIN), author: { kind: "operator" } } } as Partial<BoardTask>));
   }
   // The merged status is derived; this fixture deliberately retains Assigned on disk.
   tasks.find(entry => entry.id === "t-calm-done")!.status = "assigned";

@@ -8,7 +8,7 @@ import { ImageGalleryProvider, Lightbox, type GalleryImage } from "@/components/
 import { TaskAlbum } from "@/components/taskAlbum/TaskAlbum";
 import { Z } from "@/components/layers";
 import { mergeReasonText } from "@/components/pipelines/pipelineBlockModel";
-import { stageNames } from "@/components/pipelines/pipelineModel";
+import { stageChipLabel, stageNames } from "@/components/pipelines/pipelineModel";
 import { fmtAgeSeconds } from "@/components/utils";
 import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 import type { MergeReadiness } from "@/lib/forge/mergeReadiness";
@@ -17,7 +17,7 @@ import type { Pipeline } from "@/lib/pipelines/types";
 import type { BoardTask } from "@/lib/tasks/types";
 
 import type { LanePullRequest } from "./boardColumns";
-import { mediaState, mergeView, reviewMedia, type MergeView, type ReviewMedia } from "./mergeReviewModel";
+import { mediaState, mergeView, refusedView, reviewMedia, sameWords, type MergeView, type ReviewMedia } from "./mergeReviewModel";
 import { useMergeReview, type MergeReviewPorts } from "./useMergeReview";
 
 /*
@@ -46,10 +46,10 @@ const TITLE_KEY = {
   loading: "fork.review.title.loading", ready: "fork.review.title.ready", "checks-pending": "fork.review.title.checksPending", "no-checks": "fork.review.title.noChecks",
   "checks-red": "fork.review.title.checksRed", "head-mismatch": "fork.review.title.headMismatch", draft: "fork.review.title.draft", "no-review": "fork.review.title.noReview",
   "readiness-unknown": "fork.review.title.unknown", "no-pr": "fork.review.title.noPr", waiting: "fork.review.title.waiting", updating: "fork.review.title.updating",
-  merging: "fork.review.title.merging", blocked: "fork.review.title.blocked", requested: "fork.review.title.requested", merged: "fork.review.title.merged", closed: "fork.review.title.closed",
+  merging: "fork.review.title.merging", blocked: "fork.review.title.blocked", requested: "fork.review.title.requested", refused: "fork.review.title.refused", merged: "fork.review.title.merged", closed: "fork.review.title.closed",
 } as const satisfies Record<MergeView["key"], MessageKey>;
 
-function footerParts(t: TFunction, view: MergeView, pipeline: Pipeline, nowMs: number): { title: string; detail: string | null } {
+function footerParts(t: TFunction, view: MergeView, pipeline: Pipeline, nowMs: number, refusal: string | null): { title: string; detail: string | null } {
   const title = t(TITLE_KEY[view.key]);
   switch (view.key) {
     case "checks-pending": return { title, detail: t("fork.review.detail.checksPending") };
@@ -61,6 +61,7 @@ function footerParts(t: TFunction, view: MergeView, pipeline: Pipeline, nowMs: n
     case "no-pr": return { title, detail: t("fork.review.detail.noPr") };
     case "waiting": return { title, detail: t("fork.review.detail.waiting", { age: fmtAgeSeconds(Math.max(0, (nowMs - (view.since ?? nowMs)) / 1000)) }) };
     case "requested": return { title, detail: t("fork.review.detail.requested") };
+    case "refused": return { title, detail: refusal };
     case "blocked": return { title, detail: upFirst(mergeReasonText(t, pipeline.merge?.reason ?? view.reason ?? null)) };
     default: return { title, detail: null };
   }
@@ -83,7 +84,7 @@ function ChecksSection({ readiness, names }: { readiness: MergeReadiness | null;
             </li>
           )) : <li data-review-verdict="none">{t("fork.review.noReviewRan")}</li>}
           {readiness.error ? <li data-pr-checks="unread">{t("fork.review.prChecks.unread")}</li> : !checks.length ? <li data-pr-checks="none">{t("fork.review.prChecks.none")}</li>
-            : !notGreen.length ? <li data-pr-checks="green">{t("fork.review.prChecks.allGreen", { count: checks.length })}</li>
+            : !notGreen.length ? <li data-pr-checks="green">{t("fork.review.prChecks.allGreen", { count: checks.length, name: checks[0]!.name })}</li>
               : notGreen.map((check) => (
                 <li key={check.name} data-pr-check={check.verdict}>{t(check.verdict === "red" ? "fork.review.prChecks.failed" : "fork.review.prChecks.pending", { name: check.name })}</li>
               ))}
@@ -184,9 +185,16 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
   }, [pipeline, data.pipeline]);
   const media = useMemo(() => (data.rounds && data.album ? reviewMedia(fullLane, data.rounds, data.album) : null), [fullLane, data.rounds, data.album]);
   const state = mediaState(media);
-  const view = mergeView({ pipeline: fullLane, pr, readiness: data.readiness, requested: data.requested });
-  const names = useMemo(() => stageNames(t, fullLane), [t, fullLane]);
-  const foot = footerParts(t, view, fullLane, nowMs);
+  const view = refusedView(mergeView({ pipeline: fullLane, pr, readiness: data.readiness, requested: data.requested }), data.refusal);
+  const names = useMemo(() => {
+    const named = stageNames(t, fullLane);
+    const roles = fullLane.stages.map((stage) => [stage.id, stageChipLabel(t, stage)] as const);
+    /* A stage id is an English word; the localized role names a reviewer when no other stage of the lane shares it. */
+    for (const [id, role] of roles) if (roles.filter(([, other]) => other === role).length === 1) named.set(id, role);
+    return named;
+  }, [t, fullLane]);
+  const refusal = data.refusal && "key" in data.refusal ? t(data.refusal.key, { reason: data.refusal.reason ?? "" }) : null;
+  const foot = footerParts(t, view, fullLane, nowMs, refusal);
   const summary = task.summary;
   const writable = new Set(fullLane.stages.filter(stage => stage.effectiveRole?.access === "read-write").map(stage => stage.id));
   const lastReport = fullLane.runs.filter(run => writable.has(run.stageId)).flatMap(run => run.attempts)
@@ -196,7 +204,6 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
   const fallbackTitle = task.summary ? null : data.readiness?.pr?.title;
   const prNumber = view.pr;
   const prUrl = pr?.url ?? data.readiness?.pr?.url ?? null;
-  const refusal = data.refusal && "key" in data.refusal ? t(data.refusal.key, { reason: data.refusal.reason ?? "" }) : null;
   const trap = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab") return;
     const items = [...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
@@ -242,7 +249,7 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
             <h3 id="merge-review-changed">{t("fork.review.whatChanged")}</h3>
             {shown ? (
               <>
-                <p className="merge-review-headline">{shown.headline}</p>
+                {shown.headline && !sameWords(shown.headline, title) ? <p className="merge-review-headline">{shown.headline}</p> : null}
                 {shown.text ? <p className="merge-review-text">{shown.text}</p> : null}
               </>
             ) : <p className="merge-review-muted">{fallbackTitle || t("fork.review.noSummary")}</p>}
@@ -250,20 +257,14 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
           </section>
           <MediaSection media={media} state={state} indexing={data.indexing} failed={data.mediaFailed} onOpen={(image, all) => setOpen({ image, all })} onAlbum={() => setAlbumOpen(true)} />
           <ChecksSection readiness={data.readiness} names={names} />
-          {data.evidence.length ? (
-            <section className="merge-review-section" aria-labelledby="merge-review-evidence">
-              <h3 id="merge-review-evidence">{t("fork.review.evidence")}</h3>
-              <ul className="merge-review-rows" data-merge-review-evidence="">{data.evidence.map(path => <li key={path}>{prUrl ? <a href={`${prUrl}/files`} target="_blank" rel="noreferrer">{path}</a> : path}</li>)}</ul>
-            </section>
-          ) : null}
         </div>
         <footer className="merge-review-foot" data-merge-state={view.key}>
           <div className="merge-review-state">
             <span className="merge-review-state-text" data-merge-review-state-text="">
               <strong data-merge-review-state-title="">{foot.title}</strong>
-              {foot.detail ? <span className="merge-review-state-detail" data-merge-review-state-detail="">{foot.detail}</span> : null}
+              {foot.detail ? <span className="merge-review-state-detail" data-merge-review-state-detail="" {...(view.key === "refused" ? { role: "alert", "data-merge-review-refusal": "" } : {})}>{foot.detail}</span> : null}
             </span>
-            {refusal ? <span className="merge-review-refusal" role="alert" data-merge-review-refusal="">{refusal}</span> : null}
+            {refusal && view.key !== "refused" ? <span className="merge-review-refusal" role="alert" data-merge-review-refusal="">{refusal}</span> : null}
           </div>
           {view.button ? (
             <button

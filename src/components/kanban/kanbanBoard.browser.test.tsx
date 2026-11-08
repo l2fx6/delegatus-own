@@ -45126,6 +45126,7 @@ describe("board columns: ready to merge", () => {
     const picture = async (after: boolean) => sharp(Buffer.from(`<svg width="640" height="240" xmlns="http://www.w3.org/2000/svg"><rect width="640" height="240" fill="${after ? "#182b48" : "#e7edf7"}"/><rect x="40" y="80" width="560" height="32" rx="8" fill="#7596c9"/><rect x="40" y="80" width="${after ? 420 : 240}" height="32" rx="8" fill="#2862cc"/><text x="40" y="160" fill="${after ? "#ffffff" : "#17233a"}" font-size="22">Export progress · ${after ? "75%" : "43%"}</text></svg>`)).png().toBuffer();
     const [before, after] = await Promise.all([picture(false), picture(true)]);
     let mode = "ready";
+    let refused = false;
     let shown: "en" | "uk" = "en";
     const HEAD = "4f1c2a9d3b7e6f5a8c0d1e2f3a4b5c6d7e8f9a0b", REVIEWED_BEFORE_PUSH = "9b2e7d4c1a0f3e6d5c8b7a6f9e0d1c2b3a4f5e6d";
     const responses: Record<string, unknown> = {
@@ -45138,7 +45139,7 @@ describe("board columns: ready to merge", () => {
       const number = 2400 + ["summary", "visual", "pending", "blocked", "draft"].indexOf(key);
       responses[`/api/pipelines/${id}/merge-readiness`] = () => {
         const verdict = mode === "checks-red" || key === "blocked" ? "red" : mode === "checks-pending" || key === "pending" ? "pending" : "green";
-        const reviewFailed = mode === "no-review";
+        const reviewFailed = mode === "no-review" || (mode === "merge-refused" && refused);
         return Response.json({
           pr: { number, url: `https://github.com/acme/atlas/pull/${number}`, state: mode === "merged" ? "merged" : mode === "closed" ? "closed" : "open", isDraft: key === "draft", head: HEAD },
           reviewedHead: mode === "head-mismatch" ? REVIEWED_BEFORE_PUSH : HEAD, headInChain: mode !== "head-mismatch", reviewPassed: !reviewFailed, readAt: "2026-11-08T00:00:00Z",
@@ -45147,7 +45148,6 @@ describe("board columns: ready to merge", () => {
           ...(mode === "readiness-unknown" ? { error: "GitHub did not answer" } : {}),
         });
       };
-      responses[`/api/pipelines/${id}/changes`] = () => Response.json({ files: [{ path: "evidence/export/desktop.json" }] });
       responses[`/api/tasks/t-board-${key}/album`] = () => Response.json({ items: mode === "album" ? [
         { id: "clip", src: "/board-motion.webm", name: "progress.webm", kind: "video", ts: 1794096000000, via: "named", isNew: true, source: { key: "build", conversationId: null, path: "/fixture/build.jsonl", stage: { pipelineId: id, stageId: "build", attempt: 1 } } },
         { id: "frame", src: "/board-after.png", name: "progress.png", ts: 1794096000000, via: "named", isNew: true, source: { key: "build", conversationId: null, path: "/fixture/build.jsonl", stage: { pipelineId: id, stageId: "build", attempt: 1 } } },
@@ -45165,7 +45165,7 @@ describe("board columns: ready to merge", () => {
     try {
       const widths = process.env.LLV_BOARD_WIDTH ? [Number(process.env.LLV_BOARD_WIDTH)] : [1000, 1200, 1440];
       for (const width of widths) for (const locale of (process.env.LLV_BOARD_LOCALE ? [process.env.LLV_BOARD_LOCALE as "en" | "uk"] : ["en", "uk"] as const)) for (const theme of (process.env.LLV_BOARD_THEME ? [process.env.LLV_BOARD_THEME as "light" | "dark"] : ["light", "dark"] as const)) {
-        shown = locale;
+        shown = locale; refused = false;
         const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=board-columns&lang=${locale}`, { width, height: 1000 }, theme, locale, "reduce", false, 1, new Date("2026-11-08T00:10:00Z"));
         const tag = `${width}-${locale}-${theme}`;
         try {
@@ -45180,7 +45180,7 @@ describe("board columns: ready to merge", () => {
           expect(await page.locator('.column[data-status="done"] [data-id="task:t-calm-done"]').count()).toBe(1);
           expect(await page.locator('.column[data-status="assigned"] [data-id="task:t-calm-form"]').count()).toBe(1);
           await page.route("**/api/pipelines/p-board-summary", async route => {
-            if (route.request().method() === "PATCH") await route.fulfill({ status: 409, json: { error: "lane has not met the review merge bar" } });
+            if (route.request().method() === "PATCH") { refused = true; await route.fulfill({ status: 409, json: { error: "lane has not met the review merge bar" } }); }
             else await route.continue();
           });
           const waiting: unknown[] = [];
@@ -45229,8 +45229,24 @@ describe("board columns: ready to merge", () => {
             const cardEdges = await card.evaluate(element => { const box = element.getBoundingClientRect(); return { top: box.top, bottom: box.bottom }; });
             /* The bubble never covers the hovered card's own words; where the cards leave no free gap it crosses at most two lines of a neighbour's. */
             expect(hint.overlapRows.filter(row => row.bottom > cardEdges.top && row.top < cardEdges.bottom)).toEqual([]);
-            expect(new Set(hint.overlapRows.map(row => Math.round(row.top))).size).toBeLessThanOrEqual(2);
+            expect(hint.overlapRows).toEqual([]);
+            const visible = await card.evaluate(element => { const clone = element.cloneNode(true) as HTMLElement; clone.querySelectorAll(".sr-only").forEach(node => node.remove()); return clone.textContent ?? ""; });
+            const flat = (text: string) => text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+            for (const clause of (await page.locator("[data-wait-hint]").innerText()).split(/\s·\s/).map(flat).filter(clause => clause.length > 3)) expect(flat(visible)).not.toContain(clause);
             expect(hint.box.bottom >= cardEdges.top - 2 && hint.box.top <= cardEdges.bottom + 2).toBe(true);
+            const controlsOnTitle = await card.evaluate(element => {
+              const ink: DOMRect[] = [];
+              for (const title of element.querySelectorAll<HTMLElement>(".title")) {
+                const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+                for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+                  if (!text.textContent?.trim()) continue;
+                  const range = document.createRange(); range.selectNodeContents(text); ink.push(...[...range.getClientRects()].filter(rect => rect.width > 1 && rect.height > 1));
+                }
+              }
+              return [...element.querySelectorAll<HTMLElement>(".tools .icon-btn")].filter(node => { const style = getComputedStyle(node); return style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) > 0; })
+                .filter(node => { const box = node.getBoundingClientRect(); return ink.some(rect => rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top); }).map(node => node.getAttribute("aria-label"));
+            });
+            expect(controlsOnTitle).toEqual([]);
             const squash = (text: string) => text.replace(/\s+/g, " ").trim();
             expect(squash(await page.locator("[data-wait-hint]").innerText())).not.toBe(squash(await card.locator("[data-card-state-text]").first().innerText()));
             const frame = `${tag}-${id}-hint.png`; await page.screenshot({ path: path.join(out, frame) });
@@ -45240,7 +45256,7 @@ describe("board columns: ready to merge", () => {
           }
           expect(await page.locator('[data-id="task:t-calm-run"]').getAttribute("data-waiting")).toBeNull();
           await showColumn("ready");
-          const footers = await page.locator('.column[data-status="ready"] .pb-line.ended').evaluateAll(lines => lines.map(line => {
+          const footers = await page.locator(width >= 1400 ? '.column[data-status="ready"] .pb-line.ended, .column[data-status="done"] .pb-line.ended' : '.column[data-status="ready"] .pb-line.ended').evaluateAll(lines => lines.map(line => {
             const card = line.closest<HTMLElement>(".card")!; const cardBox = card.getBoundingClientRect();
             const words = line.querySelector<HTMLElement>(".pb-ended")!; const ink: DOMRect[] = [];
             const walker = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
@@ -45252,7 +45268,7 @@ describe("board columns: ready to merge", () => {
             const badge = line.querySelector<HTMLElement>(".pb-pr")?.getBoundingClientRect() ?? null;
             const inside = (rect: DOMRect) => rect.left >= cardBox.left && rect.right <= cardBox.right && rect.top >= cardBox.top && rect.bottom <= cardBox.bottom;
             const collides = badge ? ink.some(rect => rect.left < badge.right && rect.right > badge.left && rect.top < badge.bottom && rect.bottom > badge.top) : false;
-            return { id: card.dataset.id, words: words.textContent, wordsInside: ink.length > 0 && ink.every(inside), badgeInside: badge ? inside(badge) : true, collides, overflow: line.scrollWidth > line.clientWidth + 1 };
+            return { id: card.dataset.id, words: words.textContent, wordsInside: ink.length > 0 && ink.every(inside), badgeInside: badge ? inside(badge) : true, collides, overflow: line.scrollWidth > line.clientWidth + 1, scrollWidth: line.scrollWidth, clientWidth: line.clientWidth };
           }));
           expect(footers.length).toBeGreaterThan(0);
           const readyWord = locale === "uk" ? /^Готово до мерджу/ : /^Ready to merge/;
@@ -45269,6 +45285,12 @@ describe("board columns: ready to merge", () => {
             if (numbers.length) expect(text).not.toMatch(/no PR|без PR/);
           }
           if (width >= 1400) {
+            /* At rest: a focused Ready card widens its column, and the board is judged once that has settled back. */
+            await page.mouse.move(0, 0);
+            /* A shelf the pointer rested on stays wide until the operator goes back to work in Assigned: focus a card there, as that does. */
+            await page.evaluate(() => { const card = document.querySelector<HTMLElement>('.column[data-status="assigned"] .card'); card?.focus(); (document.activeElement as HTMLElement | null)?.blur(); });
+            await page.waitForFunction(() => document.querySelector('.column[data-status="assigned"]')!.getBoundingClientRect().width >= 430);
+            await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
             const geometry = await page.evaluate(() => ({
               columns: [...document.querySelectorAll<HTMLElement>(".column")].map(node => { const box = node.getBoundingClientRect(); return { status: node.dataset.status, left: box.left, right: box.right }; }),
               clamped: [...document.querySelectorAll<HTMLElement>('.column[data-status="ready"] .card .title')].filter(node => node.scrollHeight > node.clientHeight + 1).map(node => node.textContent),
@@ -45276,9 +45298,30 @@ describe("board columns: ready to merge", () => {
             }));
             for (const column of geometry.columns) expect(column.left >= 0 && column.right <= geometry.innerWidth).toBe(true);
             expect(geometry.clamped).toEqual([]);
+            /* Whole words everywhere: no title or state line is clamped to an ellipsis, and no column header's text leaves its box. */
+            const cut = await page.evaluate(() => {
+              const clamps = [...document.querySelectorAll<HTMLElement>(".column .card .clamp, .column .card .card-state-words:not(.motion)")].filter(node => getComputedStyle(node).webkitLineClamp !== "none" && node.scrollHeight > node.clientHeight + 1).map(node => node.textContent);
+              const heads = [...document.querySelectorAll<HTMLElement>(".column .col-head")].flatMap(head => {
+                const box = head.getBoundingClientRect(); const out: (string | null)[] = [];
+                const walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+                for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+                  if (!text.textContent?.trim() || text.parentElement?.closest(".sr-only")) continue;
+                  const range = document.createRange(); range.selectNodeContents(text);
+                  if ([...range.getClientRects()].some(rect => rect.width > 1 && (rect.right > box.right || rect.left < box.left))) out.push(text.textContent);
+                }
+                for (const title of head.querySelectorAll<HTMLElement>("h2, .ct")) if (title.scrollWidth > title.clientWidth + 1) out.push(title.textContent);
+                return out;
+              });
+              return { clamps, heads };
+            });
+            expect(cut).toEqual({ clamps: [], heads: [] });
+            const badges = await page.locator('.column[data-status="done"] .card .pb-pr, .column[data-status="ready"] .card .pb-pr').evaluateAll(nodes => nodes.map(node => node.querySelector("svg.wl-glyph") !== null));
+            expect(badges.length).toBeGreaterThan(0); expect(badges).not.toContain(false);
           }
           for (const text of readyStates) expect(text).toMatch(readyWord);
           for (const footer of footers) expect({ ...footer }).toMatchObject({ wordsInside: true, badgeInside: true, collides: false, overflow: false });
+          /* An age never stands alone on a wrapped footer line: it travels with the word before it. */
+          for (const piece of await page.locator(".column .card .pb-ended .pb-nowrap").allTextContents()) expect(piece).toMatch(/^\S+ · /);
           for (const edge of ["start", "end"]) {
             await page.mouse.move(0, 0); await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
             expect(await page.locator(".kb .card:hover, .kb .card:focus-within").count()).toBe(0);
@@ -45305,7 +45348,7 @@ describe("board columns: ready to merge", () => {
             const card = page.locator(`[data-id="task:t-board-${cardId}"]`);
             await card.scrollIntoViewIfNeeded(); await card.locator(".title-trigger").click();
             const dialog = page.getByRole("dialog"); await dialog.waitFor();
-            const expectedState = ["mixed", "media-error", "album", "merge-refused"].includes(state) ? "ready" : state;
+            const expectedState = ["mixed", "media-error", "album", "merge-refused"].includes(state) ? "ready" : state === "blocked" ? "checks-red" : state;
             await page.locator(`[data-merge-state="${expectedState}"]`).waitFor();
             await page.locator('[data-merge-review-media="loading"]').waitFor({ state: "detached" });
             const geometry = await dialog.evaluate(element => {
@@ -45315,8 +45358,17 @@ describe("board columns: ready to merge", () => {
               return { fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, footerFits: footer.top >= box.top && footer.bottom <= box.bottom, stateFits: [...range.getClientRects()].every(rect => rect.top >= box.top && rect.bottom <= box.bottom), clientHeight: body.clientHeight, scrollHeight: body.scrollHeight };
             });
             expect(geometry.fits && geometry.footerFits && geometry.stateFits).toBe(true);
+            if (state === "mixed") {
+              /* The checks start on the first screen: the video is capped, so the heading needs no scrolling. The album state holds seven frames and scrolls by design. */
+              expect(await page.locator("#merge-review-checks").evaluate(node => { const heading = node.getBoundingClientRect(); const body = node.closest(".merge-review-body")!.getBoundingClientRect(); return heading.top >= body.top && heading.bottom <= body.bottom && heading.bottom <= innerHeight; })).toBe(true);
+            }
             const button = page.locator("[data-merge-review-button]");
-            if (["checks-red", "head-mismatch", "no-review", "draft"].includes(state)) expect(await button.isDisabled()).toBe(true);
+            if (["checks-red", "head-mismatch", "no-review", "draft", "blocked"].includes(state)) expect(await button.isDisabled()).toBe(true);
+            /* No state offers a merge beside a failed check, and the footer never prints a repository path. */
+            if (await page.locator('[data-pr-check="red"]').count()) expect(await button.isDisabled()).toBe(true);
+            expect(await dialog.innerText()).not.toMatch(/evidence\/|\.json/);
+            const own = ({ summary: ["queue receipt", "квитанці"], visual: ["progress bar", "смуга прогресу"], pending: ["upload", "завантаження"], blocked: ["album", "кадри"], draft: ["preset", "пресет"] } as Record<string, string[]>)[cardId]!;
+            expect((await page.locator("[data-merge-review-summary]").innerText()).toLocaleLowerCase()).toContain(own[locale === "en" ? 0 : 1]);
             if (state === "head-mismatch") {
               const shorts = (await page.locator("[data-merge-review-state-text]").textContent())!.match(/\b[0-9a-f]{7}\b/g) ?? [];
               expect(shorts).toHaveLength(2);
@@ -45326,6 +45378,9 @@ describe("board columns: ready to merge", () => {
               await button.click();
               const notice = page.locator("[data-merge-review-refusal]"); await notice.waitFor();
               expect(await notice.evaluate(node => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })).toBe(true);
+              expect(await page.locator("[data-merge-state]").getAttribute("data-merge-state")).toBe("refused");
+              expect(await page.locator("[data-merge-review-state-title]").innerText()).not.toMatch(readyWord);
+              expect(await page.locator(".merge-review-verdict").allTextContents()).not.toContain(locale === "en" ? "Passed" : "Пройдено");
             }
             const focusables = dialog.locator("a[href], button:not([disabled]), video[controls]");
             await focusables.last().focus(); await page.keyboard.press("Tab");
