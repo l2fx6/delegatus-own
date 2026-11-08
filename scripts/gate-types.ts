@@ -151,7 +151,10 @@ async function compile(command: string[], root: string, env: NodeJS.ProcessEnv, 
   const forward = async (stream: ReadableStream<Uint8Array>, sink: NodeJS.WriteStream) => {
     const decoder = new TextDecoder();
     let tail = "";
-    for await (const chunk of stream) {
+    const reader = stream.getReader();
+    for (;;) {
+      const { done, value: chunk } = await reader.read();
+      if (done) break;
       sink.write(chunk);
       const text = tail + decoder.decode(chunk, { stream: true });
       if (/error TS\d+/.test(text)) diagnostics = true;
