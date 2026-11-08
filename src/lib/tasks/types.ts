@@ -210,6 +210,11 @@ export interface BoardTask {
   note?: TaskNote;
   /** Local; never crosses. */
   summary?: TaskSummary;
+  /** Short install-unique name, `<PREFIX>-<n>` like `DLG-12`, assigned by the
+      store in creation order and never changed or reused
+      (docs/design/task-keys.md). Local; never crosses. Absent on rows written
+      before keys existed until the next write numbers them. */
+  key?: string;
   id: string; // crypto.randomUUID(), server-side
   project: string; // FileEntry.project — the board the card lives on
   status: TaskStatus;

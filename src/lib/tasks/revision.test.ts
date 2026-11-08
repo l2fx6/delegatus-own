@@ -70,9 +70,12 @@ test("all four writers advance generations; ABA, identical writes and recreation
 
 test("legacy rows import unchanged with stable tokens; first update persists a generation and retains extension fields", () => {
   const f = file();
-  const legacy = { ...row(), extension: { retained: [1, 2] } };
-  const untouched = { ...row("untouched"), extension: "keep" };
-  const raw = { tasks: [legacy, untouched], recentCreates: [{ clientRequestId: "old", taskId: "task-a" }] };
+  /* Rows already numbered (docs/design/task-keys.md), so the first update
+     rewrites only the row it changes. */
+  const legacy = { ...row(), key: "FXT-1", extension: { retained: [1, 2] } };
+  const untouched = { ...row("untouched"), key: "FXT-2", extension: "keep" };
+  const marker = { name: "taskKey:fixture-project", appliedAt: JSON.stringify({ prefix: "FXT", last: 2 }) };
+  const raw = { tasks: [legacy, untouched], recentCreates: [{ clientRequestId: "old", taskId: "task-a" }], migrations: { [marker.name]: marker.appliedAt } };
   fs.writeFileSync(f, JSON.stringify(raw));
   const token = taskRevision(loadTasks(f)[0]!);
   expect(token.startsWith("task-legacy:")).toBe(true);
@@ -84,7 +87,7 @@ test("legacy rows import unchanged with stable tokens; first update persists a g
   const persisted = storedRows(f);
   expect(persisted[0]!.extension).toEqual(legacy.extension);
   expect(persisted[1]).toEqual(untouched);
-  expect(persisted.slice(2)).toEqual(raw.recentCreates);
+  expect(persisted.slice(2)).toEqual([...raw.recentCreates, marker]);
 });
 
 test("null, malformed revisions, duplicate ids and invalid rows never authorize a write", () => {

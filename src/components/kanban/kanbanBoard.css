@@ -503,6 +503,12 @@
   font-size: var(--text-body); line-height: 18px;
 }
 .kb .card .task-icon::before { content: "\200b"; width: 0; overflow: hidden; }
+/* The task key (docs/design/task-keys.md §5) reads as a quiet label on the
+   title's first baseline, whole at every width; the title keeps the rest. */
+.kb .card .task-key {
+  flex: none; align-self: baseline; white-space: nowrap; font-size: var(--text-label); line-height: 18px;
+  font-weight: 500; font-variant-numeric: tabular-nums; color: var(--color-secondary); user-select: all;
+}
 .kb .card button.task-icon:hover { background: var(--dc-hover, var(--surface-well)); }
 .kb .card button.task-icon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 /* The picker sizes itself to its grid (`taskIcon.css`). */

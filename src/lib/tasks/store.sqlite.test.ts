@@ -56,6 +56,14 @@ function task(id: string, overrides: Partial<BoardTask> = {}): BoardTask {
   };
 }
 
+/** Rows as a release with task keys leaves them (docs/design/task-keys.md):
+    numbered, with the project's marker, so a write rewrites only the rows it
+    changed. Keyless rows are numbered once by their first write. */
+function keyed<T extends { tasks: BoardTask[]; migrations?: Record<string, string> }>(body: T): T {
+  const tasks = body.tasks.map((row, index) => ({ ...row, key: `PRJ-${index + 1}` }));
+  return { ...body, tasks, migrations: { ...body.migrations, "taskKey:proj": JSON.stringify({ prefix: "PRJ", last: tasks.length }) } };
+}
+
 function writeLegacy(file: string, body: unknown): string {
   const text = JSON.stringify(body, null, 2) + "\n";
   fs.writeFileSync(file, text);
@@ -64,10 +72,10 @@ function writeLegacy(file: string, body: unknown): string {
 
 test("a warmed no-write task callback skips task fingerprints and preserves nested edits and receipts", () => {
   const { file } = sandbox();
-  writeLegacy(file, { tasks: Array.from({ length: 300 }, (_, i) => task(`retained-${i}`, {
+  writeLegacy(file, keyed({ tasks: Array.from({ length: 300 }, (_, i) => task(`retained-${i}`, {
     details: "retained detail ".repeat(300),
     assignments: [{ path: `/sessions/retained-${i}.jsonl`, panePid: null, state: "delivered", error: null, at: "2026-09-01T00:00:00.000Z" }],
-  })), recentCreates: [{ clientRequestId: "kept-receipt", taskId: "retained-0" }], migrations: { kept: "2026-09-01T00:00:00.000Z" } });
+  })), recentCreates: [{ clientRequestId: "kept-receipt", taskId: "retained-0" }], migrations: { kept: "2026-09-01T00:00:00.000Z" } }));
   mutateTasks(() => ({ tasks: undefined, result: null }), file);
   const before = loadTasksFile(file);
   const stringify = JSON.stringify;
@@ -105,7 +113,7 @@ test("a warmed no-write task callback skips task fingerprints and preserves nest
 
 test("lazy task drafts preserve original revisions through sorting, replacement, deletion and insertion", () => {
   const { file } = sandbox();
-  writeLegacy(file, { tasks: [task("a"), task("b"), task("c")] });
+  writeLegacy(file, keyed({ tasks: [task("a"), task("b"), task("c")] }));
   const before = loadTasks(file);
   mutateTasks(tasks => {
     tasks.reverse();
@@ -323,8 +331,9 @@ describe("first-boot import of tasks.json", () => {
 describe("writes after the import", () => {
   test("only the changed task row is rewritten; untouched rows stay exactly as stored", () => {
     const { file, db } = sandbox();
-    const legacyB = { ...task("b"), legacyOnly: 1 };
-    writeLegacy(file, { tasks: [task("a"), legacyB] });
+    const body = keyed({ tasks: [task("a"), { ...task("b"), legacyOnly: 1 } as BoardTask] });
+    const legacyB = body.tasks[1]!;
+    writeLegacy(file, body);
     loadTasks(file);
     const revision = readStateCollectionRevision(db, "tasks")!;
 
@@ -535,7 +544,7 @@ describe("(f) rollback mirror and roll-forward", () => {
 
   test("edits a rollback release made to the mirror merge back by revision with an incident", () => {
     const { file } = sandbox();
-    writeLegacy(file, { tasks: [task("a"), task("b"), task("c")] });
+    writeLegacy(file, keyed({ tasks: [task("a"), task("b"), task("c")] }));
     loadTasks(file);
     // After the fence, the new release changed "c" later than the rollback release did.
     checkpointTaskRollbackMirrorForDemotion(file);
@@ -567,7 +576,7 @@ describe("(f) rollback mirror and roll-forward", () => {
 
   test("a presentation-only SQLite edit survives roll-forward while the rollback release edits another row", () => {
     const { file } = sandbox();
-    writeLegacy(file, { tasks: [task("a"), task("b")] });
+    writeLegacy(file, keyed({ tasks: [task("a"), task("b")] }));
     loadTasks(file);
     checkpointTaskRollbackMirrorForDemotion(file);
     const mirror = JSON.parse(fs.readFileSync(file, "utf8")) as { tasks: BoardTask[] };
@@ -594,7 +603,7 @@ describe("(f) rollback mirror and roll-forward", () => {
 
   test("a task the rollback release deleted stays deleted, and one SQLite changed since the mirror stays", () => {
     const { file } = sandbox();
-    writeLegacy(file, { tasks: [task("a"), task("b"), task("c")] });
+    writeLegacy(file, keyed({ tasks: [task("a"), task("b"), task("c")] }));
     loadTasks(file);
     checkpointTaskRollbackMirrorForDemotion(file);
     const mirror = JSON.parse(fs.readFileSync(file, "utf8")) as { tasks: BoardTask[] };

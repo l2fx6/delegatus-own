@@ -45116,3 +45116,108 @@ describe("desktop pipeline creation and guarded editing", () => {
     } finally { await browser.close(); server.stop(); }
   }), 720_000);
 });
+
+/*
+ * Task keys on board cards (docs/design/task-keys.md §5): the store's
+ * `PREFIX-n` leads the title in the card head, on the closed and the opened
+ * card, whole at every desktop width beside a title that wraps and clamps.
+ * Desktop only (the operator scoped phones out): 1440, 1232 and 1024 wide, en
+ * and uk, light and dark. Frames go to `$LLV_EVIDENCE_DIR/task-keys` (else
+ * `.artifacts/task-keys`); the readings to `evidence/task-keys/cards.json`.
+ */
+describe("task keys on cards", () => {
+  browserTest("the key is whole, readable and clear of the icon, title and tools on every card that has one", () => withAppConnectBrowserTemp(async () => {
+    const out = path.resolve(process.env.LLV_EVIDENCE_DIR ? path.join(process.env.LLV_EVIDENCE_DIR, "task-keys") : ".artifacts/task-keys");
+    fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch(LAUNCH);
+    const frames: Record<string, unknown>[] = [];
+    try {
+      for (const width of [1440, 1232, 1024]) for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=task-keys#p=atlas`, { width, height: 900 }, theme, lang, "reduce");
+        const tag = `${width}-${lang}-${theme}`;
+        try {
+          await page.locator('[data-kanban-board] .card[data-id="task:t-export"] [data-task-key]').waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const measure = () => page.evaluate(() => {
+            const canvas = document.createElement("canvas"); canvas.width = canvas.height = 1;
+            const ink = canvas.getContext("2d", { willReadFrequently: true })!;
+            const rgb = (color: string) => { ink.clearRect(0, 0, 1, 1); ink.fillStyle = "#000"; ink.fillStyle = color; ink.fillRect(0, 0, 1, 1); const [r, g, b, a] = ink.getImageData(0, 0, 1, 1).data; return { r: r!, g: g!, b: b!, a: a! / 255 }; };
+            const background = (element: Element | null) => {
+              for (let node = element; node; node = node.parentElement) {
+                const color = rgb(getComputedStyle(node).backgroundColor);
+                if (color.a > 0.99) return color;
+              }
+              return rgb(getComputedStyle(document.body).backgroundColor);
+            };
+            const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => [r, g, b].map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; })
+              .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+            const textRect = (element: Element) => { const range = document.createRange(); range.selectNodeContents(element); return [...range.getClientRects()].filter(r => r.width > 0); };
+            const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            const cards = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .card")].filter(card => card.getBoundingClientRect().width > 0);
+            return cards.map(card => {
+              const key = card.querySelector<HTMLElement>(":scope > .head > [data-task-key]");
+              if (!key) return { id: card.dataset.id ?? "", key: null };
+              const rects = textRect(key);
+              const box = key.getBoundingClientRect();
+              const others = [card.querySelector(":scope > .head > .task-icon"), card.querySelector(":scope > .head > .title"), card.querySelector(":scope > .head > .tools")]
+                .filter((node): node is Element => !!node).flatMap(node => node.matches(".title") ? textRect(node) : [node.getBoundingClientRect()]);
+              const fg = rgb(getComputedStyle(key).color), bg = background(key);
+              const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
+              return {
+                id: card.dataset.id ?? "", key: key.textContent,
+                lines: rects.length, whole: key.scrollWidth <= key.clientWidth + 0.5 && rects.every(r => r.right <= box.right + 0.5 && r.left >= box.left - 0.5),
+                inside: box.left >= card.getBoundingClientRect().left && box.right <= card.getBoundingClientRect().right,
+                clear: others.every(other => !overlaps(box, other as DOMRect)),
+                contrast: Math.round(((hi! + 0.05) / (lo! + 0.05)) * 100) / 100,
+                label: card.getAttribute("aria-label")?.startsWith(`${key.textContent} `) ?? false,
+              };
+            });
+          });
+          const check = (state: string, rows: Awaited<ReturnType<typeof measure>>) => {
+            const keyed = rows.filter(row => row.key);
+            expect(keyed.length, state).toBeGreaterThan(3);
+            for (const row of keyed) {
+              const reading = row as { id: string; key: string; lines: number; whole: boolean; inside: boolean; clear: boolean; contrast: number; label: boolean };
+              expect(reading.id.startsWith("task:"), `${state} ${reading.id}`).toBe(true);
+              expect(reading.lines, `${state} ${reading.id}`).toBe(1);
+              expect(reading.whole && reading.inside && reading.clear && reading.label, `${state} ${JSON.stringify(reading)}`).toBe(true);
+              expect(reading.contrast, `${state} ${reading.id}`).toBeGreaterThanOrEqual(4.5);
+            }
+            // A card that holds no task carries no key.
+            for (const row of rows) if (!row.id.startsWith("task:")) expect(row.key, `${state} ${row.id}`).toBeNull();
+            frames.push({ state, cards: rows });
+          };
+          const shot = async (state: string) => {
+            await page.evaluate(() => { for (const animation of document.getAnimations()) animation.finish(); });
+            const file = `${tag}-${state}.png`;
+            const png = await page.screenshot({ path: path.join(out, file) });
+            return { file, sha256: createHash("sha256").update(png).digest("hex") };
+          };
+          check(`${tag}-board`, await measure());
+          // The long title clamps while its key stays whole; the pending title keeps its key too.
+          const long = page.locator('[data-kanban-board] .card[data-id="task:t-longtitle"]');
+          if (await long.count()) expect(await long.locator("[data-task-key]").textContent()).toBe("ATL-1042");
+          const board = await shot("board");
+          // Fold one card and read the head again: the closed card keeps the same key.
+          const card = page.locator('[data-kanban-board] .card[data-id="task:t-export"]');
+          await card.locator(".icon-btn.fold").click();
+          await page.waitForFunction(() => document.querySelector('[data-kanban-board] .card[data-id="task:t-export"]')?.getAttribute("data-collapsed") === "1");
+          check(`${tag}-folded`, await measure());
+          await card.scrollIntoViewIfNeeded();
+          const folded = await shot("folded");
+          frames.push({ state: tag, frames: [board, folded] });
+          expect(pageErrors).toEqual([]);
+        } catch (error) {
+          await page.screenshot({ path: path.join(out, `${tag}-failed.png`) }).catch(() => {});
+          throw error;
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/task-keys", { recursive: true });
+      const sources = ["src/components/kanban/KanbanCard.tsx", "src/components/kanban/kanbanBoard.css", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx"];
+      fs.writeFileSync("evidence/task-keys/cards.json", JSON.stringify({ revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
+        command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'task keys on cards'",
+        sources: Object.fromEntries(sources.map(file => [file, createHash("sha256").update(fs.readFileSync(file)).digest("hex")])), frames }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }), 600_000);
+});

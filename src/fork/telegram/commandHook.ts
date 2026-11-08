@@ -13,7 +13,12 @@ import { externalRelayFile, type PairedRelay, type RelayStore, type RelayTargetS
 import { agentLivenessSnapshot, livenessRecordIsLive, productionLivenessSources } from "@/lib/lifecycle/liveness";
 import { viewerControlOrigin, viewerControlToken } from "@/lib/mcp/controlEndpoint";
 import { operatorLocale } from "@/lib/operator/settings";
-import { activeOrchestratorSeats } from "@/lib/orchestrator/seats";
+import { deputyConversationRefsIn, readDeputyFileOrNull } from "@/lib/orchestrator/deputies";
+import { activeOrchestratorSeats, allSeatConversations, seatTaskLookup } from "@/lib/orchestrator/seats";
+import { translate } from "@/lib/i18n/core";
+import { seatOnlyTask, type SeatRefs } from "@/lib/tasks/groupHide";
+import type { BoardTask } from "@/lib/tasks/types";
+import type { Pipeline } from "@/lib/pipelines/types";
 import { loadPipelinesForListAsync } from "@/lib/pipelines/store";
 import { canonicalProject, projectAliasSnapshot } from "@/lib/projects/aliases";
 import { effectiveReportTelegram, projectReportDestinations } from "@/lib/projects/settings";
@@ -27,7 +32,8 @@ import { workspaceDefaultsForProject } from "@/lib/team/workspaceDefaultsRead";
 import { reportReplyOperatorId, workspaceDirectiveChatAllowed } from "@/lib/telegram/bot/reportReplies";
 import { telegramBotService, type TelegramBotService } from "@/lib/telegram/bot/service";
 import type { TelegramBotStore, TgUpdate } from "@/lib/telegram/bot/store";
-import { answerCommand, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
+import { answerCommand, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandBoardTask, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
+import { BOARD_MESSAGE_LIMIT } from "./boardMessage";
 import { prepareDestination, projectName } from "./index";
 import { captureReportBoard, sendMediaReport } from "./mediaReport";
 
@@ -37,6 +43,8 @@ export interface CommandRuntime {
   createTask(destination: CommandDestination, draft: TaskDraft, key: string, authorized: () => boolean): Promise<string>;
   deny(): PublicDenyList;
   locale(): CommandPorts["locale"];
+  /** `bot` is the bot that posted the text answer; null lets the configured
+      report bot stand in (the relay path, which posts no text itself). */
   screenshot(destination: CommandDestination, titles: readonly string[], key: string, messageId: number, authorized: () => boolean,
     service: Pick<TelegramBotService, "sendMedia">, bot: string | null): Promise<boolean>;
   react(destination: CommandDestination, messageId: number, authorized: () => boolean, service: Pick<TelegramBotService, "react">): Promise<boolean>;
@@ -80,10 +88,50 @@ export function commandDenyList(): PublicDenyList {
     local: [os.userInfo().username, os.hostname().split(".")[0]!, os.homedir().split(/[\\/]/).at(-1)!] };
 }
 
+const WAITING_LANE_STATES = new Set(["needs_decision", "needs_review"]);
+
+/** Every seat conversation the board hides rows for (current, pending, revoked,
+    superseded) with the deputies' beside them; null when the seat record is unreadable. */
+function boardSeatRefs(): SeatRefs | null {
+  const all = allSeatConversations();
+  if (!all) return null;
+  const deputies = readDeputyFileOrNull();
+  const refs = deputies ? deputyConversationRefsIn(deputies.deputies, deputies.retired) : null;
+  return refs && (refs.conversationIds.length || refs.paths.length) ? { ...all, deputies: refs } : all;
+}
+
+/** A launch placeholder still titled by its mandate, which no row may carry. */
+const MANDATE_PLACEHOLDER = /^orchestrator\s*·/i;
+
+/** The board rows a command shows (docs/design/task-keys.md §6): every task of
+    the project except the seat's own and the tasks only a seat conversation
+    holds, which the board draws no card for, with its key, progress, priority
+    and whether it waits on the operator. A row still titled by its mandate
+    (a seat task that keeps real work, or any task when the seat record is
+    unreadable) shows as "Orchestrator", never as its mandate text. */
+export function commandBoardTasks(tasks: readonly BoardTask[], lanes: readonly Pick<Pipeline, "state" | "taskIds">[],
+  project: string, seats: readonly { project: string; conversationId: string | null; path: string | null }[],
+  refs: SeatRefs | null = null): CommandBoardTask[] {
+  const lookup = seatTaskLookup(tasks, project);
+  const seatTasks = new Set(seats.filter(seat => canonicalProject(seat.project) === project)
+    .flatMap(seat => { const task = lookup(seat); return task ? [task.taskId] : []; }));
+  const waitingIds = new Set(lanes.filter(lane => WAITING_LANE_STATES.has(lane.state)).flatMap(lane => lane.taskIds ?? []));
+  return tasks.filter(task => !seatTasks.has(task.id) && !seatOnlyTask(task, refs, lanes.map(lane => ({ taskIds: lane.taskIds ?? [] })))).map(task => ({
+    id: task.id,
+    text: task.origin?.refinement === "pending" && MANDATE_PLACEHOLDER.test(task.text.trimStart()) ? "Orchestrator" : task.text,
+    status: task.status,
+    ...(task.key ? { key: task.key } : {}),
+    ...(task.progress ? { progress: task.progress.value } : {}),
+    ...(task.priority ? { priority: task.priority } : {}),
+    ...(task.hold?.kind === "operator" || waitingIds.has(task.id) ? { waiting: true } : {}),
+  }));
+}
+
 export async function commandBoard(project: string): Promise<CommandBoard> {
   const key = canonicalProject(project);
-  const tasks = (await loadTasksForListAsync()).filter(t => canonicalProject(t.project) === key);
+  const all = (await loadTasksForListAsync()).filter(t => canonicalProject(t.project) === key);
   const lanes = (await loadPipelinesForListAsync()).filter(p => canonicalProject(p.project) === key);
+  const tasks = commandBoardTasks(all, lanes, key, activeOrchestratorSeats(), boardSeatRefs());
   // Read the existing bounded liveness catalog. Degraded coverage is unknown, never a false zero.
   let agents: number | null = null;
   try {
@@ -146,6 +194,8 @@ export const productionCommandRuntime: CommandRuntime = {
         if (!authorized()) throw new Error("Telegram command authority changed");
       }),
     });
+    // The reason or code only; a skip names why no photo followed the text.
+    if (sent.state !== "sent") console.error(`[telegram] ${translate(operatorLocale() ?? "en", "fork.telegram.commandMediaMissing")} (${sent.state === "failed" ? sent.code : sent.reason})`);
     return sent.state === "sent";
   },
 };
@@ -182,14 +232,19 @@ export async function interceptBotUpdates(context: BotCommandContext, runtime = 
       if (!authorized() || !destination) continue;
       const key = `telegram-command:${createHash("sha256").update(`${context.botId}:${message.chat.id}:${message.message_id}`).digest("hex")}`;
       await answerCommand(command, destination, { locale: runtime.locale(), authorized, board: runtime.board, deny: runtime.deny,
-        replyText: repliedText(message),
+        replyText: repliedText(message), html: true, limit: BOARD_MESSAGE_LIMIT,
         createTask: draft => runtime.createTask(destination!, draft, taskMessageKey(String(message.chat.id), message.message_id), authorized),
-        screenshot: (d, titles) => runtime.screenshot(d, titles, key, message.message_id, authorized, service, bot),
+        // The photo goes through the bot that posted the text, the rule report
+        // media follows; a reply that names no bot gets no photo.
+        screenshot: async (d, titles, sentBy) => !!sentBy && runtime.screenshot(d, titles, key, message.message_id, authorized, service, sentBy),
         acknowledge: () => runtime.react(destination!, message.message_id, authorized, service),
-        reply: text => service.send({ conversationId: null, clientRequestId: key, chat: destination!.chat,
-          topicId: destination!.topicId, replyToMessageId: message.message_id, text, format: "plain", silent: true }, () => {
-          if (!authorized()) throw new Error("Telegram command authority changed");
-        }),
+        reply: async (text, format) => {
+          const sent = await service.send({ conversationId: null, clientRequestId: key, chat: destination!.chat,
+            topicId: destination!.topicId, replyToMessageId: message.message_id, text, format, silent: true }, () => {
+            if (!authorized()) throw new Error("Telegram command authority changed");
+          });
+          return { sentBy: sent?.sentBy?.username ?? null };
+        },
       });
     } catch { /* Intake remains consumed if a read or send fails. */ }
   }
@@ -226,12 +281,16 @@ export async function answerRelayCommand(relay: PairedRelay, target: RelayTarget
     if (!destination || !authorized()) return ignored;
     await answerCommand(command, destination, { locale: runtime.locale(), authorized, board: runtime.board, deny: runtime.deny,
       replyText: trigger?.reply_to ? request.input.conversation.find(m => m.id === trigger.reply_to)?.text : undefined,
+      html: false, limit: Math.min(BOARD_MESSAGE_LIMIT, request.answer.max_chars),
       createTask: draft => runtime.createTask(destination!, draft, taskMessageKey(String(delivery.data.chat_id), delivery.data.reply_to_message_id), authorized),
       screenshot: (d, titles) => runtime.screenshot(d, titles, `relay-command:${relay.id}:${request.request_id}`, delivery.data.reply_to_message_id,
         authorized, telegramBotService(), null),
       acknowledge: () => runtime.react(destination!, delivery.data.reply_to_message_id, authorized, telegramBotService()),
-      reply: async text => { answer = { action: "reply", text: [...text].slice(0, Math.min(2400, request.answer.max_chars)).join(""), reply_to: owner.messageId }; },
+      reply: async text => { answer = { action: "reply", text: [...text].slice(0, Math.min(BOARD_MESSAGE_LIMIT, request.answer.max_chars)).join(""), reply_to: owner.messageId }; },
     });
   } catch { /* Never hand a recognized command to an owner agent on failure. */ }
-  return answer;
+  // The relay delivers the answer only when it is returned: authority that
+  // changed during the board capture withholds it.
+  if (answer.action !== "reply") return answer;
+  try { return authorized() ? answer : ignored; } catch { return ignored; }
 }
