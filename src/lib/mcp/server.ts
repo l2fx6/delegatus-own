@@ -6,7 +6,7 @@ import { declaredIndexes } from "@/lib/state/declaredIndexes";
 import { assertStateStartupMutation, mayRunStateStartupMutation } from "@/lib/stateOwnership";
 import { blockingWaitRole } from "@/lib/blockingWaits";
 import { shortIdsInAnswer, shortenHashesInText } from "@/lib/shortIds";
-import { normalizeShortIdArgs } from "./shortIdArgs";
+import { normalizeShortIdArgs, normalizeTaskKeyArgs } from "./shortIdArgs";
 import { withMcpPageCursors, bindMcpPageCursorResult, mcpPageCursorCaller, MCP_PAGE_CURSOR_TOOLS, MCP_PAGE_CURSOR_DESCRIPTION, MCP_PAGE_CURSOR_RAW_RELAY_RESULTS } from "./pageCursors";
 import { relayAnswerSchema } from "@/lib/externalRelay/protocol";
 import { relayServiceToolsSchema } from "@/lib/externalRelay/ownerServiceTools";
@@ -2844,7 +2844,11 @@ export function createMcpToolService(
       };
       // Activity resolves project scope after recovering verified host identities;
       // the generic directory can still be missing a newly launched project.
-      try { if (typedTool !== "agent_activity") effectiveArgs = await measure("caller", () => normalizeShortIdArgs(effectiveArgs, context)); }
+      try {
+        if (typedTool !== "agent_activity") effectiveArgs = await measure("caller", () => normalizeShortIdArgs(effectiveArgs, context));
+        /* Task keys (docs/design/task-keys.md §5) resolve to ids before any tool reads them. */
+        effectiveArgs = await measure("caller", () => normalizeTaskKeyArgs(typedTool, effectiveArgs));
+      }
       catch (error) {
         const rawDetails = error !== null && typeof error === "object" && "details" in error ? error.details : undefined;
         const details = isRecord(rawDetails) ? rawDetails : {};

@@ -47,24 +47,36 @@ request id or topic mapping. Replayed updates and concurrent deliveries use
 that same task, including after a process restart or create-receipt eviction.
 Failure to send a confirmation never rolls back or duplicates the task.
 
-Replies use the operator's `en`/`uk` preference, plain text, at most twelve task
-titles and 2400 UTF-16 units. Titles pass the existing public-report privacy
-detectors and known account, team, chat-author and local-name lists before
-truncation. No task ids, details, account data or paths are included.
+Replies use the operator's `en`/`uk` preference. `/tasks` and `/board` answer
+with one message of open tasks grouped under Inbox, In Progress and Waiting
+(blocked, held for the operator, or in a lane that needs a decision or review),
+each line `KEY Title` with the task key (`docs/design/task-keys.md`), and
+`(NN%)` on In Progress lines that record progress. The seat's own task is left
+out. The Bot API answer is HTML with the key in `<code>`; the relay answer is
+the same layout as plain text. A section shows at most fifteen lines and fewer
+until the message fits 3800 visible characters (or the relay's answer limit),
+ending with `+N more`. Titles pass the existing public-report privacy detectors
+and known account, team, chat-author and local-name lists first, then stop at a
+literal `\n` and clip to 80 characters. No task ids, details, account data or
+paths are included. Other replies are plain text of at most 2400 UTF-16 units.
 `/status` counts running/provisioning lanes, lanes waiting for a decision or
 review, and live agents from the bounded liveness catalog. Incomplete agent
 coverage is shown as unavailable.
 
-`/board` reuses the step-1 capture and media sender. Command captures crop to
-the board and expose only privacy-checked task labels; other text and media
+`/board` sends the text first, then reuses the step-1 capture and media sender
+for a photo replying to the command. Command captures crop to the board and
+expose only privacy-checked task labels and task keys; other text and media
 are hidden. Missing Chrome, absent media artifacts, send refusals and capture
-failures fall back to the compact task list. The existing bot allowlist,
+failures send no photo and log their reason code. The photo goes through the
+bot that posted the text (`sentBy` of the reply), the rule report media
+follows; a reply that names no bot gets no photo. The existing bot allowlist,
 file checks and durable send receipts still apply. Text and photo keys are
 stable per incoming message; an uncertain send is never retried with a new key.
 
-Set `LLV_TELEGRAM_REPORT_BOT` in the private MCP runtime environment to the
-expected bot username. Media attachments require a matching text receipt;
-missing configuration or a mismatching bot leaves the report text-only.
+Set `LLV_TELEGRAM_REPORT_BOT` to the posting bot's username in the private
+MCP runtime environment (report photos) and in the server's launch environment
+(`/board` photos). Media attachments require a matching text receipt; missing
+configuration or a mismatching bot leaves the answer text-only.
 
 `build:mcp` packages the optional hook and the existing board capture case in
 `dist/telegram`. The capture requires a locally available Chromium or Chrome.
