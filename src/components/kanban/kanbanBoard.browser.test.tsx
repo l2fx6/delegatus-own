@@ -45288,6 +45288,7 @@ describe("board columns: ready to merge", () => {
             expect(await focusables.first().evaluate(node => node === document.activeElement)).toBe(true);
             if (state === "mixed") {
               await page.locator("[data-merge-review-pair] img").first().waitFor();
+              await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>("[data-merge-review-pair] img")].every(img => img.complete && img.naturalWidth > 0));
               await page.waitForFunction(() => { const v = document.querySelector<HTMLVideoElement>("[data-merge-review-video]"); return v && v.duration > 0 && Number.isFinite(v.duration); });
               await page.locator("[data-merge-review-video]").evaluate(node => (node as HTMLVideoElement).play());
               await page.waitForFunction(() => { const v = document.querySelector<HTMLVideoElement>("[data-merge-review-video]"); return v && v.readyState >= 2 && v.currentTime > .1; });
@@ -45302,6 +45303,8 @@ describe("board columns: ready to merge", () => {
               await page.locator("[data-merge-review-more]").click();
               const album = page.locator("[data-task-album]"); await album.waitFor();
               await album.locator("video").waitFor();
+              await album.locator("img").first().waitFor();
+              await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>("[data-task-album] img")].every(img => img.complete && img.naturalWidth > 0));
               expect(await album.locator("video").getAttribute("controls")).not.toBeNull();
               await page.screenshot({ path: path.join(out, `${tag}-album-player.png`) });
               await page.keyboard.press("Escape"); await album.waitFor({ state: "detached" });
