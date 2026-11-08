@@ -91,11 +91,19 @@ describe("waitHint", () => {
     expect(hint(en, card({ motion: motion("done") }), "ready", { pipelineId: "l1", pr: { number: 3, url: "u", state: "open" }, others: [] })).toBeNull();
   });
 
-  test("a long note is clipped to one short line", () => {
-    const note = "x".repeat(200);
+  test("a long note without a clause break is clipped to a short line", () => {
+    const note = "word ".repeat(60).trim();
     const value = card({ task: { id: "t1", status: "blocked", hold: hold("external", note) } as BoardTask, motion: motion("waiting", hold("external", note)) });
     const line = hint(en, value)!;
-    expect(line.length).toBe(WAIT_HINT_MAX);
+    expect(line.length).toBeLessThanOrEqual(WAIT_HINT_MAX);
     expect(line.endsWith("…")).toBe(true);
+  });
+
+  test("a long reason is cut at a whole clause and keeps the clause that names it", () => {
+    const value = card({ task: { id: "t1", status: "blocked", hold: hold("external", "PR #2403 merge stopped: check privacy-publication failed on the shared runner for the third time") } as BoardTask, motion: motion("waiting", hold("external", "PR #2403 merge stopped: check privacy-publication failed on the shared runner for the third time")) });
+    const line = hint(en, value)!;
+    expect(line.length).toBeLessThanOrEqual(WAIT_HINT_MAX);
+    expect(line.endsWith("…")).toBe(false);
+    expect(line).toContain("PR #2403 merge stopped");
   });
 });

@@ -9,9 +9,9 @@
 .kb .card[data-waiting] { --color-muted: var(--color-secondary); }
 .kb .card[data-ready] { cursor: pointer; }
 
-/* The hint: one line, inside the window. */
+/* The hint: short words that wrap inside the card's own column, never cut by an ellipsis. */
 .board-wait-hint {
-  max-width: min(520px, calc(100vw - 16px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  width: max-content; max-width: min(520px, calc(100vw - 16px)); white-space: normal; overflow-wrap: anywhere;
   border-radius: 8px; border: 1px solid var(--border-default); background: var(--surface-card);
   padding: 3px 8px; font-size: var(--text-label); line-height: 16px; color: var(--color-primary); box-shadow: var(--shadow-1);
 }

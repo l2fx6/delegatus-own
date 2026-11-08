@@ -3965,6 +3965,23 @@ if (BOARD_COLUMNS_SCENE) {
   tasks.find(entry => entry.id === "t-calm-form")!.status = "inbox";
   const formLane = pipelines.find(lane => lane.id === "p-calm-form")!;
   formLane.state = "completed"; formLane.cursor = null; formLane.closedAt = iso(10 * MIN);
+  // A merged lane whose task still waits on a design decision: the stored status stays Inbox or Assigned, and the board derives the rest.
+  for (const [key, stored, hue] of [["inbox", "inbox", 150], ["assigned", "assigned", 280]] as const) {
+    const title = L({ inbox: "Retry banner copy: pick the wording", assigned: "Export dialog: pick the layout" }[key], { inbox: "Текст банера повтору: обрати формулювання", assigned: "Діалог експорту: обрати макет" }[key]);
+    const lane = structuredClone(pipelines.find(entry => entry.id === "p-calm-done")!);
+    lane.id = `p-board-merged-${key}`; lane.taskIds = [`t-board-merged-${key}`]; lane.task = title; lane.branch = `pipeline/${lane.id}`;
+    lane.merge = { ...lane.merge!, prNumber: 2410 + (key === "inbox" ? 0 : 1) };
+    for (const run of lane.runs) for (const row of run.attempts) { row.agentPath = null; row.conversationId = null; }
+    pipelines.push(lane);
+    tasks.push(task(`t-board-merged-${key}`, stored, title, "", 45 * MIN, [], {}));
+    const media = (number: number): PrototypeMediaView => ({ id: `m-merged-${key}-${number}`, mime: "image/png", bytes: 48_000, available: true, url: mockRender(960, 600, hue + number * 40, `${key} · ${number}`) });
+    protoRounds[`t-board-merged-${key}`] = [{
+      id: `r-board-merged-${key}`, taskId: `t-board-merged-${key}`, project: PROJECT, title, createdAt: iso(15 * MIN), source: { conversationId: null }, variants: [1, 2].map(number => ({
+        number, name: L(`Option ${number}`, `Варіант ${number}`), description: "", videos: [], frames: [{ image: media(number), caption: L("board, desktop", "дошка, десктоп"), width: 1440, lang: "en" as const }],
+      })),
+    }];
+  }
+  protoPublish();
 }
 
 /* The links go through the board's own resolver, over an invented forge
@@ -3976,6 +3993,7 @@ function fixtureWorkLinks(): FilesWorkLinks {
   });
   const prs = [
     ...(BOARD_COLUMNS_SCENE ? ["summary", "visual", "pending", "blocked", "draft"].map((key, index) => pr(2400 + index, `pipeline/p-board-${key}`, key === "draft" ? "draft" : "open", [], 60)) : []),
+    ...(BOARD_COLUMNS_SCENE ? ["inbox", "assigned"].map((key, index) => pr(2410 + index, `pipeline/p-board-merged-${key}`, "merged", [], 60)) : []),
     pr(2201, "pipeline/p-many-pills", "open", [2059, 2060]),
     pr(2188, "fix/shared-pill-head", "merged"),
     pr(2170, "pipeline/p-many-collapse", "closed"),
@@ -4254,7 +4272,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
   if (BOARD_COLUMNS_SCENE && /^\/api\/pipelines\/p-board-[^/]+$/.test(url.pathname) && method === "GET") return json({ pipeline: pipelines.find(lane => lane.id === url.pathname.split("/").at(-1)) });
-  if (BOARD_COLUMNS_SCENE && (/^\/api\/pipelines\/p-board-/.test(url.pathname) || /^\/api\/tasks\/t-board-/.test(url.pathname))) return serverFetch(url.pathname + url.search, init);
+  if (BOARD_COLUMNS_SCENE && (/^\/api\/pipelines\/p-board-/.test(url.pathname) || /^\/api\/tasks\/t-board-(?!merged-)/.test(url.pathname))) return serverFetch(url.pathname + url.search, init);
 
   /* The lane review case answers these from the driver's own server, through
      the real route handlers over a real repository (docs/design/lane-diff-comments.md). */

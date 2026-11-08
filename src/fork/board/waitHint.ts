@@ -12,13 +12,20 @@ import type { BoardColumnKey, ReadySubject } from "./boardColumns";
  * `cardStateText` first, then the motion line's label. Pure.
  */
 
-export const WAIT_HINT_MAX = 96;
+export const WAIT_HINT_MAX = 80;
+/** A cut is kept at a clause end only when that leaves enough words to name the reason. */
+const CLAUSE_MIN = 24;
 
 type HintCard = Pick<KanbanCard, "needsYou" | "reasons" | "pipelines" | "members" | "task" | "motion" | "working" | "holdTarget">;
 
 function clip(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length > WAIT_HINT_MAX ? `${line.slice(0, WAIT_HINT_MAX - 1).trimEnd()}…` : line;
+  if (line.length <= WAIT_HINT_MAX) return line;
+  const clause = [...line.slice(0, WAIT_HINT_MAX + 1).matchAll(/:(?= )| · /g)].map(match => match.index).filter(at => at >= CLAUSE_MIN).at(-1);
+  if (clause !== undefined) return line.slice(0, clause).trimEnd();
+  const head = line.slice(0, WAIT_HINT_MAX);
+  const word = head.lastIndexOf(" ");
+  return `${(word >= CLAUSE_MIN ? head.slice(0, word) : head.slice(0, WAIT_HINT_MAX - 1)).trimEnd()}…`;
 }
 
 export function waitHint(
