@@ -6,7 +6,8 @@ import type { OverdueTaskCursor } from "@/lib/state/sqliteStateStore";
 import { overdueSweepCursor, shownOverdueDates } from "./seatTickReminders";
 import { performanceSpans } from "@/lib/performanceSpans";
 import { forEachCooperatively as forEachSharedRow } from "@/lib/cooperative";
-import { forEachSeatTickRow as forEachCooperatively, seatTickYield as yieldToRuntime, assertSeatTickWork, guardedSeatTickPort, seatTickMutation, seatTickWorkSignal } from "./seatTickWork";
+import { forEachSeatTickRow as forEachCooperatively, seatTickYield as yieldToRuntime, assertSeatTickWork, guardedSeatTickPort, seatTickMutation, seatTickWorkRemainingMs, seatTickWorkSignal } from "./seatTickWork";
+import { systemScheduler, type DeadlineScheduler } from "@/lib/deadline";
 import { deepFreeze } from "@/lib/deepFreeze";
 import { projectAliasResolver, projectAliasSnapshot } from "@/lib/projects/aliases";
 import { withViewerOperation } from "@/lib/viewerLoopMonitor";
@@ -152,8 +153,9 @@ const EVENT_PAGE = 200;
 /** Open pull requests one check reads. Bounds the `gh` answer, not the lanes:
     a project with more open pull requests than this has other problems. */
 const PULL_REQUEST_LIMIT = 60;
-/** Optional GitHub enrichment must leave most of the check budget for delivery. */
-const PULL_REQUEST_ENRICHMENT_BUDGET_MS = 200;
+/** Allow a normal network round trip while reserving time for wake delivery.
+    The remaining check deadline can shorten this cap. */
+const PULL_REQUEST_READ_BUDGET_MS = 5_000;
 /** Finished lanes examined for local commits per check, in bounded Git batches.
     The persisted lane cursor advances subsequent checks and survives restarts. */
 const LOCAL_FINISHED_LANE_LIMIT = 60;
@@ -591,6 +593,8 @@ export interface SeatTickSources {
       list, because "no pull request is open" and "nobody could be asked" are
       the two facts this reason must never confuse. */
   openPullRequests: (options: { cwd: string; limit: number }) => Promise<OpenPullRequestsResult>;
+  /** Defaults to the system timer; injectable for deterministic deadline tests. */
+  pullRequestReadScheduler?: DeadlineScheduler;
   /** Whether the layer holding a retained wake still has it, and whether the
       seat ever got it. The tick's stamps move on this answer and nothing else.
       The production answer carries its evidence; a bare state is the same
@@ -2027,19 +2031,23 @@ async function localFinishedLaneSignals(project: string, pipelines: readonly Pip
 
 async function readPullRequestsWithinBudget(
   source: () => Promise<OpenPullRequestsResult>,
+  scheduler: DeadlineScheduler = systemScheduler,
 ): Promise<OpenPullRequestsResult> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  /* At most half of what is left of the check, as for every optional source,
+     so a check that is already late still has time to deliver its wake. */
+  const budgetMs = Math.min(PULL_REQUEST_READ_BUDGET_MS, (seatTickWorkRemainingMs() ?? Infinity) / 2);
+  let timer: unknown;
   try {
     return await Promise.race([
       source(),
       new Promise<OpenPullRequestsResult>((resolve) => {
-        timer = setTimeout(() => resolve({ ok: false, unavailable: "timed-out" }), PULL_REQUEST_ENRICHMENT_BUDGET_MS);
+        timer = scheduler.setTimeout(() => resolve({ ok: false, unavailable: "timed-out" }), budgetMs);
       }),
     ]);
   } catch {
     return { ok: false, unavailable: "command-failed" };
   } finally {
-    if (timer) clearTimeout(timer);
+    if (timer !== undefined) scheduler.clearTimeout(timer);
   }
 }
 
@@ -2141,7 +2149,8 @@ async function unmergedPullRequests(context: {
   try {
     /* The seam answers with a result; a seam that throws instead is the same
        fact arriving by exception, and neither is an empty list. */
-    result = await readPullRequestsWithinBudget(() => context.sources.openPullRequests({ cwd, limit: PULL_REQUEST_LIMIT }));
+    result = await readPullRequestsWithinBudget(
+      () => context.sources.openPullRequests({ cwd, limit: PULL_REQUEST_LIMIT }), context.sources.pullRequestReadScheduler);
   } catch {
     result = { ok: false, unavailable: "command-failed" };
   }
