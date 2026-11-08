@@ -13,8 +13,10 @@ import { externalRelayFile, type PairedRelay, type RelayStore, type RelayTargetS
 import { agentLivenessSnapshot, livenessRecordIsLive, productionLivenessSources } from "@/lib/lifecycle/liveness";
 import { viewerControlOrigin, viewerControlToken } from "@/lib/mcp/controlEndpoint";
 import { operatorLocale } from "@/lib/operator/settings";
-import { activeOrchestratorSeats, seatTaskLookup } from "@/lib/orchestrator/seats";
+import { deputyConversationRefsIn, readDeputyFileOrNull } from "@/lib/orchestrator/deputies";
+import { activeOrchestratorSeats, allSeatConversations, seatTaskLookup } from "@/lib/orchestrator/seats";
 import { translate } from "@/lib/i18n/core";
+import { seatOnlyTask, type SeatRefs } from "@/lib/tasks/groupHide";
 import type { BoardTask } from "@/lib/tasks/types";
 import type { Pipeline } from "@/lib/pipelines/types";
 import { loadPipelinesForListAsync } from "@/lib/pipelines/store";
@@ -87,17 +89,36 @@ export function commandDenyList(): PublicDenyList {
 
 const WAITING_LANE_STATES = new Set(["needs_decision", "needs_review"]);
 
+/** Every seat conversation the board hides rows for (current, pending, revoked,
+    superseded) with the deputies' beside them; null when the seat record is unreadable. */
+function boardSeatRefs(): SeatRefs | null {
+  const all = allSeatConversations();
+  if (!all) return null;
+  const deputies = readDeputyFileOrNull();
+  const refs = deputies ? deputyConversationRefsIn(deputies.deputies, deputies.retired) : null;
+  return refs && (refs.conversationIds.length || refs.paths.length) ? { ...all, deputies: refs } : all;
+}
+
+/** A launch placeholder still titled by its mandate, which no row may carry. */
+const MANDATE_PLACEHOLDER = /^orchestrator\s*·/i;
+
 /** The board rows a command shows (docs/design/task-keys.md §6): every task of
-    the project except the seat's own, which the board draws no card for, with
-    its key, progress, priority and whether it waits on the operator. */
+    the project except the seat's own and the tasks only a seat conversation
+    holds, which the board draws no card for, with its key, progress, priority
+    and whether it waits on the operator. A row still titled by its mandate
+    (a seat task that keeps real work, or any task when the seat record is
+    unreadable) shows as "Orchestrator", never as its mandate text. */
 export function commandBoardTasks(tasks: readonly BoardTask[], lanes: readonly Pick<Pipeline, "state" | "taskIds">[],
-  project: string, seats: readonly { project: string; conversationId: string | null; path: string | null }[]): CommandBoardTask[] {
+  project: string, seats: readonly { project: string; conversationId: string | null; path: string | null }[],
+  refs: SeatRefs | null = null): CommandBoardTask[] {
   const lookup = seatTaskLookup(tasks, project);
   const seatTasks = new Set(seats.filter(seat => canonicalProject(seat.project) === project)
     .flatMap(seat => { const task = lookup(seat); return task ? [task.taskId] : []; }));
   const waitingIds = new Set(lanes.filter(lane => WAITING_LANE_STATES.has(lane.state)).flatMap(lane => lane.taskIds ?? []));
-  return tasks.filter(task => !seatTasks.has(task.id)).map(task => ({
-    id: task.id, text: task.text, status: task.status,
+  return tasks.filter(task => !seatTasks.has(task.id) && !seatOnlyTask(task, refs, lanes.map(lane => ({ taskIds: lane.taskIds ?? [] })))).map(task => ({
+    id: task.id,
+    text: task.origin?.refinement === "pending" && MANDATE_PLACEHOLDER.test(task.text.trimStart()) ? "Orchestrator" : task.text,
+    status: task.status,
     ...(task.key ? { key: task.key } : {}),
     ...(task.progress ? { progress: task.progress.value } : {}),
     ...(task.priority ? { priority: task.priority } : {}),
@@ -109,7 +130,7 @@ export async function commandBoard(project: string): Promise<CommandBoard> {
   const key = canonicalProject(project);
   const all = (await loadTasksForListAsync()).filter(t => canonicalProject(t.project) === key);
   const lanes = (await loadPipelinesForListAsync()).filter(p => canonicalProject(p.project) === key);
-  const tasks = commandBoardTasks(all, lanes, key, activeOrchestratorSeats());
+  const tasks = commandBoardTasks(all, lanes, key, activeOrchestratorSeats(), boardSeatRefs());
   // Read the existing bounded liveness catalog. Degraded coverage is unknown, never a false zero.
   let agents: number | null = null;
   try {

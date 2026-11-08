@@ -11,6 +11,7 @@ import { persistProjectAliases } from "@/lib/projects/aliases";
 import { resetProjectSettingsForTests, setReportTelegram } from "@/lib/projects/settings";
 import { answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, commandBoardTasks, productionCommandRuntime, type CommandRuntime } from "./commandHook";
 import type { BoardTask } from "@/lib/tasks/types";
+import { taskText } from "./commands";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "telegram-command-tests-"));
 const previousState = process.env.LLV_STATE_DIR;
@@ -248,8 +249,44 @@ test("board rows drop the seat's own task and mark tasks waiting on the operator
     { id: "decision", text: "Task decision", status: "inbox", waiting: true },
     { id: "running", text: "Task running", status: "assigned", key: "DLG-5", progress: 80, priority: "high" },
   ]);
-  // Without an active seat the task is an ordinary row.
+  // Without an active seat or a readable seat record the task is an ordinary row.
   expect(commandBoardTasks(tasks, [], "fixture", []).map(row => row.id)).toContain("seat");
+});
+
+const MANDATE = "orchestrator · You are this project's orchestrator in Delegatus — the agent that runs the board and keeps the notes";
+function seatBoardTask(id: string, conversationId: string, extra: Partial<BoardTask> = {}): BoardTask {
+  const at = "2026-11-07T12:00:00Z";
+  return { id, project: "fixture", text: MANDATE, status: "assigned", placement: "unplaced", createdAt: at, updatedAt: at,
+    assignments: [{ path: null, panePid: null, state: "delivered", error: null, at, conversationId }], ...extra };
+}
+const ordinary = (id: string): BoardTask => ({ ...seatBoardTask(id, "worker"), text: `Task ${id}` });
+const refs = (extra: { previous?: string[]; deputies?: string[]; current?: string[] } = {}) => ({
+  conversationIds: extra.current ?? [], paths: [],
+  previous: { conversationIds: extra.previous ?? [], paths: [] },
+  ...(extra.deputies ? { deputies: { conversationIds: extra.deputies, paths: [] } } : {}),
+});
+
+test("board rows leave out tasks held only by a revoked, superseded, pending or deputy seat conversation", () => {
+  const pending = { origin: { kind: "conversation" as const, key: "seat", refinement: "pending" as const } };
+  const tasks = [seatBoardTask("revoked", "old-seat"), seatBoardTask("deputy", "deputy-1"), seatBoardTask("current", "live-seat"),
+    seatBoardTask("mixed", "old-seat", { ...pending, assignments: [...seatBoardTask("m", "old-seat").assignments, ...ordinary("w").assignments] }),
+    seatBoardTask("in-lane", "old-seat", pending), ordinary("plain")];
+  const seatRefs = refs({ current: ["live-seat"], previous: ["old-seat"], deputies: ["deputy-1"] });
+  const rows = commandBoardTasks(tasks, [{ state: "running", taskIds: ["in-lane"] }], "fixture", [], seatRefs);
+  expect(rows.map(row => row.id)).toEqual(["mixed", "in-lane", "plain"]);
+  const text = taskText({ tasks: rows, runningLanes: 0, waitingDecisions: 0, agents: null }, "Fixture", "en", EMPTY_DENY_LIST, { html: true });
+  expect(text).not.toContain("You are this project");
+  expect(rows.map(row => row.text)).toEqual(["Orchestrator", "Orchestrator", "Task plain"]);
+});
+
+test("an unreadable seat record shows a mandate placeholder as Orchestrator and keeps refined titles", () => {
+  const origin = (refinement: "pending" | "titled") => ({ kind: "conversation" as const, key: "seat", refinement });
+  const tasks = [seatBoardTask("pending", "gone", { origin: origin("pending") }),
+    seatBoardTask("titled", "gone", { text: "Keep the notes", origin: origin("titled") }), ordinary("plain")];
+  const rows = commandBoardTasks(tasks, [], "fixture", [], null);
+  expect(rows.map(row => row.text)).toEqual(["Orchestrator", "Keep the notes", "Task plain"]);
+  const text = taskText({ tasks: rows, runningLanes: 0, waitingDecisions: 0, agents: null }, "Fixture", "en", EMPTY_DENY_LIST, { html: true });
+  expect(text).not.toContain("You are this project");
 });
 
 test.each([false, true])("the real relay runner consumes commands before account selection and owner launch (lease worker: %s)", async leaseWorker => {
