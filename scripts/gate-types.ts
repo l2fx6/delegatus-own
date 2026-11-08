@@ -19,10 +19,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { cacheDirectory, fileFingerprint, fingerprint } from "./gate-cache";
 
 /** Bumped whenever the entry format or what the key covers changes. */
-export const TYPES_CACHE_SCHEMA = 1;
+export const TYPES_CACHE_SCHEMA = 2;
 export const TSC_ARGS = ["--noEmit"] as const;
 /** The per-run build information at the checkout root. `*.tsbuildinfo` is
  * ignored by Git, and the gate's working-input fingerprint skips this prefix. */
@@ -40,9 +41,28 @@ export function typesCacheKey(root: string): TypesKey | null {
   let typescript: unknown;
   try { typescript = JSON.parse(readFileSync(path.join(install, "package.json"), "utf8")).version; } catch { return null; }
   if (typeof typescript !== "string" || !typescript) return null;
-  const compiler = ["package.json", "lib/_tsc.js", "lib/tsc.js", "lib/typescript.js"].map(file => [file, fileFingerprint(path.join(install, file))]);
-  const key = fingerprint([TYPES_CACHE_SCHEMA, process.platform, typescript, compiler, fileFingerprint(path.join(root, "tsconfig.json")), TSC_ARGS]);
-  return { key, typescript };
+  try {
+    const compiler = ["package.json", "lib/_tsc.js", "lib/tsc.js", "lib/typescript.js"].map(file => [file, fileFingerprint(path.join(install, file))]);
+    // Let TypeScript resolve extends (including package exports and arrays).
+    // Only config reads participate here; source enumeration belongs to tsc.
+    const configs = new Map<string, string>();
+    const parsed = ts.getParsedCommandLineOfConfigFile(path.join(root, "tsconfig.json"), {}, {
+      ...ts.sys,
+      getCurrentDirectory: () => root,
+      readDirectory: () => [],
+      readFile: file => {
+        const text = ts.sys.readFile(file);
+        configs.set(path.relative(root, file).split(path.sep).join("/"), fingerprint(text ?? null));
+        if (configs.size > 256) throw new Error("configuration input limit");
+        return text;
+      },
+      onUnRecoverableConfigFileDiagnostic: () => { throw new Error("unreadable configuration"); },
+    });
+    if (!parsed) return null;
+    const key = fingerprint([TYPES_CACHE_SCHEMA, process.platform, typescript, compiler, ts.version,
+      [...configs].sort(([a], [b]) => a.localeCompare(b)), TSC_ARGS]);
+    return { key, typescript };
+  } catch { return null; } // Unreadable inputs cannot certify reuse.
 }
 
 /** What the compiler can read back without failing: its own JSON record, of
@@ -95,11 +115,12 @@ export function removeTypesCache(directory: string, key: TypesKey): void {
 /** Atomic replace; keeps the newest entries within the bound. An unwritable
  * cache costs the next push a full check, never a verdict. */
 export function writeTypesCache(directory: string, key: TypesKey, text: string, now = Date.now()): boolean {
-  if (!validBuildInfo(text, key.typescript)) return false;
+  if (Buffer.byteLength(text) > MAX_ENTRY_BYTES || !validBuildInfo(text, key.typescript)) return false;
   let temporary: string | undefined;
   try {
     mkdirSync(directory, { recursive: true });
     const header = JSON.stringify({ schema: TYPES_CACHE_SCHEMA, key: key.key, typescript: key.typescript, digest: digest(text), written: new Date(now).toISOString() });
+    if (Buffer.byteLength(header) + 1 + Buffer.byteLength(text) > MAX_ENTRY_BYTES) return false;
     temporary = path.join(directory, `.write-${randomUUID()}`);
     writeFileSync(temporary, `${header}\n${text}`, { flag: "wx", mode: 0o600 });
     renameSync(temporary, typesCacheFile(directory, key));
@@ -157,7 +178,9 @@ export interface TypesOptions {
 /** Resolves with the compiler's exit code. */
 export async function checkTypes(root: string, options: TypesOptions = {}): Promise<number> {
   const say = options.say ?? ((line: string) => console.error(line));
-  const env = options.env ?? process.env;
+  const inherited = options.env ?? process.env;
+  // The slot runner has a larger default for builds; this check keeps 8 GiB.
+  const env = { ...inherited, NODE_OPTIONS: `${(inherited.NODE_OPTIONS ?? "").replace(/--max[-_]old[-_]space[-_]size(?:=|\s+)\d+/g, "").trim()} --max-old-space-size=8192`.trim() };
   const compiler = options.compiler ?? ["bunx", "tsc"];
   const now = options.now ?? Date.now;
   const stops: (() => void)[] = [];

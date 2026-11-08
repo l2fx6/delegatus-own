@@ -45,6 +45,24 @@ test("the key changes with the compiler version, the compiler bytes and the tsco
   expect(typesCacheKey(root)).toBeNull();
 });
 
+test("inherited config bytes and package config resolution separate entries across lanes", () => {
+  const root = fakeInstall();
+  writeFileSync(path.join(root, "tsconfig.json"), '{"extends":"./base.json"}');
+  writeFileSync(path.join(root, "base.json"), '{"compilerOptions":{"strict":true}}');
+  const base = typesCacheKey(root)!;
+  writeFileSync(path.join(root, "base.json"), '{"compilerOptions":{"strict":false}}');
+  expect(typesCacheKey(root)!.key).not.toBe(base.key);
+  mkdirSync(path.join(root, "node_modules/config"));
+  writeFileSync(path.join(root, "node_modules/config/package.json"), '{"name":"config","tsconfig":"one.json"}');
+  for (const name of ["one", "two"]) writeFileSync(path.join(root, `node_modules/config/${name}.json`), '{"compilerOptions":{"strict":true}}');
+  writeFileSync(path.join(root, "tsconfig.json"), '{"extends":"config"}');
+  const packaged = typesCacheKey(root)!;
+  writeFileSync(path.join(root, "node_modules/config/package.json"), '{"name":"config","tsconfig":"two.json"}');
+  expect(typesCacheKey(root)!.key).not.toBe(packaged.key);
+  writeFileSync(path.join(root, "node_modules/config/two.json"), '{"compilerOptions":{"strict":false}}');
+  expect(typesCacheKey(root)!.key).not.toBe(packaged.key);
+});
+
 test("a build record is accepted only from this compiler version with its file list", () => {
   expect(validBuildInfo(info(), "5.9.3")).toBeTrue();
   expect(validBuildInfo(info("5.8.0"), "5.9.3")).toBeFalse();
@@ -75,7 +93,7 @@ test("an entry round-trips, and every missing, expired, foreign or corrupt entry
   };
   corrupt(good.subarray(0, good.length - 5));
   corrupt(Buffer.from(good.toString("utf8").replace('"./src/a.ts"', '"./src/b.ts"')));
-  corrupt(Buffer.from(good.toString("utf8").replace(/"schema":1/, '"schema":0')));
+  corrupt(Buffer.from(good.toString("utf8").replace(/"schema":2/, '"schema":0')));
   corrupt(good.subarray(good.indexOf(10) + 1));
   corrupt("");
   // An entry copied under another key's name, or read for another compiler.
@@ -171,13 +189,18 @@ test("a seeded run catches a new error in a test file and in a file whose depend
   expect([repeated.code, repeated.errors]).toEqual([2, testError.errors]);
   writeFileSync(path.join(root, "src/b.test.ts"), 'import { b } from "./b";\nexport const checked: number = b;\n');
   expect((await captured(root)).code).toBe(0);
-  // Only a.ts changes; b.ts infers its type from it, and b.test.ts two hops away breaks.
+  // Seed an explicit source-file contract as well as the test two hops away.
+  writeFileSync(path.join(root, "src/b.ts"), 'import { value } from "./a";\nexport const sourceContract: number = value();\nexport const b = value();\n');
+  expect((await captured(root)).code).toBe(0);
+  // Only a.ts changes: the dependent source file and its test both break.
   writeFileSync(path.join(root, "src/a.ts"), 'export function value(): string { return "x"; }\n');
   const dependent = await captured(root);
   expect(dependent.lines).toContain("types: incremental check from cache entry");
   expect(dependent.code).toBe(2);
   expect(dependent.errors).toEqual(full(root).errors);
-  expect(dependent.errors[0]).toContain("src/b.test.ts");
+  expect(dependent.errors).toHaveLength(2);
+  expect(dependent.errors.some(error => error.includes("src/b.ts"))).toBeTrue();
+  expect(dependent.errors.some(error => error.includes("src/b.test.ts"))).toBeTrue();
   // The run's record never stays in the checkout.
   expect(readdirSync(root).filter(name => name.startsWith(TYPES_RUN_PREFIX))).toEqual([]);
 }, 60_000);
@@ -213,6 +236,36 @@ test("a corrupt entry falls back to the full check, which reports the same error
   expect(result.code).toBe(2);
   expect(result.errors).toEqual(full(root).errors);
   expect(readTypesCache(cacheDirectory(root, "types"), k, NOW)).toMatchObject({ written: "2026-11-08T00:00:00.000Z" });
+}, 60_000);
+
+test.each(["missing", "expired", "unavailable"])("a %s entry runs a full check and retains test-file diagnostics", async kind => {
+  const { root } = project();
+  expect((await run(root)).code).toBe(0);
+  const directory = cacheDirectory(root, "types"), k = typesCacheKey(root)!;
+  const file = typesCacheFile(directory, k);
+  if (kind === "missing") rmSync(file);
+  if (kind === "expired") utimesSync(file, new Date(NOW - TYPES_CACHE_MAX_AGE_MS - 1), new Date(NOW - TYPES_CACHE_MAX_AGE_MS - 1));
+  if (kind === "unavailable") {
+    rmSync(directory, { recursive: true });
+    writeFileSync(directory, "not a directory");
+  }
+  writeFileSync(path.join(root, "src/b.test.ts"), 'import { b } from "./b";\nexport const checked: string = b;\n');
+  const result = await captured(root);
+  expect(result.lines).toContain("types: full check:");
+  expect(result.lines).not.toContain("types: incremental check");
+  expect(result.code).toBe(2);
+  expect(result.errors).toEqual(full(root).errors);
+  if (kind !== "unavailable") expect(readTypesCache(directory, k, NOW)).toMatchObject({ written: "2026-11-08T00:00:00.000Z" });
+}, 60_000);
+
+test("a structurally broken compiler record with a valid cache digest recovers through the real compiler", async () => {
+  const { root } = project();
+  const directory = cacheDirectory(root, "types"), k = typesCacheKey(root)!;
+  expect(writeTypesCache(directory, k, JSON.stringify({ fileNames: ["./src/a.ts"], fileInfos: null, version: k.typescript }), NOW)).toBeTrue();
+  const result = await captured(root);
+  expect(result.lines).toContain("repeating as a full check");
+  expect(result.code).toBe(0);
+  expect(result.errors).toEqual([]);
 }, 60_000);
 
 test("a seeded compiler that fails without a diagnostic is repeated as a full check and its entry replaced", async () => {
@@ -273,20 +326,20 @@ test("a run file a killed run left behind is swept after a day, and a fresh one 
   expect(existsSync(fresh)).toBeTrue();
 }, 60_000);
 
-test("the gate's heap limit reaches the compiler unchanged on the full and the incremental run", async () => {
+test("the compiler keeps an 8 GiB heap on full and incremental runs while preserving other Node options", async () => {
   const { root } = project();
   const record = path.join(scratch("types-heap-"), "calls.jsonl"), recorder = path.join(path.dirname(record), "tsc.ts");
   writeFileSync(recorder, `import { appendFileSync } from "node:fs";
     appendFileSync(${JSON.stringify(record)}, JSON.stringify({ heap: process.env.NODE_OPTIONS, args: process.argv.slice(2) }) + "\\n");
     const child = Bun.spawnSync([${JSON.stringify(tsc[0])}, ...process.argv.slice(2)], { stdout: "inherit", stderr: "inherit" });
     process.exit(child.exitCode ?? 1);`);
-  const env = { ...process.env, NODE_OPTIONS: "--max-old-space-size=8192" };
+  const env = { ...process.env, NODE_OPTIONS: "--no-warnings --max-old-space-size=11264" };
   for (let index = 0; index < 2; index++) {
     const code = await checkTypes(root, { compiler: [process.execPath, recorder], env, say: () => {}, now: () => NOW });
     expect(code).toBe(0);
   }
   const calls = readFileSync(record, "utf8").trim().split("\n").map(line => JSON.parse(line) as { heap: string; args: string[] });
-  expect(calls.map(call => call.heap)).toEqual(["--max-old-space-size=8192", "--max-old-space-size=8192"]);
+  expect(calls.map(call => call.heap)).toEqual(["--no-warnings --max-old-space-size=8192", "--no-warnings --max-old-space-size=8192"]);
   for (const call of calls) {
     expect(call.args.slice(0, 3)).toEqual(["--noEmit", "--incremental", "--tsBuildInfoFile"]);
     expect(path.dirname(call.args[3]!)).toBe(root);
