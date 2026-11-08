@@ -3960,6 +3960,11 @@ if (BOARD_COLUMNS_SCENE) {
   }
   // The merged status is derived; this fixture deliberately retains Assigned on disk.
   tasks.find(entry => entry.id === "t-calm-done")!.status = "assigned";
+  // A completed design lane leaves a derived Inbox task with an unanswered
+  // form. It still belongs In Progress and keeps the yellow answer signal.
+  tasks.find(entry => entry.id === "t-calm-form")!.status = "inbox";
+  const formLane = pipelines.find(lane => lane.id === "p-calm-form")!;
+  formLane.state = "completed"; formLane.cursor = null; formLane.closedAt = iso(10 * MIN);
 }
 
 /* The links go through the board's own resolver, over an invented forge

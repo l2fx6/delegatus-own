@@ -1,4 +1,5 @@
 import type { Pipeline } from "@/lib/pipelines/types";
+import { currentPrototypeSummary, prototypeReviewSummary, prototypeWaitsOnOperator } from "@/lib/prototypeReview/model";
 import type { BoardTask, TaskStatus } from "@/lib/tasks/types";
 import type { FileEntry } from "@/lib/types";
 
@@ -73,6 +74,10 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
       })) return task.status;
       if (Date.parse(task.statusBy?.at ?? "") > at) return task.status;
       if (task.assignments.some(assignment => assignment.state !== "failed" && Date.parse(assignment.at) > at)) return task.status;
+      // A merge settles code, not an unanswered task decision. Keep the form
+      // actionable; desktop placement keeps this unfinished task In Progress.
+      const review = currentPrototypeSummary(task.prototypeReview ?? prototypeReviewSummary(task.prototypeReviews ?? []) ?? task.prototypeReviewReplica?.summary);
+      if (prototypeWaitsOnOperator(review, task)) return "inbox";
       /* Merged work is Done; a lane whose PR still waits keeps it out (it reads Ready). */
       return attached.some(lane => laneMerged(lane, ports)) && !attached.some(lane => !laneMerged(lane, ports) && ports.prOpen?.(lane) === true) ? "done" : "inbox";
   };

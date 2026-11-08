@@ -8,8 +8,82 @@ import type { FileEntry } from "@/lib/types";
 import { attentionExpiries, attentionId } from "@/components/attention";
 import { decisionLine } from "@/components/attention/decision";
 import { translate } from "@/lib/i18n";
+import { dismissAttention } from "@/lib/attention/dismissals";
+import { buildPipeline, savePipelines } from "@/lib/pipelines/store";
+import { saveTasks } from "@/lib/tasks/store";
+import type { BoardTask } from "@/lib/tasks/types";
+import type { PrototypeReviewNotice, PrototypeReviewRound } from "@/lib/prototypeReview/types";
 
 import { buildFilesResponse } from "./response";
+
+test("the real files response retains pre-merge task forms until answered or dismissed", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "llv-merged-task-form-"));
+  const previousState = process.env.LLV_STATE_DIR;
+  process.env.LLV_STATE_DIR = path.join(directory, "state");
+  setAgentRegistryForTests(new AgentRegistry(path.join(directory, "registry.json"), () => false));
+  const createdAt = "2026-11-07T10:00:00.000Z";
+  const completedAt = "2026-11-07T12:00:00.000Z";
+  const mergedAt = "2026-11-07T13:00:00.000Z";
+  const round: PrototypeReviewRound = { id: "review-before-merge", taskId: "task-form", project: "fixture", title: "Pick the layout",
+    createdAt: "2026-11-07T11:00:00.000Z", publicationKey: "fixture-form", inputDigest: "fixture-digest",
+    source: { conversationId: null }, variants: [] };
+  const read = async () => {
+    const response = await buildFilesResponse(new Request("http://127.0.0.1/api/files"), {
+      listFilesWithProjectCatalog: async () => ({ files: [], projectCatalog: [], complete: true }),
+    });
+    expect(response.status).toBe(200);
+    return await response.json() as { tasks: BoardTask[]; prototypeReviewNotices: PrototypeReviewNotice[] };
+  };
+  try {
+    const lane = buildPipeline({ id: "merged-form-lane", task: "Layout", project: "fixture", repoDir: directory,
+      taskIds: ["task-form"], stages: [{ id: "design", kind: "run", role: { roleId: "architect" }, prompt: "Review the layout", next: null, onFail: null,
+        effectiveRole: { roleId: "architect", engine: "claude", model: null, effort: null, access: "read-only", promptScaffold: "Review the layout" } }],
+      srcPath: null, srcConversationId: null, now: createdAt, state: "draft" });
+    lane.state = "completed";
+    lane.cursor = null;
+    lane.closedAt = completedAt;
+    lane.merge = { state: "merged", by: "outside", repository: "acme/atlas", prNumber: 24, policyChangedAt: createdAt,
+      reviewedHead: "a".repeat(40), chain: ["a".repeat(40)], updates: [], seenChecks: [], head: null, headSeenAt: null,
+      lastChecks: null, readAt: null, nextReadAt: null, requestedAt: completedAt, mergedHead: "a".repeat(40),
+      mergeCommit: "b".repeat(40), method: "squash", mergedAt, attempts: 1, reason: null, blockedAt: null, updatedAt: mergedAt };
+    savePipelines([lane]);
+    for (const status of ["inbox", "assigned"] as const) for (const questions of [undefined, [{ id: "layout", text: "Which layout?", options: [{ label: "Compact" }] }]]) {
+      const task: BoardTask = { id: "task-form", project: "fixture", text: "Layout", status, placement: "unplaced", assignments: [],
+        createdAt, updatedAt: createdAt, prototypeReviews: [{ ...round, ...(questions ? { questions } : {}) }] };
+      saveTasks([task]);
+      const pending = await read();
+      expect(pending.tasks[0]!.status).toBe("inbox");
+      expect(pending.tasks[0]!.doneAt).toBeUndefined();
+      expect(pending.tasks[0]!.prototypeReview?.waitingReviewId).toBe(round.id);
+      expect(pending.prototypeReviewNotices).toHaveLength(1);
+      expect(pending.prototypeReviewNotices[0]!.reviewId).toBe(round.id);
+      expect(pending.prototypeReviewNotices[0]!.asks).toBe(questions ? "questions" : undefined);
+
+      await dismissAttention({ kind: "prototype", taskId: task.id, reviewId: round.id }, { kind: "operator" });
+      const dismissed = await read();
+      expect(dismissed.tasks[0]!.status).toBe("done");
+      expect(dismissed.tasks[0]!.doneAt).toBe(mergedAt);
+      expect(dismissed.prototypeReviewNotices).toEqual([]);
+      await dismissAttention({ kind: "prototype", taskId: task.id, reviewId: round.id }, { kind: "operator" }, { undo: true });
+      expect((await read()).prototypeReviewNotices).toHaveLength(1);
+
+      task.prototypeReviews![0]!.decision = { chosen: [], comment: "Use compact", at: "2026-11-07T14:00:00.000Z",
+        delivery: { state: "sent", clientMessageId: "fixture-answer", conversationId: null, text: "Use compact" } };
+      saveTasks([task]);
+      const answered = await read();
+      expect(answered.tasks[0]!.status).toBe("done");
+      expect(answered.tasks[0]!.doneAt).toBe(mergedAt);
+      expect(answered.prototypeReviewNotices).toEqual([]);
+    }
+    saveTasks([{ id: "task-form", project: "fixture", text: "No form", status: "assigned", placement: "unplaced", assignments: [], createdAt, updatedAt: createdAt }]);
+    expect((await read()).tasks[0]!.status).toBe("done");
+  } finally {
+    setAgentRegistryForTests(null);
+    if (previousState === undefined) delete process.env.LLV_STATE_DIR;
+    else process.env.LLV_STATE_DIR = previousState;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 const FIXTURE_MTIME_SECONDS = Date.parse("2026-09-01T09:50:00.000Z") / 1000;
 

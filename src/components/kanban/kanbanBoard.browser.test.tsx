@@ -45171,6 +45171,7 @@ describe("board columns: ready to merge", () => {
           expect(await page.locator(".column").evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.status))).toEqual(["inbox", "assigned", "ready", "done"]);
           expect(await page.locator(".column .col-head h2").allTextContents()).toEqual(locale === "en" ? ["Inbox", "In Progress", "Ready To Merge", "Done"] : ["Вхідні", "У роботі", "Готові до мерджу", "Завершено"]);
           expect(await page.locator('.column[data-status="done"] [data-id="task:t-calm-done"]').count()).toBe(1);
+          expect(await page.locator('.column[data-status="assigned"] [data-id="task:t-calm-form"]').count()).toBe(1);
           await page.route("**/api/pipelines/p-board-summary", async route => {
             if (route.request().method() === "PATCH") await route.fulfill({ status: 409, json: { error: "lane has not met the review merge bar" } });
             else await route.continue();

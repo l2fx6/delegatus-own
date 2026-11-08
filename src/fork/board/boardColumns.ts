@@ -134,6 +134,7 @@ export function boardColumnOf(card: ReadyInput & { drafts?: readonly string[] },
   if (!card.task) return { column: card.status === "assigned" ? "assigned" : "inbox", ready: null };
   if (card.status === "done") return { column: "done", ready: null };
   if (card.task.hold) return { column: "assigned", ready: null };
+  if (prototypeWaitsOnOperator(card.task.prototypeReview, card.task)) return { column: "assigned", ready: null };
   const ready = readySubject(card, facts.pullRequest);
   if (ready) return { column: "ready", ready };
   return { column: card.status === "inbox" ? "inbox" : "assigned", ready: null };

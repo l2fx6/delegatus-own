@@ -960,6 +960,9 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
      classifier recorded for each conversation. */
   overlayOperatorAsks(projected.files);
   markTiming("files-operator-asks");
+  // Resolve answers and local dismissals before deriving completion: a merge
+  // must not retire an outstanding form by assigning it a synthetic doneAt.
+  boardTasks = withPrototypeReviewSummaries(boardTasks);
   const finished = finishedWorkIndex(boardTasks, terminalPipelines, seatIdentityResolver(conversationLookup.canonicalConversationId), [], terminalOwnershipComplete, finishedWorkForgePorts());
   /* The task column receives the same terminal ownership projection as the
      conversation card. Visible pipelines may omit a closed or archived owner,
@@ -973,7 +976,7 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
      source above, so the stamp names the reason the board will draw. A wait
      the seat escalated stays on its decision form while the form waits, as
      the board draws it: undecided, undismissed, the task's newest round. */
-  const summarizedTasks = withPrototypeReviewSummaries(boardTasks);
+  const summarizedTasks = boardTasks;
   const seatDecisions = seatDecisionNotices();
   overlayAttentionRoutes(projected.files, pipelines, waitingRoundIds(summarizedTasks, seatDecisions), Date.now() / 1000,
     productionRoutingSources(seatIdentityResolver(conversationLookup.canonicalConversationId)));

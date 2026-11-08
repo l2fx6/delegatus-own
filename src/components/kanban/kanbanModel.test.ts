@@ -18,6 +18,7 @@ import { conversationIdentity } from "@/lib/accounts/identity";
 import { buildKanbanModel, createKanbanModel, cardHasLiveWork, holdsOnlyDrafts, KANBAN_STATUSES, summarizePipeline, taskReasonFiltersOfCard, workingStageConversations, type KanbanCard, type KanbanModelInput } from "./kanbanModel";
 import { pipelineProgress } from "./PipelineSection";
 import { translate, type TFunction } from "@/lib/i18n";
+import { waitHint } from "@/fork/board/waitHint";
 
 /* Pure projection tests: invented tasks, transcripts and pipelines, a layout
    built the way the scheme builds it, and the real band projection on top. */
@@ -1852,8 +1853,37 @@ test("a waiting prototype counts once in needs-you and clears after the choice",
   const waiting = model([task("prototype", "inbox", [], { prototypeReview: review })], []);
   expect(waiting.totals.needsYou).toBe(1);
   expect(waiting.columns.inbox.needsYou).toBe(1);
+  expect(waiting.board.assigned.needsYou).toBe(1);
   const decided = model([task("prototype", "inbox", [], { prototypeReview: { ...review, waitingReviewId: null } })], []);
   expect(decided.totals.needsYou).toBe(0);
+});
+
+test("completed lanes with unanswered forms stay In Progress through derived Inbox and merge", () => {
+  const at = (ago: number) => new Date((NOW - ago) * 1000).toISOString();
+  const review = { latestReviewId: "review", waitingReviewId: "review", title: "Pick the layout", rounds: 1, createdAt: at(3600) };
+  for (const status of ["inbox", "assigned"] as const) for (const merged of [false, true]) {
+    const row = task("form", status, [], { prototypeReview: review });
+    const lane = { ...pipeline(), id: "form-lane", taskIds: [row.id], state: "completed", closedAt: at(1200), stages: [], runs: [],
+      ...(merged ? { merge: { state: "merged", mergedAt: at(600) } } : {}) } as Pipeline;
+    const options = { pipelines: [lane], pullRequest: () => ({ number: 24, state: merged ? "merged" as const : "open" as const, url: "https://github.com/acme/atlas/pull/24" }) };
+    const board = model([row], [], options);
+    const [card] = board.board.assigned.cards;
+    expect(card?.task?.id).toBe(row.id);
+    expect(card!.status).toBe("inbox");
+    expect(card!.needsYou).toBe(true);
+    for (const locale of ["en", "uk"] as const) {
+      const t: TFunction = (key, params) => translate(locale, key, params);
+      expect(waitHint(t, card!, { column: "assigned", nowMs: NOW * 1000, clock: () => "12:00" })).toBe(locale === "en" ? "Needs your answer: Pick the layout" : "Потрібна ваша відповідь: Pick the layout");
+    }
+    for (const override of ["inbox", "done"] as const) {
+      expect(model([row], [], { ...options, overrides: new Map([[row.id, override]]) }).board[override].cards.map(card => card.task!.id)).toEqual([row.id]);
+    }
+    for (const summary of [{ ...review, waitingReviewId: null }, { ...review, waitingDismissal: { at: at(300), by: { kind: "operator" as const } } }]) {
+      const settled = model([{ ...row, prototypeReview: summary }], [], options);
+      expect(settled.board[merged ? "done" : "ready"].cards.map(card => card.task!.id)).toEqual([row.id]);
+      expect(settled.totals.needsYou).toBe(0);
+    }
+  }
 });
 
 

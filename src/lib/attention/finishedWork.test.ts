@@ -167,3 +167,23 @@ test("an Inbox task with a Ready lane becomes Done after an external merge, even
   const stale = { ...plain, merge: { state: "waiting-checks" } } as unknown as Pipeline;
   expect(finishedWorkIndex([inbox], [stale], undefined, [], true, { prMerged: () => true }).taskStatus(inbox)).toBe("done");
 });
+
+test("automatic Done preserves pending decisions from summaries, stored rounds and replicas", () => {
+  const review = { latestReviewId: "review", waitingReviewId: "review", title: "Pick the layout", rounds: 1, createdAt: at };
+  const round = { id: "review", taskId: task.id, project: task.project, title: review.title, createdAt: at,
+    source: { conversationId: null }, publicationKey: "fixture-review", inputDigest: "fixture-digest", variants: [] };
+  for (const status of ["inbox", "assigned"] as const) {
+    for (const form of [{ prototypeReview: review }, { prototypeReviews: [round] }, { prototypeReviewReplica: { summary: review, rounds: [round] } }]) {
+      const pending = { ...task, status, ...form };
+      for (const lanes of [[merged], [plain]]) {
+        expect(finishedWorkIndex([pending], lanes, undefined, [], true, { prMerged: () => true }).taskStatus(pending)).toBe("inbox");
+      }
+    }
+    for (const summary of [{ ...review, waitingReviewId: null }, { ...review, waitingDismissal: { at: finishedAt, by: { kind: "operator" as const } } }]) {
+      const settled = { ...task, status, prototypeReview: summary };
+      expect(finishedWorkIndex([settled], [merged]).taskStatus(settled)).toBe("done");
+    }
+  }
+  const explicit = { ...task, status: "done" as const, doneAt: finishedAt, prototypeReview: review };
+  expect(finishedWorkIndex([explicit], [merged]).taskStatus(explicit)).toBe("done");
+});
