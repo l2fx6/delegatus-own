@@ -9458,5 +9458,13 @@
       "fixed: board-start and board-end frames wait until the card in view has actually painted; album and merge-review thumbnails wait until their images have loaded",
       "added: pending forms on merged lanes with Inbox and assigned status, answered, dismissed and undone, with frames at each step"
     ]
+  },
+  "stale": {
+    "reason": "The kanban driver fixtures changed after this run: Ready To Merge cards now read as ready to merge instead of the Done column's word, and the head-mismatch state uses two different short SHAs. The frame hashes below describe the earlier fixtures and cover neither change.",
+    "pendingRegeneration": [
+      "board-start and board-limit-hint frames (Ready card state line)",
+      "every head-mismatch frame (footer short SHAs)"
+    ],
+    "nextStep": "The desktop-evidence stage reruns the driver and copies the frames into the lane's evidence directory, then replaces this record."
   }
 }

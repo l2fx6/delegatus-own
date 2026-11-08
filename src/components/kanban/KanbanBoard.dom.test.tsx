@@ -65,12 +65,12 @@ function task(id: string, status: TaskStatus, text: string, extra: Partial<Board
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-function mount(tasks: BoardTask[], ports: TaskMutationPorts, extra: Partial<KanbanBoardProps> = {}) {
+function mount(tasks: BoardTask[], ports: TaskMutationPorts, extra: Partial<KanbanBoardProps> = {}, wrap: (node: React.ReactElement) => React.ReactElement = (node) => node) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
   roots.push(root);
-  const render = (next: BoardTask[]) => flushSync(() => root.render(
+  const render = (next: BoardTask[]) => flushSync(() => root.render(wrap(
     <KanbanBoard
       project="fixture"
       groups={[]}
@@ -91,7 +91,7 @@ function mount(tasks: BoardTask[], ports: TaskMutationPorts, extra: Partial<Kanb
       barTrail={testTrail}
       {...extra}
     />,
-  ));
+  )));
   render(tasks);
   return { host, render };
 }
@@ -742,4 +742,38 @@ test("a Ready card opens its review and a keyboard move writes In Progress or Do
     expect(columnOf(host, "ready")).toBe(status);
     expect(writes).toEqual([{ status, expectedProject: "fixture", expectedRevision: REV(1) }]);
   }
+});
+
+test.each(["en", "uk"] as const)("a Ready To Merge card never carries the Done column's word, in its line or its dot (%s)", async (language) => {
+  const { buildPipeline } = await import("@/lib/pipelines/store");
+  const { resolvePipelineRole, pipelineRoleLookup } = await import("@/lib/pipelines/roles");
+  const { WorkLinksProvider } = await import("@/components/workLinks/workLinksContext");
+  const { setLocale, translate } = await import("@/lib/i18n");
+  setLocale(language);
+  try {
+    const now = 1_800_000_000, stamp = (ago: number) => new Date((now - ago) * 1000).toISOString();
+    const role = { roleId: "builder" as const };
+    const resolved = resolvePipelineRole({ role, engine: "codex", model: null, effort: "high", access: "read-write" }, "run", pipelineRoleLookup);
+    if (!resolved.role) throw new Error(resolved.error);
+    const lane = buildPipeline({ id: "ready-lane", task: "Keep the receipt", project: "fixture", taskIds: ["finished"], repoDir: "/fixture",
+      srcPath: null, srcConversationId: null, now: stamp(3600), stages: [{ id: "build", kind: "run", next: null, prompt: "Build", role, effectiveRole: resolved.role }] });
+    lane.state = "completed";
+    lane.cursor = null;
+    lane.closedAt = stamp(300);
+    lane.runs[0]!.attempts.push({ n: 1, state: "passed", effectiveRole: resolved.role, launchId: null, conversationId: null, sessionId: null,
+      agentPath: null, paneId: null, flowId: null, startedAt: stamp(1800), completedAt: stamp(300), input: null, output: null, activatedBy: null, verdict: null, error: null });
+    const links = { pipelines: { "ready-lane": { noPr: false, links: [{ key: "acme/atlas#2400", kind: "pr" as const, repository: "acme/atlas", number: 2400, url: "https://github.com/acme/atlas/pull/2400", source: "auto" as const, via: ["delivery-pr" as const], state: "open" as const, checkedAt: stamp(60) }] } }, tasks: {} };
+    const { host } = mount([task("finished", "assigned", "Keep the receipt"), task("merged", "done", "Merge the adapter")], { patch: async () => { throw new Error("unexpected write"); }, read: async () => null, changed: () => {} },
+      { pipelines: [lane] }, (node) => <WorkLinksProvider value={links}>{node}</WorkLinksProvider>);
+    expect(columnOf(host, "finished")).toBe("ready");
+    const ready = host.querySelector<HTMLElement>('.card[data-id="task:finished"]')!;
+    const line = ready.querySelector("[data-card-state-text]")!.textContent!;
+    expect(line).toContain(translate(language, "fork.board.cardReady", { pr: 2400 }));
+    const done = translate(language, "fork.board.column.done"), plain = translate(language, "cardState.done.plain");
+    expect(line.split(" · ")[0]).not.toBe(plain);
+    expect(line).not.toContain(done);
+    const dot = ready.querySelector("[data-card-state-dot]");
+    expect(dot?.getAttribute("aria-label")).toContain(language === "en" ? "Ready to merge for" : "Готово до мерджу вже");
+    expect(dot?.getAttribute("aria-label")).not.toMatch(language === "en" ? /Done \d/ : /Готово \d/);
+  } finally { setLocale("en"); }
 });

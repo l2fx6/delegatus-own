@@ -45126,7 +45126,7 @@ describe("board columns: ready to merge", () => {
     const picture = async (after: boolean) => sharp(Buffer.from(`<svg width="640" height="240" xmlns="http://www.w3.org/2000/svg"><rect width="640" height="240" fill="${after ? "#182b48" : "#e7edf7"}"/><rect x="40" y="80" width="560" height="32" rx="8" fill="#7596c9"/><rect x="40" y="80" width="${after ? 420 : 240}" height="32" rx="8" fill="#2862cc"/><text x="40" y="160" fill="${after ? "#ffffff" : "#17233a"}" font-size="22">Export progress · ${after ? "75%" : "43%"}</text></svg>`)).png().toBuffer();
     const [before, after] = await Promise.all([picture(false), picture(true)]);
     let mode = "ready";
-    const HEAD = "a".repeat(40);
+    const HEAD = "4f1c2a9d3b7e6f5a8c0d1e2f3a4b5c6d7e8f9a0b", REVIEWED_BEFORE_PUSH = "9b2e7d4c1a0f3e6d5c8b7a6f9e0d1c2b3a4f5e6d";
     const responses: Record<string, unknown> = {
       "/board-before.png": () => new Response(before, { headers: { "content-type": "image/png" } }),
       "/board-after.png": () => new Response(after, { headers: { "content-type": "image/png" } }),
@@ -45136,7 +45136,7 @@ describe("board columns: ready to merge", () => {
       const id = `p-board-${key}`;
       responses[`/api/pipelines/${id}/merge-readiness`] = () => Response.json({
         pr: { number: 2400 + ["summary", "visual", "pending", "blocked", "draft"].indexOf(key), url: "https://github.com/acme/atlas/pull/2400", state: mode === "merged" ? "merged" : mode === "closed" ? "closed" : "open", isDraft: key === "draft", head: HEAD },
-        reviewedHead: HEAD, headInChain: mode !== "head-mismatch", reviewPassed: mode !== "no-review", readAt: "2026-11-08T00:00:00Z",
+        reviewedHead: mode === "head-mismatch" ? REVIEWED_BEFORE_PUSH : HEAD, headInChain: mode !== "head-mismatch", reviewPassed: mode !== "no-review", readAt: "2026-11-08T00:00:00Z",
         reviews: [{ stageId: "review", verdict: "passed", summary: "The reviewed head passed all focused checks." }],
         checks: [{ name: "privacy-publication", verdict: mode === "checks-red" ? "red" : mode === "checks-pending" ? "pending" : "green" }],
         ...(mode === "readiness-unknown" ? { error: "GitHub did not answer" } : {}),
@@ -45241,6 +45241,9 @@ describe("board columns: ready to merge", () => {
             return { id: card.dataset.id, words: words.textContent, wordsInside: ink.length > 0 && ink.every(inside), badgeInside: badge ? inside(badge) : true, collides, overflow: line.scrollWidth > line.clientWidth + 1 };
           }));
           expect(footers.length).toBeGreaterThan(0);
+          const readyStates = await page.locator('.column[data-status="ready"] .card [data-card-state-text]').allTextContents();
+          expect(readyStates.length).toBeGreaterThan(0);
+          for (const text of readyStates) expect(text).toMatch(locale === "uk" ? /^Готово до мерджу/ : /^Ready to merge/);
           for (const footer of footers) expect({ ...footer }).toMatchObject({ wordsInside: true, badgeInside: true, collides: false, overflow: false });
           for (const edge of ["start", "end"]) {
             await showColumn(edge === "start" ? "inbox" : "done");
@@ -45278,6 +45281,11 @@ describe("board columns: ready to merge", () => {
             expect(geometry.fits && geometry.footerFits && geometry.stateFits).toBe(true);
             const button = page.locator("[data-merge-review-button]");
             if (["checks-red", "head-mismatch", "no-review", "draft"].includes(state)) expect(await button.isDisabled()).toBe(true);
+            if (state === "head-mismatch") {
+              const shorts = (await page.locator("[data-merge-review-state-text]").textContent())!.match(/\b[0-9a-f]{7}\b/g) ?? [];
+              expect(shorts).toHaveLength(2);
+              expect(shorts[0]).not.toBe(shorts[1]);
+            }
             if (state === "merge-refused") {
               await button.click();
               const notice = page.locator("[data-merge-review-refusal]"); await notice.waitFor();
