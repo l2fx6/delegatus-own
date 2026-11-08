@@ -79,8 +79,10 @@ export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvir
   // Privacy still reads every commit the push carries.
   if (mode === "pre-push" && changedFiles.length === 0) return steps;
   // Runtime builds generate Next's route/page validators before checking the
-  // full project. Their build owns the single whole-program check.
-  if (mode === "pre-push" && !env.runtime && !changedFiles.every(proseOnly)) steps.push({ name: "types", command: ["bunx", "tsc", "--noEmit"], capped: true });
+  // full project. Their build owns the single whole-program check. Otherwise
+  // the whole-project `tsc --noEmit` runs incrementally from the repository's
+  // shared cache, falling back to the full check (scripts/gate-types.ts).
+  if (mode === "pre-push" && !env.runtime && !changedFiles.every(proseOnly)) steps.push({ name: "types", command: ["bun", "scripts/gate-types.ts"], capped: true });
   const supplyChainChanged = changedFiles.some(file => ["package.json", "bun.lock", "security/audit-allowlist.json", "scripts/supply-chain-check.ts", "scripts/audit-with-retry.sh", ".github/workflows/supply-chain.yml"].includes(file));
   if (mode === "pre-push" && supplyChainChanged) {
     // Install the candidate graph before any later checks execute against
@@ -92,7 +94,7 @@ export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvir
   if (lintFiles.length) steps.push({ name: "eslint", command: ["bun", "scripts/eslint-changes.ts", "--base", env.lintBase ?? env.base, ...lintFiles], capped: mode === "pre-push" || lintFiles.length > 40 });
   if (mode === "pre-commit") return steps;
   const touched = new Set<string>();
-  if (changedFiles.some(file => ["scripts/gate-cache.ts", "scripts/local-gate.fixture.ts", "scripts/gateTest.fixture.ts", "scripts/publicationHook.fixture.ts"].includes(file))) {
+  if (changedFiles.some(file => ["scripts/gate-cache.ts", "scripts/gate-types.ts", "scripts/local-gate.fixture.ts", "scripts/gateTest.fixture.ts", "scripts/publicationHook.fixture.ts"].includes(file))) {
     for (const test of env.tests) if (/^scripts\/(?:local-gate(?:\.(?:receipts|checkpoints|hooks|publication|transport)|-tests(?:\.[^.]+)?)?|eslint-changes|gate-cache)\.test\.ts$/.test(test)) touched.add(test);
   }
   if (changedFiles.includes("scripts/local-gate-tests.fixture.ts")) {

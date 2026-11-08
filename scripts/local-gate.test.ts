@@ -112,9 +112,10 @@ test("runtime builds own one full-project check with fresh Next validators", () 
   const before = process.env.LLV_GATE_FULL_TYPES, options = process.env.NODE_OPTIONS;
   try {
     const steps = plan("pre-push", ["src/example.ts"], context({ runtime: true }));
-    expect(steps.filter(step => step.command.includes("tsc"))).toHaveLength(0);
+    expect(steps.filter(step => step.name === "types" || step.command.includes("tsc"))).toHaveLength(0);
     expect(steps.filter(step => step.name === "Viewer build")).toHaveLength(1);
-    expect(plan("pre-push", ["src/example.ts"], context()).filter(step => step.command.includes("tsc"))).toHaveLength(1);
+    // Otherwise the whole-project check runs once, incrementally (scripts/gate-types.ts).
+    expect(plan("pre-push", ["src/example.ts"], context()).filter(step => step.name === "types").map(step => step.command)).toEqual([["bun", "scripts/gate-types.ts"]]);
     for (const marker of [undefined, "0", "1", "/another-checkout", process.cwd()]) {
       if (marker === undefined) delete process.env.LLV_GATE_FULL_TYPES;
       else process.env.LLV_GATE_FULL_TYPES = marker;

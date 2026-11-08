@@ -47,11 +47,14 @@ export function installedFingerprint(root: string): string {
 }
 
 /** Git omits ignored compiler declarations, fixtures and configuration. Include
- * those bytes too. The compiler owns its incremental output; Git metadata and
- * installed dependencies have separate bindings in the receipt key.
+ * those bytes too. The compiler owns its incremental output, including the
+ * types step's per-run record at the checkout root (scripts/gate-types.ts);
+ * Git metadata and installed dependencies have separate bindings in the
+ * receipt key.
  */
 export function workingInputsFingerprint(root: string): string {
-  return treeFingerprint(root, "checkout", relative => ["checkout/.git", "checkout/node_modules", "checkout/tsconfig.tsbuildinfo"].includes(relative));
+  return treeFingerprint(root, "checkout", relative => ["checkout/.git", "checkout/node_modules", "checkout/tsconfig.tsbuildinfo"].includes(relative)
+    || /^checkout\/\.delegatus-gate-types-[^/]*\.tsbuildinfo$/.test(relative));
 }
 
 export function cacheDirectory(root: string, family: string): string {
@@ -64,7 +67,7 @@ export function cacheDirectory(root: string, family: string): string {
  */
 export function gateToolFiles(root: string): string[] {
   const ts = new Bun.Transpiler({ loader: "ts" }), tsx = new Bun.Transpiler({ loader: "tsx" });
-  const pending = ["scripts/local-gate.ts", "scripts/local-gate-tests.ts", "scripts/owned-runner.ts", "scripts/cpu-admission.ts", "scripts/test-child-guardian.ts", "scripts/test-child-ownership.preload.ts", "test-preload.ts"];
+  const pending = ["scripts/local-gate.ts", "scripts/local-gate-tests.ts", "scripts/owned-runner.ts", "scripts/cpu-admission.ts", "scripts/test-child-guardian.ts", "scripts/test-child-ownership.preload.ts", "test-preload.ts", "scripts/gate-types.ts"];
   const seen = new Set<string>();
   while (pending.length) {
     const relative = pending.pop()!;

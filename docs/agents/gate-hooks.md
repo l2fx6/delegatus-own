@@ -27,6 +27,16 @@ timeout stops the peer and waits for owned process cleanup. Privacy retains its
 refusal text and exit behaviour. Pre-push takes one admission for independent types/lint,
 test, runtime and native lanes. Pre-commit lint on up to 40 files needs no
 admission. Privacy, types and ESLint retain their own checks.
+Types is the whole-project `tsc --noEmit`, run incrementally by
+`scripts/gate-types.ts`: TypeScript's build record is kept in the
+repository's shared gate cache (`<git common dir>/delegatus-gate/types/`),
+keyed by the installed compiler's bytes and `tsconfig.json`, and every worktree
+of the repository seeds from it, so a push re-checks only changed files and
+the files they reach while unchanged files report their recorded errors. A
+missing, expired or corrupt entry, or a seeded compiler failing without a
+diagnostic, runs the full check. The run's record sits at the checkout root
+as `.delegatus-gate-types-*.tsbuildinfo` (ignored, outside the receipt's
+working inputs) and is removed afterwards.
 A push with no changed file against the merge base runs privacy with
 `--check-commits` and nothing else; a prose-only push (`.md`, `.mdx`, `.txt`)
 skips types; scoped Linux tests are compared against the merge base like touched
