@@ -245,7 +245,7 @@ export type LineageRef = number | (() => number | undefined);
 /** Queue options of a fenced write: wait for `after`, then skip the write when `unless` says so. */
 export interface QueuedWriteOptions { after?: Promise<unknown>; unless?: () => boolean }
 
-export interface StatusMoveOptions extends QueuedWriteOptions { fenced?: boolean; lineage?: LineageRef; hold?: Partial<TaskHold> | null; restoreHold?: TaskHold | null }
+export interface StatusMoveOptions extends QueuedWriteOptions { reaffirm?: boolean; fenced?: boolean; lineage?: LineageRef; hold?: Partial<TaskHold> | null; restoreHold?: TaskHold | null }
 
 const lineageOf = (lineage: LineageRef | undefined): number | undefined => (typeof lineage === "function" ? lineage() : lineage);
 
@@ -506,7 +506,7 @@ export class TaskStatusMutations {
     if (task.hold && !this.holdViews.has(id)) this.holdViews.set(id, { value: task.hold, revision: revisionOf(task) });
     const current = this.overrides.get(id);
     const from = current?.status ?? task.status;
-    if (from === to && !current?.pending && !options.fenced && !Object.hasOwn(options, "hold")) return Promise.resolve({ kind: "noop" });
+    if (from === to && !options.reaffirm && !current?.pending && !options.fenced && !Object.hasOwn(options, "hold")) return Promise.resolve({ kind: "noop" });
     const override: Override = current ?? { status: to, pending: 0, baseRevision: revisionOf(task), confirmedRevision: null };
     override.status = to;
     override.pending += 1;

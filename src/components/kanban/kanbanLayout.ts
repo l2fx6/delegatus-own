@@ -1,4 +1,4 @@
-import type { TaskStatus } from "@/lib/tasks/types";
+import type { BoardColumnKey } from "@/fork/board/boardColumns";
 
 export type KanbanLayoutMode = "wide" | "narrow" | "scroll" | "tabs";
 
@@ -38,17 +38,17 @@ export function kanbanColumnTracks(
   mode: KanbanLayoutMode,
   { overview, wide, reading, agents, strips }: {
     overview: boolean;
-    wide: TaskStatus | null;
-    reading: ReadonlySet<TaskStatus>;
-    agents?: ReadonlySet<TaskStatus>;
-    strips?: ReadonlySet<TaskStatus>;
+    wide: BoardColumnKey | null;
+    reading: ReadonlySet<BoardColumnKey>;
+    agents?: ReadonlySet<BoardColumnKey>;
+    strips?: ReadonlySet<BoardColumnKey>;
   },
-): (Record<`--c-${TaskStatus}`, string> & Partial<Record<`--kb-track-${TaskStatus}`, string>>) | null {
+): (Record<`--c-${BoardColumnKey}`, string> & Partial<Record<`--kb-track-${BoardColumnKey}`, string>>) | null {
   if (mode !== "wide" && mode !== "narrow") return null;
   const balanced = mode === "wide" && !overview;
   const shelf = mode === "narrow" ? "220px" : balanced ? "minmax(232px, var(--shelf-balanced))" : "minmax(232px, var(--shelf-w))";
   const work = mode === "narrow" ? "minmax(440px, 1fr)" : "minmax(var(--work-min), 1fr)";
-  const tracks: Record<`--c-${TaskStatus}`, string> & Partial<Record<`--kb-track-${TaskStatus}`, string>> = { "--c-inbox": shelf, "--c-assigned": work, "--c-blocked": shelf, "--c-done": shelf };
+  const tracks: Record<`--c-${BoardColumnKey}`, string> & Partial<Record<`--kb-track-${BoardColumnKey}`, string>> = { "--c-inbox": shelf, "--c-assigned": work, "--c-ready": shelf, "--c-done": shelf };
   if (reading.size) {
     tracks["--c-assigned"] = "minmax(440px, 1fr)";
     for (const status of reading) tracks[`--c-${status}`] = balanced ? "minmax(420px, max(460px, var(--shelf-balanced)))" : "minmax(420px, 460px)";

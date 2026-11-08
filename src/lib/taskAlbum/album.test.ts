@@ -353,3 +353,17 @@ test("a long index pass lets other work run and still indexes a split Read once"
   expect(ran).toBeGreaterThan(1);
   expect(transcriptImages(file).map((image) => image.key)).toEqual([`f:${shot}`]);
 });
+
+
+test("named mp4 and webm recordings appear only within evidence roots, including resolved links", async () => {
+  const clip = (dir: string, name: string) => { const file = path.join(dir, name); fs.writeFileSync(file, "recording"); return file; };
+  const mp4 = clip(evidence, "motion.mp4");
+  const webm = clip(evidence, "motion.webm");
+  const outside = clip(elsewhere, "outside.mp4");
+  const project = clip(path.join(home, "project"), "project.mp4");
+  const link = path.join(evidence, "link.webm"); fs.symlinkSync(outside, link);
+  const source = transcript("clips", [claudeSays([mp4, webm, outside, project, link].join(" "), 1)]);
+  const page = await readTaskAlbum("task-a", {}, deps([task("task-a", [source])]));
+  expect(page.items.map(item => item.name).sort()).toEqual(["motion.mp4", "motion.webm"]);
+  expect(page.items.every(item => item.kind === "video" && item.via === "named" && item.src.startsWith("/api/artifact?"))).toBe(true);
+});

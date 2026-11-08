@@ -18,8 +18,19 @@ export function conversationHasHost(file: FileEntry): boolean {
 
 export type ConversationFinishState = { kind: "finished"; at: number } | { kind: "active" } | { kind: "unknown" };
 
+/** What the forge knows of a lane's PR (docs/design/board-columns.md §5.2):
+ * merged outside the runner, or still open or a draft. Absent ports know nothing. */
+export interface FinishedWorkPorts {
+  prMerged?: (lane: Pipeline) => boolean;
+  prOpen?: (lane: Pipeline) => boolean;
+}
+
+function laneMerged(lane: Pipeline, ports: FinishedWorkPorts): boolean {
+  return lane.merge?.state === "merged" || ports.prMerged?.(lane) === true;
+}
+
 /** Build once per changed board input, with lookups bounded by its memberships. */
-export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readonly Pipeline[], canonical = (id: string) => id, files: readonly FileEntry[] = [], ownershipFactsComplete = true) {
+export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readonly Pipeline[], canonical = (id: string) => id, files: readonly FileEntry[] = [], ownershipFactsComplete = true, ports: FinishedWorkPorts = {}) {
   const filesByKey = new Map<string, FileEntry>();
   for (const file of files) {
     filesByKey.set(file.path, file);
@@ -47,13 +58,13 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
     }
   }
   const deriveTaskStatus = (task: BoardTask): TaskStatus => {
-      if (task.status !== "assigned" || task.machine || task.hold) return task.status;
+      if ((task.status !== "assigned" && task.status !== "inbox") || task.machine || task.hold) return task.status;
       const attached = taskLanes.get(task.id) ?? [];
       if (!attached.length) return task.status;
       const times = attached.map(lane => laneTimes.get(lane.id) ?? null);
       if (!times.every((time): time is number => time !== null)) return task.status;
       // A completed lane can still owe a merge; its operator decision stays.
-      if (attached.some(lane => lane.merge && !["merged", "cancelled"].includes(lane.merge.state))) return task.status;
+      if (attached.some(lane => lane.merge && !laneMerged(lane, ports) && !["merged", "cancelled"].includes(lane.merge.state))) return task.status;
       const at = Math.max(...times);
       const references = [...task.assignments, ...attached.flatMap(lane => lane.runs.flatMap(run => run.attempts.map(attempt => ({ path: attempt.agentPath, conversationId: attempt.conversationId }))))];
       if (references.some(reference => {
@@ -62,7 +73,8 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
       })) return task.status;
       if (Date.parse(task.statusBy?.at ?? "") > at) return task.status;
       if (task.assignments.some(assignment => assignment.state !== "failed" && Date.parse(assignment.at) > at)) return task.status;
-      return "inbox";
+      /* Merged work is Done; a lane whose PR still waits keeps it out (it reads Ready). */
+      return attached.some(lane => laneMerged(lane, ports)) && !attached.some(lane => !laneMerged(lane, ports) && ports.prOpen?.(lane) === true) ? "done" : "inbox";
   };
   const conversationFinishState = (file: FileEntry): ConversationFinishState => {
     const id = file.conversationId ? canonical(file.conversationId) : file.path;
@@ -109,6 +121,14 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
       const status = deriveTaskStatus(task);
       taskStatuses.set(task, status);
       return status;
+    },
+    /** When derived Done began: the newest merge of the task's lanes, else the
+     * newest end of a lane. Null when the task has no finished lane. */
+    mergedAt(task: BoardTask): string | null {
+      const attached = taskLanes.get(task.id) ?? [];
+      const merged = attached.map(lane => Date.parse(lane.merge?.mergedAt ?? "")).filter(Number.isFinite);
+      const ends = merged.length ? merged : attached.map(lane => laneTimes.get(lane.id) ?? Number.NaN).filter(Number.isFinite);
+      return ends.length ? new Date(Math.max(...ends)).toISOString() : null;
     },
   };
 }

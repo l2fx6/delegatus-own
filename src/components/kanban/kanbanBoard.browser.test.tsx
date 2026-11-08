@@ -45116,3 +45116,179 @@ describe("desktop pipeline creation and guarded editing", () => {
     } finally { await browser.close(); server.stop(); }
   }), 720_000);
 });
+
+describe("board columns: ready to merge", () => {
+  browserTest("four columns, waiting hints and the desktop review states", async () => {
+    const out = path.join(process.env.LLV_EVIDENCE_DIR ?? path.resolve(".artifacts"), "board-columns");
+    fs.mkdirSync(out, { recursive: true });
+    const video = path.join(out, "fixture-motion.webm");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=2:r=12", "-c:v", "libvpx", "-an", video], { stdio: "pipe" });
+    const picture = async (after: boolean) => sharp(Buffer.from(`<svg width="640" height="240" xmlns="http://www.w3.org/2000/svg"><rect width="640" height="240" fill="${after ? "#182b48" : "#e7edf7"}"/><rect x="40" y="80" width="560" height="32" rx="8" fill="#7596c9"/><rect x="40" y="80" width="${after ? 420 : 240}" height="32" rx="8" fill="#2862cc"/><text x="40" y="160" fill="${after ? "#ffffff" : "#17233a"}" font-size="22">Export progress · ${after ? "75%" : "43%"}</text></svg>`)).png().toBuffer();
+    const [before, after] = await Promise.all([picture(false), picture(true)]);
+    let mode = "ready";
+    const HEAD = "a".repeat(40);
+    const responses: Record<string, unknown> = {
+      "/board-before.png": () => new Response(before, { headers: { "content-type": "image/png" } }),
+      "/board-after.png": () => new Response(after, { headers: { "content-type": "image/png" } }),
+      "/board-motion.webm": () => new Response(Bun.file(video), { headers: { "content-type": "video/webm" } }),
+    };
+    for (const key of ["summary", "visual", "pending", "blocked", "draft"]) {
+      const id = `p-board-${key}`;
+      responses[`/api/pipelines/${id}/merge-readiness`] = () => Response.json({
+        pr: { number: 2400 + ["summary", "visual", "pending", "blocked", "draft"].indexOf(key), url: "https://github.com/acme/atlas/pull/2400", state: mode === "merged" ? "merged" : mode === "closed" ? "closed" : "open", isDraft: key === "draft", head: HEAD },
+        reviewedHead: HEAD, headInChain: mode !== "head-mismatch", reviewPassed: mode !== "no-review", readAt: "2026-11-08T00:00:00Z",
+        reviews: [{ stageId: "review", verdict: "passed", summary: "The reviewed head passed all focused checks." }],
+        checks: [{ name: "privacy-publication", verdict: mode === "checks-red" ? "red" : mode === "checks-pending" ? "pending" : "green" }],
+        ...(mode === "readiness-unknown" ? { error: "GitHub did not answer" } : {}),
+      });
+      responses[`/api/pipelines/${id}/changes`] = () => Response.json({ files: [{ path: "evidence/export/desktop.json" }] });
+      responses[`/api/tasks/t-board-${key}/album`] = () => Response.json({ items: mode === "album" ? [
+        { id: "clip", src: "/board-motion.webm", name: "progress.webm", kind: "video", ts: 1794096000000, via: "named", isNew: true, source: { key: "build", conversationId: null, path: "/fixture/build.jsonl", stage: { pipelineId: id, stageId: "build", attempt: 1 } } },
+        { id: "frame", src: "/board-after.png", name: "progress.png", ts: 1794096000000, via: "named", isNew: true, source: { key: "build", conversationId: null, path: "/fixture/build.jsonl", stage: { pipelineId: id, stageId: "build", attempt: 1 } } },
+      ] : [], total: mode === "album" ? 2 : 0, nextCursor: null, lastOpenedAt: null, newCount: 2, indexing: false }, { status: mode === "media-error" ? 503 : 200 });
+      responses[`/api/tasks/t-board-${key}/prototypes`] = () => Response.json({ rounds: key === "visual" ? [{
+        createdAt: "2026-11-08T00:00:00Z", source: { pipelineId: id }, variants: [{
+          frames: Array.from({ length: mode === "album" ? 7 : 1 }, () => ({ caption: "Export progress", image: { available: true, url: "/board-after.png" }, original: { available: true, url: "/board-before.png" } })),
+          videos: [{ caption: "Progress motion", media: { available: true, url: "/board-motion.webm" } }],
+        }],
+      }] : [] });
+    }
+    const server = await serveEvidenceFixture(path.join(out, "bundle-server"), undefined, responses);
+    const browser = await chromium.launch(LAUNCH);
+    const frames: unknown[] = [];
+    try {
+      const widths = process.env.LLV_BOARD_WIDTH ? [Number(process.env.LLV_BOARD_WIDTH)] : [1000, 1200, 1440];
+      for (const width of widths) for (const locale of (process.env.LLV_BOARD_LOCALE ? [process.env.LLV_BOARD_LOCALE as "en" | "uk"] : ["en", "uk"] as const)) for (const theme of (process.env.LLV_BOARD_THEME ? [process.env.LLV_BOARD_THEME as "light" | "dark"] : ["light", "dark"] as const)) {
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=board-columns&lang=${locale}`, { width, height: 1000 }, theme, locale, "reduce", false, 1, new Date("2026-11-08T00:10:00Z"));
+        const tag = `${width}-${locale}-${theme}`;
+        try {
+          await page.locator('[data-id="task:t-board-summary"]').waitFor({ state: "attached" });
+          const showColumn = async (column: string) => {
+            const tab = page.locator(`.tabs-nav[role="tablist"] [data-tab="${column}"]`);
+            if (await tab.isVisible()) await tab.click();
+          };
+          await page.evaluate(() => (window as unknown as { evidence: { pipelineToast(): void } }).evidence.pipelineToast());
+          expect(await page.locator(".column").evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.status))).toEqual(["inbox", "assigned", "ready", "done"]);
+          expect(await page.locator(".column .col-head h2").allTextContents()).toEqual(locale === "en" ? ["Inbox", "In Progress", "Ready To Merge", "Done"] : ["Вхідні", "У роботі", "Готові до мерджу", "Завершено"]);
+          expect(await page.locator('.column[data-status="done"] [data-id="task:t-calm-done"]').count()).toBe(1);
+          await page.route("**/api/pipelines/p-board-summary", async route => {
+            if (route.request().method() === "PATCH") await route.fulfill({ status: 409, json: { error: "lane has not met the review merge bar" } });
+            else await route.continue();
+          });
+          const waiting: unknown[] = [];
+          for (const id of ["t-calm-form", "t-calm-commit", "t-board-pr", "t-board-limit", "t-board-bare", "t-board-pending", "t-board-blocked", "t-board-draft"]) {
+            await showColumn(["t-board-pending", "t-board-blocked", "t-board-draft"].includes(id) ? "ready" : "assigned");
+            const card = page.locator(`[data-id="task:${id}"]`);
+            await card.scrollIntoViewIfNeeded();
+            expect(await card.getAttribute("data-waiting")).toBe("1");
+            const colors = await card.evaluate(element => {
+              const style = getComputedStyle(element);
+              const probe = document.createElement("span"); probe.style.background = "var(--color-warning-soft)"; element.append(probe);
+              const expected = getComputedStyle(probe).backgroundColor; probe.remove();
+              const rgb = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => { const x = v / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
+              const luminance = (color: string) => { const [r, g, b] = rgb(color); return .2126 * r! + .7152 * g! + .0722 * b!; };
+              const bg = luminance(style.backgroundColor);
+              const contrasts = [style.color, ...[...element.querySelectorAll<HTMLElement>(".title,.card-state-words,.card-state-age,.motion-line")].map(node => getComputedStyle(node).color)].map(color => { const fg = luminance(color); return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05); });
+              return { background: style.backgroundColor, expected, contrasts };
+            });
+            expect(colors.background).toBe(colors.expected);
+            expect(Math.min(...colors.contrasts)).toBeGreaterThanOrEqual(4.5);
+            await card.hover();
+            await page.locator("[data-wait-hint]").waitFor();
+            const hint = await page.locator("[data-wait-hint]").evaluate(element => {
+              const range = document.createRange(); range.selectNodeContents(element);
+              const rects = [...range.getClientRects()]; const box = element.parentElement!.getBoundingClientRect();
+              const foreign = [...document.querySelectorAll(".card .title, .card [data-card-state-text], .card .motion-line")].flatMap(node => {
+                // An element range also includes a title button's empty area.
+                // Measure the words, as the other geometry cases in this driver do.
+                const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+                const ink: DOMRect[] = [];
+                for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+                  if (!text.textContent?.trim()) continue;
+                  const range = document.createRange(); range.selectNodeContents(text);
+                  ink.push(...range.getClientRects());
+                }
+                return ink;
+              }).filter(rect => rect.width > 1 && rect.height > 1 && rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top);
+              return { foreignOverlaps: foreign.length, text: element.textContent, lines: new Set(rects.map(rect => Math.round(rect.top))).size, fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
+            });
+            expect(hint.lines).toBe(1); expect(hint.fits).toBe(true); expect(hint.foreignOverlaps).toBe(0);
+            const frame = `${tag}-${id}-hint.png`; await page.screenshot({ path: path.join(out, frame) });
+            await page.mouse.move(0, 0); await card.focus(); await page.locator("[data-wait-hint]").waitFor();
+            waiting.push({ id, colors, hint, frame });
+            await card.evaluate(element => (element as HTMLElement).blur());
+          }
+          expect(await page.locator('[data-id="task:t-calm-run"]').getAttribute("data-waiting")).toBeNull();
+          for (const edge of ["start", "end"]) {
+            await showColumn(edge === "start" ? "inbox" : "done");
+            await page.locator(`.column[data-status="${edge === "start" ? "inbox" : "done"}"]`).evaluate(node => node.scrollIntoView({ inline: "nearest" }));
+            const frame = `${tag}-board-${edge}.png`; await page.screenshot({ path: path.join(out, frame) });
+            frames.push({ width, locale, theme, state: `board-${edge}`, frame, waiting });
+          }
+          for (const state of ["ready", "checks-pending", "checks-red", "head-mismatch", "no-review", "readiness-unknown", "merged", "closed", "draft", "blocked", "waiting", "mixed", "media-error", "merge-refused", "album"]) {
+            mode = state;
+            const cardId = (state === "mixed" || state === "album") ? "visual" : state === "draft" ? "draft" : state === "blocked" ? "blocked" : state === "waiting" ? "pending" : "summary";
+            await showColumn("ready");
+            const card = page.locator(`[data-id="task:t-board-${cardId}"]`);
+            await card.scrollIntoViewIfNeeded(); await card.locator(".title-trigger").click();
+            const dialog = page.getByRole("dialog"); await dialog.waitFor();
+            const expectedState = ["mixed", "media-error", "album", "merge-refused"].includes(state) ? "ready" : state;
+            await page.locator(`[data-merge-state="${expectedState}"]`).waitFor();
+            await page.locator('[data-merge-review-media="loading"]').waitFor({ state: "detached" });
+            const geometry = await dialog.evaluate(element => {
+              const box = element.getBoundingClientRect(); const footer = element.querySelector<HTMLElement>(".merge-review-foot")!.getBoundingClientRect();
+              const state = element.querySelector("[data-merge-review-state-text]")!; const range = document.createRange(); range.selectNodeContents(state);
+              const body = element.querySelector<HTMLElement>(".merge-review-body")!;
+              return { fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, footerFits: footer.top >= box.top && footer.bottom <= box.bottom, stateFits: [...range.getClientRects()].every(rect => rect.top >= box.top && rect.bottom <= box.bottom), clientHeight: body.clientHeight, scrollHeight: body.scrollHeight };
+            });
+            expect(geometry.fits && geometry.footerFits && geometry.stateFits).toBe(true);
+            const button = page.locator("[data-merge-review-button]");
+            if (["checks-red", "head-mismatch", "no-review", "draft"].includes(state)) expect(await button.isDisabled()).toBe(true);
+            if (state === "merge-refused") {
+              await button.click();
+              const notice = page.locator("[data-merge-review-refusal]"); await notice.waitFor();
+              expect(await notice.evaluate(node => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })).toBe(true);
+            }
+            const focusables = dialog.locator("a[href], button:not([disabled]), video[controls]");
+            await focusables.last().focus(); await page.keyboard.press("Tab");
+            expect(await focusables.first().evaluate(node => node === document.activeElement)).toBe(true);
+            if (state === "mixed") {
+              await page.locator("[data-merge-review-pair] img").first().waitFor();
+              await page.waitForFunction(() => { const v = document.querySelector<HTMLVideoElement>("[data-merge-review-video]"); return v && v.duration > 0 && Number.isFinite(v.duration); });
+              await page.locator("[data-merge-review-video]").evaluate(node => (node as HTMLVideoElement).play());
+              await page.waitForFunction(() => { const v = document.querySelector<HTMLVideoElement>("[data-merge-review-video]"); return v && v.readyState >= 2 && v.currentTime > .1; });
+              await page.locator("[data-merge-review-video]").evaluate(node => (node as HTMLVideoElement).pause());
+              expect(await page.locator("[data-compare-caption]").allTextContents()).toEqual(locale === "uk" ? ["До", "Після"] : ["Before", "After"]);
+            }
+            if (state === "media-error") {
+              const notice = page.locator("[data-merge-review-media-error]"); await notice.waitFor();
+              expect(await notice.evaluate(node => { const box = node.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; })).toBe(true);
+            }
+            if (state === "album") {
+              await page.locator("[data-merge-review-more]").click();
+              const album = page.locator("[data-task-album]"); await album.waitFor();
+              await album.locator("video").waitFor();
+              expect(await album.locator("video").getAttribute("controls")).not.toBeNull();
+              await page.screenshot({ path: path.join(out, `${tag}-album-player.png`) });
+              await page.keyboard.press("Escape"); await album.waitFor({ state: "detached" });
+            }
+            const frame = `${tag}-${state}.png`; await page.screenshot({ path: path.join(out, frame) });
+            if (geometry.scrollHeight > geometry.clientHeight) {
+              await page.locator(".merge-review-body").evaluate(node => { node.scrollTop = node.scrollHeight; });
+              await page.screenshot({ path: path.join(out, `${tag}-${state}-bottom.png`) });
+            }
+            frames.push({ width, locale, theme, state, geometry, frame });
+            await page.mouse.click(2, 2); await dialog.waitFor({ state: "detached" });
+            expect(await card.locator(".title-trigger").evaluate(node => node === document.activeElement)).toBe(true);
+          }
+          expect(pageErrors).toEqual([]);
+        } catch (error) {
+          await page.screenshot({ path: path.join(out, `${tag}-failure.png`) }).catch(() => {}); throw error;
+        } finally { await context.close(); }
+      }
+      const sources = ["src/components/kanban/kanbanBoard.browser.test.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/KanbanBoard.tsx", "src/components/kanban/KanbanCard.tsx", "src/components/kanban/kanbanModel.ts", "src/fork/board/board.css", "src/app/globals.css", "src/styles/tokens.css", "src/components/kanban/kanbanBoard.css", "src/components/kanban/kanbanLayout.ts", "src/components/kanban/TaskMotionLine.tsx", "src/components/TooltipBubble.tsx", "src/components/taskAlbum/TaskAlbum.tsx", "src/fork/board/boardColumns.ts", "src/fork/board/waitHint.ts", "src/fork/board/CardWaitHint.tsx", "src/fork/board/MergeReview.tsx", "src/fork/board/useMergeReview.ts", "src/fork/board/mergeReviewModel.ts", "src/lib/i18n/fork.en.ts", "src/lib/i18n/fork.uk.ts"];
+      fs.mkdirSync("evidence/board-columns", { recursive: true });
+      fs.writeFileSync(`evidence/board-columns/desktop${process.env.LLV_BOARD_WIDTH ? `-${process.env.LLV_BOARD_WIDTH}-${process.env.LLV_BOARD_LOCALE ?? "both"}-${process.env.LLV_BOARD_THEME ?? "both"}` : ""}.json`, JSON.stringify({ revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(), frameDirectory: "$LLV_EVIDENCE_DIR/board-columns", selection: { width: process.env.LLV_BOARD_WIDTH ?? "all", locale: process.env.LLV_BOARD_LOCALE ?? "all", theme: process.env.LLV_BOARD_THEME ?? "all" }, command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'board columns: ready to merge'", sources: Object.fromEntries(sources.map(file => [file, createHash("sha256").update(fs.readFileSync(file)).digest("hex")])), frames }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }, 480_000);
+});

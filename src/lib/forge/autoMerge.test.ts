@@ -17,7 +17,7 @@ const previousStateDir = process.env.LLV_STATE_DIR;
 process.env.LLV_STATE_DIR = sandbox;
 
 const {
-  MERGE_POLL_MS, MERGE_REASONS, MERGE_SETTLE_MS, MERGE_WAIT_LIMIT_MS, lanePullRequest, mergeEligible, productionAutoMergePorts, resetAutoMergeForTests, rollupChecks, scheduleAutoMerge, sweepAutoMerge, sweepTaskFinishes,
+  MERGE_POLL_MS, MERGE_REASONS, MERGE_SETTLE_MS, MERGE_WAIT_LIMIT_MS, mergeAdmission, lanePullRequest, mergeEligible, productionAutoMergePorts, resetAutoMergeForTests, rollupChecks, scheduleAutoMerge, sweepAutoMerge, sweepTaskFinishes,
 } = await import("./autoMerge");
 const { ForgeAppTokenSource, ForgeAppWriteRefused, forgeAppWriter, forgeWriter } = await import("./appWrite");
 const { pipelineGraphError } = await import("../pipelines/store");
@@ -2009,4 +2009,57 @@ test.each(["UNKNOWN", "", "UNRECOGNIZED"])("uncertain merge receipt retains pace
   expect(h.merge(record.id)).toMatchObject({ state: "blocked", effectUncertain: true, nextReadAt: iso(h.now() + MERGE_POLL_MS) });
   expect(h.calls.slice(calls).map(args => args.slice(0, 2))).toEqual([["pr", "view"]]);
   expect(h.writes).toHaveLength(0);
+});
+
+
+describe("operator merge consent", () => {
+  test("the one-lane request survives a disabled setting and still enforces the reviewed head and checks", async () => {
+    for (const refusal of [null, "head", "checks"] as const) {
+      resetAutoMergeForTests();
+      const candidate = lane("L1");
+      const h = harness({ lanes: [candidate], prs: [openPr(7, refusal === "head" ? { head: HEAD_X } : refusal === "checks" ? { checks: [red("ci")] } : {})], setting: { enabled: false } });
+      const admission = mergeAdmission(candidate, T0, h.ports, { operator: true });
+      expect("merge" in admission).toBe(true);
+      if (!("merge" in admission)) throw new Error("operator request was refused");
+      h.pipeline("L1").merge = admission.merge;
+      await h.run(MERGE_SETTLE_MS * 3);
+      expect(h.merge("L1")!.requestedBy).toBe("operator");
+      expect(h.merge("L1")!.state).toBe(refusal ? "blocked" : "merged");
+      expect(h.merges()).toHaveLength(refusal ? 0 : 1);
+    }
+  });
+
+  test("only a matching runner-created successor inherits the persisted operator request", async () => {
+    for (const samePr of [true, false]) {
+      resetAutoMergeForTests();
+      const parent = lane("parent"); const child = lane("child");
+      const seed = harness({ lanes: [parent], prs: [openPr(7)] });
+      await seed.sweep();
+      parent.merge = { ...seed.merge("parent")!, state: "refreshing", requestedBy: "operator",
+        refresh: { key: "refresh-parent", digest: "c".repeat(64), attempt: 1, base: MAIN_1, head: HEAD_A, requestedAt: iso(T0), pipelineId: "child" } };
+      child.refreshOf = { pipelineId: "parent", base: MAIN_1 } as Pipeline["refreshOf"];
+      const h = harness({ lanes: [parent, child], prs: [openPr(7), openPr(samePr ? 7 : 8)], setting: { enabled: false } });
+      await h.sweep();
+      expect(h.merge("child")?.requestedBy ?? null).toBe(samePr ? "operator" : null);
+      expect(h.merges()).toHaveLength(0);
+    }
+  });
+});
+
+test("a refresh cannot inherit an operator request whose parent disappeared at admission", async () => {
+  const parent = lane("parent"); const child = lane("child");
+  const seed = harness({ lanes: [parent], prs: [openPr(7)] });
+  await seed.sweep();
+  parent.merge = { ...seed.merge("parent")!, requestedBy: "operator", state: "refreshing",
+    refresh: { key: "refresh-parent", digest: "c".repeat(64), attempt: 1, base: MAIN_1, head: HEAD_A, requestedAt: iso(T0), pipelineId: "child" } };
+  child.refreshOf = { pipelineId: "parent", base: MAIN_1 } as Pipeline["refreshOf"];
+  const h = harness({ lanes: [parent, child], prs: [openPr(7), openPr(7)], setting: { enabled: false } });
+  const load = h.ports.loadPipelines; const mutate = h.ports.mutate;
+  let missing = false;
+  h.ports.loadPipelines = () => load().filter(row => !missing || row.id !== "parent");
+  h.ports.mutate = (id, change) => { if (id === "child") missing = true; return mutate(id, change); };
+  await h.sweep();
+  expect(missing).toBe(true);
+  expect(h.merge("child")).toBeUndefined();
+  expect(h.writes).toEqual([]);
 });

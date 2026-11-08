@@ -8,7 +8,7 @@
    the styles of every descendant when the wide share changes. */
 @property --c-inbox { syntax: "*"; inherits: false; }
 @property --c-assigned { syntax: "*"; inherits: false; }
-@property --c-blocked { syntax: "*"; inherits: false; }
+@property --c-ready { syntax: "*"; inherits: false; }
 @property --c-done { syntax: "*"; inherits: false; }
 @property --kb-column-width { syntax: "<length>"; inherits: false; initial-value: 280px; }
 
@@ -240,8 +240,8 @@
   /* The tracks come from `kanbanColumnTracks` in KanbanBoard.tsx, one per
      column: balanced shelves wide, 220 px shelves narrow (1200–1399), the
      Overview's capped shelves, reading widths and the wide share (#1841). */
-  grid-template-columns: var(--c-inbox) var(--c-assigned) var(--c-blocked) var(--c-done);
-  grid-template-areas: "inbox assigned blocked done";
+  grid-template-columns: var(--c-inbox) var(--c-assigned) var(--c-ready) var(--c-done);
+  grid-template-areas: "inbox assigned ready done";
 }
 /* The snap keeps the board's own edge: without the scroll padding a column
    snaps flush to the scroller and the edge padding scrolls away. */
@@ -258,7 +258,7 @@
 .kb .column { contain: layout style; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-radius: var(--radius-surface); background: var(--surface-well); border: 1px solid transparent; }
 .kb .column[data-status="inbox"] { grid-area: inbox; }
 .kb .column[data-status="assigned"] { grid-area: assigned; }
-.kb .column[data-status="blocked"] { grid-area: blocked; }
+.kb .column[data-status="ready"] { grid-area: ready; }
 .kb .column[data-status="done"] { grid-area: done; }
 /* The workspace column keeps the board's dot grid. */
 .kb .column[data-status="assigned"] {
@@ -1429,7 +1429,7 @@
    whole subtree whenever it changes, and the drag changes it on every column it crosses. */
 .kb .board:has(> .column.strip[data-status="inbox"]:is(.open, :focus-within, .drop-open)) { --kb-open-inbox: var(--kb-track-inbox); }
 .kb .board:has(> .column.strip[data-status="assigned"]:is(.open, :focus-within, .drop-open)) { --kb-open-assigned: var(--kb-track-assigned); }
-.kb .board:has(> .column.strip[data-status="blocked"]:is(.open, :focus-within, .drop-open)) { --kb-open-blocked: var(--kb-track-blocked); }
+.kb .board:has(> .column.strip[data-status="ready"]:is(.open, :focus-within, .drop-open)) { --kb-open-ready: var(--kb-track-ready); }
 .kb .board:has(> .column.strip[data-status="done"]:is(.open, :focus-within, .drop-open)) { --kb-open-done: var(--kb-track-done); }
 .kb .board.scroll .column.strip:not(.open, :focus-within, .drop-open) { --kb-column-width: var(--strip-w); }
 .kb .column.strip:not(.open, :focus-within, .drop-open) { overflow: hidden; }

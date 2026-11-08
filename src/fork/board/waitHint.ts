@@ -1,0 +1,55 @@
+import { cardState, cardStateText } from "@/components/kanban/cardState";
+import type { KanbanCard } from "@/components/kanban/kanbanModel";
+import { motionLabel } from "@/components/kanban/TaskMotionLine";
+import type { TFunction } from "@/lib/i18n";
+
+import type { BoardColumnKey, ReadySubject } from "./boardColumns";
+
+/*
+ * The waiting signal (docs/design/board-columns.md §4): a card in In Progress
+ * or Ready To Merge is yellow exactly when this returns a line, so yellow
+ * always comes with words. The words are the ones the card already says:
+ * `cardStateText` first, then the motion line's label. Pure.
+ */
+
+export const WAIT_HINT_MAX = 96;
+
+type HintCard = Pick<KanbanCard, "needsYou" | "reasons" | "pipelines" | "members" | "task" | "motion" | "working" | "holdTarget">;
+
+function clip(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > WAIT_HINT_MAX ? `${line.slice(0, WAIT_HINT_MAX - 1).trimEnd()}…` : line;
+}
+
+export function waitHint(
+  t: TFunction,
+  card: HintCard,
+  { column, ready = null, nowMs, clock, locale = "en" }: { column: BoardColumnKey; ready?: ReadySubject | null; nowMs: number; clock: (ms: number) => string; locale?: string },
+): string | null {
+  if (column !== "assigned" && column !== "ready") return null;
+  if (card.working > 0 || card.motion.key === "working") return null;
+  const state = cardState(card, nowMs / 1000);
+  /* The operator or the seat owes an answer: a form, a conversation, a parked or stopped lane. */
+  if (state && (state.owner === "you" || state.owner === "seat")) {
+    const text = cardStateText(t, state, clock);
+    if (text) return clip(text);
+  }
+  /* Something works on it: not waiting, even with a hold still set. */
+  if (state?.owner === "working") return null;
+  if (state?.owner === "waiting") {
+    const text = cardStateText(t, state, clock);
+    if (text) return clip(text);
+  }
+  const hold = typeof card.motion.reason === "object" ? card.motion.reason : null;
+  if (hold || card.task?.hold) {
+    const { label, note } = motionLabel(t, card.motion, { working: card.working, locale, taskTitle: card.holdTarget?.title });
+    const text = [label, note].filter(Boolean).join(" · ");
+    if (text) return clip(text);
+  }
+  if (card.task?.status === "blocked") return clip(t("kanban.hold.unstated"));
+  if (card.motion.reason === "paused") return clip(t("kanban.motion.paused"));
+  if (column === "ready" && ready?.pr?.state === "draft") return clip(t("fork.board.hint.draft"));
+  /* A stopped card with no reason waits on nothing it can name; the Stopped divider gathers it. */
+  if (card.motion.key === "needs-you" || card.motion.key === "waiting") return clip(t(`kanban.motion.${card.motion.key}`));
+  return null;
+}

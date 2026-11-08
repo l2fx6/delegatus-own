@@ -3225,3 +3225,22 @@ test("refresh stages defer tier and account selection to live launch capacity", 
   }
   expect(request.stages.map(stage => stage.role?.roleId)).toEqual(["merger", "reviewer", "merger"]);
 });
+
+test("an operator-requested merge can refresh and merge with the project setting off", async () => {
+  const h = harness({ mergeBase: MAIN_1, lanes: [finished()], prs: [conflicting()] });
+  // Acquire a real record, then retain the operator's consent across the runner's refresh.
+  await h.sweep();
+  const parent = h.merge("finished")!;
+  parent.requestedBy = "operator";
+  h.setSetting({ enabled: false });
+  await h.sweep();
+  expect(h.creates).toHaveLength(1);
+  const child = h.pipeline("refresh-1");
+  const head = "b".repeat(40);
+  Object.assign(child, { state: "completed", lastPassedCommit: head });
+  child.delivery!.active = false;
+  Object.assign(h.prs.get(11)!, { head, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", checks: [green("ci")] });
+  await h.run(5 * MERGE_POLL_MS);
+  expect(h.merge("refresh-1")!.requestedBy).toBe("operator");
+  expect(h.merges().map(args => args.at(-1))).toEqual([head]);
+});

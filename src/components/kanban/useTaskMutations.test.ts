@@ -795,3 +795,15 @@ test("an undo queued behind an edit that did not save is dropped before it leave
   expect(server.patches).toHaveLength(1);
   expect(mutations.statuses().has("a")).toBe(false);
 });
+
+
+test("moving a derived Ready card can reaffirm the same stored status through the guarded write", async () => {
+  const server = scripted(); const mutations = new TaskStatusMutations(server.ports);
+  const original = task("ready", "assigned", 1);
+  expect((await mutations.move(original, "assigned")).kind).toBe("noop");
+  const write = mutations.move(original, "assigned", { reaffirm: true });
+  await flush();
+  expect(server.patches[0]!.body).toEqual({ status: "assigned", expectedProject: "fixture", expectedRevision: REV(1) });
+  server.patches[0]!.answer.resolve({ ok: true, task: task("ready", "assigned", 2) });
+  expect((await write).kind).toBe("saved");
+});

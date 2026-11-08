@@ -803,7 +803,7 @@ export function patchTask(existing: BoardTask[], id: string, input: PatchTaskInp
     delete updated.boardAutoHidden;
     updated.boardChoice = true;
   }
-  const reaffirmedAssignment = patch.status === "assigned" && task.status === "assigned"
+  const reaffirmedAssignment = (patch.status === "assigned" || patch.status === "inbox") && task.status === patch.status
     && options.statusActor?.kind === "operator"
     && Object.keys(input).every(key => ["status", "expectedProject", "expectedRevision"].includes(key));
   if (updated.status !== task.status || reaffirmedAssignment) {

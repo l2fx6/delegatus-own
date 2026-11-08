@@ -82,11 +82,11 @@ function layout(files: readonly FileEntry[]): SchemeLayout {
   } as unknown as SchemeLayout;
 }
 
-function model(tasks: readonly BoardTask[], files: readonly FileEntry[], options: { pipelines?: Pipeline[]; query?: string; overrides?: Map<string, TaskStatus>; reasonFilter?: "needs-you" | "queued" | "waiting" | "postponed" | "no-reason"; cardFilter?: (card: KanbanCard) => boolean } = {}) {
+function model(tasks: readonly BoardTask[], files: readonly FileEntry[], options: { pullRequest?: KanbanModelInput["pullRequest"]; pipelines?: Pipeline[]; query?: string; overrides?: Map<string, TaskStatus>; reasonFilter?: "needs-you" | "queued" | "waiting" | "postponed" | "no-reason"; cardFilter?: (card: KanbanCard) => boolean } = {}) {
   const pipelines = options.pipelines ?? [];
   const projection = projectTaskWorkflows([...tasks], pipelines, [], [...files]);
   const bands = buildTaskBands(layout(files), { tasks, projection, untitled: "Untitled task", deferDoneVisibility: true });
-  return buildKanbanModel({ bands, tasks, pipelines, projection, files, query: options.query, cardFilter: options.cardFilter, reasonFilter: options.reasonFilter, statusOverrides: options.overrides, now: NOW });
+  return buildKanbanModel({ bands, tasks, pipelines, projection, files, pullRequest: options.pullRequest, query: options.query, cardFilter: options.cardFilter, reasonFilter: options.reasonFilter, statusOverrides: options.overrides, now: NOW });
 }
 
 // Retained from the retired board suite: the supported board consumes the same band projection.
@@ -1895,4 +1895,23 @@ test("a warm unchanged host-gone row loses its working count at the grace deadli
   const later = { ...input, now: NOW + 60 };
   expect(build(later)).toEqual(buildKanbanModel(later));
   expect(build(later).columns.assigned.working).toBe(0);
+});
+
+
+test("desktop and phone partitions remain complete while PR events move Ready to Done and a later status write wins", () => {
+  const rows = [task("ready", "assigned"), task("hold", "blocked"), task("in", "inbox"), task("end", "done")];
+  const lane = { ...pipeline(), id: "ready-lane", taskIds: ["ready"], state: "completed", cursor: null, closedAt: new Date((NOW - 600) * 1000).toISOString(), stages: [], runs: [] } as Pipeline;
+  const pr = (state: "open" | "merged") => () => ({ number: 24, state, url: "https://github.com/acme/atlas/pull/24" });
+  const ready = model(rows, [], { pipelines: [lane], pullRequest: pr("open") });
+  expect(ready.board.ready.cards.map(card => card.task!.id)).toEqual(["ready"]);
+  expect(ready.board.assigned.cards.map(card => card.task!.id)).toEqual(["hold"]);
+  const inventory = Object.values(ready.board).flatMap(column => column.cards.map(card => card.id)).sort();
+  expect(inventory).toEqual(Object.values(ready.columns).flatMap(column => column.cards.map(card => card.id)).sort());
+  expect(new Set(inventory).size).toBe(rows.length);
+  const merged = model(rows, [], { pipelines: [lane], pullRequest: pr("merged") });
+  expect(merged.board.ready.cards).toHaveLength(0);
+  expect(merged.board.done.cards.some(card => card.task!.id === "ready")).toBe(true);
+  const moved = { ...rows[0]!, statusBy: { actor: { kind: "operator" as const }, from: "assigned" as const, at: new Date((NOW - 300) * 1000).toISOString() } };
+  expect(model([moved], [], { pipelines: [lane], pullRequest: pr("open") }).board.assigned.cards.map(card => card.task!.id)).toEqual(["ready"]);
+  expect(rows[0]!.status).toBe("assigned");
 });

@@ -805,8 +805,8 @@ test("stopped work and waiting reasons are visible without expanding a card", ()
   const { host } = mount([held, stopped], { files: [conversation(1)] });
   expect(host.querySelector('[data-motion="waiting"]')?.textContent).toContain("Queued: waiting for a free worker");
   expect(host.querySelector('[data-motion="stopped"]')?.textContent).toContain("Stopped, no reason given");
-  expect(host.querySelector('[data-status="assigned"] h2')?.textContent).toBe("In progress");
-  expect(host.querySelector('[data-status="blocked"] h2')?.textContent).toBe("Waiting");
+  expect(host.querySelector('[data-status="assigned"] h2')?.textContent).toBe("In Progress");
+  expect(host.querySelector('[data-status="ready"] h2')?.textContent).toBe("Ready To Merge");
   expect(host.querySelector('[role="separator"]')?.textContent).toBe("Stopped · 1");
 });
 
@@ -845,7 +845,7 @@ test("the status menu opens an inline reason editor and saves a Waiting hold", a
   flushSync(() => form.dispatchEvent(new dom.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event));
   await tick();
   expect(view.server.patches[0]!.body).toMatchObject({ status: "blocked", hold: { kind: "worker", note: "After another task finishes" } });
-  expect(columnOf(view.host, "hold-edit")).toBe("blocked");
+  expect(columnOf(view.host, "hold-edit")).toBe("assigned");
 });
 
 

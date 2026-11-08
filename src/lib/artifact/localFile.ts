@@ -7,7 +7,7 @@ import { statePath } from "@/lib/configDir";
 import { knownProjectFileRoots } from "@/lib/scanner/projectDirectories";
 import { projectCurationSnapshot } from "@/lib/projects/curation";
 import { homeDirectory } from "@/lib/platformHome";
-import { isEvidenceImage } from "./evidenceFormats";
+import { isEvidenceMedia } from "./evidenceFormats";
 export { isEvidenceImage } from "./evidenceFormats";
 
 /*
@@ -66,18 +66,18 @@ function projectRoots(): string[] {
 
 export type Admission = "project" | "evidence";
 
-/** Check lexical containment before resolving links; evidence roots admit rasters only. */
+/** Check lexical containment before resolving links; evidence roots admit frames and video only. */
 export function admittedAs(candidate: string, roots: AllowedRoots): Admission | null {
   if (inFencedStore(candidate, roots.fenced)) return null;
   if (roots.projects.some(root => underRoot(candidate, root))) return "project";
-  return isEvidenceImage(candidate) && roots.evidence.some((root) => underRoot(candidate, root)) ? "evidence" : null;
+  return isEvidenceMedia(candidate) && roots.evidence.some((root) => underRoot(candidate, root)) ? "evidence" : null;
 }
 
-/** A link must stay within admitted roots. Evidence links still resolve to rasters. */
+/** A link must stay within admitted roots. Evidence links still resolve to frames or video. */
 export function realpathAdmitted(lexical: Admission, real: string, roots: AllowedRoots): boolean {
   const resolved = admittedAs(real, roots);
   if (lexical === "project") return resolved !== null;
-  return resolved !== null && isEvidenceImage(real) && roots.evidence.some((root) => underRoot(real, root));
+  return resolved !== null && isEvidenceMedia(real) && roots.evidence.some((root) => underRoot(real, root));
 }
 
 export interface AllowedRoots {

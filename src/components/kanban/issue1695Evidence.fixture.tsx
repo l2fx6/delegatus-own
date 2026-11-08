@@ -603,7 +603,8 @@ const ROLE_AVATARS = SCENARIO === "role-avatars";
    its routes stamped as `/api/files` stamps them. Cards start closed here, as in
    the product; every other scenario starts them open (`&cards=closed` closes
    them too), so the blocks that read lane rows keep their setup. */
-const CALM = SCENARIO === "calm-cards";
+const BOARD_COLUMNS_SCENE = SCENARIO === "board-columns";
+const CALM = SCENARIO === "calm-cards" || BOARD_COLUMNS_SCENE;
 setKanbanCardsOpenByDefault(!CALM && new URLSearchParams(location.search).get("cards") !== "closed");
 /* Five states no single press reaches (`?naseed=`): a handoff draft, restored the way the product restores
    a tab's drafts, continuing the conversation «Worker waiting for a seat»; the same draft when the source's
@@ -3931,6 +3932,36 @@ function fixtureDigest(canonical: string): string {
   return hex;
 }
 
+/* Four-column desktop evidence, using the same board, lanes and forms as the calm-card case. */
+if (BOARD_COLUMNS_SCENE) {
+  const keep = new Set(["t-calm-inbox", "t-calm-run", "t-calm-form", "t-calm-commit", "t-calm-done"]);
+  tasks.splice(0, tasks.length, ...tasks.filter(entry => keep.has(entry.id)));
+  pipelines.splice(0, pipelines.length, ...pipelines.filter(lane => lane.taskIds.some(id => keep.has(id))));
+  const retained = new Set(pipelines.flatMap(lane => lane.runs.flatMap(run => run.attempts.map(row => row.agentPath))));
+  files.splice(0, files.length, ...files.filter(file => file === orchestrator || retained.has(file.path)));
+  for (const [key, kind, title, note] of [
+    ["pr", "pr", L("Export API awaits its shared dependency", "API експорту очікує спільної залежності"), L("The shared dependency must land first", "Спершу має увійти спільна залежність")],
+    ["limit", "limit", L("Resume attachment validation after the limit", "Продовжити перевірку вкладень після ліміту"), L("Provider capacity returns this evening", "Ліміт провайдера оновиться ввечері")],
+    ["bare", "unstated", L("Clarify the import recovery requirements", "Уточнити вимоги відновлення імпорту"), ""],
+  ] as const) tasks.push(task(`t-board-${key}`, "blocked", title, "", 10 * MIN, [], key === "bare" ? {} : { hold: { kind, note, since: iso(10 * MIN), by: "operator", ...(key === "pr" ? { ref: "31" } : {}) } } as Partial<BoardTask>));
+  for (const [index, key] of ["summary", "visual", "pending", "blocked", "draft"].entries()) {
+    const title = L({ summary: "Keep the queue receipt after a retry", visual: "Export progress: clearer motion and contrast", pending: "Upload recovery: waiting for PR checks", blocked: "Task album: repair the failed check", draft: "Review the new export presets" }[key]!,
+      { summary: "Зберегти квитанцію черги після повтору", visual: "Прогрес експорту: виразніші рух і контраст", pending: "Відновлення завантажень: очікує перевірки PR", blocked: "Альбом задачі: виправити невдалу перевірку", draft: "Перевірити нові пресети експорту" }[key]!);
+    const lane = structuredClone(pipelines.find(lane => lane.id === "p-calm-done")!);
+    lane.id = `p-board-${key}`; lane.taskIds = [`t-board-${key}`]; lane.task = title; lane.branch = `pipeline/${lane.id}`;
+    lane.closedAt = iso(5 * MIN); lane.lastPassedCommit = "a".repeat(40); delete lane.merge;
+    for (const run of lane.runs) for (const row of run.attempts) { row.agentPath = null; row.conversationId = null; }
+    if (key === "pending" || key === "blocked") {
+      lane.merge = { ...structuredClone(pipelines.find(lane => lane.id === "p-calm-done")!.merge!), state: key === "pending" ? "waiting-checks" : "blocked", prNumber: 2400 + index,
+        by: null, mergedAt: null, reason: key === "blocked" ? 'check "privacy-publication" failed' : null, requestedAt: iso(5 * MIN) };
+    }
+    pipelines.push(lane);
+    tasks.push(task(`t-board-${key}`, "assigned", title, "", 30 * MIN, [], { summary: { headline: L("The reviewed change is ready", "Перевірена зміна готова"), text: L("Preserves the queue receipt and shows a clear recovery action after a retry.", "Зберігає квитанцію черги й показує зрозумілу дію відновлення після повтору."), updatedAt: iso(5 * MIN), author: { kind: "operator" } } } as Partial<BoardTask>));
+  }
+  // The merged status is derived; this fixture deliberately retains Assigned on disk.
+  tasks.find(entry => entry.id === "t-calm-done")!.status = "assigned";
+}
+
 /* The links go through the board's own resolver, over an invented forge
    cache: the same rules and the same shapes `/api/files` answers with. */
 function fixtureWorkLinks(): FilesWorkLinks {
@@ -3939,6 +3970,7 @@ function fixtureWorkLinks(): FilesWorkLinks {
     number, url: `https://github.com/${repository}/pull/${number}`, headRefName: head, createdAt: iso(openedAgo * MIN), state, closes, checkedAt: iso(2 * MIN),
   });
   const prs = [
+    ...(BOARD_COLUMNS_SCENE ? ["summary", "visual", "pending", "blocked", "draft"].map((key, index) => pr(2400 + index, `pipeline/p-board-${key}`, key === "draft" ? "draft" : "open", [], 60)) : []),
     pr(2201, "pipeline/p-many-pills", "open", [2059, 2060]),
     pr(2188, "fix/shared-pill-head", "merged"),
     pr(2170, "pipeline/p-many-collapse", "closed"),
@@ -4216,6 +4248,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (SCENARIO === "buildstation" && url.pathname === "/api/fork/buildstation/verify") return serverFetch(url.pathname, init);
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
+  if (BOARD_COLUMNS_SCENE && /^\/api\/pipelines\/p-board-[^/]+$/.test(url.pathname) && method === "GET") return json({ pipeline: pipelines.find(lane => lane.id === url.pathname.split("/").at(-1)) });
+  if (BOARD_COLUMNS_SCENE && (/^\/api\/pipelines\/p-board-/.test(url.pathname) || /^\/api\/tasks\/t-board-/.test(url.pathname))) return serverFetch(url.pathname + url.search, init);
+
   /* The lane review case answers these from the driver's own server, through
      the real route handlers over a real repository (docs/design/lane-diff-comments.md). */
   if (new URLSearchParams(location.search).has("laneReview")

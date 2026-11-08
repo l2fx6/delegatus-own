@@ -150,10 +150,10 @@ test("a task that moves to another column renders as the one card that changed",
   const { host, render } = mount(tasks);
   rendered.length = 0;
   const next = answer(tasks);
-  next[1] = { ...next[1]!, status: "blocked", updatedAt: "2026-09-14T11:00:00.000Z" };
+  next[1] = { ...next[1]!, status: "inbox", updatedAt: "2026-09-14T11:00:00.000Z" };
   render(next);
   expect(rendered).toEqual(["task:t1"]);
-  expect(host.querySelector('.card[data-id="task:t1"]')?.closest<HTMLElement>(".column")?.dataset.status).toBe("blocked");
+  expect(host.querySelector('.card[data-id="task:t1"]')?.closest<HTMLElement>(".column")?.dataset.status).toBe("inbox");
 });
 
 /* The cards' boxes, counted. The board used to read every card's rectangle after
@@ -240,7 +240,7 @@ test("a task that moves to another column still flies there, and only that card 
   const spy = countCardMeasures();
   try {
     const next = answer(tasks);
-    next[1] = { ...next[1]!, status: "blocked", updatedAt: "2026-09-14T11:00:00.000Z" };
+    next[1] = { ...next[1]!, status: "inbox", updatedAt: "2026-09-14T11:00:00.000Z" };
     render(next);
     expect(new Set(spy.measured)).toEqual(new Set(["task:t1"]));
     expect(host.querySelector('.card[data-id="task:t1"]')?.classList.contains("landing")).toBe(true);

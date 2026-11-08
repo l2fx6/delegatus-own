@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { admittedAs, lexicalAllowedRoots, realAllowedRootsSync, realpathAdmitted, resolveLocal, type AllowedRoots } from "@/lib/artifact/localFile";
+import { admittedAs, lexicalAllowedRoots, realAllowedRootsSync, realpathAdmitted, resolveLocal, underRoot, type AllowedRoots } from "@/lib/artifact/localFile";
 
 import type { AlbumVia } from "./extract";
 import type { AlbumSeenStore } from "./seen";
@@ -27,6 +27,8 @@ export const SUMMARY_INDEX_BUDGET = 24 * 1024 * 1024;
 
 export interface AlbumItem {
   id: string;
+  /** Absent on older image responses. Videos are named evidence files only. */
+  kind?: "image" | "video";
   /** Where the bytes load from, relative to the Viewer's own origin. */
   src: string;
   /** The file's name, or null for bytes pasted or read with no file. */
@@ -120,7 +122,8 @@ function drawable(taskId: string, collected: Collected[]): Array<Collected & { s
   for (const entry of ordered) {
     if (out.length >= ALBUM_MAX_IMAGES) break;
     const file = entry.image.path ? resolveLocal(entry.image.path) : null;
-    if (file && drawableFile(file, lexical, real)) {
+    if (file && drawableFile(file, lexical, real)
+      && (!/\.(?:mp4|webm)$/i.test(file) || (entry.image.via === "named" && lexical.evidence.some(root => underRoot(file, root)) && real().evidence.some(root => underRoot(fs.realpathSync(file), root))))) {
       out.push({ ...entry, file, src: `/api/artifact?${new URLSearchParams({ path: file }).toString()}` });
     } else if (entry.image.inline) {
       out.push({ ...entry, file: null, src: `/api/tasks/${encodeURIComponent(taskId)}/album/image?id=${albumImageId(entry.image.key)}` });
@@ -160,6 +163,7 @@ export async function readTaskAlbum(
     items: page.map(({ image, source, src, file }) => ({
       id: albumImageId(image.key),
       src,
+      ...(file && /\.(?:mp4|webm)$/i.test(file) ? { kind: "video" as const } : {}),
       name: file ? path.basename(file) : image.path ? path.basename(image.path) : null,
       ts: image.ts,
       via: image.via,

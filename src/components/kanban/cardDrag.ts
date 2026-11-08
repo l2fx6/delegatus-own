@@ -1,4 +1,4 @@
-import type { TaskStatus } from "@/lib/tasks/types";
+import type { BoardColumnKey } from "@/fork/board/boardColumns";
 
 /*
  * The desktop's card drag: the whole card is the handle, and the dragged card
@@ -64,16 +64,16 @@ export interface CardDragOptions {
   element: HTMLElement;
   /** The board's root: the ghost and the hint live in it, and it carries `data-card-drag` while a card is held. */
   root: HTMLElement;
-  status: TaskStatus;
+  status: BoardColumnKey;
   event: { clientX: number; clientY: number; pointerId: number };
   hint: string;
   /** The card was dropped over another column. */
-  onDrop: (to: TaskStatus) => void;
+  onDrop: (to: BoardColumnKey) => void;
   /** A drag began or ended: column dwell is suspended while it runs. */
   onActive: (active: boolean) => void;
 }
 
-interface ColumnRect { status: TaskStatus; element: HTMLElement; left: number; top: number; right: number; bottom: number }
+interface ColumnRect { status: BoardColumnKey; element: HTMLElement; left: number; top: number; right: number; bottom: number }
 
 export function startCardGesture(options: CardDragOptions): void {
   const { element, root, status } = options;
@@ -105,9 +105,10 @@ export function startCardGesture(options: CardDragOptions): void {
   const measure = () => {
     stale = false;
     measuredAt = performance.now();
-    columns = [...root.querySelectorAll<HTMLElement>(".column[data-status]")].map((column) => {
+    /* A derived column (Ready To Merge) takes no drop: it is not a target. */
+    columns = [...root.querySelectorAll<HTMLElement>(".column[data-status]:not([data-no-drop])")].map((column) => {
       const rect = column.getBoundingClientRect();
-      return { status: column.dataset.status as TaskStatus, element: column, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      return { status: column.dataset.status as BoardColumnKey, element: column, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
     });
   };
   const invalidate = () => { stale = true; schedule(); };

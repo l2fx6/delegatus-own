@@ -116,13 +116,23 @@ async function workspacePATCH(
     const authority = requireOperatorAuthority(req);
     if (!authority.ok) return NextResponse.json({ error: authority.error }, { status: authority.status });
   }
+  /* The review screen's Merge (docs/design/board-columns.md §7.1) is the
+     operator's own press: a service or an agent caller is refused here, and
+     the engine honours the flag only for the operator actor passed below. */
+  if (body.action === "retry-merge" && body.operatorRequest === true) {
+    const authority = directOperatorActivityAuthority(req);
+    if (!authority.ok) return NextResponse.json({ error: "only the operator can merge outside the merge setting" }, { status: 403 });
+  }
   try {
     // publish needs its caller only to accept a head whose commit custody was refused.
     const actor = body.action === "resolve-decision" || body.action === "continue-review" || body.action === "accept-head" || body.action === "override-stage"
-      || body.action === "publish"
+      || body.action === "publish" || body.action === "retry-merge"
       ? admission.actor
       : undefined;
-    const result = await patchPipeline(id, body, undefined, actor, undefined, human.kind === "member" ? human.memberId : undefined);
+    const assertMergeAuthority = body.action === "retry-merge" && body.operatorRequest === true ? () => {
+      if (!directOperatorActivityAuthority(req).ok) throw new TeamError("operator_required", "only the operator can merge outside the merge setting", 403);
+    } : undefined;
+    const result = await patchPipeline(id, body, undefined, actor, assertMergeAuthority, human.kind === "member" ? human.memberId : undefined);
     if (!result.pipeline) return NextResponse.json({
       error: result.error ?? "could not update pipeline",
       /* A malformed guard names its field without a code: each travels on its own. */

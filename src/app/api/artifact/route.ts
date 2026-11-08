@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { NextRequest, NextResponse } from "next/server";
 
+import { evidenceVideoClass } from "@/lib/artifact/evidenceFormats";
 import { classifyArtifact } from "@/lib/artifact/classify";
 import { frameUrl, mintFrameScope } from "@/lib/artifact/frameScope";
 import { artifactEtag, artifactLimits, dispositionFilename, parseByteRange, SNIFF_BYTES, sniffAgrees } from "@/lib/artifact/serve";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
  * (see `page.tsx`), and the allowed-root policy confines reads to the
  * operator's home, where every agent workspace and transcript artifact lives,
  * plus the evidence roots agents render into (`/var/tmp`, #2084), which serve
- * raster images and nothing else.
+ * raster images and recorded video.
  *
  * Containment is enforced twice (lexical resolve, then realpath) so neither
  * `..` traversal nor a symlink under a root may reach outside it; the final open
@@ -102,7 +103,7 @@ async function workspaceGET(req: NextRequest): Promise<NextResponse<FailBody> | 
   const admission = admittedAs(abs, lexicalAllowedRoots());
   if (!admission) return fail("access-denied", "path is outside the allowed roots");
 
-  const classified = classifyArtifact(abs);
+  const classified = classifyArtifact(abs) ?? evidenceVideoClass(abs);
   if (!classified) return fail("unsupported", "not a previewable artifact type");
   const { kind, mime } = classified;
   const name = path.basename(abs);

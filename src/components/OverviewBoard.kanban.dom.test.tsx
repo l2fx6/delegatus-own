@@ -271,11 +271,11 @@ test("one set of columns carries the working cards of three projects, each label
 
   /* One board, four columns — the project board's own, not a column per
      project. */
-  expect([...host.querySelectorAll(".column")].map((column) => (column as HTMLElement).dataset.status)).toEqual(["inbox", "assigned", "blocked", "done"]);
+  expect([...host.querySelectorAll(".column")].map((column) => (column as HTMLElement).dataset.status)).toEqual(["inbox", "assigned", "ready", "done"]);
 
   expect(columnOf(host, "t-atlas")).toBe("inbox");
   expect(columnOf(host, "t-ledger")).toBe("assigned");
-  expect(columnOf(host, "t-mesh")).toBe("blocked");
+  expect(columnOf(host, "t-mesh")).toBe("assigned");
 
   expect(chipOf(host, "t-ledger")?.textContent).toBe("acme-ledger");
   expect(chipOf(host, "t-atlas")?.textContent).toBe("dune-atlas");
@@ -295,7 +295,7 @@ test("a card with nobody working on it is absent, whichever column it belongs to
   /* Narrowed, and the column head says so rather than pretending the board
      holds three tasks in all. */
   const assigned = host.querySelector<HTMLElement>(".column[data-status='assigned'] .col-head .n");
-  expect(assigned?.textContent).toBe("1 of 2");
+  expect(assigned?.textContent).toBe("2 of 3");
 });
 
 test("the card's project label opens that project's own board", () => {
@@ -322,7 +322,7 @@ test("what needs one project to write into is absent, never faked", () => {
   expect(host.querySelector("[data-hidden-pill]")).toBeTruthy();
   expect(cardOf(host, "t-ledger")?.querySelector(".foot .pill")).toBeNull();
   flushSync(() => cardOf(host, "t-ledger")!.querySelector<HTMLElement>("[data-menu]")!.click());
-  expect([...host.querySelectorAll('.menu [role="menuitemradio"]')].slice(0, 4).map((item) => item.textContent)).toEqual(["Inbox", "Assigned", "Blocked", "Done"]);
+  expect([...host.querySelectorAll('.menu [role="menuitemradio"]')].filter(item => item.querySelector(".st")).map((item) => item.textContent)).toEqual(["Inbox", "In Progress", "Done"]);
 });
 
 test("the Overview says who is working once, on its top line; the project board's bar, put in order (#1801), says each once", () => {
@@ -392,7 +392,7 @@ test("an installation with projects but nothing working keeps the board and says
   /* The board is empty because of the Overview's own permanent filter, and
      the operator typed no search: every column names the filter and none of
      them offers advice about a search that was never made (#696). */
-  for (const status of ["inbox", "assigned", "blocked", "done"]) {
+  for (const status of ["inbox", "assigned", "ready", "done"]) {
     const empty = host.querySelector(`.column[data-status='${status}'] .empty`)?.textContent ?? "";
     expect(empty).toContain(en["overview.noneWorking"]);
     expect(empty).toContain(en["overview.noneWorkingHint"]);
@@ -415,7 +415,7 @@ test("a search that finds nothing still says so — on the Overview, and on a pr
      keeps the search copy it has always drawn, and keeps its own empty copy
      when nothing is narrowing it at all. */
   const project = mountProjectBoard();
-  expect(project.querySelector(".column[data-status='blocked'] .empty")?.textContent).toContain(en["kanban.empty.blocked.title"]);
+  expect(project.querySelector(".column[data-status='ready'] .empty")?.textContent).toContain(translate("en", "fork.board.readyEmpty.title"));
   search(project, "nothing matches this");
   const projectEmpty = project.querySelector(".column[data-status='inbox'] .empty")?.textContent ?? "";
   expect(projectEmpty).toContain(en["kanban.noMatch"]);

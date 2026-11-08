@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import type { BoardTask } from "@/lib/tasks/types";
 import type { PrototypeReviewRound } from "@/lib/prototypeReview/types";
+import type { Pipeline } from "@/lib/pipelines/types";
+import type { AlbumItem } from "@/lib/taskAlbum/album";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "done-world-"));
 const prior = process.env.LLV_STATE_DIR;
@@ -15,6 +17,20 @@ const { readPrototypeReviews } = reviews;
 afterAll(() => {
   if (prior === undefined) delete process.env.LLV_STATE_DIR; else process.env.LLV_STATE_DIR = prior;
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test("the Done thumbnail skips album videos and still selects the lane's image", async () => {
+  const album = await import("@/lib/taskAlbum/album");
+  const lane = { id: "lane-media", stages: [{ id: "build", role: { roleId: "visual-critic" } }] } as unknown as Pipeline;
+  const item = (id: string, kind?: "video"): AlbumItem => ({ id, kind, name: `${id}.${kind ? "webm" : "png"}`, src: `/api/artifact?path=${id}`, via: "named", ts: 1, isNew: false,
+    source: { key: "build", path: "/fixture/build.jsonl", conversationId: null, stage: { pipelineId: lane.id, stageId: "build", attempt: 1 } } });
+  const clip = item("motion", "video"), frame = item("frame");
+  const read = spyOn(album, "readTaskAlbum").mockResolvedValue({ items: [clip, frame], indexing: false } as never);
+  try {
+    expect(await productionDoneWorld().album("task", lane)).toEqual({ frame: { src: frame.src, caption: frame.name ?? "" }, settled: true });
+    read.mockResolvedValue({ items: [clip], indexing: false } as never);
+    expect(await productionDoneWorld().album("task", lane)).toEqual({ frame: null, settled: true });
+  } finally { read.mockRestore(); }
 });
 
 test("empty round tiers do no dismissal reads as unrelated finished tasks grow; real rounds stay equivalent", () => {

@@ -46,12 +46,12 @@ const MAX_SCANNED_STRING = 256 * 1024;
 const RASTER_EXT = /\.(?:png|jpe?g|gif|webp)$/i;
 /* An absolute or `~/` path ending in a raster extension, stopped by
    whitespace, quotes, brackets and the markdown/shell punctuation around it. */
-const PATH_RE = /(?:~\/|\/)[^\s"'`<>()[\]{}|*?,;\\]*\.(?:png|jpe?g|gif|webp)(?![A-Za-z0-9_])/gi;
+const PATH_RE = /(?:~\/|\/)[^\s"'`<>()[\]{}|*?,;\\]*\.(?:png|jpe?g|gif|webp|mp4|webm)(?![A-Za-z0-9_])/gi;
 const DATA_URL_RE = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i;
 const BASE64_BODY_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 /** Cheap test a line must pass before it is parsed at all. */
-const LINE_HINT_RE = /"image|\.(?:png|jpe?g|gif|webp)/i;
-const RASTER_EXT_ANYWHERE = /\.(?:png|jpe?g|gif|webp)/i;
+const LINE_HINT_RE = /"image|\.(?:png|jpe?g|gif|webp|mp4|webm)/i;
+const RASTER_EXT_ANYWHERE = /\.(?:png|jpe?g|gif|webp|mp4|webm)/i;
 
 type Rec = Record<string, unknown>;
 const rec = (value: unknown): Rec => (value && typeof value === "object" && !Array.isArray(value) ? (value as Rec) : {});
@@ -84,7 +84,8 @@ export function pathsInText(text: string): string[] {
        value (`--screenshot=/var/tmp/x.png`) is. */
     const before = text[match.index - 1];
     if (before && /[A-Za-z0-9_.:-]/.test(before)) continue;
-    const path = rasterPath(match[0]);
+    const candidate = match[0];
+    const path = rasterPath(candidate) ?? (/\.(?:mp4|webm)$/i.test(candidate) && candidate.length <= MAX_PATH_CHARS ? candidate : null);
     if (path && !path.includes("//")) found.push(path);
   }
   return found;

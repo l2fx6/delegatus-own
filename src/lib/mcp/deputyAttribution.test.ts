@@ -167,6 +167,24 @@ test("a deputy's pause names the seat and the deputy on the actor the lane store
   expect(pauseResumeDetail("paused", actors[0] as PauseResumeActor)).toBe(`paused by orchestrator ${SEAT} (parallel self ${GHOST})`);
 });
 
+test("MCP retry-merge retains its agent actor and refuses the browser-only operator flag", async () => {
+  startDeputy();
+  for (const caller of [SEAT, GHOST]) {
+    const actors: unknown[] = [];
+    const as = viewerMcpBindings(undefined, undefined, {
+      callerAttribution: () => attributionFor(caller), callerProject: () => PROJECT, authorizedSeats: seats,
+      getPipelines: () => ({ pipelines: [] }),
+      patchPipeline: async (_id: string, _request: unknown, _ports: unknown, actor: unknown) => {
+        actors.push(actor); return { error: "fixture stops before a write", status: 409 };
+      },
+    } as never);
+    expect(await refusalCode(as.pipeline_action({ clientRequestId: `refuse-${caller}`, pipelineId: "pipeline_1", action: "retry-merge", operatorRequest: true, actor: { kind: "operator" } }))).toBe("operator_required");
+    expect(actors).toEqual([]);
+    await as.pipeline_action({ clientRequestId: `ordinary-${caller}`, pipelineId: "pipeline_1", action: "retry-merge" }).catch(() => {});
+    expect((actors[0] as PauseResumeActor).kind).toBe("agent");
+  }
+});
+
 test("a deputy submits a flow decision as itself: it is nobody's implementer, and the seat's turn is not its to settle", () => {
   startDeputy();
   expect(flowDecisionCaller(attributionFor(GHOST))).toBe(GHOST);

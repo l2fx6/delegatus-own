@@ -310,3 +310,22 @@ test("a draft root edit rechecks session authority after resolving route paramet
     if (previous === undefined) delete process.env.LLV_TOKEN; else process.env.LLV_TOKEN = previous;
   }
 });
+
+
+test("an operator merge press requires direct operator authority before the engine", async () => {
+  for (const headers of [{}, internalServiceHeaders("mcp"), { "x-llv-spawn-capability": "invalid-agent" }]) {
+    const before = patchCalls;
+    const response = await PATCH(new NextRequest("http://127.0.0.1/api/pipelines/pipeline-1", {
+      method: "PATCH", headers: { host: "127.0.0.1", ...headers },
+      body: JSON.stringify({ action: "retry-merge", operatorRequest: true }),
+    }), { params: Promise.resolve({ id: "pipeline-1" }) });
+    expect(response.status).toBe(403);
+    expect(patchCalls).toBe(before);
+  }
+  const response = await PATCH(new NextRequest("http://127.0.0.1/api/pipelines/pipeline-1", {
+    method: "PATCH", headers: { host: "127.0.0.1", cookie: `llv_operator=${soloBrowserSession()}` },
+    body: JSON.stringify({ action: "retry-merge", operatorRequest: true }),
+  }), { params: Promise.resolve({ id: "pipeline-1" }) });
+  expect(response.status).toBe(200);
+  expect(forwardedActor).toEqual({ kind: "operator" });
+});

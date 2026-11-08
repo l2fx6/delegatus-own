@@ -101,3 +101,15 @@ test("startup cleanup preserves live stage-only membership and still cleans term
   expect(output.trim()).toBe("0");
   expect(loadTasksFile(file())).toEqual(after);
 });
+
+test("a merged lane's derived Done is never written by the startup pass", async () => {
+  const mergedLane = { ...lane("merged-lane", "merged"), merge: {
+    state: "merged", by: "outside", repository: "owner/repo", prNumber: 7, policyChangedAt: AT, reviewedHead: "a".repeat(40), chain: ["a".repeat(40)],
+    updates: [], seenChecks: [], head: null, headSeenAt: null, lastChecks: null, readAt: null, nextReadAt: null, requestedAt: AT,
+    mergedHead: "a".repeat(40), mergeCommit: "b".repeat(40), method: "squash", mergedAt: AT, attempts: 1, reason: null, blockedAt: null, updatedAt: AT,
+  } } as Pipeline;
+  saveTasksFile({ tasks: [task("merged"), task("terminal")], recentCreates: [], migrations: {} }, file());
+  savePipelines([mergedLane, lane("terminal-lane", "terminal")]);
+  expect(await cleanupFinishedWorkAtStartup(NOW)).toBe(1);
+  expect(loadTasksFile(file()).tasks.map(row => [row.id, row.status])).toEqual([["merged", "assigned"], ["terminal", "inbox"]]);
+});

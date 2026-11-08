@@ -198,7 +198,7 @@ test("a move: Ctrl+Z puts the card back and Ctrl+Shift+Z moves it again, each fe
   const view = mount([task("a", "inbox", "Write the release notes"), task("b", "inbox", "Repair old links")]);
   await shiftRight(view.host, "a");
   expect(columnOf(view.host, "a")).toBe("assigned");
-  expect(receipts(view.host)).toEqual([{ text: "Moved «Write the release notes» to Assigned", action: "Undo", error: false }]);
+  expect(receipts(view.host)).toEqual([{ text: "Moved «Write the release notes» to In Progress", action: "Undo", error: false }]);
 
   const undo = ctrlZ(cardEl(view.host, "a"));
   expect(undo.defaultPrevented).toBe(true);
@@ -209,7 +209,7 @@ test("a move: Ctrl+Z puts the card back and Ctrl+Shift+Z moves it again, each fe
 
   ctrlShiftZ();
   expect(columnOf(view.host, "a")).toBe("assigned");
-  expect(receipts(view.host)).toEqual([{ text: "Moved «Write the release notes» to Assigned", action: "Undo", error: false }]);
+  expect(receipts(view.host)).toEqual([{ text: "Moved «Write the release notes» to In Progress", action: "Undo", error: false }]);
   await tick();
   expect(bodies(view.store.patches)).toEqual([
     { status: "assigned", expectedProject: "fixture", expectedRevision: REV(1) },
@@ -281,7 +281,7 @@ test("a hide: Ctrl+Z brings the group back, Ctrl+Y hides it again", async () => 
 test("the receipt's Undo and Redo run the same step as the keys", async () => {
   const view = mount([task("a", "inbox", "Write the release notes")]);
   await shiftRight(view.host, "a");
-  click(receiptAction(view.host, "Moved «Write the release notes» to Assigned"));
+  click(receiptAction(view.host, "Moved «Write the release notes» to In Progress"));
   expect(columnOf(view.host, "a")).toBe("inbox");
   await tick();
   click(receiptAction(view.host, "«Write the release notes» is back in Inbox"));
@@ -292,7 +292,7 @@ test("the receipt's Undo and Redo run the same step as the keys", async () => {
     ["inbox", REV(11)],
     ["assigned", REV(12)],
   ]);
-  expect(receipts(view.host)).toEqual([{ text: "Moved «Write the release notes» to Assigned", action: "Undo", error: false }]);
+  expect(receipts(view.host)).toEqual([{ text: "Moved «Write the release notes» to In Progress", action: "Undo", error: false }]);
 });
 
 test("an undo of a task someone else changed meanwhile is refused: one write, nothing overwritten, and a receipt that says so", async () => {
@@ -316,7 +316,7 @@ test("an undo of a task someone else changed meanwhile is refused: one write, no
   expect(view.store.rows().find((row) => row.id === "a")).toMatchObject({ status: "assigned", text: "Write the release notes for 2.0" });
   /* The undo's own receipt is replaced by the refusal; b's move still counts down. */
   expect(receipts(view.host)).toEqual([
-    { text: "Moved «Repair old links» to Assigned", action: "Undo", error: false },
+    { text: "Moved «Repair old links» to In Progress", action: "Undo", error: false },
     { text: "Someone else changed «Write the release notes» in the meantime, so nothing was undone", action: null, error: true },
   ]);
 
@@ -357,7 +357,7 @@ test("an older undo is refused once a later move of the board saved over an agen
   view.store.elsewhere("a", { text: "Repair every old link\nAn agent rewrote the description" });
   view.render({ poll: true });
   await shiftRight(view.host, "a");
-  expect(columnOf(view.host, "a")).toBe("blocked");
+  expect(columnOf(view.host, "a")).toBe("done");
 
   /* The move's undo is the board's own and goes through. */
   ctrlZ();
@@ -499,7 +499,7 @@ for (const via of ["Ctrl+Z", "the receipt's Undo"] as const) test(`a redo that s
   /* Then the redone move of a, in one fenced write. */
   const before = view.store.patches.length;
   if (via === "Ctrl+Z") expect(ctrlZ().defaultPrevented).toBe(true);
-  else click(receiptAction(view.host, "Moved «Write the release notes» to Assigned"));
+  else click(receiptAction(view.host, "Moved «Write the release notes» to In Progress"));
   await tick();
   await tick();
   expect(view.store.patches.slice(before)).toEqual([{ id: "a", body: { status: "inbox", expectedProject: "fixture", expectedRevision: REV(14) } }]);

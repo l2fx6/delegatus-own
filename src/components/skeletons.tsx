@@ -126,6 +126,9 @@ const COLUMN_LABEL: Record<(typeof KANBAN_COLUMNS)[number], MessageKey> = {
 };
 /** Card placeholders per column: two waiting, one assigned, none elsewhere. */
 const COLUMN_CARDS: Record<(typeof KANBAN_COLUMNS)[number], number> = { inbox: 2, assigned: 1, blocked: 0, done: 0 };
+/* The desktop board's four columns (docs/design/board-columns.md §3.1); the phone keeps the status columns above. */
+const DESK_COLUMNS = ["inbox", "assigned", "ready", "done"] as const;
+const DESK_CARDS: Record<(typeof DESK_COLUMNS)[number], number> = { inbox: 2, assigned: 1, ready: 0, done: 0 };
 
 /** Pill widths of a skeleton card's stage chain, in px, varied by card. */
 const PILL_WIDTHS = [[88, 66], [76, 72], [44, 82, 72], [], [68, 74]] as const;
@@ -204,18 +207,18 @@ export function KanbanColumnsSkeleton({ mode, style, status = true }: { mode: Ka
       {status ? <span className="sr-only">{t("kanban.loading")}</span> : null}
       {mode === "scroll" || mode === "tabs" ? (
         <div className={`tabs-nav${mode === "scroll" ? " jump" : ""}`} aria-hidden>
-          {KANBAN_COLUMNS.map((status) => (
+          {DESK_COLUMNS.map((status) => (
             /* The strip's own buttons, inert: `.tabs-nav button` sizes them. */
-            <button key={status} type="button" tabIndex={-1} aria-selected={mode === "tabs" ? status === "assigned" : undefined}>{t(COLUMN_LABEL[status])}</button>
+            <button key={status} type="button" tabIndex={-1} aria-selected={mode === "tabs" ? status === "assigned" : undefined}>{t(`fork.board.column.${status}`)}</button>
           ))}
         </div>
       ) : null}
       <div className={`board${mode === "tabs" ? " tabs" : mode === "scroll" ? " scroll" : mode === "narrow" ? " narrow" : ""}`} data-mode={mode} style={style}>
-        {KANBAN_COLUMNS.map((status, column) => (
+        {DESK_COLUMNS.map((status, column) => (
           /* The tab face opens on Assigned, as the board does. */
           <section key={status} className={`column${mode === "tabs" && status === "assigned" ? " active" : ""}`} data-status={status}>
-            <div className="col-head"><h2>{t(COLUMN_LABEL[status])}</h2></div>
-            {Array.from({ length: COLUMN_CARDS[status] }, (_, index) => <KanbanCardSkeleton key={index} index={column * 2 + index} />)}
+            <div className="col-head"><h2>{t(`fork.board.column.${status}`)}</h2></div>
+            {Array.from({ length: DESK_CARDS[status] }, (_, index) => <KanbanCardSkeleton key={index} index={column * 2 + index} />)}
           </section>
         ))}
       </div>
