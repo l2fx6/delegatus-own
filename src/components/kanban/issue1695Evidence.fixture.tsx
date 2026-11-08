@@ -2066,7 +2066,7 @@ let revision = 1;
 const TASK_KEYS = SCENARIO === "task-keys";
 let keyNumber = 0;
 function task(id: string, status: TaskStatus, title: string, description: string, updatedAgo: number, members: FileEntry[] = [], over: Partial<BoardTask> = {}): BoardTask {
-  const key = TASK_KEYS ? { key: id === "t-longtitle" ? "ATL-1042" : `ATL-${(keyNumber += 1) * 9 - 5}` } : {};
+  const key: Pick<BoardTask, "key"> = TASK_KEYS ? { key: id === "t-longtitle" ? "ATL-1042" : `ATL-${(keyNumber += 1) * 9 - 5}` } : {};
   return {
     id, project: PROJECT, text: description ? `${title}\n${description}` : title, status, placement: "unplaced",
     assignments: members.map((member) => ({ path: member.path, conversationId: member.conversationId, panePid: null, state: "delivered", error: null, at: iso(updatedAgo) })),

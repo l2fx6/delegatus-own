@@ -15,8 +15,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import type { TaskWithRevision } from "@/lib/tasks/revision";
+import { withTaskDue } from "@/lib/tasks/taskDue.fixture";
 
 // Establish every state root before importing production bindings.
+const preloadState = process.env.LLV_STATE_DIR;
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "task-keys-mcp-"));
 for (const key of ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "LLV_STATE_DIR", "LLV_CODEX_HOME", "LLV_CLAUDE_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "TMPDIR"]) {
   const dir = path.join(sandbox, key);
@@ -35,7 +37,8 @@ const { viewerMcpBindings } = await import("./bindings");
 const { createMcpToolService, createViewerMcpServer, SqliteMcpReceiptStore } = await import("./server");
 const { normalizeTaskKeyArgs, TaskKeyRefusal } = await import("./shortIdArgs");
 const { TASKS_FILE, loadTasks } = await import("@/lib/tasks/store");
-expect(TASKS_FILE.startsWith(sandbox + path.sep)).toBe(true);
+// The preload may have pinned the store's path first; either root is throw-away.
+expect([sandbox, preloadState].some(root => !!root && TASKS_FILE.startsWith(root + path.sep))).toBe(true);
 
 type Answer = { ok?: boolean; code?: string; error?: string; task: TaskWithRevision & { key?: string }; tasks?: Array<{ id: string; key?: string; text: string }> };
 
@@ -56,8 +59,8 @@ async function protocol() {
 test("a key names its task in get_task, update_task and list_tasks, in any case", async () => {
   const p = await protocol();
   try {
-    const first = await p.call("create_task", { project: "keys-project", text: "First task", full: true });
-    const second = await p.call("create_task", { project: "keys-project", text: "Second task", full: true });
+    const first = await p.call("create_task", withTaskDue({ project: "keys-project", text: "First task", full: true }));
+    const second = await p.call("create_task", withTaskDue({ project: "keys-project", text: "Second task", full: true }));
     expect(first.task.key).toBe("DLG-1");
     expect(second.task.key).toBe("DLG-2");
 
@@ -83,7 +86,7 @@ test("a key names its task in get_task, update_task and list_tasks, in any case"
 test("an unknown key refuses without naming any task, and an id still works as before", async () => {
   const p = await protocol();
   try {
-    const created = await p.call("create_task", { project: "keys-project", text: "Private title stays out", full: true });
+    const created = await p.call("create_task", withTaskDue({ project: "keys-project", text: "Private title stays out", full: true }));
     const refused = await p.call("get_task", { taskId: "DLG-404" });
     expect(refused.ok).toBe(false);
     expect(refused.code).toBe("unknown_task_key");

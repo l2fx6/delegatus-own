@@ -9,7 +9,7 @@ import { taskKeysNeeded } from "./taskKey";
 
 /** Write once when any task lacks its key; no write otherwise. */
 export function backfillTaskKeys(filePath = TASKS_FILE): { written: boolean } {
-  return mutateTasksFile(state => taskKeysNeeded(state.tasks)
+  return mutateTasksFile<{ written: boolean }>(state => taskKeysNeeded(state.tasks)
     ? { state, result: { written: true } }
     : { state: undefined, result: { written: false } }, filePath);
 }

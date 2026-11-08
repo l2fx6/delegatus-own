@@ -226,7 +226,7 @@ test("board reader keeps task and lane records scoped to the requested project",
   })));
   const snapshot = await commandBoard("fixture");
   expect(snapshot.tasks.map(t => t.id)).toEqual(["fixture-task-0"]); expect(snapshot.runningLanes).toBe(1); expect(snapshot.waitingDecisions).toBe(2);
-  expect(snapshot.tasks[0]!.key).toMatch(/^[A-Z]{2,5}-1$/);
+  expect(snapshot.tasks[0]!.key).toMatch(/^FXT-[1-9]\d*$/);
 });
 
 test("board rows drop the seat's own task and mark tasks waiting on the operator", () => {
