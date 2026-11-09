@@ -205,7 +205,7 @@ for (const timeout of [undefined, "1440000"]) test(`portable runner passes its o
   const runner = spawn(process.execPath, ["--preload", preload, path.join(import.meta.dir, "owned-runner.ts"), "--portable", process.execPath, "-e", "0"], { env, stdio: ["ignore", "ignore", "pipe"] });
   let diagnostic = ""; runner.stderr!.on("data", chunk => { diagnostic += String(chunk); });
   try {
-    expect(await new Promise(resolve => runner.once("exit", resolve)), diagnostic).toBe(0);
+    expect(await new Promise<number | null>(resolve => runner.once("exit", code => resolve(code))), diagnostic).toBe(0);
     expect(JSON.parse(fs.readFileSync(observed, "utf8"))[2]).toBe(timeout ?? "900000");
   } finally { await stopFixtureProcess(runner); fs.rmSync(root, { recursive: true, force: true }); }
 }, 15_000);
