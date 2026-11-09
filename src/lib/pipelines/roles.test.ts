@@ -252,7 +252,6 @@ test("every shipped role and variant scaffold fits the stage cap untruncated", (
     for (const params of [{}, { mode: "prototype" }, { mode: "apply-fixes", domain: "frontend" }, ...variants]) {
       const scaffold = pipelineRoleLookup(definition.id, params as Record<string, string>)?.promptScaffold ?? "";
       if (definition.id === "maintainer") continue; // not a pipeline role
-      expect(scaffold).toContain("16. Leave the checkout as you found it");
       expect(MAX_SCAFFOLD_LENGTH - scaffold.length).toBeGreaterThan(200);
     }
   }

@@ -19,6 +19,20 @@ refusal; 75 means no verdict (budget or CPU queue) — retry on a quieter
 machine. A pipeline publication under custody (`--publication-prepare` and its
 transport) still runs the whole gate before it pushes; the fixed runtime and
 platform test lists and Codex versions live in `scripts/gate-suites.json`.
+
+`scripts/gate-suites.json` also names manual suites: test files the gate never
+selects for a change to their module (it still runs one whose own file
+changed). `engine-slow` and `engine-rest` hold 48 of the 64
+`src/lib/pipelines/engine.*.test.ts` files, so an `engine.ts` change runs the
+16 core ones in minutes instead of overrunning the 15-minute head budget;
+`unused-features` holds tests of what this install does not use (team, cloud,
+remote gate runner, Windows, landing, GitHub App, legacy workflows, voice
+companion, telemetry). A test file in no list is selected as usual. Run them
+with `bun scripts/manual-suite.ts <suite...>` (`--list` names them;
+`engine-gate` is the 16 the gate runs): same isolation and base comparison as
+touched tests, ten minutes a file, after the gate's CPU slot. Run `engine-slow`
+before landing a large engine change. Native Codex checks need Linux (the
+fixture is a musl binary) and are skipped elsewhere with a note.
 Tests and builds use isolated state roots; heavy commands go through
 `scripts/gate-slot.sh`.
 Touched tests run the branch first, up to eight explicit head files at once, each

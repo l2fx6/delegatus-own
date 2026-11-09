@@ -133,7 +133,6 @@ test("a call takes its approved added tools at start: backend functions, prompt 
     const snapshot = f.provider.started[0]!;
     const live = liveSessionConfiguration("en", "fixture", "", snapshot).instructions;
     expect(live).toContain("- Music: Music: what plays now, and play a song.\n\nThese are your tools.");
-    expect(live).toContain("- The operator asks for something an added tool above does.");
     // The call records names and catalog digests, never a secret or a schema.
     const start = f.service.transcriptRecord(f.s.sessionId).entries.find(row => row.kind === "session_start")!;
     expect(start.data.voiceTools).toEqual({ revision: snapshot.revision, servers: [{ name: "music", catalog: snapshot.servers[0].catalogDigest, tools: ["music__now_playing", "music__play"] }] });

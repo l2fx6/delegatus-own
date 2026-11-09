@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { codexFixture, createRuntimeCheckTree, discover, endingOf, fetchMain, isolatedEnvironment, NATIVE_GROUP, NoVerdict, pinnedBunVersion, plan, pushDeadline, runAdmittedChecks, runSteps, supervisorTimeoutMs, viewerBuildEnvironment, type Step } from "./local-gate";
+import { codexFixture, createRuntimeCheckTree, discover, endingOf, manualSkips, fetchMain, isolatedEnvironment, NATIVE_GROUP, NoVerdict, pinnedBunVersion, plan, pushDeadline, runAdmittedChecks, runSteps, supervisorTimeoutMs, viewerBuildEnvironment, type Step } from "./local-gate";
 import { createHookFixture, fixtureGitEnv } from "./local-gate.fixture";
 import { cpuWaitBudget } from "../src/lib/runtime/cpuAdmissionBudget";
 import { nativeBatches } from "./verify-native-codex-runtime";
@@ -83,6 +83,15 @@ test("a branch push scans its commits for privacy alone; a custody publication a
   const merge = plan("pre-merge", changed, context()).map(step => step.name);
   expect(merge).toEqual(expect.arrayContaining(["privacy", "frozen install", "types", "eslint", "touched tests", "supply chain"]));
   expect(plan("pre-push", changed, context(), { publication: true }).map(step => step.name)).toEqual(merge);
+});
+test("a module change leaves its manual-suite tests out unless the test itself changed", () => {
+  const manual = new Set(["src/example.integration.test.ts"]);
+  const selected = (changed: string[]) => plan("pre-merge", changed, context({ manual, existing: new Set([...context().existing, ...changed]) }))
+    .find(step => step.name === "touched tests")!.command.slice(4);
+  expect(selected(["src/example.ts"])).toEqual(["./src/example.test.ts"]);
+  expect(manualSkips(["src/example.ts"], context({ manual }))).toEqual(["src/example.integration.test.ts"]);
+  expect(selected(["src/example.ts", "src/example.integration.test.ts"])).toEqual(["./src/example.integration.test.ts", "./src/example.test.ts"]);
+  expect(manualSkips(["src/example.ts", "src/example.integration.test.ts"], context({ manual }))).toEqual([]);
 });
 test("the merge gate checks commits, types and all sibling test variants, excluding browsers and deleted files", () => {
   const steps = plan("pre-merge", ["src/example.ts", "src/deleted.test.ts"], context());
@@ -798,8 +807,10 @@ test("scope uses executed import closure and the gate's test lists", () => {
   expect(host.runtime).toBeTrue();
   expect(host.codexVersions).toEqual(gateSuites(root).codexVersions);
   expect(host.codexVersions).toContain("0.162.1");
+  // The native fixture is a Linux binary: elsewhere a runtime change plans no native step.
+  expect(host.native).toBe(process.platform === "linux");
   expect(plan("pre-merge", ["src/runtime-host/main.ts"], host).filter(step => step.codex).map(step => step.codex))
-    .toEqual([...host.codexVersions]);
+    .toEqual(process.platform === "linux" ? [...host.codexVersions] : []);
   const native = discover(root, "HEAD", ["src/lib/runtime/nativeCodexQueue.ts"]);
   expect(native.native).toBeFalse();
   const linux = discover(root, "HEAD", ["src/lib/proc/index.ts"]);

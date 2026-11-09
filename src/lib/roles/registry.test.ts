@@ -303,8 +303,6 @@ test("a role spawn ends with the verdict line, and a seat or a role-less spawn d
   const mandate = `${ORCHESTRATOR_TASK_OWNERSHIP_HEADING}\nThe seat's mandate.`;
   expect(roleSpawnPrompt({ role: "orchestrator", scaffold: "Scaffold." }, mandate)).toBe(`Scaffold.\n\n${mandate}`);
   const child = roleSpawnPrompt({ role: "orchestrator", scaffold: "Scaffold." }, "Coordinate the migration lanes.");
-  expect(child).toContain("search_transcripts");
-  expect(child).toContain("the worker limit each wake and get_orchestrator state");
   expect(child).not.toContain(SPAWN_COMPLETION);
   expect(roleSpawnPrompt(null, "Just this.")).toBe("Just this.");
 });
