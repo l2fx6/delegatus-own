@@ -76,6 +76,14 @@ export function kanbanColumnTracks(
   return tracks;
 }
 
+/** Whether a shelf may take the wide share in this mode. The narrow grid has no
+    spare width: a widened Ready To Merge would take Assigned's 440 px and leave
+    In Progress a 196 px shelf with clipped titles, so there Ready keeps its
+    264 px, by hover, focus or button. */
+export function kanbanShelfMayWiden(mode: KanbanLayoutMode, status: BoardColumnKey): boolean {
+  return !(mode === "narrow" && status === "ready");
+}
+
 /** The columns' mode beside a seat docked at the side (#1841). The seat is the
     operator's choice, so it never costs them the columns: where the board
     alone would still show them, what the seat leaves scrolls rather than

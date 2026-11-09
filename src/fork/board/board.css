@@ -44,11 +44,13 @@ a.merge-review-pr:hover { text-decoration: underline; }
 .merge-review-pair figcaption { grid-column: 1 / -1; font-size: var(--text-label); color: var(--color-secondary); }
 .merge-review-shot { position: relative; display: block; width: 100%; min-width: 0; padding: 0; border: 1px solid var(--border-default); border-radius: var(--radius-control); background: var(--surface-well); overflow: hidden; text-align: left; }
 .merge-review-shot img { display: block; width: 100%; height: auto; max-height: 420px; object-fit: contain; background: var(--surface-well); }
+/* A before/after pair is a glance, not the whole picture (the picture opens in the viewer): its tiles stop at 170 px, so on a wide dialog the checks below stay above the footer. */
+.merge-review-pair .merge-review-shot img { max-height: 170px; }
 .merge-review-caption { display: block; padding: 4px 8px; font-size: var(--text-label); font-weight: 600; color: var(--color-primary); border-top: 1px solid var(--border-default); background: var(--surface-card); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .merge-review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .merge-review-grid .merge-review-shot img { height: 160px; object-fit: cover; }
 .merge-review-video { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-.merge-review-video video { display: block; width: auto; max-width: min(100%, 560px); max-height: 200px; border-radius: var(--radius-control); background: #000; }
+.merge-review-video video { display: block; align-self: flex-start; width: auto; max-width: min(100%, 560px); max-height: 170px; object-fit: contain; border-radius: var(--radius-control); background: #000; }
 .merge-review-video figcaption { font-size: var(--text-label); color: var(--color-secondary); }
 .merge-review-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .merge-review-rows li { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: var(--radius-control); background: var(--surface-well); font-size: var(--text-ui); color: var(--color-primary); }

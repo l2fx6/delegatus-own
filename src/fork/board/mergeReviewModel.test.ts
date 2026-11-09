@@ -132,6 +132,9 @@ describe("one line said twice", () => {
   test("inflected forms of the same words match; a different line does not", () => {
     expect(sameWords("Keep the queue receipt after a retry", "Keeps the queue receipt after a retry.")).toBe(true);
     expect(sameWords("Зберігати квитанцію черги", "Зберігає квитанцію черги")).toBe(true);
+    expect(sameWords("Зберегти квитанцію черги після повтору", "Зберігає квитанцію черги після повтору")).toBe(true);
+    expect(sameWords("Зберегти квитанцію черги", "Зберігає квитанцію черги після повтору")).toBe(false);
+    expect(sameWords("Зберегти квитанцію черги", "Видаляє квитанцію черги")).toBe(false);
     expect(sameWords("Keep the queue receipt", "Keep the queue receipt after a retry")).toBe(false);
     expect(sameWords("Fix the export", "Fixture of the export")).toBe(false);
     expect(sameWords("", "")).toBe(false);

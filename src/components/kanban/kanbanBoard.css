@@ -348,20 +348,19 @@
 .kb .col-head > :is(.live, .needs) { flex-shrink: 1; min-width: 0; }
 .kb .col-head :is(.live, .needs) > .ct { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @container col-head (max-width: 299.98px) {
-  /* Shortened, the counters keep their number, and the title is what gives way last. */
   /* A container query reaches the head's descendants, never the head, so its 8 px gap stays. The
-     zero-width spacer would still take two of them; it shares one. */
+     zero-width spacer would still take two of them; it shares one. The counters keep their words,
+     and the title is what gives way last. */
   .kb .col-head > .spacer { margin-left: -8px; }
   .kb .col-head > :is(.live, .needs, [data-column-stopped], [data-column-no-reason]) { flex-shrink: 0; }
   .kb .col-head > h2 { flex-shrink: 1; }
-  .kb .col-head :is(.live, .needs) > .ct { display: none; }
-  .kb .col-head :is(.live, .needs)::after { content: attr(data-count); }
-  .kb .col-head .needs::before { content: "⚠"; }
-  .kb .col-head :is([data-column-stopped], [data-column-no-reason]) { font-size: 0; }
-  .kb .col-head [data-column-stopped]::before { content: "■"; }
-  .kb .col-head [data-column-no-reason]::before { content: "⏸"; }
-  .kb .col-head :is([data-column-stopped], [data-column-no-reason])::before { font-size: var(--text-label); }
-  .kb .col-head :is([data-column-stopped], [data-column-no-reason])::after { content: attr(data-count); font-size: var(--text-label); margin-left: 2px; }
+}
+/* Where the words cannot fit beside the title, a counter leaves the screen for the title, the accessible name and the cards' own state lines; it never shows as a bare glyph or number. In Progress on the narrow board (about 420 px) keeps the live and needs-you words whole and gives its stopped and no-reason counters up first. */
+@container col-head (max-width: 479.98px) {
+  .kb .col-head > :is([data-column-stopped], [data-column-no-reason]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container col-head (max-width: 229.98px) {
+  .kb .col-head > :is(.live, .needs) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .kb .col-head .spacer { flex: 1; }
 /* The bottom padding clears one receipt of two lines (56 px) and the stack's
@@ -484,15 +483,12 @@
   .kb .board.narrow .card.shelf .tools .icon-btn.fold,
   .kb .board.narrow .card.shelf .tools .icon-btn.hide { display: none; }
 }
+/* A 196 or 264 px shelf head spends less on its edges and gaps, so the 264 px Ready To Merge head holds its title, count and needs-you words whole (the narrow board has no widen or pin button to spend the room on). */
+.kb .board.narrow .column:not([data-status="assigned"]) .col-head { padding-inline: 8px 3px; gap: 5px; }
+.kb .board.narrow .column:not([data-status="assigned"]) .col-head > .spacer { margin-left: -5px; }
 /* A narrow shelf shows a title and a state line whole: the clamp that cuts them on a wide shelf would end a sentence on an ellipsis. */
 .kb .board.narrow .column:not([data-status="assigned"]) .card.shelf .clamp,
 .kb .board.narrow .column:not([data-status="assigned"]) .card.shelf .card-state-words:not(.motion) { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
-/* In Progress keeps its 440 px floor on the narrow board: its stopped and no-reason counters take the short form the shelves use, so the live and needs-you words stay whole. */
-.kb .board.narrow .column[data-status="assigned"] .col-head :is([data-column-stopped], [data-column-no-reason]) { font-size: 0; }
-.kb .board.narrow .column[data-status="assigned"] .col-head [data-column-stopped]::before { content: "■"; }
-.kb .board.narrow .column[data-status="assigned"] .col-head [data-column-no-reason]::before { content: "⏸"; }
-.kb .board.narrow .column[data-status="assigned"] .col-head :is([data-column-stopped], [data-column-no-reason])::before { font-size: var(--text-label); }
-.kb .board.narrow .column[data-status="assigned"] .col-head :is([data-column-stopped], [data-column-no-reason])::after { content: attr(data-count); font-size: var(--text-label); margin-left: 2px; }
 /* The task's icon (#2102) leads the title in a fixed box; the title keeps
    `flex: 1`, so the icon never takes its room. Both sit on the title's first
    baseline: a zero-width letter gives the icon box a baseline, and its content

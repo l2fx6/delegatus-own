@@ -30,7 +30,7 @@ import { copyLinkItem } from "@/fork/addresses/linkItem";
 import { attachWindowBack, recordWindowOpen } from "@/fork/addresses/windowHistory";
 import { generateTemplateId, saveCustomTemplate, stagesFromPipeline } from "@/fork/pipelines/customTemplates";
 import { isCardHandle, startCardGesture } from "./cardDrag";
-import { kanbanColumnTracks, kanbanLayoutModeBeside, type KanbanLayoutMode } from "./kanbanLayout";
+import { kanbanColumnTracks, kanbanLayoutModeBeside, kanbanShelfMayWiden, type KanbanLayoutMode } from "./kanbanLayout";
 import { KanbanColumnsSkeleton } from "@/components/skeletons";
 import { reachLineText, useServerReach } from "@/hooks/serverReach";
 import { useKanbanSeat } from "./kanbanSeatStore";
@@ -2865,7 +2865,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
     if (card.drafts.length && !collapsed.has(card.id)) agentStatuses.add(card.column);
   }
   if (composingTask) readingStatuses.add("inbox");
-  const wideShelf = widthControls ? wideColumns.wide : null;
+  const wideShelf = widthControls && wideColumns.wide && kanbanShelfMayWiden(mode, wideColumns.wide) ? wideColumns.wide : null;
   /* A column holding no cards at all folds to a strip beside the columns (never
      in tabs), unless it holds the wide share; a search never folds one.
      Fork: disabled — empty columns keep their shelf width so the board layout
@@ -2877,7 +2877,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
      while a drag, a menu or the Stages sheet has the pointer. */
   useColumnDwell(rootRef, {
     enabled: widthControls,
-    canWiden: (status) => !wideColumns.pinned && !stripStatuses.has(status) && (wideShelf ? wideShelf !== status : status !== "assigned"),
+    canWiden: (status) => kanbanShelfMayWiden(mode, status) && !wideColumns.pinned && !stripStatuses.has(status) && (wideShelf ? wideShelf !== status : status !== "assigned"),
     busy: () => menuOpenRef.current || sheetOpen.current || dragHold.held,
     widen: wideColumns.widenIfNarrow,
   });
@@ -3051,7 +3051,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
       agent={agentStatuses.has(status)}
       strip={stripStatuses.has(status)}
       menuOpen={menu.open?.value.kind === "column" && menu.open.value.status === status}
-      widths={widthControls ? { state: wideColumns, wide: wideShelf } : null}
+      widths={widthControls ? { state: wideColumns, wide: wideShelf, adjustable: kanbanShelfMayWiden(mode, status) } : null}
       readerKeysByCard={readerKeysByCard}
       draftsByCard={draftsByCard}
       actingByCard={actingByCard}
@@ -3549,7 +3549,7 @@ function KanbanColumnView({ status, model, mode, activeTab, filtering, emptyFilt
   status: BoardColumnKey;
   /** Which column holds the wide share and the controls that move it (#1841);
       null where every column is already full width. */
-  widths: { state: KanbanWideState; wide: BoardColumnKey | null } | null;
+  widths: { state: KanbanWideState; wide: BoardColumnKey | null; adjustable: boolean } | null;
   /** `+ Task`'s inline card, drawn first in Inbox. */
   newTask: ReactNode;
   /** Conversations of launches whose draft still stands for them. */
@@ -3657,7 +3657,7 @@ function KanbanColumnView({ status, model, mode, activeTab, filtering, emptyFilt
         {status === "assigned" && column.stopped ? <span className="stopped num" data-count={column.stopped} data-column-stopped={column.stopped} title={t("kanban.columnStopped", { count: column.stopped })}>{t("kanban.columnStopped", { count: column.stopped })}</span> : null}
         {status === "assigned" && column.noReason ? <span className="no-reason num" data-count={column.noReason} data-column-no-reason={column.noReason} title={t("kanban.columnNoReason", { count: column.noReason })}>{t("kanban.columnNoReason", { count: column.noReason })}</span> : null}
         <span className="spacer" />
-        {widths && widths.wide === status ? (
+        {widths && widths.adjustable && widths.wide === status ? (
           <button
             type="button"
             className="icon-btn col-pin"
@@ -3670,7 +3670,7 @@ function KanbanColumnView({ status, model, mode, activeTab, filtering, emptyFilt
             <Pin aria-hidden />
           </button>
         ) : null}
-        {widths && !(status === "assigned" && widths.wide === null) ? (
+        {widths && widths.adjustable && !(status === "assigned" && widths.wide === null) ? (
           <button
             type="button"
             className="icon-btn col-width"

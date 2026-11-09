@@ -183,8 +183,17 @@ const sameWord = (a: string, b: string) => {
   return shared >= 3 && shared >= Math.max(a.length, b.length) - 3;
 };
 
+/** The infinitive and the third person of a Ukrainian verb ("зберегти" / "зберігає") change the stem's tail; the lead word of a line may differ that much when it is Cyrillic and the rest of the line is the same. */
+const sameLeadVerb = (a: string, b: string) => {
+  if (!/^\p{Script=Cyrillic}+$/u.test(a) || !/^\p{Script=Cyrillic}+$/u.test(b)) return false;
+  let shared = 0;
+  while (shared < a.length && shared < b.length && a[shared] === b[shared]) shared += 1;
+  return shared >= 4 && shared * 2 >= Math.min(a.length, b.length);
+};
+
 /** Two lines that say one thing in inflected forms ("Keep the queue receipt" / "Keeps the queue receipt"): the screen draws it once. */
 export function sameWords(a: string, b: string): boolean {
   const left = wordsOf(a), right = wordsOf(b);
-  return left.length > 0 && left.length === right.length && left.every((word, index) => sameWord(word, right[index]!));
+  return left.length > 0 && left.length === right.length
+    && left.every((word, index) => sameWord(word, right[index]!) || (index === 0 && left.length > 1 && sameLeadVerb(word, right[0]!)));
 }

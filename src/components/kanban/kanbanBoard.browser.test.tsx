@@ -25,6 +25,7 @@ import { parkedTaskNote } from "@/lib/pipelines/taskStatusNote";
 import { REPORT_LOG_CHAT_MIN_WIDTH, REPORT_LOG_MAX_WIDTH, REPORT_LOG_MIN_WIDTH, REPORT_LOG_SPLIT_WIDTH } from "@/components/orchestrator/OrchestratorPanel";
 
 import { percentile, playPath, pointerPath, recordDrag } from "./dragFrameMeter";
+import { DWELL_MS } from "./useColumnDwell";
 import { READ_TOOL_NAMES } from "@/lib/voiceCompanion/boardReads";
 import { companionErrorMessage, limitResetText } from "@/lib/voiceCompanion/errors";
 import { RISE_FRAME_SHARE, RISE_MS } from "@/lib/voiceCompanion/motion";
@@ -45315,6 +45316,33 @@ describe("board columns: ready to merge", () => {
               return { clamps, heads };
             });
             expect(cut).toEqual({ clamps: [], heads: [] });
+            /* Resting the pointer on, or focusing, a Ready card never takes In Progress's room: Ready keeps its shelf, In Progress keeps its 440 px floor with its title, state lines and header whole. */
+            const widthOf = (status: string) => page.locator(`.column[data-status="${status}"]`).evaluate(node => Math.round(node.getBoundingClientRect().width));
+            const restWidths = { assigned: await widthOf("assigned"), ready: await widthOf("ready") };
+            expect(restWidths.assigned).toBeGreaterThanOrEqual(430);
+            const progressCut = () => page.evaluate(() => {
+              const column = document.querySelector<HTMLElement>('.column[data-status="assigned"]')!;
+              const clamped = [...column.querySelectorAll<HTMLElement>(".card .title, .card .clamp, .card .card-state-words:not(.motion)")].filter(node => node.scrollHeight > node.clientHeight + 1).map(node => node.textContent);
+              const head = column.querySelector<HTMLElement>(".col-head")!; const box = head.getBoundingClientRect(); const title = head.querySelector<HTMLElement>("h2")!;
+              const titleRect = title.getBoundingClientRect();
+              return { clamped, titleWhole: title.scrollWidth <= title.clientWidth + 1 && titleRect.width > 20, headWhole: head.scrollWidth <= Math.ceil(box.width) };
+            });
+            const readyCard = page.locator('.column[data-status="ready"] .card').first();
+            await showColumn("ready"); await readyCard.scrollIntoViewIfNeeded();
+            for (const how of ["hover", "focus"] as const) {
+              if (how === "hover") await readyCard.hover(); else { await page.mouse.move(0, 0); await readyCard.focus(); }
+              await page.waitForTimeout(DWELL_MS + 600);
+              expect(await widthOf("assigned")).toBe(restWidths.assigned);
+              expect(await widthOf("ready")).toBe(restWidths.ready);
+              expect(await progressCut()).toEqual({ clamped: [], titleWhole: true, headWhole: true });
+              if (how === "focus") await readyCard.evaluate(element => (element as HTMLElement).blur());
+            }
+            await page.mouse.move(0, 0);
+            /* Every header counter says what it counts in words (never a bare glyph or number), and "needs you" reads as the same words in every column. */
+            const counters = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".column .col-head > :is(.live, .needs, [data-column-stopped], [data-column-no-reason])")].filter(node => { const style = getComputedStyle(node); return style.position !== "absolute" && style.display !== "none"; }).map(node => ({ column: node.closest<HTMLElement>(".column")!.dataset.status, kind: node.className.split(" ")[0] || node.getAttributeNames().find(name => name.startsWith("data-column-")), text: (node.innerText ?? "").trim() })));
+            expect(counters.length).toBeGreaterThan(0);
+            for (const counter of counters) expect(counter.text).toMatch(/\p{L}{3,}/u);
+            for (const counter of counters.filter(counter => counter.kind === "needs")) expect(counter.text).toMatch(locale === "uk" ? /^\d+ чека(є|ють) на вас$/ : /^\d+ needs? you$/);
             const badges = await page.locator('.column[data-status="done"] .card .pb-pr, .column[data-status="ready"] .card .pb-pr').evaluateAll(nodes => nodes.map(node => node.querySelector("svg.wl-glyph") !== null));
             expect(badges.length).toBeGreaterThan(0); expect(badges).not.toContain(false);
           }
@@ -45393,6 +45421,20 @@ describe("board columns: ready to merge", () => {
               await page.waitForFunction(() => { const v = document.querySelector<HTMLVideoElement>("[data-merge-review-video]"); return v && v.readyState >= 2 && v.currentTime > .1; });
               await page.locator("[data-merge-review-video]").evaluate(node => (node as HTMLVideoElement).pause());
               expect(await page.locator("[data-compare-caption]").allTextContents()).toEqual(locale === "uk" ? ["До", "Після"] : ["Before", "After"]);
+              /* Every check row is whole above the footer without scrolling, and the video box is the picture's own shape (no side bars). */
+              const rows = await dialog.evaluate(element => {
+                const footer = element.querySelector<HTMLElement>(".merge-review-foot")!.getBoundingClientRect(); const body = element.querySelector<HTMLElement>(".merge-review-body")!.getBoundingClientRect();
+                return [...element.querySelectorAll<HTMLElement>("[data-merge-review-checks] li")].map(row => {
+                  const range = document.createRange(); range.selectNodeContents(row); const rects = [...range.getClientRects()].filter(rect => rect.width > 1 && rect.height > 1);
+                  const box = row.getBoundingClientRect();
+                  return { text: row.innerText, whole: rects.length > 0 && rects.every(rect => rect.bottom <= footer.top && rect.bottom <= body.bottom && rect.top >= body.top) && box.bottom <= footer.top && box.bottom <= body.bottom };
+                });
+              });
+              expect(rows.length).toBeGreaterThan(1);
+              expect(rows.filter(row => !row.whole)).toEqual([]);
+              expect(rows.map(row => row.text).join(" ")).toMatch(/privacy-publication/);
+              const shape = await page.locator("[data-merge-review-video]").evaluate(node => { const video = node as HTMLVideoElement; const box = video.getBoundingClientRect(); return { box: box.width / box.height, picture: video.videoWidth / video.videoHeight }; });
+              expect(Math.abs(shape.box - shape.picture)).toBeLessThan(.03);
             }
             if (state === "media-error") {
               const notice = page.locator("[data-merge-review-media-error]"); await notice.waitFor();
