@@ -6,16 +6,18 @@ import { bindGateCheckRoot, runGateCheckTool } from "./gateCheckTool";
 import * as gateWait from "./gateWait";
 import { cpuOwnerIdentity } from "./signalSandboxContext";
 import { custodyClock, physical } from "../recordedChecks/wire";
+import * as completionIdentity from "./gateCompletionIdentity";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
-function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-tool-")); roots.push(root);
+function fixture(bootSession = false, temporaryRoot = os.tmpdir()) {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(temporaryRoot), "gate-tool-")); roots.push(root);
   const log = path.join(root, "check.log"), dir = `${log}.gate`;
   fs.mkdirSync(dir); fs.writeFileSync(log, "working\n");
   const recorder = cpuOwnerIdentity(process.pid);
   fs.writeFileSync(path.join(dir, "owner.json"), JSON.stringify(recorder));
-  fs.writeFileSync(path.join(dir, "completion.json"), JSON.stringify({ recorder, directoryIdentity: physical(dir), deadlineUptimeMs: custodyClock() + 60_000 }));
+  fs.writeFileSync(path.join(dir, "completion.json"), JSON.stringify({ recorder, directoryIdentity: physical(dir), deadlineUptimeMs: custodyClock() + 60_000,
+    ...(bootSession ? { clockBootEpoch: completionIdentity.gateCompletionBootEpoch() } : {}) }));
   const binding = bindGateCheckRoot(root);
   const call = (signal = new AbortController().signal) => runGateCheckTool({ log, reason: "fixture check" }, binding, signal);
   return { root, binding, log, dir, call };
@@ -25,8 +27,20 @@ function finish(dir: string, exit: number) {
   fs.renameSync(path.join(dir, "exit.tmp"), path.join(dir, "exit"));
 }
 
-test.each([0, 37, 124])("one callback spans progress and preserves terminal exit %s", async exit => {
-  const f = fixture();
+test.each(["physical", "alias"] as const)("a %s temporary root yields the same terminal answer while indirect check paths stay refused", async kind => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-tool-alias-"))); roots.push(base);
+  const link = path.join(base, "alias"); fs.symlinkSync(base, link);
+  const f = fixture(false, kind === "alias" ? link : base);
+  expect(path.resolve(f.root)).toBe(fs.realpathSync(f.root));
+  finish(f.dir, 37);
+  const result = await f.call();
+  expect(result.success).toBe(true);
+  expect(JSON.parse(result.contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+  expect(() => physical(path.join(link, path.basename(f.root), "check.log.gate"))).toThrow("indirect parent");
+});
+
+for (const bootSession of [false, true]) test.each([0, 37, 124])(`one callback spans progress and preserves terminal exit %s (boot-session ${bootSession})`, async exit => {
+  const f = fixture(bootSession);
   const before = fs.readFileSync(path.join(f.dir, "completion.json"));
   let settled = false;
   const held = f.call().then(result => { settled = true; return result; });
@@ -38,6 +52,61 @@ test.each([0, 37, 124])("one callback spans progress and preserves terminal exit
   expect(JSON.parse(result.contentItems[0].text)).toMatchObject({ terminal: true, code: exit });
   expect(fs.readFileSync(path.join(f.dir, "completion.json"))).toEqual(before);
   expect(await f.call()).toEqual(result);
+});
+
+test.skipIf(process.platform !== "darwin")("a pinned boot session keeps a live recorder through a changed wall-clock boot estimate", async () => {
+  const f = fixture(true);
+  const ticket = JSON.parse(fs.readFileSync(path.join(f.dir, "completion.json"), "utf8"));
+  ticket.recorder.bootEpoch = "darwin:1000000000:000001";
+  fs.writeFileSync(path.join(f.dir, "owner.json"), JSON.stringify(ticket.recorder));
+  fs.writeFileSync(path.join(f.dir, "completion.json"), JSON.stringify(ticket));
+  let settled = false;
+  const held = f.call().then(result => { settled = true; return result; });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  finish(f.dir, 37);
+  const answer = await held;
+  expect(answer.success).toBe(true);
+  expect(JSON.parse(answer.contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+});
+
+for (const kind of ["foreign-session", "missing-kernel-proof", "malformed-session", "owner-pid", "owner-start", "owner-epoch", "legacy-stale-epoch"] as const)
+  test(`completion identity rejects ${kind} even with an exit record`, async () => {
+    const f = fixture(kind !== "legacy-stale-epoch");
+    const ticket = JSON.parse(fs.readFileSync(path.join(f.dir, "completion.json"), "utf8"));
+    const owner = JSON.parse(fs.readFileSync(path.join(f.dir, "owner.json"), "utf8"));
+    if (kind === "foreign-session") ticket.clockBootEpoch = "foreign-boot-session";
+    if (kind === "malformed-session") ticket.clockBootEpoch = null;
+    if (kind === "owner-pid") owner.pid += 1;
+    if (kind === "owner-start") owner.startIdentity += ":changed";
+    if (kind === "owner-epoch") owner.bootEpoch += ":changed";
+    if (kind === "legacy-stale-epoch") owner.bootEpoch = ticket.recorder.bootEpoch = "earlier-boot";
+    fs.writeFileSync(path.join(f.dir, "owner.json"), JSON.stringify(owner));
+    fs.writeFileSync(path.join(f.dir, "completion.json"), JSON.stringify(ticket));
+    finish(f.dir, 0);
+    const probe = kind === "missing-kernel-proof" ? spyOn(completionIdentity, "gateCompletionBootEpoch").mockReturnValue(null) : undefined;
+    try { expect((await f.call()).success).toBe(false); }
+    finally { probe?.mockRestore(); }
+  });
+
+test.each(["clockBootEpoch", "deadlineUptimeMs", "directoryIdentity", "recorder"])("a changed %s refuses a late boot-session result", async field => {
+  const f = fixture(true), held = f.call();
+  const ticket = JSON.parse(fs.readFileSync(path.join(f.dir, "completion.json"), "utf8"));
+  ticket[field] = field === "deadlineUptimeMs" ? ticket[field] + 1 : "changed";
+  fs.writeFileSync(path.join(f.dir, "completion.json"), JSON.stringify(ticket));
+  finish(f.dir, 0);
+  expect((await held).success).toBe(false);
+});
+
+test("a boot-session ticket still refuses a replaced directory", async () => {
+  const f = fixture(true), held = f.call();
+  fs.renameSync(f.dir, `${f.dir}.retained`);
+  fs.mkdirSync(f.dir);
+  for (const name of ["owner.json", "completion.json"]) fs.copyFileSync(path.join(`${f.dir}.retained`, name), path.join(f.dir, name));
+  // The watcher retains the original inode; validation must reject the
+  // replacement even if both directories contain a terminal result.
+  finish(`${f.dir}.retained`, 0); finish(f.dir, 0);
+  expect((await held).success).toBe(false);
 });
 
 test.each([94, 360])("the original %s-minute deadline expires once and stays nonterminal", async minutes => {

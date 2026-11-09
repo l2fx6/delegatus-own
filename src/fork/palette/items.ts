@@ -35,7 +35,7 @@ export type PaletteRun =
   | { type: "page"; page: string; payload: unknown };
 
 export type PaletteCommand =
-  | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "oldestDecision" | "focus" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
+  | "newPipeline" | "newTask" | "newAgent" | "rail" | "seat" | "panel" | "oldestDecision" | "focus" | "language" | "activity" | "team" | "update" | "guide" | "walk" | "keys"
   | "mapping" | "dictation" | "voice" | "linked" | "relay" | "ping";
 
 /** The row of the settings panel a dialog opens on (and what it does there). */
@@ -74,7 +74,7 @@ export interface PaletteInput {
   focusActive?: boolean;
   /** The action rows of the pages that are available now (pageEntries in ./pages.ts); absent counts as none. */
   pages?: readonly PageEntry[];
-  board: { project: string; newTask: boolean; newAgent: boolean; toggleSeat: boolean } | null;
+  board: { project: string; newTask: boolean; newPipeline?: boolean; newAgent: boolean; toggleSeat: boolean } | null;
 }
 
 /** The kind's word in the chip, and in both languages for the filter. */
@@ -184,6 +184,7 @@ function action(id: string, command: PaletteCommand, label: string, labelKeys: M
 function actionItems(input: PaletteInput, t: TFunction): PaletteItem[] {
   const rows: PaletteItem[] = [];
   if (input.board && input.project !== OVERVIEW && input.board.project === input.project && input.board.newTask) rows.push(action("newTask", "newTask", t("dash.newTask"), ["dash.newTask"]));
+  if (input.board?.newPipeline && input.board.project === input.project && input.project !== OVERVIEW) rows.push(action("newPipeline", "newPipeline", t("fork.pipeline.new"), ["fork.pipeline.new"]));
   if (input.board?.newAgent) rows.push(action("newAgent", "newAgent", t("dash.newConvo"), ["dash.newConvo"]));
   const railKey = input.railHidden ? "fork.palette.action.railShow" : "fork.palette.action.railHide";
   rows.push(action("rail", "rail", t(railKey), [railKey], "B"));

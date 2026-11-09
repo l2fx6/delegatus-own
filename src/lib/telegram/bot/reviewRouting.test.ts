@@ -94,8 +94,11 @@ for (const route of ["group", "owner"] as const) test.each(["task", "seat"])(`%s
   const unclear = structuredClone(request);
   unclear.request_id = `unclear-routed-answer-${route}-${kind}`;
   unclear.input.conversation[1]!.text = `${prototypeReference(round)} b`;
-  expect(await runClaimedRequest(paired, unclear, undefined, { command: "/missing-fixture-agent" }))
-    .toMatchObject({ outcome: "answered", answer: { text: expect.stringContaining("Уточніть відповідь") } });
+  const hint = await runClaimedRequest(paired, unclear, undefined, { command: "/missing-fixture-agent" });
+  expect(hint?.outcome).toBe("answered");
+  const hintText = hint?.outcome === "answered" ? hint.answer.text : "";
+  expect(hintText).toContain(prototypeReference(round));
+  expect(hintText).toContain("Дайте reply на форму");
   expect(saved().decision).toBeUndefined();
   expect(await runClaimedRequest(paired, request, undefined, { command: "/missing-fixture-agent" }))
     .toMatchObject({ outcome: "answered", answer: { text: expect.stringContaining("✅ Записав рішення") } });

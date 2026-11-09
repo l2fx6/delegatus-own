@@ -41,6 +41,7 @@ import { storedTaskHold } from "./hold";
 import { storedTaskSteps } from "./steps";
 import { isTaskAttachment } from "./attachments";
 import { withTaskCompletion } from "./completion";
+import { assignTaskKeys, isStoredTaskKey, taskKeyProjectName, trustedTaskKeys } from "./taskKey";
 import type { RecentCreate } from "./commands";
 import type { PrototypeReviewRound } from "@/lib/prototypeReview/types";
 import type { AssignmentState, BoardTask, TaskAssignment, TaskBoardVisibility, TaskPlacement, TaskSource, TaskStatus, TaskStatusBy, TaskOrigin } from "./types";
@@ -50,7 +51,13 @@ export const TASKS_FILE = statePath("tasks.json");
 // Keep untouched legacy rows exactly as stored, including extension fields and
 // omitted placement/revision. Response coercion must not migrate other rows.
 const persistedRows = new WeakMap<BoardTask, unknown>();
-function committedRows(tasks: BoardTask[], before: ReturnType<typeof snapshotTasks>, replacements: boolean, sync?: { write: TaskSyncWrite; groups: ReadonlyMap<string, GroupSnapshot> }): unknown[] {
+
+/** What a whole-state write needs to keep task keys (docs/design/task-keys.md
+    §3): the committed rows and markers it read under the lease, the markers
+    the writer hands back, and, once the rows are built, the markers to store. */
+type KeyStep = { baseline: readonly BoardTask[]; baselineMigrations: Readonly<TaskMigrations>; migrations: TaskMigrations; next?: TaskMigrations };
+
+function committedRows(tasks: BoardTask[], before: ReturnType<typeof snapshotTasks>, replacements: boolean, sync?: { write: TaskSyncWrite; groups: ReadonlyMap<string, GroupSnapshot> }, keys?: KeyStep): unknown[] {
   const canonical = projectAliasResolver();
   for (const task of tasks) {
     task.project = canonical(task.project);
@@ -74,6 +81,9 @@ function committedRows(tasks: BoardTask[], before: ReturnType<typeof snapshotTas
       before.set(id, { ...prior, fingerprint: taskFingerprint(stored) });
     }
   }
+  /* Keys after canonical projects, before revisions: an assigned key is a
+     row change, and a project's counter lives in its canonical marker. */
+  if (keys) keys.next = assignTaskKeys(tasks, { tasks: keys.baseline, migrations: keys.baselineMigrations }, keys.migrations, taskKeyProjectName);
   if (sync) stampLinkedRows(tasks, sync.groups, sync.write, taskFingerprint);
   stampTaskRevisions(tasks, before, replacements);
   return tasks.map(task => {
@@ -261,6 +271,9 @@ function coerceTask(value: unknown, canonical = canonicalProject): BoardTask | n
   /* Normal is never stored; a row carrying it, or anything that is no
      priority, loads as normal. */
   if (task.priority !== undefined && task.priority !== "high" && task.priority !== "low") delete task.priority;
+  /* A key that is not a stored key loads without one; the next write
+     numbers the task afresh (docs/design/task-keys.md §3 rule 5). */
+  if (task.key !== undefined && !isStoredTaskKey(task.key)) delete task.key;
   try { Object.assign(task, { revision: taskRevision(task) }); } catch { return null; }
   return withTaskCompletion(task);
 }
@@ -332,6 +345,10 @@ function stateFromBody(raw: TasksFile | undefined): TasksFileState {
     persistedRows.set(task, value);
     return task;
   });
+  // A malformed duplicate must not give two rows the same public name, even
+  // before the next serialized write repairs it.
+  const trustedKeys = trustedTaskKeys(decoded);
+  for (const task of decoded) if (task.key && trustedKeys.get(task.id) !== task.key) delete task.key;
   const tasks = reconcileOpenFindings(decoded);
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i]!;
@@ -755,7 +772,7 @@ function taskSyncWrite(filePath: string): { write: TaskSyncWrite; companion: Non
     are deleted in the same transaction. */
 function writeTaskState<R>(
   filePath: string,
-  prepare: (current: TasksFileState, sync: TaskSyncWrite | null, pristine: readonly BoardTask[], originalDraft: (index: number) => BoardTask) => { next: { rows: unknown[]; recentCreates: RecentCreate[]; migrations: TaskMigrations } | undefined; result: R },
+  prepare: (current: TasksFileState, sync: TaskSyncWrite | null, pristine: readonly BoardTask[], originalDraft: (index: number) => BoardTask, pristineMigrations: Readonly<TaskMigrations>) => { next: { rows: unknown[]; recentCreates: RecentCreate[]; migrations: TaskMigrations } | undefined; result: R },
 ): R {
   const collection = taskCollection(filePath, "write")!;
   const sync = taskSyncWrite(filePath);
@@ -770,7 +787,7 @@ function writeTaskState<R>(
     }
     const draft = taskDrafts(baseline.state.tasks);
     const current = { tasks: draft.tasks, recentCreates: structuredClone(baseline.state.recentCreates), migrations: { ...baseline.state.migrations } };
-    const outcome = prepare(current, sync?.write ?? null, baseline.state.tasks, draft.original);
+    const outcome = prepare(current, sync?.write ?? null, baseline.state.tasks, draft.original, baseline.state.migrations ?? {});
     result = outcome.result;
     const companion = sync?.pending();
     if (!outcome.next) return { records: [], ...(companion ? { companion } : {}) };
@@ -825,19 +842,21 @@ const syncStep = (current: readonly BoardTask[], sync: TaskSyncWrite | null) =>
   sync ? { write: sync, groups: snapshotGroups(current, sync.linked, taskFingerprint) } : undefined;
 
 export function saveTasks(tasks: BoardTask[], filePath = TASKS_FILE): void {
-  writeTaskState(filePath, ({ tasks: current, recentCreates, migrations }, sync) => {
+  writeTaskState(filePath, ({ tasks: current, recentCreates, migrations }, sync, pristine, _original, pristineMigrations) => {
     /* Preserve the idempotency receipts a tasks-only save (patch/delete/send)
        doesn't touch, so a create replay still resolves after them. */
-    const rows = committedRows(tasks, snapshotTasks(current), false, syncStep(current, sync));
-    return { next: { rows, recentCreates, migrations: migrations ?? {} }, result: undefined };
+    const keys: KeyStep = { baseline: pristine, baselineMigrations: pristineMigrations, migrations: migrations ?? {} };
+    const rows = committedRows(tasks, snapshotTasks(current), false, syncStep(current, sync), keys);
+    return { next: { rows, recentCreates, migrations: keys.next! }, result: undefined };
   });
   replaceProjectKeySource(`tasks:${filePath}`, canonicalProjectKeys(tasks.map(task => task.project)));
 }
 
 export function saveTasksFile(state: TasksFileState, filePath = TASKS_FILE): void {
-  writeTaskState(filePath, (persisted, sync) => {
-    const rows = committedRows(state.tasks, snapshotTasks(persisted.tasks), false, syncStep(persisted.tasks, sync));
-    return { next: { rows, recentCreates: state.recentCreates, migrations: state.migrations ?? persisted.migrations ?? {} }, result: undefined };
+  writeTaskState(filePath, (persisted, sync, pristine, _original, pristineMigrations) => {
+    const keys: KeyStep = { baseline: pristine, baselineMigrations: pristineMigrations, migrations: state.migrations ?? persisted.migrations ?? {} };
+    const rows = committedRows(state.tasks, snapshotTasks(persisted.tasks), false, syncStep(persisted.tasks, sync), keys);
+    return { next: { rows, recentCreates: state.recentCreates, migrations: keys.next! }, result: undefined };
   });
   replaceProjectKeySource(`tasks:${filePath}`, canonicalProjectKeys(state.tasks.map(task => task.project)));
 }
@@ -863,13 +882,14 @@ export function mutateLinkedTasks<R>(
   mutate: (tasks: BoardTask[], sync: TaskSyncWrite | null) => { tasks: BoardTask[] | undefined; result: R },
   filePath = TASKS_FILE,
 ): R {
-  return writeTaskState(filePath, (current, sync, pristine, originalDraft) => {
+  return writeTaskState(filePath, (current, sync, pristine, originalDraft, pristineMigrations) => {
     const before = snapshotTasks(current.tasks, pristine, originalDraft);
     const step = syncStep(current.tasks, sync);
     const outcome = mutate(current.tasks, sync);
     if (!outcome.tasks) return { next: undefined, result: outcome.result };
-    const rows = committedRows(outcome.tasks, before, true, step);
-    return { next: { rows, recentCreates: current.recentCreates, migrations: current.migrations ?? {} }, result: outcome.result };
+    const keys: KeyStep = { baseline: pristine, baselineMigrations: pristineMigrations, migrations: current.migrations ?? {} };
+    const rows = committedRows(outcome.tasks, before, true, step, keys);
+    return { next: { rows, recentCreates: current.recentCreates, migrations: keys.next! }, result: outcome.result };
   });
 }
 
@@ -883,14 +903,15 @@ export function mutateTasksFile<R>(
   mutate: (state: TasksFileState) => { state: TasksFileState | undefined; result: R },
   filePath = TASKS_FILE,
 ): R {
-  return writeTaskState(filePath, (current, sync, pristine, originalDraft) => {
+  return writeTaskState(filePath, (current, sync, pristine, originalDraft, pristineMigrations) => {
     const before = snapshotTasks(current.tasks, pristine, originalDraft);
     const step = syncStep(current.tasks, sync);
     const outcome = mutate(current);
     if (!outcome.state) return { next: undefined, result: outcome.result };
-    const rows = committedRows(outcome.state.tasks, before, true, step);
+    const keys: KeyStep = { baseline: pristine, baselineMigrations: pristineMigrations, migrations: outcome.state.migrations ?? current.migrations ?? {} };
+    const rows = committedRows(outcome.state.tasks, before, true, step, keys);
     return {
-      next: { rows, recentCreates: outcome.state.recentCreates, migrations: outcome.state.migrations ?? current.migrations ?? {} },
+      next: { rows, recentCreates: outcome.state.recentCreates, migrations: keys.next! },
       result: outcome.result,
     };
   });

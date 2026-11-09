@@ -64,22 +64,27 @@ test.each(["en", "uk"] as const)("%s list is ordered, localized, bounded and hid
     "Send " + ["fixture", "example.invalid"].join("@"), "x".repeat(150) + " " + privatePath]) {
     expect(safeTitle(text, locale, deny)).toBe(locale === "en" ? "Private task" : "Приватна задача");
   }
-  const long: CommandBoard = { ...board, tasks: Array.from({ length: 1000 }, (_, n) => ({ id: String(n).padStart(4, "0"), text: "😀".repeat(2000), status: "inbox" as const })) };
-  const text = taskText(long, locale, deny);
-  expect(text.length).toBeLessThan(2400);
-  expect(text).toContain("+988");
-  expect(text.match(/•/g)).toHaveLength(12);
+  const long: CommandBoard = { ...board, tasks: Array.from({ length: 1000 }, (_, n) => ({ id: String(n).padStart(4, "0"), key: `DLG-${n + 1}`, text: "😀".repeat(2000), status: "inbox" as const })) };
+  const text = taskText(long, "Delegatus-own", locale, deny, { html: false });
+  expect(text.length).toBeLessThanOrEqual(3800);
+  expect(text).toContain(locale === "en" ? "+985 more" : "+985 ще");
+  expect(text.match(/^DLG-\d+ /gm)).toHaveLength(15);
   expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/u);
-  const compact = taskText(board, locale, deny);
+  const compact = taskText(board, "Delegatus-own", locale, deny, { html: false });
   expect(compact.indexOf("Implement commands")).toBeLessThan(compact.indexOf("Verify delivery"));
   expect(compact).not.toContain("Finished");
   expect(compact).not.toContain("task_");
+  const hidden = taskText({ ...board, tasks: [{ id: "p", key: "DLG-4", text: "Ask Fixture Person\\nmore", status: "inbox" }] }, "Delegatus-own", locale, deny, { html: true });
+  expect(hidden).toContain(`<code>DLG-4</code> ${locale === "en" ? "Private task" : "Приватна задача"}`);
+  expect(hidden).not.toContain("Fixture Person");
 });
 
-function ports(): { ports: CommandPorts; sent: string[]; captured: string[] } {
-  const sent: string[] = [], captured: string[] = [];
-  return { sent, captured, ports: { locale: "en", authorized: () => true, board: async project => { expect(project).toBe("fixture"); return board; }, deny: () => EMPTY_DENY_LIST,
-    screenshot: async d => { captured.push(d.project); return true; }, reply: async text => { sent.push(text); } } };
+function ports(): { ports: CommandPorts; sent: string[]; captured: string[]; formats: string[]; order: string[]; captures: { titles: readonly string[]; sentBy: string | null }[] } {
+  const sent: string[] = [], captured: string[] = [], formats: string[] = [], order: string[] = [];
+  const captures: { titles: readonly string[]; sentBy: string | null }[] = [];
+  return { sent, captured, formats, order, captures, ports: { locale: "en", authorized: () => true, board: async project => { expect(project).toBe("fixture"); return board; }, deny: () => EMPTY_DENY_LIST,
+    screenshot: async (d, titles, sentBy) => { captured.push(d.project); captures.push({ titles, sentBy }); order.push("photo"); return true; },
+    reply: async (text, format) => { sent.push(text); formats.push(format); order.push("text"); return { sentBy: "posting_bot" }; } } };
 }
 test.each(["en", "uk"] as const)("%s commands answer directly, including empty and unavailable counts", async locale => {
   const f = ports(); f.ports.locale = locale;
@@ -114,12 +119,38 @@ test.each(["read", "capture", "refusal", "revoke-read", "revoke-capture"])("/boa
     return false;
   };
   await answerCommand(parseCommand("/board")!, destination, f.ports);
-  if (failure.startsWith("revoke")) expect(f.sent).toEqual([]);
-  else { expect(f.sent).toHaveLength(1); expect(f.sent[0]).not.toContain("private diagnostic"); expect(f.sent[0]).toContain("unavailable"); }
+  if (failure === "revoke-read") expect(f.sent).toEqual([]);
+  else {
+    expect(f.sent).toHaveLength(1); expect(f.sent[0]).not.toContain("private diagnostic");
+    // The text goes before the capture; a failed photo adds nothing to it.
+    if (failure === "read") expect(f.sent[0]).toContain("unavailable");
+    else { expect(f.sent[0]).toContain("Implement commands"); expect(f.sent[0]).not.toContain("unavailable"); expect(f.sent[0]).not.toContain("Screenshot"); }
+  }
 });
-test("successful /board sends only the capture", async () => {
-  const f = ports(); await answerCommand(parseCommand("/board")!, destination, f.ports);
-  expect(f.captured).toEqual(["fixture"]); expect(f.sent).toEqual([]);
+test("successful /board sends the structured text first, then the capture through the bot that posted it", async () => {
+  const f = ports();
+  f.ports.board = async () => ({ ...board, tasks: [...board.tasks.map((t, n) => ({ ...t, key: `DLG-${n + 1}` }))] });
+  await answerCommand(parseCommand("/board")!, destination, f.ports);
+  expect(f.order).toEqual(["text", "photo"]);
+  expect(f.captured).toEqual(["fixture"]);
+  expect(f.captures[0]!.sentBy).toBe("posting_bot");
+  // Keys stay readable in the masked capture beside the filtered titles.
+  expect(f.captures[0]!.titles).toEqual(["Verify delivery", "DLG-1", "Implement commands", "DLG-2"]);
+  f.ports.reply = async text => { f.sent.push(text); return {}; };
+  await answerCommand(parseCommand("/board")!, destination, f.ports);
+  expect(f.captures[1]!.sentBy).toBeNull();
+  await answerCommand(parseCommand("/tasks")!, destination, f.ports);
+  expect(f.captures).toHaveLength(2);
+});
+test("an HTML connector gets the board as HTML and other answers as plain text", async () => {
+  const f = ports(); f.ports.html = true;
+  await answerCommand(parseCommand("/tasks")!, destination, f.ports);
+  await answerCommand(parseCommand("/status")!, destination, f.ports);
+  f.ports.board = async () => ({ ...board, tasks: [] });
+  await answerCommand(parseCommand("/tasks")!, destination, f.ports);
+  expect(f.formats).toEqual(["html", "plain", "plain"]);
+  expect(f.sent[0]).toStartWith("<b>Delegatus-own</b> · open tasks: 2");
+  expect(f.sent[2]).toBe("No open tasks.");
 });
 
 
@@ -151,11 +182,26 @@ test.each(["en", "uk"] as const)("%s task replies cover success, usage, failure 
   };
   await answerCommand(parseCommand("/task !high Fix delivery\nDetails")!, destination, f.ports);
   expect(f.sent.pop()).toBe(locale === "en" ? "Created in Inbox: Fix delivery" : "Створено у Вхідних: Fix delivery");
-  for (const text of ["/task", "/task !high", "/task " + "x".repeat(201)]) {
+  for (const text of ["/task", "/task !high", "/task a\u0007" + "x".repeat(210), "/task " + "x".repeat(201) + "\n" + "d".repeat(20001)]) {
     await answerCommand(parseCommand(text)!, destination, f.ports);
     expect(f.sent.pop()).toStartWith(locale === "en" ? "Usage: /task" : "Вживання: /task");
   }
   expect(writes).toBe(1);
+  const tooLong = (n: number) => locale === "en"
+    ? `Title is too long: ${n} characters, the limit is 200 (${n - 200} over). Put a short title on the first line and the rest on the next lines.`
+    : `Назва задовга: ${n} символів, ліміт 200 (на ${n - 200} більше). Напишіть коротку назву в першому рядку, а решту з нового рядка.`;
+  await answerCommand(parseCommand("/task " + "x".repeat(211))!, destination, f.ports);
+  const reply = f.sent.pop()!;
+  expect(reply).toBe(tooLong(211));
+  expect(reply).toContain("211");
+  expect(reply).toContain("11");
+  await answerCommand(parseCommand("/task !high " + "x".repeat(201) + "\nDetails")!, destination, f.ports);
+  expect(f.sent.pop()).toBe(tooLong(201));
+  expect(writes).toBe(1);
+  f.ports.createTask = async draft => { writes++; return draft.title; };
+  await answerCommand(parseCommand("/task " + "x".repeat(200))!, destination, f.ports);
+  expect(f.sent.pop()).toStartWith(locale === "en" ? "Created in Inbox: " : "Створено у Вхідних: ");
+  expect(writes).toBe(2);
   f.ports.createTask = async () => { throw new Error("private diagnostic"); };
   await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
   expect(f.sent.pop()).toBe(locale === "en" ? "Project state is unavailable. Try again later." : "Стан проєкту недоступний. Спробуйте пізніше.");
@@ -171,4 +217,41 @@ test("task confirmation applies the existing title privacy filter", async () => 
   f.ports.deny = () => ({ ...EMPTY_DENY_LIST, people: ["Fixture Person"] });
   await answerCommand(parseCommand("/task Ask Fixture Person")!, destination, f.ports);
   expect(f.sent).toEqual(["Created in Inbox: Private task"]);
+});
+
+test.each(["en", "uk"] as const)("%s /task confirms with the reaction alone, and every other outcome keeps its text", async locale => {
+  const f = ports(); f.ports.locale = locale;
+  let acknowledged = 0, reacts: boolean | "throws" = true, allowed = true;
+  f.ports.authorized = () => allowed;
+  f.ports.createTask = async draft => draft.title;
+  f.ports.acknowledge = async () => { acknowledged++; if (reacts === "throws") throw new Error("private diagnostic"); return reacts; };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(acknowledged).toBe(1); expect(f.sent).toEqual([]);
+  // The reaction cannot be set: today's confirmation is posted.
+  for (reacts of [false, "throws"] as const) {
+    await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+    expect(f.sent.pop()).toBe(locale === "en" ? "Created in Inbox: Fix delivery" : "Створено у Вхідних: Fix delivery");
+  }
+  expect(acknowledged).toBe(3);
+  // Failures never ask for a reaction.
+  reacts = true; acknowledged = 0;
+  for (const text of ["/task", "/task " + "x".repeat(211)]) {
+    await answerCommand(parseCommand(text)!, destination, f.ports);
+    expect(f.sent.pop()).toBeTruthy();
+  }
+  f.ports.createTask = async () => { throw new Error("private diagnostic"); };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(f.sent.pop()).toContain(locale === "en" ? "unavailable" : "недоступний");
+  // Authority revoked after the write: neither reaction nor text.
+  f.ports.createTask = async () => { allowed = false; return "Fix delivery"; };
+  await answerCommand(parseCommand("/task Fix delivery")!, destination, f.ports);
+  expect(f.sent).toEqual([]);
+  expect(acknowledged).toBe(0);
+});
+test.each(["/tasks", "/status", "/board", "/help", "/tasks extra"])("content command %s never asks for a reaction", async command => {
+  const f = ports(); let acknowledged = 0;
+  f.ports.acknowledge = async () => { acknowledged++; return true; };
+  f.ports.screenshot = async () => false;
+  await answerCommand(parseCommand(command)!, destination, f.ports);
+  expect(acknowledged).toBe(0); expect(f.sent).toHaveLength(1);
 });

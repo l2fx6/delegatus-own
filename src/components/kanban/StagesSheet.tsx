@@ -25,7 +25,7 @@ import type { PipelinePorts } from "./pipelinePorts";
 import { StageAccountChip } from "./AccountPicker";
 import { ReaderSlot, type ReaderPlacement } from "./KanbanReaders";
 import { DraftLeftover, StageDraftFeed, useStageDraft } from "./StageDraft";
-import { AddStageControl, ConfigureToggle, conversationDraftLane, DraftStageConfigure } from "@/components/pipelines/DraftStageControls";
+import { AddStageControl, ConfigureToggle, DraftStageConfigure } from "@/components/pipelines/DraftStageControls";
 import { stageDraftKey, type StageDrafts } from "./stageDrafts";
 import { draftOutcome, finishedStageIds, neverLaunched, paneFacts, pipelineEnded } from "./stagesModel";
 
@@ -127,7 +127,8 @@ export function StagesSheet(props: {
     setFocus(stageId);
     if (!element || !pane) return;
     const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    element.scrollTo({ left: Math.max(0, pane.offsetLeft - 12), behavior: smooth && !reduce ? "smooth" : "auto" });
+    const left = element.scrollLeft + pane.getBoundingClientRect().left - element.getBoundingClientRect().left - 12;
+    element.scrollTo({ left: Math.max(0, left), behavior: smooth && !reduce ? "smooth" : "auto" });
     pane.classList.remove("pane-flash");
     void pane.offsetWidth;
     pane.classList.add("pane-flash");
@@ -285,8 +286,8 @@ export function StagesSheet(props: {
             ))}
           </nav>
         )}
-        {/* A draft made from a conversation takes one more stage after its last. */}
-        {conversationDraftLane(pipeline) ? <AddStageControl pipeline={pipeline} ports={props.ports} variant="board" /> : null}
+        {/* Open lanes can add a stage under the engine's graph-edit rules. */}
+        {!pipelineEnded(pipeline) ? <AddStageControl pipeline={pipeline} ports={props.ports} variant="board" /> : null}
 
         <div className="gs-body">
           {graph ? (
@@ -337,6 +338,7 @@ export function StagesSheet(props: {
                     total={order.length}
                     names={names}
                     focused={focus === stage.id}
+                    onConfigure={() => scrollLaneTo(stage.id, false)}
                   />
                 </PaneSlot>
               );
@@ -363,6 +365,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
   total: number;
   names: ReadonlyMap<string, string>;
   focused: boolean;
+  onConfigure: () => void;
 }) {
   const { t } = useLocale();
   const { pane, index, total, names, summary } = props;
@@ -414,7 +417,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
   const bits = [
     facts.startedBy
       ? t("kanban.stages.startedBy", { stage: nameOf(facts.startedBy.stageId), edge: t(`kanban.graph.${facts.startedBy.edge}`) })
-      : after ? t("kanban.stages.runsAfter", { stage: nameOf(after.id) }) : t("kanban.stages.firstStage"),
+      : after ? t("kanban.stages.runsAfter", { stage: nameOf(after.id) }) : index === 0 ? t("kanban.stages.firstStage") : null,
     facts.nextAttempt ? t("kanban.graph.lastWas", { state: graphStateWord(t, facts.nextAttempt) }) : null,
     facts.onFail ? t("kanban.stages.onFail", { stage: nameOf(facts.onFail.to), fired: facts.onFail.fired, max: facts.onFail.max }) : null,
   ].filter(Boolean).join(" · ");
@@ -426,7 +429,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
   const neverRan = !shown || (pipelineEnded(pipeline) && attempts.every(neverLaunched));
   const outcome = draft && draft.phase !== "saving" ? draftOutcome(pipeline, stage.id, draft) : null;
   let body: React.ReactNode;
-  if (neverRan && props.windowDraft === stage.id) {
+  if (neverRan && props.windowDraft === stage.id && !configuring) {
     /* One editor of a first message at a time: the window's. */
     body = (
       <div className="pane-conv away" data-pane-away={draftKey}>
@@ -440,10 +443,9 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
         <div className="ch-meta pane-id">
           <StageIdentity identity={identity} density="header" showWord glyph />
           <StageAccountChip pipeline={pipeline} stage={stage} />
-          {conversationDraftLane(pipeline) ? <ConfigureToggle stage={stage} name={name} open={configuring} onToggle={() => setConfiguring((value) => !value)} /> : null}
         </div>
-        {configuring && conversationDraftLane(pipeline)
-          ? <div className="pane-config" data-draft-configure-pane={stage.id}><DraftStageConfigure pipeline={pipeline} stage={stage} /></div>
+        {configuring && !pipelineEnded(pipeline)
+          ? <div className="pane-config" data-draft-configure-pane={stage.id}><DraftStageConfigure pipeline={pipeline} stage={stage} ports={props.ports} /></div>
           : <StageDraftFeed pipeline={pipeline} stage={stage} names={names} drafts={props.drafts} ports={props.ports} />}
       </div>
     );
@@ -472,6 +474,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
        room, and the note under it is one line. */
     body = <div className={`pane-conv away${shown.setup ? " line" : ""}`}><p className="pane-note">{shown.state === "spawning" || shown.state === "pending" ? t("kanban.stages.starting") : t("kanban.graph.noConversationTitle")}</p></div>;
   }
+  if (!neverRan && configuring && !pipelineEnded(pipeline)) body = <div className="pane-conv draft"><div className="pane-config" data-draft-configure-pane={stage.id}><DraftStageConfigure pipeline={pipeline} stage={stage} ports={props.ports} /></div></div>;
   const setupFills = !neverRan && !pane.readerKey && !recorded;
 
   return (
@@ -493,6 +496,10 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
             beside it is for the eye only. */}
         <span className="pstate"><StageGlyph state={state} model={ran} motion={motion} fallback="dot" badge={false} named /><span aria-hidden={modelGlyphKind(ran.engine, ran.model) ? true : undefined}>{word}</span></span>
         <span className="spacer" />
+        {!pipelineEnded(pipeline) ? <ConfigureToggle stage={stage} name={name} open={configuring} onToggle={() => {
+          setConfiguring((value) => !value);
+          if (!configuring) props.onConfigure();
+        }} /> : null}
         <button type="button" className="icon-btn sm" data-pane-fold={stage.id} aria-label={t("kanban.stages.collapsePane", { stage: name })} title={t("kanban.readerCollapse")} onClick={() => props.onFold(stage.id, true)}>
           <CollapseGlyph />
         </button>
@@ -501,7 +508,7 @@ function StagePane(props: Parameters<typeof StagesSheet>[0] & {
         </button>
       </div>
       {/* A stage that never ran says when it starts once, in its draft. */}
-      {neverRan ? null : <div className="pane-sub">{bits}</div>}
+      {!neverRan && bits ? <div className="pane-sub">{bits}</div> : null}
       {!neverRan && shownPlace ? <StagePlaceLine place={shownPlace} /> : null}
       {agent.question ? <p className="m-0 max-h-40 shrink-0 overflow-y-auto whitespace-pre-wrap break-words text-ui text-primary" tabIndex={0} data-stage-question={stage.id}>{agent.question}</p> : null}
       {agent.target ? (

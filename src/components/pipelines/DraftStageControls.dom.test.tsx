@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { emptyStore, type ConnectionState } from "@/components/runtime/runtimeModel";
 import type { PatchPipelineRequest, Pipeline } from "@/lib/pipelines/types";
 import type { PipelinePorts, PipelineWriteResult } from "@/components/kanban/pipelinePorts";
+import { setLocale } from "@/lib/i18n";
 import { stageDigests } from "@/lib/pipelines/stageDigest";
 
 /* A draft drawn from a conversation on the phone's pipeline screen
@@ -52,7 +53,7 @@ afterAll(async () => {
   mock.module("@/hooks/useRuntime", () => actualRuntimeHooks);
 });
 let roots: Root[] = [];
-beforeEach(() => { dom.document.body.replaceChildren(); roots = []; });
+beforeEach(() => { setLocale("en"); dom.document.body.replaceChildren(); roots = []; });
 afterEach(() => { for (const root of roots) flushSync(() => root.unmount()); roots = []; });
 
 const NOW = 1_800_000_000;
@@ -155,7 +156,7 @@ test("«+ Stage» offers the roles and appends the chosen one after the last sta
   answers.push({ ok: false, status: 409, error: "the pipeline's stages changed since they were read", code: "STAGE_CHANGED" });
   click(q(host, '[data-draft-add-role="architect"]'));
   await settle();
-  expect(q(host, "[data-draft-add-stage-error]")?.textContent).toBe("The stage was not added: the pipeline's stages changed since they were read");
+  expect(q(host, "[data-pipeline-edit-conflict]")?.textContent).toContain("This configuration changed elsewhere");
 });
 
 test("a started lane, or a draft no conversation made, carries none of these controls", () => {
@@ -208,4 +209,79 @@ test("Start's accessible name begins with the words it shows, on the board and t
     ["Запустити пайплайн", "Запустити пайплайн · CSV export fails on large projects"],
     ["Запускаю…", "Запускаю… · CSV export fails on large projects"],
   ]);
+});
+
+test("an append holds the displayed placement through refresh and conflict reapplication", async () => {
+  const { host, patches, update } = mount(draft());
+  click(q(host, "[data-draft-add-stage-toggle]"));
+  const changed = draft();
+  changed.stages[0]!.next = null; changed.stages[1]!.next = "builder";
+  update(changed);
+  click(q(host, '[data-draft-add-role="verifier"]')); await settle();
+  expect(patches).toHaveLength(0);
+  expect(q(host, "[data-pipeline-edit-conflict]")).not.toBeNull();
+  click([...host.querySelectorAll("button")].find(button => button.textContent === "Reapply my changes")!); await settle();
+  expect(patches).toHaveLength(1);
+  expect(patches[0]?.after).toBe("reviewer");
+});
+
+test("a parked lane can append without splicing its frozen pass edge", async () => {
+  const { AddStageControl } = await import("./DraftStageControls");
+  const pipeline = draft({ state: "needs_decision", runs: [{ stageId: "reviewer", attempts: [{ n: 1, state: "passed" }] }] as Pipeline["runs"] });
+  const patches: PatchPipelineRequest[] = [];
+  const ports: PipelinePorts = { read: async () => ({ pipeline, stageDigests: stageDigests(pipeline.stages), graphDigest: "graph-1" }), patch: async (_id, body) => { patches.push(body); return { ok: true, pipeline }; }, refresh() {} };
+  const host = dom.document.createElement("div"); dom.document.body.append(host);
+  const root = createRoot(host as unknown as Element); roots.push(root);
+  flushSync(() => root.render(<AddStageControl pipeline={pipeline} ports={ports} variant="board" />));
+  expect(host.textContent).toContain("Add without a connection");
+  click(host.querySelector("[data-draft-add-stage-toggle]") as unknown as Element);
+  click(host.querySelector('[data-draft-add-role="verifier"]') as unknown as Element); await settle();
+  expect(patches[0]).toMatchObject({ action: "add-stage", expectedStageDigest: "graph-1" });
+  expect(patches[0]).not.toHaveProperty("after");
+});
+
+test("Start waits for dirty, pending and conflicting configuration edits", async () => {
+  const { DraftStartButton, DraftStageConfigure } = await import("./DraftStageControls");
+  const pipeline = draft();
+  const host = dom.document.createElement("div"); dom.document.body.append(host);
+  const root = createRoot(host as unknown as Element); roots.push(root);
+  let finish: (result: PipelineWriteResult) => void = () => {};
+  const ports: PipelinePorts = { read: async () => ({ pipeline, stageDigests: stageDigests(pipeline.stages) }), patch: () => new Promise(resolve => { finish = resolve; }), refresh() {} };
+  const store = new ConversationDrafts({ post: async () => ({ kind: "unknown", error: "unused" }), preview: async () => ({ kind: "failed", refusal: null }), apply() {}, newKey: () => "config-start" });
+  flushSync(() => root.render(<><DraftStartButton pipeline={pipeline} title="Draft" store={store} drafts={new StageDrafts()} ports={ports} variant="board" /><DraftStageConfigure pipeline={pipeline} stage={pipeline.stages[0]!} ports={ports} /></>));
+  const start = host.querySelector("[data-draft-start]") as unknown as HTMLButtonElement;
+  expect(start.disabled).toBe(false);
+  const textarea = host.querySelector("textarea")!;
+  const key = Object.keys(textarea).find(key => key.startsWith("__reactProps$"))!;
+  const propsOf = () => (textarea as unknown as Record<string, { onChange(e: unknown): void; onBlur(e: unknown): void }>)[key]!;
+  flushSync(() => propsOf().onChange({ target: { value: "Unsaved configuration" } })); await settle();
+  expect(start.disabled).toBe(true);
+  flushSync(() => propsOf().onBlur({})); await settle();
+  expect(start.disabled).toBe(true);
+  finish({ ok: false, status: 409, code: "STAGE_CHANGED", error: "changed" }); await settle();
+  expect(start.disabled).toBe(true);
+  click([...host.querySelectorAll("button")].find(button => button.textContent === "Reload stored values")! as unknown as Element); await settle();
+  expect(start.disabled).toBe(false);
+});
+
+test("closing a configuration pane keeps Start blocked until its write settles", async () => {
+  const { DraftStartButton, DraftStageConfigure } = await import("./DraftStageControls");
+  const pipeline = draft();
+  const host = dom.document.createElement("div"); dom.document.body.append(host);
+  const root = createRoot(host as unknown as Element); roots.push(root);
+  let finish: (result: PipelineWriteResult) => void = () => {};
+  const ports: PipelinePorts = { read: async () => ({ pipeline, stageDigests: stageDigests(pipeline.stages) }), patch: () => new Promise(resolve => { finish = resolve; }), refresh() {} };
+  const store = new ConversationDrafts({ post: async () => ({ kind: "unknown", error: "unused" }), preview: async () => ({ kind: "failed", refusal: null }), apply() {}, newKey: () => "closing-config" });
+  const drafts = new StageDrafts();
+  const render = (editor: boolean) => flushSync(() => root.render(<><DraftStartButton pipeline={pipeline} title="Draft" store={store} drafts={drafts} ports={ports} variant="board" />{editor ? <DraftStageConfigure pipeline={pipeline} stage={pipeline.stages[0]!} ports={ports} /> : null}</>));
+  render(true);
+  const textarea = host.querySelector("textarea")!;
+  const key = Object.keys(textarea).find(key => key.startsWith("__reactProps$"))!;
+  const propsOf = () => (textarea as unknown as Record<string, { onChange(e: unknown): void; onBlur(e: unknown): void }>)[key]!;
+  flushSync(() => propsOf().onChange({ target: { value: "Pending configuration" } }));
+  flushSync(() => propsOf().onBlur({})); await settle();
+  render(false); await settle();
+  expect((host.querySelector("[data-draft-start]") as unknown as HTMLButtonElement).disabled).toBe(true);
+  finish({ ok: true, pipeline }); await settle();
+  expect((host.querySelector("[data-draft-start]") as unknown as HTMLButtonElement).disabled).toBe(false);
 });

@@ -5,7 +5,14 @@ import { flushSync } from "react-dom";
 
 import type { Pipeline, PipelineStage } from "@/lib/pipelines/types";
 
-import { StageEdgeControls } from "./StageEdgeControls";
+import { StageEdgeControls as RealStageEdgeControls } from "./StageEdgeControls";
+import { stageDigest, stageDigests, graphDigest } from "@/lib/pipelines/stageDigest";
+import { browserPipelinePorts } from "@/components/kanban/pipelinePorts";
+
+function StageEdgeControls(props: React.ComponentProps<typeof RealStageEdgeControls>) {
+  const pipeline = props.pipeline;
+  return <RealStageEdgeControls {...props} ports={props.ports ?? { ...browserPipelinePorts, read: async () => ({ pipeline, stageDigests: stageDigests(pipeline.stages), graphDigest: graphDigest(pipeline.stages) }) }} />;
+}
 
 const dom = new Window();
 Object.assign(globalThis, {
@@ -97,7 +104,7 @@ test("a one-stage pipeline offers a self-targeting fail edge and configures it (
 
   expect(patches).toHaveLength(1);
   expect(patches[0]!.url).toBe("/api/pipelines/p1");
-  expect(patches[0]!.body).toEqual({ action: "set-edge", stageId: "implement", edge: "fail", to: "implement" });
+  expect(patches[0]!.body).toEqual({ action: "set-edge", stageId: "implement", expectedStageDigest: stageDigest(stage), edge: "fail", to: "implement" });
 
   flushSync(() => root.unmount());
   host.remove();
@@ -130,7 +137,7 @@ test("a fail edge offers what a spent budget does, fix then continue or fix then
   });
   await Bun.sleep(0);
 
-  expect(patches).toEqual([{ action: "set-edge", stageId: "implement", edge: "fail", to: "implement", maxRounds: 3, onExhausted: "stop-after-fix" }]);
+  expect(patches).toEqual([{ action: "set-edge", stageId: "implement", expectedStageDigest: stageDigest(stage), edge: "fail", to: "implement", maxRounds: 3, onExhausted: "stop-after-fix" }]);
 
   flushSync(() => root.unmount());
   host.remove();
@@ -158,4 +165,27 @@ test("board fail edge displays the default budget and retains a selected higher 
     expect(host.textContent).toContain("default 3");
     expect((host.querySelector('input[type="number"]') as HTMLInputElement).value).toBe("7");
   } finally { flushSync(() => root.unmount()); }
+});
+
+test.each([
+  ["running", false, false], ["failed", false, false], ["committing", false, true],
+  ["passed", false, true], ["skipped", false, true], ["passed", true, false],
+] as const)("pass edge for %s, historical=%s, follows traversal evidence", (state, historical, frozen) => {
+  const { pipeline, stage } = oneStagePipeline();
+  pipeline.state = "running";
+  pipeline.runs[0]!.attempts = [{ n: 1, state, historical }] as Pipeline["runs"][number]["attempts"];
+  const { host, root } = mount(<StageEdgeControls pipeline={pipeline} stage={stage} />);
+  try {
+    expect(host.querySelector("select")?.disabled).toBe(frozen);
+    expect(host.textContent?.includes("This pass edge has already been taken")).toBe(frozen);
+  } finally { flushSync(() => root.unmount()); }
+});
+
+test("a traversed pass edge freezes even before the source attempt settles", () => {
+  const { pipeline, stage } = oneStagePipeline();
+  pipeline.state = "running";
+  pipeline.cursor!.activatedBy = { stageId: stage.id, attempt: 1, edge: "pass" };
+  const { host, root } = mount(<StageEdgeControls pipeline={pipeline} stage={stage} />);
+  try { expect(host.querySelector("select")?.disabled).toBe(true); }
+  finally { flushSync(() => root.unmount()); }
 });

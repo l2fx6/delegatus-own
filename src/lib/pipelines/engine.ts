@@ -1,3 +1,5 @@
+import { passEdgeTaken } from "./edgeFreeze";
+import { notifyPipelineWrite } from "@/fork/pipelines/notifyPipelineWrite";
 import { conversationWorkspacePrincipal, memberWorkspacePrincipal, requireMemberWorkspacePrincipal, workspacePrincipalAllows } from "@/lib/team/workspacePrincipal";
 import { existingTeamStore } from "@/lib/team/store";
 import { assertWorkspaceExecution } from "@/lib/team/workspaceExecution";
@@ -15005,16 +15007,6 @@ function ownAttempts(pipeline: Pipeline, stageId: string): PipelineStageAttempt[
   return runFor(pipeline, stageId)?.attempts.filter((attempt) => !attempt.historical) ?? [];
 }
 
-/** A pass edge is evidence once the stage has taken it: a recorded pass
-    activation out of the stage, or an attempt whose pass verdict routes along
-    it (committing, passed, or skipped). Until then it is the future, even
-    while the stage's attempt is running (graph slice 1). */
-function passEdgeTaken(pipeline: Pipeline, stageId: string): boolean {
-  if (pipeline.cursor?.activatedBy?.edge === "pass" && pipeline.cursor.activatedBy.stageId === stageId) return true;
-  if (pipeline.runs.some((run) => run.attempts.some((attempt) => !attempt.historical && attempt.activatedBy?.edge === "pass" && attempt.activatedBy.stageId === stageId))) return true;
-  return ownAttempts(pipeline, stageId).some((attempt) => attempt.state === "committing" || attempt.state === "passed" || attempt.state === "skipped");
-}
-
 const UNSETTLED_ATTEMPT_STATES: ReadonlySet<PipelineStageAttempt["state"]> = new Set(["spawning", "running", "reviewing", "committing"]);
 
 /** Which attempt of a stage an accepted edit reaches. The latest own attempt
@@ -15357,7 +15349,7 @@ function preflightFailure(result: Extract<PipelineRepoPreflight, { ok: false }>)
   };
 }
 
-export async function createPipelineFromRequest(
+async function createPipelineFromRequestImpl(
   req: CreatePipelineRequest,
   ports: PipelinePorts = defaultPipelinePorts(),
   options: CreatePipelineOptions = {},
@@ -16651,7 +16643,7 @@ function graphEditBriefer(actor: PauseResumeActor | null, pipeline: Pipeline, po
   return sizingBriefer({ kind: "agent", conversationId: actor.conversationId }, pipeline.srcConversationId ?? null, ports);
 }
 
-export async function patchPipeline(
+async function patchPipelineImpl(
   id: string,
   req: PatchPipelineRequest,
   ports: PipelinePorts = defaultPipelinePorts(),
@@ -18743,4 +18735,27 @@ export function getPipelines(): { pipelines: Pipeline[] } {
 
 export function getPipeline(pipelineId: string): Pipeline | null {
   return findPipelineRecord(pipelineId);
+}
+
+export async function createPipelineFromRequest(
+  req: CreatePipelineRequest,
+  ports: PipelinePorts = defaultPipelinePorts(),
+  options: CreatePipelineOptions = {},
+): Promise<PipelineMutationResult> {
+  const result = await createPipelineFromRequestImpl(req, ports, options);
+  if (result.pipeline && !("queued" in result)) await notifyPipelineWrite();
+  return result;
+}
+
+export async function patchPipeline(
+  id: string,
+  req: PatchPipelineRequest,
+  ports: PipelinePorts = defaultPipelinePorts(),
+  actor: PauseResumeActor | null = OPERATOR_PAUSE_RESUME_ACTOR,
+  assertAuthority?: () => void,
+  workspaceMemberId?: string,
+): Promise<PipelinePatchResult> {
+  const result = await patchPipelineImpl(id, req, ports, actor, assertAuthority, workspaceMemberId);
+  if (result.pipeline && ["override-stage", "add-stage", "set-edge", "remove-stage", "reorder-stage", "update-draft", "start"].includes(req.action)) await notifyPipelineWrite();
+  return result;
 }

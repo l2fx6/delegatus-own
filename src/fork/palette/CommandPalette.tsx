@@ -163,6 +163,7 @@ export function CommandPalette(props: CommandPaletteProps) {
     }
     const actions = forkBoardActions();
     switch (run.id) {
+      case "newPipeline": actions?.newPipeline?.(); return;
       case "newTask": actions?.newTask?.(); return;
       case "newAgent": actions?.newAgent?.(); return;
       case "seat": actions?.toggleSeat?.(); return;
@@ -305,7 +306,7 @@ function PaletteDialog(props: CommandPaletteProps & { initial: OpenState; onClos
       project: props.project, loaded: props.loaded, catalog: props.catalog, names: props.names, order: props.order, archived: props.archived,
       tasks: props.tasks, files: props.files, needsYou: props.needsYou, now: props.now, locale, railHidden: props.railHidden, panelOpen: props.panelOpen,
       focusActive: focusActive(readFocusRecord(), { railHidden: props.railHidden, panelOpen: props.panelOpen }, kanbanSeatChoice),
-      board: board ? { project: board.project, newTask: Boolean(board.newTask), newAgent: Boolean(board.newAgent), toggleSeat: Boolean(board.toggleSeat) } : null,
+      board: board ? { project: board.project, newTask: Boolean(board.newTask), newPipeline: Boolean(board.newPipeline), newAgent: Boolean(board.newAgent), toggleSeat: Boolean(board.toggleSeat) } : null,
       pages: pageEntries(availablePages, t),
     };
   }, [props.project, props.loaded, props.catalog, props.names, props.order, props.archived, props.tasks, props.files, props.needsYou, props.now, locale, props.railHidden, props.panelOpen, availablePages, t]);

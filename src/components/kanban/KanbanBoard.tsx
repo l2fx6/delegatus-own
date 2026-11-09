@@ -92,6 +92,7 @@ import { resolvedTimelineMembers } from "@/lib/board/taskTimelineMembers";
 import { useBoardTimeline } from "./boardTimelineStore";
 import { singleKeyBlocked } from "@/fork/keys/guard";
 import { isKey } from "@/fork/keys/match";
+import { NewPipelineButton } from "@/fork/pipelines/NewPipelineButton";
 import { useForkBoardActions } from "@/fork/palette/boardActions";
 import { finishedReaderKeys, withoutExpired, type CleanupContext } from "@/fork/agents/listCleanup";
 
@@ -190,6 +191,7 @@ export interface KanbanBoardProps {
   onOpenConversations?: () => void;
   /** «+ Agent» in the bar: a draft on a card of its own, a task in the making (K9a). */
   onNewAgent?: () => void;
+  onNewPipeline?: () => void;
   /** «+ Agent» on a card: a draft in that card, seeded with its task's text. */
   onAddAgent?: (band: { id: string; task: BoardTask | null; title: string }) => void;
   /** A draft closed from its pane. */
@@ -2881,6 +2883,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
   }, []);
   useForkBoardActions({
     project,
+    newPipeline: props.overview ? undefined : props.onNewPipeline,
     newTask: props.overview ? undefined : openNewTask,
     newAgent: loaded ? props.onNewAgent : undefined,
     toggleSeat: seatView ? () => seatToggleRef.current?.() : undefined,
@@ -3257,6 +3260,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
               needs={{ label: t("kanban.filterReason.needs-you"), count: reasonCount("needs-you"), boardActive: reasonFilter === "needs-you", onBoardToggle: () => setReasonFilter((current) => current === "needs-you" ? undefined : "needs-you") }}
             />
           </div>
+          {props.onNewPipeline && mode !== "tabs" ? <div className="bar-slot"><NewPipelineButton onClick={props.onNewPipeline} /></div> : null}
           {/* Both creation surfaces write into this project's board: one `+` with a two-row menu. */}
           <div className="bar-slot">
             <BarCreateGroup
@@ -3269,6 +3273,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
         </header>
       )}
 
+      {!props.overview && props.onNewPipeline && mode === "tabs" ? <NewPipelineButton onClick={props.onNewPipeline} row /> : null}
       <div className={`kb-body${seatSide ? " seat-side" : ""}`}>
       {seatSide && seatView}
       {/* The board's pane: its page, and the receipts over its foot, centred on the pane. */}

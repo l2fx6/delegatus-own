@@ -2,7 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cpuOwnerIdentity, cpuOwnerStatus, cpuOwnerExited } from "./signalSandboxContext";
+import { gateCompletionBootEpoch } from "./gateCompletionIdentity";
 import { CUSTODY_CLEANUP_MS, identitySchema, readEnvelope, physical, custodyClock } from "../recordedChecks/wire";
+import type { ProcessIdentity } from "../processIdentity";
 
 // Leave one minute of the engines' ten-minute foreground window for startup
 // and printing the final state and tail. Custom waits share this ceiling.
@@ -22,10 +24,24 @@ export function logTail(log: string): string {
   } finally { fs.closeSync(fd); }
 }
 
+function recorderStatus(owner: ProcessIdentity, clockBootEpoch?: string) {
+  if (clockBootEpoch !== undefined && process.platform === "darwin") {
+    if (clockBootEpoch !== gateCompletionBootEpoch()) return "unverified";
+    // The ticket has independently proved this boot session. Compare the PID
+    // and kernel start token in the observer's cached wall-clock domain.
+    return cpuOwnerStatus({ ...owner, bootEpoch: cpuOwnerIdentity(process.pid).bootEpoch });
+  }
+  return cpuOwnerStatus(owner);
+}
+
 export function gateSnapshot(log: string): { state: string; code: number; tail: string } {
+  return snapshot(log);
+}
+
+function snapshot(log: string, clockBootEpoch?: string): ReturnType<typeof gateSnapshot> {
   const dir = directory(log);
   const owner = JSON.parse(fs.readFileSync(path.join(dir, "owner.json"), "utf8"));
-  const ownerAlive = cpuOwnerStatus(owner) === "alive" && !cpuOwnerExited(owner);
+  const ownerAlive = recorderStatus(owner, clockBootEpoch) === "alive" && !cpuOwnerExited(owner);
   const tail = logTail(log);
   if (fs.existsSync(path.join(dir, "exit"))) {
     const result = fs.readFileSync(path.join(dir, "exit"), "utf8");
@@ -53,7 +69,7 @@ export async function waitForGate(log: string, timeoutMs = MAX_WAIT_MS): Promise
   return observeGate(log, timeoutMs);
 }
 
-async function observeGate(log: string, timeoutMs: number, signal?: AbortSignal): Promise<ReturnType<typeof gateSnapshot>> {
+async function observeGate(log: string, timeoutMs: number, signal?: AbortSignal, clockBootEpoch?: string): Promise<ReturnType<typeof gateSnapshot>> {
   const dir = directory(log);
   if (!fs.existsSync(path.join(dir, "owner.json"))) throw new Error("unknown gate log (no recording ticket)");
   return await new Promise((resolve, reject) => {
@@ -61,7 +77,7 @@ async function observeGate(log: string, timeoutMs: number, signal?: AbortSignal)
     let watcher: fs.FSWatcher | undefined;
     const finish = () => {
       clearTimeout(timer); watcher?.close(); signal?.removeEventListener("abort", abort);
-      try { resolve(gateSnapshot(log)); } catch (error) { reject(error); }
+      try { resolve(snapshot(log, clockBootEpoch)); } catch (error) { reject(error); }
     };
     const abort = () => { clearTimeout(timer); watcher?.close(); signal?.removeEventListener("abort", abort); reject(new Error("gate completion wait cancelled; command result unknown")); };
     try {
@@ -77,7 +93,7 @@ async function observeGate(log: string, timeoutMs: number, signal?: AbortSignal)
       arm();
       // An already finished run returns immediately, including after restart.
       if (fs.existsSync(path.join(dir, "exit"))) finish();
-      else if (cpuOwnerStatus(JSON.parse(fs.readFileSync(path.join(dir, "owner.json"), "utf8"))) !== "alive") finish();
+      else if (recorderStatus(JSON.parse(fs.readFileSync(path.join(dir, "owner.json"), "utf8")), clockBootEpoch) !== "alive") finish();
     } catch (error) { clearTimeout(timer); watcher?.close(); signal?.removeEventListener("abort", abort); reject(error); }
   });
 }
@@ -88,19 +104,22 @@ export async function waitForGateCompletion(log: string, signal?: AbortSignal): 
   log = path.join(fs.realpathSync(path.dirname(log)), path.basename(log));
   const dir = directory(log);
   const directoryIdentity = physical(dir);
-  const ticket = readEnvelope(path.join(dir, "completion.json")) as { deadlineUptimeMs: number; recorder: unknown; directoryIdentity: string };
+  const ticket = readEnvelope(path.join(dir, "completion.json")) as { deadlineUptimeMs: number; recorder: unknown; directoryIdentity: string; clockBootEpoch?: string };
   if (!ticket || !Number.isFinite(ticket.deadlineUptimeMs) || !identitySchema.safeParse(ticket.recorder).success
-    || ticket.directoryIdentity !== directoryIdentity) throw new Error("invalid gate completion ticket");
+    || ticket.directoryIdentity !== directoryIdentity
+    || (ticket.clockBootEpoch !== undefined && (typeof ticket.clockBootEpoch !== "string" || !ticket.clockBootEpoch))) throw new Error("invalid gate completion ticket");
   const original = JSON.stringify(ticket);
   const validate = () => {
     const owner = identitySchema.parse(readEnvelope(path.join(dir, "owner.json")));
     if (JSON.stringify(owner) !== JSON.stringify(ticket.recorder)
       || physical(dir) !== directoryIdentity || JSON.stringify(readEnvelope(path.join(dir, "completion.json"))) !== original
-      || owner.bootEpoch !== cpuOwnerIdentity(process.pid).bootEpoch) throw new Error("gate completion ticket identity changed");
+      || (ticket.clockBootEpoch === undefined
+        ? owner.bootEpoch !== cpuOwnerIdentity(process.pid).bootEpoch
+        : ticket.clockBootEpoch !== gateCompletionBootEpoch())) throw new Error("gate completion ticket identity changed");
   };
   validate();
   const remaining = Math.max(0, ticket.deadlineUptimeMs + CUSTODY_CLEANUP_MS - custodyClock());
-  const result = await observeGate(log, remaining, signal);
+  const result = await observeGate(log, remaining, signal, ticket.clockBootEpoch);
   validate();
   return result;
 }
