@@ -252,32 +252,6 @@ for (const scenario of ["hang", "resist"]) {
 
 }
 
-function auditStep(workflow: string): string {
-  const source = readFileSync(join(import.meta.dir, "../.github/workflows", workflow), "utf8");
-  const step = source.split(/\n      - /).find(part => part.startsWith("name: Audit "))!;
-  expect(step).toBeDefined();
-  return step.split("        run: |\n")[1].split("\n").map(line => line.slice(10)).join("\n");
-}
-
-for (const workflow of ["supply-chain.yml", "publish.yml"]) {
-  test(`${workflow} executes the wrapper with its validated allowlist`, async () => {
-    const result = await fixture(["timeout", "success"]).start(auditStep(workflow)).result();
-    expect(result.status).toBe(0);
-    expect(result.calls).toEqual(Array(2).fill(["audit", "--audit-level=high", "--ignore=GHSA-aaaa-bbbb-cccc", "--ignore=CVE-2099-12345"]));
-    expect(result.sleeps).toEqual(["5"]);
-  });
-  test(`${workflow} rejects an expired allowlist before any audit`, async () => {
-    const f = fixture(["success"]);
-    writeFileSync(join(f.root, "security/audit-allowlist.json"), JSON.stringify([
-      { id: "CVE-2000-12345", reason: "Expired fixture", expires: "2000-01-01" },
-    ]));
-    const result = await f.start(auditStep(workflow)).result();
-    expect(result.status).not.toBe(0);
-    expect(result.calls).toEqual([]);
-    expect(result.text).toContain("expired on");
-  });
-}
-
 for (const diagnostic of ["Timeout", "ConnectionRefused", "ConnectionReset", "ConnectionClosed", "FailedToOpenSocket"]) {
   for (const endpoint of [false, true]) test(`${diagnostic} is retried only as a standalone request failure (endpoint: ${endpoint})`, async () => {
     const f = fixture(["success"]);

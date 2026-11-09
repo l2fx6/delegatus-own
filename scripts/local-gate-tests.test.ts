@@ -243,17 +243,16 @@ test.skipIf(process.platform === "win32")("a surviving test helper fails the run
     expect(probe.status !== 0 || probe.stdout.trim().startsWith("Z")).toBeTrue();
   }
 });
-test("real pre-push entry permits PRE-EXISTING and refuses NEW after privacy/types/lint", async () => {
+test("real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/types/lint", async () => {
   const f = fixture(source(false));
-  for (const leaf of [".githooks", ".github/workflows", "shims"]) mkdirSync(path.join(f.dir, leaf), { recursive: true });
+  for (const leaf of [".githooks", "shims"]) mkdirSync(path.join(f.dir, leaf), { recursive: true });
   mkdirSync(path.join(f.dir, "scripts"));
-  for (const name of ["local-gate.ts", "local-gate-tests.ts", "gate-slot.sh", "cpu-admission.ts", "owned-runner.ts", "verify-native-codex-runtime.ts"]) symlinkSync(path.join(root, "scripts", name), path.join(f.dir, "scripts", name));
+  for (const name of ["local-gate.ts", "local-gate-tests.ts", "gate-slot.sh", "cpu-admission.ts", "owned-runner.ts", "verify-native-codex-runtime.ts", "gate-suites.json"]) symlinkSync(path.join(root, "scripts", name), path.join(f.dir, "scripts", name));
   writeFileSync(path.join(f.dir, ".githooks/pre-push"), readFileSync(path.join(root, ".githooks/pre-push")));
-  for (const name of ["platform-tests.yml", "bun-runtime.yml"]) writeFileSync(path.join(f.dir, ".github/workflows", name), readFileSync(path.join(root, ".github/workflows", name)));
   const calls = path.join(f.dir, "phases.log");
   for (const name of ["bun", "bunx"]) writeFileSync(path.join(f.dir, "shims", name), `#!/bin/bash\nif [[ "$1" == scripts/local-gate.ts || "$1" == scripts/local-gate-tests.ts ]]; then exec "$FIXTURE_BUN" "$@"; fi\nprintf '%s\\n' "$*" >> "$FIXTURE_CALLS"\n`, { mode: 0o700 });
   writeFileSync(path.join(f.dir, ".gitignore"), "env/\nshims/\nphases.log\ncache/\n");
-  f.git("add", ".githooks", ".github", "scripts", ".gitignore"); f.git("commit", "-m", "hook fixture");
+  f.git("add", ".githooks", "scripts", ".gitignore"); f.git("commit", "-m", "hook fixture");
   const hookBase = f.git("rev-parse", "HEAD");
   const remote = path.join(f.dir, "env", "remote.git");
   execFileSync("git", ["init", "--bare", "-b", "main", remote], { env: f.env, stdio: "pipe" });
@@ -262,7 +261,7 @@ test("real pre-push entry permits PRE-EXISTING and refuses NEW after privacy/typ
   writeFileSync(path.join(f.dir, "example.test.ts"), `// harmless\n${source(false)}`);
   const env = { ...f.env, PATH: `${path.join(f.dir, "shims")}:${f.env.PATH}`, FIXTURE_BUN: process.execPath, LLV_GATE_BUN: process.execPath, FIXTURE_CALLS: calls, LLV_SKIP_HOOKS: "0", LLV_GATE_LOCK_DIR: f.dir,
     LLV_GATE_CHECK_ENV: "FIXTURE_BUN,FIXTURE_CALLS" };
-  const hook = () => { const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env, encoding: "utf8" }); return { ...result, stdout: result.stdout + result.stderr }; };
+  const hook = () => { const result = spawnSync(path.join(f.dir, "shims", "bun"), ["scripts/local-gate.ts", "pre-merge"], { cwd: f.dir, env, encoding: "utf8" }); return { ...result, stdout: result.stdout + result.stderr }; };
   const accepted = hook(); if (accepted.status !== 0) throw new Error(accepted.stdout + accepted.stderr); expect(accepted.status).toBe(0);
   expect(accepted.stdout).toContain("PRE-EXISTING example.test.ts: contract > same name & Unicode Ω");
   expect(accepted.stdout).toContain("0 new failures, 1 pre-existing failures, 0 fixed, 0 removed/skipped, 0 flaky");

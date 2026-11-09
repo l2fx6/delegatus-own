@@ -7,7 +7,8 @@ import { captureProcessIdentity } from "../src/lib/processIdentity";
 import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { changedSinceBase, platformScope, workflowEntries } from "./ci-platform-scope";
+import { changedSinceBase, platformScope } from "./ci-platform-scope";
+import { gateSuites } from "./gate-suites";
 import { cpuBudgetTimer, cpuInheritedWaitMs, cpuWaitBudget } from "../src/lib/runtime/cpuAdmissionBudget";
 import { cacheDirectory, checkEnvironment, environmentFingerprint, fileFingerprint, fingerprint, GateCache, gateToolFiles, installedFingerprint, workingInputsFingerprint } from "./gate-cache";
 import { publicationHookDeadline, publicationPushBudgetMs } from "../src/lib/pipelines/gateBudget";
@@ -15,7 +16,9 @@ import { publicationCheckBinding, consumePublicationCheckReceipt, writePublicati
 import { publicationDeadlineOnly } from "../src/lib/pipelines/publication";
 import { readSafeRegularFile } from "./privacy-safe-path";
 
-export type Mode = "pre-commit" | "pre-push";
+/** pre-push only scans what a push carries for privacy; pre-merge runs the
+    whole gate on the head about to be merged (scripts/merge-pr.ts). */
+export type Mode = "pre-commit" | "pre-push" | "pre-merge";
 export interface Step {
   name: string;
   command: string[];
@@ -60,38 +63,44 @@ export function viewerBuildEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEn
 }
 
 /** Pure planning: discovery and process execution happen outside this function. */
-export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvironment): Step[] {
+export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvironment, options: { publication?: boolean } = {}): Step[] {
   const files = changedFiles.filter(file => env.existing.has(file));
   const skipped = new Set(env.skippedMedia);
   const privacyFiles = files.filter(file => !skipped.has(file));
   const steps: Step[] = [];
   if (mode === "pre-commit") steps.push({ name: "staged whitespace", command: ["git", "diff", "--cached", "--check"] });
-  if (mode === "pre-push" || privacyFiles.length) {
+  if (mode !== "pre-commit" || privacyFiles.length) {
     const command = ["bun", "scripts/privacy-publication-gate.ts", "--base", env.base, "--require-known-values"];
-    if (mode === "pre-push") command.push("--check-commits");
+    if (mode !== "pre-commit") command.push("--check-commits");
     // With all media deferred, still inspect commit identities/messages. The
     // manifest is a safe non-empty selection for the gate's explicit-path API.
     if (mode === "pre-commit" || skipped.size) command.push("--paths", ...(privacyFiles.length ? privacyFiles : ["package.json"]));
     steps.push({ name: "privacy", command });
   }
-  // A push that changes nothing (a read-only stage, a branch that only trails
+  // Pushing a branch publishes nothing past privacy: types, lint and tests
+  // judge the head once, when it is merged. A pipeline publication under
+  // custody (--publication-prepare and its transport) still runs the whole
+  // gate before it pushes.
+  if (mode === "pre-push" && !options.publication) return steps;
+  const full = mode !== "pre-commit";
+  // A head that changes nothing (a read-only stage, a branch that only trails
   // main) has nothing a test could judge: whatever fails is already on main.
-  // Privacy still reads every commit the push carries.
-  if (mode === "pre-push" && changedFiles.length === 0) return steps;
+  // Privacy still reads every commit it carries.
+  if (full && changedFiles.length === 0) return steps;
   // Runtime builds generate Next's route/page validators before checking the
   // full project. Their build owns the single whole-program check. Otherwise
   // the whole-project `tsc --noEmit` runs incrementally from the repository's
   // shared cache, falling back to the full check (scripts/gate-types.ts).
-  if (mode === "pre-push" && !env.runtime && !changedFiles.every(proseOnly)) steps.push({ name: "types", command: ["bun", "scripts/gate-types.ts"], capped: true });
-  const supplyChainChanged = changedFiles.some(file => ["package.json", "bun.lock", "security/audit-allowlist.json", "scripts/supply-chain-check.ts", "scripts/audit-with-retry.sh", ".github/workflows/supply-chain.yml"].includes(file));
-  if (mode === "pre-push" && supplyChainChanged) {
+  if (full && !env.runtime && !changedFiles.every(proseOnly)) steps.push({ name: "types", command: ["bun", "scripts/gate-types.ts"], capped: true });
+  const supplyChainChanged = changedFiles.some(file => ["package.json", "bun.lock", "security/audit-allowlist.json", "scripts/supply-chain-check.ts", "scripts/audit-with-retry.sh"].includes(file));
+  if (full && supplyChainChanged) {
     // Install the candidate graph before any later checks execute against
     // node_modules. The supply-chain script repeats a lockfile-only frozen
     // check before it audits.
     steps.splice(1, 0, { name: "frozen install", command: ["bun", "install", "--frozen-lockfile", "--ignore-scripts"], capped: true });
   }
   const lintFiles = files.filter(lintable).map(file => `./${file}`);
-  if (lintFiles.length) steps.push({ name: "eslint", command: ["bun", "scripts/eslint-changes.ts", "--base", env.lintBase ?? env.base, ...lintFiles], capped: mode === "pre-push" || lintFiles.length > 40 });
+  if (lintFiles.length) steps.push({ name: "eslint", command: ["bun", "scripts/eslint-changes.ts", "--base", env.lintBase ?? env.base, ...lintFiles], capped: full || lintFiles.length > 40 });
   if (mode === "pre-commit") return steps;
   const touched = new Set<string>();
   if (changedFiles.some(file => ["scripts/gate-cache.ts", "scripts/gate-types.ts", "scripts/local-gate.fixture.ts", "scripts/gateTest.fixture.ts", "scripts/publicationHook.fixture.ts"].includes(file))) {
@@ -172,11 +181,6 @@ export function requiresMediaTools(file: string): boolean {
   } finally { closeSync(fd); }
 }
 
-interface Workflow { jobs: Record<string, { steps: Array<{ name?: string; run?: string }>; strategy?: { matrix?: { codex?: string[] } } }> }
-function workflow(root: string, name: string): Workflow {
-  return Bun.YAML.parse(readFileSync(path.join(root, ".github/workflows", name), "utf8")) as Workflow;
-}
-const jobSource = (job: Workflow["jobs"][string]) => job.steps.map(step => step.run ?? "").join("\n");
 function siblingTests(root: string, files: readonly string[]): string[] {
   const tests = new Set<string>();
   for (const dir of new Set(files.filter(lintable).map(file => path.dirname(file)))) {
@@ -190,21 +194,18 @@ export function discover(root: string, base: string, files: readonly string[]): 
   const existing = new Set(files.filter(file => existsSync(path.join(root, file))));
   const mediaTools = ["tesseract", "ffmpeg", "ffprobe"].every(tool => Bun.which(tool));
   const skippedMedia = mediaTools ? [] : [...existing].filter(file => requiresMediaTools(path.join(root, file)));
-  const platformFile = ".github/workflows/platform-tests.yml";
-  const platform = workflow(root, "platform-tests.yml");
-  const bun = workflow(root, "bun-runtime.yml");
-  const runtimeEntries = workflowEntries(jobSource(bun.jobs["bun-runtime"]!));
   const runtimeChanged = files.some(file => file === "Dockerfile" || file.startsWith("src/runtime-host/") || file.startsWith("bin/"));
+  const suites = gateSuites(root);
   return {
     base, existing, skippedMedia, tests: siblingTests(root, [...files, "scripts/local-gate.ts"]),
-    // An empty diff is "run" to the CI scope, where skipping must be proven.
-    // Here it is proven: nothing changed, so no platform job has a subject.
-    linux: process.platform === "linux" && files.length > 0 && platformScope({ root, workflow: platformFile, prefixes: ["src/lib/proc/"], changed: files }).run,
+    // An empty diff is "run" to the platform scope, where skipping must be
+    // proven. Here it is proven: nothing changed, so the tests have no subject.
+    linux: process.platform === "linux" && files.length > 0 && platformScope({ root, entries: suites.platformTests, prefixes: ["src/lib/proc/"], changed: files }).run,
     runtime: runtimeChanged,
     native: runtimeChanged,
-    linuxTests: workflowEntries(platform.jobs["windows-platform"]!.steps.find(step => step.name === "Platform tests")!.run!).filter(isTest),
-    runtimeTests: runtimeEntries.filter(isTest),
-    codexVersions: bun.jobs["native-codex-runtime"]!.strategy!.matrix!.codex!,
+    linuxTests: suites.platformTests.filter(isTest),
+    runtimeTests: suites.runtimeTests.filter(isTest),
+    codexVersions: suites.codexVersions,
   };
 }
 
@@ -653,7 +654,7 @@ export function gateInputSnapshot(root: string, base: string, steps: readonly St
 
 /** Independent passes keep their existing exact fingerprints. Privacy,
  * install and supply-chain observations are never cached across operations. */
-export function stepPasses(root: string, base: string, steps: readonly Step[], say: (line: string) => void, env: NodeJS.ProcessEnv = process.env): StepPasses {
+export function stepPasses(root: string, base: string, steps: readonly Step[], say: (line: string) => void, env: NodeJS.ProcessEnv = process.env, mode: Mode = "pre-push"): StepPasses {
   const store = new GateCache<PassRecord>(cacheDirectory(root, "passes"), (value): value is PassRecord =>
     !!value && typeof value === "object" && "at" in value && typeof value.at === "string" && Number.isFinite(Date.parse(value.at)));
   const reusable = (step: Step) => !["privacy", "frozen install", "supply chain", "staged whitespace"].includes(step.name);
@@ -665,14 +666,14 @@ export function stepPasses(root: string, base: string, steps: readonly Step[], s
   // make a consumer run after its private build was skipped.
   const runtimeRecords = new Map(runtime.map(step => [key(step), store.read(key(step))]));
   const runtimeComplete = runtime.every(step => runtimeRecords.get(key(step)));
-  if (!initial) say("pre-push: pass reuse disabled: worktree is dirty or inputs could not be fingerprinted (" + reason() + ")");
+  if (!initial) say(`${mode}: pass reuse disabled: worktree is dirty or inputs could not be fingerprinted (` + reason() + ")");
   const current = () => initial && snapshot()?.key === initial.key;
   return {
     reused(step, until = Infinity) {
       if (Date.now() >= until || !initial || !reusable(step) || (step.lane === "runtime" && !runtimeComplete)) return false;
       const record = step.lane === "runtime" ? runtimeRecords.get(key(step)) : store.read(key(step));
       if (!record || !current() || Date.now() >= until) return false;
-      say(`pre-push: ${step.name}: reused pass from ${record.at} for tree ${initial.tree.slice(0, 12)} against base ${base.slice(0, 12)}; identical inputs, skipped`);
+      say(`${mode}: ${step.name}: reused pass from ${record.at} for tree ${initial.tree.slice(0, 12)} against base ${base.slice(0, 12)}; identical inputs, skipped`);
       return true;
     },
     passed(step) {
@@ -716,7 +717,7 @@ export async function runSteps(mode: Mode, steps: readonly Step[], options: RunO
         return outcome;
       };
       const first = await run(log);
-      if (mode !== "pre-push" || first.code !== 1 || first.stopped || first.leaked || cancel?.aborted
+      if (mode === "pre-commit" || first.code !== 1 || first.stopped || first.leaked || cancel?.aborted
         || !comparableStep(step) || !log || !existsSync(log)) return first;
       const original = readFileSync(log, "utf8");
       if (!comparatorAllowsFlakyRetry(original)) return first;
@@ -758,7 +759,7 @@ export async function runSteps(mode: Mode, steps: readonly Step[], options: RunO
       if (!step.group) {
         if (options.passes?.reused(step, until + cpuInheritedWaitMs(budget.env))) continue;
         const ready = await prepared(prepare, step, until, options.cancel, budget.env);
-        const log = mode === "pre-push" ? path.join(logDir, `${step.name.replace(/[^\w.-]+/g, "-")}.log`) : undefined;
+        const log = mode !== "pre-commit" ? path.join(logDir, `${step.name.replace(/[^\w.-]+/g, "-")}.log`) : undefined;
         const outcome = isOutcome(ready) ? ready : await runPrepared(step, ready, log, options.cancel);
         if (log && existsSync(log)) {
           const output = readFileSync(log, "utf8").trimEnd();
@@ -846,9 +847,9 @@ class AdmittedGateFailed extends Error {
 /** One ledger spans the slot handoff. Nested supervisors may create their
  * own ledgers; the admitted hook still credits this invocation's queue wait.
  * Cancellation remains owned by execute throughout admission and execution. */
-export async function runAdmittedChecks(command: string[], root: string, env: NodeJS.ProcessEnv, deadline: PushDeadline | null, cancel?: AbortSignal): Promise<void> {
+export async function runAdmittedChecks(command: string[], root: string, env: NodeJS.ProcessEnv, deadline: PushDeadline | null, cancel?: AbortSignal, mode: Mode = "pre-push"): Promise<void> {
   const budget = cpuWaitBudget(env);
-  console.error("pre-push: CPU admission for publication checks");
+  console.error(`${mode}: CPU admission for ${mode === "pre-merge" ? "merge" : "publication"} checks`);
   try {
     const outcome = await execute(command, root, {
       ...budget.env, LLV_GATE_ADMISSION_WAIT_ROOTS: budget.env.LLV_CPU_WAIT_ROOTS,
@@ -860,7 +861,7 @@ export async function runAdmittedChecks(command: string[], root: string, env: No
     if (outcome.stopped) throw new NoVerdict({ name: "push checks", command }, deadline ?? { startedAt: Date.now() - (outcome.ranMs ?? 0), at: Date.now() }, outcome);
     if (outcome.code !== 0) throw new AdmittedGateFailed(outcome.code ?? 1);
   } finally {
-    console.error(`pre-push: publication checks CPU wait: ${Math.round(budget.elapsed())} ms (excluded from execution budget)`);
+    console.error(`${mode}: ${mode === "pre-merge" ? "merge" : "publication"} checks CPU wait: ${Math.round(budget.elapsed())} ms (excluded from execution budget)`);
     budget.close();
   }
 }
@@ -937,18 +938,18 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
     // once the cleanup owner is present; the bootstrap re-enters below.
     process.env.PATH = `${git(root, ["--exec-path"])}${path.delimiter}${process.env.PATH ?? ""}`;
   }
-  if (mode === "pre-push" && process.env.LLV_GATE_PUSH_HEAD && process.env.LLV_GATE_PUSH_HEAD !== git(root, ["rev-parse", "HEAD"])) {
+  if (mode !== "pre-commit" && process.env.LLV_GATE_PUSH_HEAD && process.env.LLV_GATE_PUSH_HEAD !== git(root, ["rev-parse", "HEAD"])) {
     throw new Error("pushed head differs from checkout");
   }
   let base = mode === "pre-commit" ? git(root, ["merge-base", "HEAD", "origin/main"]) : "HEAD";
   const until = deadline?.at ?? Infinity;
-  if (mode === "pre-push" && !admitted && !transport) {
+  if (mode !== "pre-commit" && !admitted && !transport) {
     const fetch = await fetchMain(root, until, deadline ?? undefined);
-    if (fetch === "failed") console.warn("pre-push: fetch failed; using the last origin/main (base resolution must still succeed)");
-    if (fetch === "stopped") console.warn("pre-push: fetch stopped at the push deadline; using the last origin/main");
+    if (fetch === "failed") console.warn(`${mode}: fetch failed; using the last origin/main (base resolution must still succeed)`);
+    if (fetch === "stopped") console.warn(`${mode}: fetch stopped at the deadline; using the last origin/main`);
     base = git(root, ["merge-base", "HEAD", "origin/main"]);
     const behind = Number(git(root, ["rev-list", "--count", "HEAD..origin/main"]));
-    if (behind) console.warn(`pre-push: branch is ${behind} commit(s) behind origin/main; the hosted privacy gate may flag main-only commits. Merge origin/main before pushing.`);
+    if (behind && mode === "pre-merge") console.warn(`pre-merge: branch is ${behind} commit(s) behind origin/main; the checks judge it against its merge base. Merge origin/main first when main moved under it.`);
   }
   if (admitted || transport) base = git(root, ["merge-base", "HEAD", "origin/main"]);
   const files = mode === "pre-commit"
@@ -964,14 +965,16 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
   // origin/main's merge base in both modes, including earlier branch commits.
   const privacyBase = mode === "pre-commit" ? "HEAD" : base;
   for (const file of context.skippedMedia) console.warn(`${mode}: media OCR deferred to required CI (tesseract/ffmpeg/ffprobe unavailable): ${file}`);
-  const steps = plan(mode, files, { ...context, base: privacyBase, lintBase: base });
+  const steps = plan(mode, files, { ...context, base: privacyBase, lintBase: base }, { publication: publicationPrepare || transport || !!(admitted && receiptFile) });
   const binding = publicationPrepare || transport ? publicationCheckBinding(process.env) : undefined;
-  if (mode === "pre-push" && !deadline) {
+  if (mode !== "pre-commit" && !deadline) {
     const startedAt = Date.now();
     deadline = { startedAt, at: publicationHookDeadline(publicationPushBudgetMs(files), startedAt) };
   }
-  if (mode === "pre-push" && !files.length) console.error(`pre-push: nothing changed since ${base.slice(0, 12)}; checking the pushed commits for privacy only`);
-  if (mode === "pre-push" && files.length && files.every(proseOnly)) console.error("pre-push: prose-only diff; types, lint and touched tests skipped because no compiler or executable source input changed");
+  const publication = mode === "pre-push" && (publicationPrepare || transport || !!(admitted && receiptFile));
+  if (mode === "pre-push" && !publication) console.error("pre-push: privacy only; types, lint and tests run before the merge (bun scripts/merge-pr.ts <PR>)");
+  else if (mode !== "pre-commit" && !files.length) console.error(`${mode}: nothing changed since ${base.slice(0, 12)}; checking the commits for privacy only`);
+  else if (mode !== "pre-commit" && files.every(proseOnly)) console.error(`${mode}: prose-only diff; types, lint and touched tests skipped because no compiler or executable source input changed`);
   const cache = path.join(process.env.XDG_CACHE_HOME ?? path.join(homedir(), ".cache"), "delegatus-gate");
   // Publication initializes selected tools before certifying their bytes.
   // Ordinary hooks still install on first use inside the selected step.
@@ -999,7 +1002,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
   try {
     // Pre-push checks see one canonical environment, so a producer's pass and
     // the publication of the same tree share a key (scripts/gate-cache.ts).
-    const isolated = isolatedEnvironment(sandbox, mode === "pre-push" ? checkEnvironment(process.env) : process.env);
+    const isolated = isolatedEnvironment(sandbox, mode !== "pre-commit" ? checkEnvironment(process.env) : process.env);
     const privacyEnv: NodeJS.ProcessEnv = {
       ...process.env,
       LLV_PRIVACY_KNOWN_VALUE_FINGERPRINTS_FILE: path.join(root, "scripts/privacy-known-value-fingerprints.json"),
@@ -1007,7 +1010,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
     };
     const prepare = async (step: Step, until: number, cancel?: AbortSignal, waitEnv = process.env) => {
       const command = [...step.command];
-      const env: NodeJS.ProcessEnv = { ...(step.isolated || mode === "pre-push" && !["privacy", "frozen install", "supply chain"].includes(step.name) ? isolated : process.env), LLV_CPU_WAIT_ROOTS: waitEnv.LLV_CPU_WAIT_ROOTS };
+      const env: NodeJS.ProcessEnv = { ...(step.isolated || mode !== "pre-commit" && !["privacy", "frozen install", "supply chain"].includes(step.name) ? isolated : process.env), LLV_CPU_WAIT_ROOTS: waitEnv.LLV_CPU_WAIT_ROOTS };
       delete env.LLV_GATE_TYPES_CHECKED;
       delete env.LLV_GATE_FULL_TYPES;
       if (step.name === "privacy") Object.assign(env, privacyEnv);
@@ -1037,7 +1040,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
       if (step.name === "Viewer build") env.LLV_GATE_FULL_TYPES = realpathSync(runtimeTree!);
       return { command: step.capped ? ["bash", "scripts/gate-slot.sh", ...command] : command, env, ...(usesBuild ? { root: runtimeTree } : {}) };
     };
-    const parentChecks = mode === "pre-push" && !admitted && !transport;
+    const parentChecks = mode !== "pre-commit" && !admitted && !transport;
     const execution = parentChecks
       ? process.env.LLV_GATE_EXECUTION ?? (await checkExecutionSettings(root, process.env.LLV_GATE_LANE_ID, process.env.LLV_GATE_STAGE_ID)).effective : "local";
     if (execution !== "cloud" && execution !== "local") throw new Error("invalid check execution setting");
@@ -1085,7 +1088,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
       }
     }
     const branch = spawnSync("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim();
-    const passes = mode === "pre-push" && !transport ? stepPasses(root, base, steps, console.error) : undefined;
+    const passes = mode !== "pre-commit" && !transport ? stepPasses(root, base, steps, console.error, process.env, mode) : undefined;
     const options = { root, deadline, logDir: sandbox, prepare, passes, ...(branch ? { ref: branch } : {}) };
     if (transport) {
       // A lesson refresh must not change the data this scan actually uses.
@@ -1105,11 +1108,11 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
       assertPublicationInputs("privacy checks", privacy);
       checkTransportDeadline();
       console.error("pre-push: verified completed checks for this publication; transport admitted");
-    } else if (mode === "pre-push" && !admitted) {
+    } else if (mode !== "pre-commit" && !admitted) {
       const privacy = (cancel?: AbortSignal) => runSteps(mode, steps.filter(step => step.name === "privacy"), { ...options, cancel });
       const localChecks = (cancel: AbortSignal) => runAdmittedChecks(
-        ["bash", "scripts/gate-slot.sh", process.execPath, "scripts/local-gate.ts", "pre-push", "--admitted"], root,
-        { ...process.env, LLV_GATE_RUNNER: "off" }, deadline, cancel);
+        ["bash", "scripts/gate-slot.sh", process.execPath, "scripts/local-gate.ts", mode, "--admitted"], root,
+        { ...process.env, LLV_GATE_RUNNER: "off" }, deadline, cancel, mode);
       const privacyHead = git(root, ["rev-parse", "HEAD"]);
       const checks = async (cancel: AbortSignal) => {
         if (!config) return localChecks(cancel);
@@ -1121,11 +1124,11 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
         const destination = path.join(sandbox, "source.bundle");
         git(root, ["bundle", "create", destination, "HEAD", `^${base}`]);
         const bundle = readFileSync(destination).toString("base64");
-        console.error("pre-push: Cloud checks");
+        console.error(`${mode}: Cloud checks`);
         const inputs = cloudCheckInputs(root, process.env);
         const code = await runCloudChecks({ head, tree, base, inputs, bundle, timeoutMs: Math.max(1, (deadline?.at ?? Date.now() + 15 * 60_000) - Date.now()) },
           new AppServerCloudTransport(config), async () => {
-            console.error("pre-push: Cloud unavailable after confirmation; running the same checks locally once");
+            console.error(`${mode}: Cloud unavailable after confirmation; running the same checks locally once`);
             await localChecks(cancel); return 0;
           }, cancel);
         if (git(root, ["rev-parse", "HEAD"]) !== head || git(root, ["status", "--porcelain", "--untracked-files=normal"])) throw new Error("source changed during Cloud checks");
@@ -1154,6 +1157,6 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
 
 if (import.meta.main) {
   const mode = process.argv[2];
-  if (mode !== "pre-commit" && mode !== "pre-push") throw new Error("usage: local-gate.ts pre-commit|pre-push");
+  if (mode !== "pre-commit" && mode !== "pre-push" && mode !== "pre-merge") throw new Error("usage: local-gate.ts pre-commit|pre-push|pre-merge");
   try { await main(mode, process.argv[3] === "--admitted", process.argv[3] === "--publication-prepare"); } catch (error) { endHook(mode, error); }
 }

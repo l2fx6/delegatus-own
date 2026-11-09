@@ -41,14 +41,19 @@ See docs/agents/worktree-grouping.md for details (the full recognizer list and
 how a folder's project key moves over time).
 <!-- END:worktree-grouping -->
 
-# Local hooks mirror the publication gate
+# Pushes are cheap; the gate runs before the merge
 
 Run `git config core.hooksPath .githooks` once per clone. Worktrees inherit
-that config and run the hooks from their own checkout. Tests and builds use
+that config and run the hooks from their own checkout. `pre-push` scans what a
+push carries for privacy and nothing else. Types, lint and touched tests run
+once, before the merge: merge a pull request with
+`bun scripts/merge-pr.ts <number>`, which runs `local-gate.ts pre-merge` on the
+PR's head and merges that exact head (`--match-head-commit`). Never merge with
+plain `gh pr merge`: there is no hosted CI behind it. Tests and builds use
 isolated state roots; heavy commands go through `scripts/gate-slot.sh`.
 
-See docs/agents/gate-hooks.md for details (pre-commit and pre-push checks,
-budgets, retries, the gate runner).
+See docs/agents/gate-hooks.md for details (what each entry checks, budgets,
+retries, the gate runner).
 
 # Two ways to do real damage here (both happened, 2026-07-24)
 
@@ -62,8 +67,8 @@ operator was talking to.
 
 Stages run, by path, only the test files their change touches. They run no
 `bunx tsc --noEmit`, no full test suite and no `bun run build` unless the stage
-brief explicitly names that check. The pre-push at publication is the one full
-check; the nightly workflow runs the full test suite on main. Any check the
+brief explicitly names that check. The merge gate (`scripts/merge-pr.ts`) is
+the one full check; there is no hosted CI and no nightly run. Any check the
 brief names still needs an isolated state directory. The same applies to any
 command that enumerates and acts on runtime processes — `pgrep -f <pattern>`
 matches your own command line too.
@@ -106,10 +111,10 @@ the forge issues it so an account's own address is not what its commits carry.
 That reading is the merge boundary only — it changes nothing about what you may
 write into a message, a doc or a fixture, where the paragraph above still holds.
 
-`privacy-publication` on CI uses the committed
-`scripts/privacy-known-value-fingerprints.json` from its trusted checkout.
-The local hooks use the same fingerprints with `--require-known-values`.
-The required CI checks stay as enforcement for skipped hooks and media OCR.
+The local hooks scan with the committed
+`scripts/privacy-known-value-fingerprints.json` and `--require-known-values`;
+the fork runs no hosted CI, so nothing re-checks a push that skipped them, and
+media OCR needs `tesseract`, `ffmpeg` and `ffprobe` installed locally.
 Scrub before the push, and re-read every table and quote lifted out of logs.
 
 # High-risk areas

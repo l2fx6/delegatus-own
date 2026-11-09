@@ -46,15 +46,7 @@ function nativeFixture(coldBun = false) {
   const bun = coldBun ? "0.0.2" : Bun.version;
   write("Dockerfile", `RUN npm install -g bun@${bun}\n`);
   write("package.json", JSON.stringify({ scripts: { build: "true" } }));
-  write(".github/workflows/bun-runtime.yml", `jobs:
-  bun-runtime:
-    steps:
-      - run: bun test ./scripts/runtime-smoke.test.ts
-  native-codex-runtime:
-    strategy:
-      matrix:
-        codex: ["0.0.1"]
-`);
+  write("scripts/gate-suites.json", JSON.stringify({ runtimeTests: ["scripts/runtime-smoke.test.ts"], platformTests: [], codexVersions: ["0.0.1"] }));
   f.env.XDG_CACHE_HOME = path.join(f.dir, ".git", "cold-cache");
   const target = `node_modules/@openai/codex-linux-${process.arch}/vendor/${process.arch === "x64" ? "x86_64" : "aarch64"}-unknown-linux-musl/bin/codex`;
   const codex = path.join(f.env.XDG_CACHE_HOME, "delegatus-gate/codex-0.0.1", target);

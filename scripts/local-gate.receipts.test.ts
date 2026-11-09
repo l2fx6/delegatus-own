@@ -18,7 +18,7 @@ test("prose-only skips name their reason and a subsequent code change runs the c
   f.git("add", "notes.md"); f.git("commit", "-m", "documentation");
   const run = () => {
     const before = f.calls().length;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env: f.env, encoding: "utf8" });
+    const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: f.env, encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
     return { output: result.stderr, calls: f.calls().slice(before) };
   };
@@ -35,20 +35,20 @@ test("prose-only skips name their reason and a subsequent code change runs the c
     expect(code.calls.some(call => call.args[0] === command), command).toBeTrue();
 }, 60_000);
 
-test("identical clean hook processes reuse passed checks, while privacy and supply chain stay fresh", () => {
+test("identical clean merge gate runs reuse passed checks, while privacy and supply chain stay fresh", () => {
   const f = hookFixture();
   writeFileSync(path.join(f.dir, ".gitignore"), "commands.jsonl\nadmission.sqlite*\nllv-heavy-gate.*\nbudget-*/\n");
   writeFileSync(path.join(f.dir, "example.ts"), "export const value = 2;\n");
   f.git("add", ".gitignore", "example.ts"); f.git("commit", "-m", "change");
   const run = () => {
     const before = f.calls().length;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env: f.env, encoding: "utf8" });
+    const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: f.env, encoding: "utf8" });
     expect(result.status, result.stdout + result.stderr).toBe(0);
     return { calls: f.calls().slice(before), output: result.stderr };
   };
   const first = run(); expect(first.calls.some(c => c.args[0] === "tsc")).toBeTrue();
   const again = run();
-  expect(again.output).not.toContain("CPU admission for publication checks");
+  expect(again.output).not.toContain("CPU admission for merge checks");
   expect(again.calls.some(c => c.args[0] === "tsc"), again.output).toBeFalse();
   expect(again.calls.some(c => c.args[0] === "scripts/eslint-changes.ts")).toBeFalse();
   expect(again.calls.some(c => c.args[0] === "scripts/local-gate-tests.ts")).toBeFalse();
@@ -83,7 +83,7 @@ test("identical clean hook processes reuse passed checks, while privacy and supp
 }, 120_000);
 
 
-test("hook receipts invalidate base, tool and environment drift, and malformed records", () => {
+test("merge gate receipts invalidate base, tool and environment drift, and malformed records", () => {
   const f = hookFixture();
   writeFileSync(path.join(f.dir, ".gitignore"), "commands.jsonl\nadmission.sqlite*\nllv-heavy-gate.*\nbudget-*/\n");
   f.git("add", ".gitignore"); f.git("commit", "-m", "intermediate base");
@@ -92,7 +92,7 @@ test("hook receipts invalidate base, tool and environment drift, and malformed r
   f.git("add", "example.ts"); f.git("commit", "-m", "change");
   const run = (extra: Partial<NodeJS.ProcessEnv> = {}) => {
     const before = f.calls().length;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env: { ...f.env, ...extra }, encoding: "utf8" });
+    const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: { ...f.env, ...extra }, encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
     return f.calls().slice(before).some(call => call.args[0] === "tsc");
   };
@@ -117,15 +117,15 @@ test("hook receipts invalidate base, tool and environment drift, and malformed r
   expect(run()).toBeTrue();
 }, 120_000);
 
-test("a failed hook step is run again on retry", () => {
+test("a failed merge gate step is run again on retry", () => {
   const f = hookFixture();
   writeFileSync(path.join(f.dir, ".gitignore"), "commands.jsonl\nadmission.sqlite*\nllv-heavy-gate.*\nbudget-*/\n");
   writeFileSync(path.join(f.dir, "example.ts"), "export const value = 2;\n");
   f.git("add", ".gitignore", "example.ts"); f.git("commit", "-m", "change");
-  const failed = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env: { ...f.env, HOOK_FAIL: "tsc" }, encoding: "utf8" });
+  const failed = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: { ...f.env, HOOK_FAIL: "tsc" }, encoding: "utf8" });
   expect(failed.status).not.toBe(0);
   const before = f.calls().length;
-  const again = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env: f.env, encoding: "utf8" });
+  const again = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: f.env, encoding: "utf8" });
   expect(again.status, again.stderr).toBe(0);
   expect(f.calls().slice(before).some(call => call.args[0] === "tsc")).toBeTrue();
 }, 120_000);
@@ -179,7 +179,7 @@ test("a pass is reused across gate admissions in one signal boundary, never acro
   expect(stepPasses(f.dir, base, [step], () => {}, env(2, "linux:boot-b:pidns:pid:[1]")).reused(step)).toBeFalse();
 });
 
-test("privacy, frozen install and advisory audit execute on both pushes of one dependency tree", () => {
+test("privacy, frozen install and advisory audit execute on both merge gate runs of one dependency tree", () => {
   const f = hookFixture();
   for (const file of ["audit-with-retry.test.ts", "supply-chain-check.test.ts"]) writeFileSync(path.join(f.dir, "scripts", file), "// hook fixture\n");
   writeFileSync(path.join(f.dir, ".gitignore"), "commands.jsonl\nadmission.sqlite*\nllv-heavy-gate.*\nbudget-*/\n");
@@ -187,7 +187,7 @@ test("privacy, frozen install and advisory audit execute on both pushes of one d
   f.git("add", ".gitignore", "package.json", "scripts/audit-with-retry.test.ts", "scripts/supply-chain-check.test.ts"); f.git("commit", "-m", "dependency change");
   for (let index = 0; index < 2; index++) {
     const before = f.calls().length;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env: f.env, encoding: "utf8" });
+    const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: f.env, encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
     const calls = f.calls().slice(before);
     for (const command of ["scripts/privacy-publication-gate.ts", "install", "scripts/supply-chain-check.ts"])
@@ -195,7 +195,7 @@ test("privacy, frozen install and advisory audit execute on both pushes of one d
   }
 }, 60_000);
 
-test("a stage agent's pass is reused by publication of the same tree, which reruns privacy", () => {
+test("a stage agent runs the merge gate with a clean environment, and publishing the same tree runs privacy alone", () => {
   const f = hookFixture();
   writeFileSync(path.join(f.dir, ".gitignore"), "commands.jsonl\nadmission.sqlite*\nllv-heavy-gate.*\nbudget-*/\n");
   writeFileSync(path.join(f.dir, "example.ts"), "export const value = 2;\n");
@@ -217,12 +217,12 @@ test("a stage agent's pass is reused by publication of the same tree, which reru
   const publication = { ...viewer, ...pipelinePublicationHookEnv(viewer), LLV_PRIVACY_KNOWN_VALUES_FILE: path.join(agent, "lessons.json"),
     GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "credential.helper", GIT_CONFIG_VALUE_0: "!true",
     LLV_SIGNAL_SANDBOX: process.env.LLV_SIGNAL_SANDBOX, LLV_STATE_DIR: process.env.LLV_STATE_DIR };
-  const run = (env: NodeJS.ProcessEnv) => {
+  const run = (env: NodeJS.ProcessEnv, command: string[]) => {
     const before = f.calls().length;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env, encoding: "utf8" });
+    const result = spawnSync(command[0]!, command.slice(1), { cwd: f.dir, env, encoding: "utf8" });
     expect(result.status, result.stdout + result.stderr).toBe(0); return { calls: f.calls().slice(before), output: result.stderr };
   };
-  const built = run(producer);
+  const built = run(producer, f.merge);
   for (const command of ["tsc", "scripts/eslint-changes.ts", "scripts/local-gate-tests.ts"]) {
     const call = built.calls.find(call => call.args[0] === command);
     expect(call, command).toBeDefined();
@@ -230,8 +230,8 @@ test("a stage agent's pass is reused by publication of the same tree, which reru
       "CLAUDE_CODE_MESSAGING_TOKEN", "AI_AGENT", "CODEX_THREAD_ID", "GIT_CONFIG_COUNT", "GIT_AUTHOR_NAME", "LLV_PRIVACY_KNOWN_VALUES_FILE"]) expect(call!.names, `${command} ${name}`).not.toContain(name);
     expect(call!.path!.split(path.delimiter), command).not.toContain(forge);
   }
-  const published = run(publication);
+  const published = run(publication, ["bash", ".githooks/pre-push"]);
   for (const command of ["tsc", "scripts/eslint-changes.ts", "scripts/local-gate-tests.ts"]) expect(published.calls.some(call => call.args[0] === command), published.output).toBeFalse();
-  for (const step of ["types", "eslint", "touched tests"]) expect(published.output).toContain(`pre-push: ${step}: reused pass`);
+  expect(published.output).toContain("pre-push: privacy only");
   expect(published.calls.some(call => call.args[0] === "scripts/privacy-publication-gate.ts")).toBeTrue();
 }, 120_000);

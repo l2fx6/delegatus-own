@@ -14,6 +14,7 @@ import configureNext from "../next.config";
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 import { publicationDeadlineOnly } from "../src/lib/pipelines/publication";
 import { createGateTestFixtures } from "./gateTest.fixture";
+import { gateSuites } from "./gate-suites";
 const root = path.resolve(import.meta.dir, "..");
 const roots: string[] = [];
 const owned: ProcessIdentity[] = [];
@@ -74,8 +75,17 @@ test("commit plan checks staged whitespace/privacy/lint and leaves types and tes
   expect(steps[2]!.command).toEqual(["bun", "scripts/eslint-changes.ts", "--base", "base", "./src/example.ts"]);
   expect(steps[2]!.capped).toBeFalse();
 });
-test("push checks commits, types and all sibling test variants, excluding browsers and deleted files", () => {
-  const steps = plan("pre-push", ["src/example.ts", "src/deleted.test.ts"], context());
+test("a branch push scans its commits for privacy alone; a custody publication and the merge gate plan the whole gate", () => {
+  const changed = ["src/example.ts", "package.json"];
+  const push = plan("pre-push", changed, context({ runtime: true, native: true }));
+  expect(push.map(step => step.name)).toEqual(["privacy"]);
+  expect(push[0]!.command).toContain("--check-commits");
+  const merge = plan("pre-merge", changed, context()).map(step => step.name);
+  expect(merge).toEqual(expect.arrayContaining(["privacy", "frozen install", "types", "eslint", "touched tests", "supply chain"]));
+  expect(plan("pre-push", changed, context(), { publication: true }).map(step => step.name)).toEqual(merge);
+});
+test("the merge gate checks commits, types and all sibling test variants, excluding browsers and deleted files", () => {
+  const steps = plan("pre-merge", ["src/example.ts", "src/deleted.test.ts"], context());
   expect(steps.find(step => step.name === "privacy")!.command).toContain("--check-commits");
   const tests = steps.find(step => step.name === "touched tests")!;
   expect(tests.command).toEqual(["bun", "scripts/local-gate-tests.ts", "--base", "base", "./src/example.test.ts", "./src/example.integration.test.ts"]);
@@ -96,7 +106,7 @@ test("the measured pipeline file families reserve comparison time without changi
   expect(publicationPushBudgetMs(null)).toBe(1_800_000);
   const tests = Array.from({ length: 27 }, (_, index) => `src/lib/pipelines/engine.variant${index}.test.ts`);
   const file = "src/lib/pipelines/engine.ts";
-  const step = plan("pre-push", [file], context({ existing: new Set([file]), tests })).find(step => step.name === "touched tests")!;
+  const step = plan("pre-merge", [file], context({ existing: new Set([file]), tests })).find(step => step.name === "touched tests")!;
   expect(step.command.slice(4)).toEqual(tests.map(file => `./${file}`));
 });
 
@@ -111,11 +121,11 @@ test.each([undefined, "8G", "20G"])("Viewer build memory budget preserves caller
 test("runtime builds own one full-project check with fresh Next validators", () => {
   const before = process.env.LLV_GATE_FULL_TYPES, options = process.env.NODE_OPTIONS;
   try {
-    const steps = plan("pre-push", ["src/example.ts"], context({ runtime: true }));
+    const steps = plan("pre-merge", ["src/example.ts"], context({ runtime: true }));
     expect(steps.filter(step => step.name === "types" || step.command.includes("tsc"))).toHaveLength(0);
     expect(steps.filter(step => step.name === "Viewer build")).toHaveLength(1);
     // Otherwise the whole-project check runs once, incrementally (scripts/gate-types.ts).
-    expect(plan("pre-push", ["src/example.ts"], context()).filter(step => step.name === "types").map(step => step.command)).toEqual([["bun", "scripts/gate-types.ts"]]);
+    expect(plan("pre-merge", ["src/example.ts"], context()).filter(step => step.name === "types").map(step => step.command)).toEqual([["bun", "scripts/gate-types.ts"]]);
     for (const marker of [undefined, "0", "1", "/another-checkout", process.cwd()]) {
       if (marker === undefined) delete process.env.LLV_GATE_FULL_TYPES;
       else process.env.LLV_GATE_FULL_TYPES = marker;
@@ -133,10 +143,10 @@ test("runtime builds own one full-project check with fresh Next validators", () 
 test.each(["bin/guide.md", "src/runtime-host/guide.md"])("runtime prose plans execute without a types prerequisite: %s", async file => {
   for (const present of [false, true]) {
     const dir = mkdtempSync(path.join(tmpdir(), "gate-runtime-prose-")); roots.push(dir);
-    mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
-    for (const workflow of ["platform-tests.yml", "bun-runtime.yml"]) writeFileSync(path.join(dir, ".github/workflows", workflow), readFileSync(path.join(root, ".github/workflows", workflow)));
+    mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    writeFileSync(path.join(dir, "scripts/gate-suites.json"), readFileSync(path.join(root, "scripts/gate-suites.json")));
     if (present) { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), "Guide\n"); }
-    const steps = plan("pre-push", [file], discover(dir, "HEAD", [file]));
+    const steps = plan("pre-merge", [file], discover(dir, "HEAD", [file]));
     expect(steps.find(step => step.name === "types")).toBeUndefined();
     await runSteps("pre-push", steps, { root: dir, deadline: soon(10_000), logDir: dir, say: () => {},
       prepare: () => ({ env: process.env, command: [process.execPath, "-e", "process.exit(0)"] }),
@@ -316,7 +326,7 @@ test("fresh runtime hooks leave the full type check to the build and preserve it
   const env: NodeJS.ProcessEnv = { ...f.env, XDG_CACHE_HOME: cache, LLV_GATE_TYPES_CHECKED: "inherited" };
   for (const fails of [false, true, false]) {
     const before = existsSync(env.HOOK_LOG!) ? f.calls().length : 0;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env: { ...env, HOOK_FAIL: fails ? "build" : "" }, encoding: "utf8", timeout: 90_000 });
+    const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: { ...env, HOOK_FAIL: fails ? "build" : "" }, encoding: "utf8", timeout: 90_000 });
     expect(result.status, result.stderr).toBe(fails ? 1 : 0);
     const calls = f.calls().slice(before);
     expect(calls.filter(call => call.args[0] === "tsc")).toHaveLength(0);
@@ -331,17 +341,17 @@ test("fresh runtime hooks leave the full type check to the build and preserve it
   }
 }, 300_000);
 test("scoped heavy steps retain pin, host interpreter and both native fixture versions", () => {
-  const steps = plan("pre-push", ["package.json"], context({ linux: true, runtime: true, native: true }));
+  const steps = plan("pre-merge", ["package.json"], context({ linux: true, runtime: true, native: true }));
   expect(steps.some(step => step.name === "Linux backend")).toBeTrue();
   expect(steps.find(step => step.name === "Viewer build")!.pinned).toBeTrue();
   expect(steps.find(step => step.name === "runtime host")!.pinned).toBeTrue();
   expect(steps.find(step => step.name === "runtime negative controls")!.pinned).toBeTrue();
   expect(steps.filter(step => step.codex).map(step => step.codex)).toEqual(["0.154.0", "0.159.0"]);
   expect(steps.some(step => step.name === "supply chain")).toBeTrue();
-  expect(plan("pre-push", ["src/example.ts"], context()).some(step => step.pinned)).toBeFalse();
+  expect(plan("pre-merge", ["src/example.ts"], context()).some(step => step.pinned)).toBeFalse();
 });
 test("native Codex runs its engine files once per version and its shared contracts once, as one group", () => {
-  const steps = plan("pre-push", ["src/example.ts"], context({ native: true }));
+  const steps = plan("pre-merge", ["src/example.ts"], context({ native: true }));
   const native = steps.filter(step => step.name.startsWith(NATIVE_GROUP));
   expect(native.map(step => [step.name, step.codex, step.selection, step.deferrable === true])).toEqual([
     ["native Codex 0.154.0", "0.154.0", "--engine-only", false],
@@ -352,7 +362,7 @@ test("native Codex runs its engine files once per version and its shared contrac
   const first = steps.indexOf(native[0]!);
   expect(steps.slice(first, first + native.length)).toEqual(native);
   for (const step of native) expect(step).toMatchObject({ command: ["bun", "scripts/verify-native-codex-runtime.ts"], capped: true, isolated: true, pinned: true });
-  expect(plan("pre-push", ["src/example.ts"], context()).some(step => step.name.startsWith(NATIVE_GROUP))).toBeFalse();
+  expect(plan("pre-merge", ["src/example.ts"], context()).some(step => step.name.startsWith(NATIVE_GROUP))).toBeFalse();
 });
 test("the engine and shared selections are exactly the hosted job's selection, split by who starts Codex", () => {
   const all = nativeBatches().flat(), engine = nativeBatches("--engine-only").flat(), shared = nativeBatches("--shared-only").flat();
@@ -740,32 +750,31 @@ test("Viewer sources leave runtime verification to every PR CI run", () => {
   for (const file of ["src/app/page.tsx", "src/app/layout.tsx", "src/components/Viewer.tsx"]) {
     const discovered = discover(root, "HEAD", [file]);
     expect(discovered.runtime).toBeFalse();
-    const steps = plan("pre-push", [file], discovered);
+    const steps = plan("pre-merge", [file], discovered);
     expect(steps.some(step => step.name === "Viewer build")).toBeFalse();
     expect(steps.some(step => step.name === "Viewer runtime")).toBeFalse();
   }
   const doc = ["CONTRIBUTING.md"] as const;
-  expect(plan("pre-push", doc, discover(root, "HEAD", doc)).some(step => step.pinned)).toBeFalse();
+  expect(plan("pre-merge", doc, discover(root, "HEAD", doc)).some(step => step.pinned)).toBeFalse();
 }, 20_000);
 test("deleted Viewer sources also leave runtime verification to PR CI", () => {
   const deletedRoot = mkdtempSync(path.join(tmpdir(), "deleted-viewer-input-")); roots.push(deletedRoot);
-  symlinkSync(path.join(root, ".github"), path.join(deletedRoot, ".github"), "dir");
   symlinkSync(path.join(root, "scripts"), path.join(deletedRoot, "scripts"), "dir");
   for (const file of ["src/app/page.tsx", "src/app/layout.tsx"]) {
     const discovered = discover(deletedRoot, "HEAD", [file]);
     expect(discovered.existing.has(file)).toBeFalse();
     expect(discovered.runtime).toBeFalse();
-    expect(plan("pre-push", [file], discovered).some(step => step.name === "Viewer runtime")).toBeFalse();
+    expect(plan("pre-merge", [file], discovered).some(step => step.name === "Viewer runtime")).toBeFalse();
   }
 });
 test("dependency candidate installs the frozen graph before later verification", () => {
-  const steps = plan("pre-push", ["package.json"], context());
+  const steps = plan("pre-merge", ["package.json"], context());
   expect(steps[0]?.name).toBe("privacy");
   expect(steps[1]?.name).toBe("frozen install");
   expect(steps[1]?.command).toEqual(["bun", "install", "--frozen-lockfile", "--ignore-scripts"]);
 });
 test("media skipping is explicit and still checks commits when the whole diff is media", () => {
-  const steps = plan("pre-push", ["image.png"], context({ skippedMedia: ["image.png"] }));
+  const steps = plan("pre-merge", ["image.png"], context({ skippedMedia: ["image.png"] }));
   const privacy = steps.find(step => step.name === "privacy")!.command;
   expect(privacy).not.toContain("image.png"); expect(privacy).toContain("--check-commits");
   expect(privacy.slice(-2)).toEqual(["--paths", "package.json"]);
@@ -782,15 +791,14 @@ test("state isolation replaces inherited roots and removes the live owner claim"
   expect(isolatedEnvironment(sandbox, { NODE_ENV: "test", LLV_GATE_LOCK_DIR: sandbox }).LLV_GATE_LOCK_DIR).toBe(sandbox);
   expect(env.LLV_VIEWER_CONTROL_URL).toBe("http://127.0.0.1:1");
 });
-test("scope uses executed import closure and the workflow test lists", () => {
+test("scope uses executed import closure and the gate's test lists", () => {
   const doc = discover(root, "HEAD", ["CONTRIBUTING.md"]);
   expect([doc.linux, doc.runtime, doc.native]).toEqual([false, false, false]);
   const host = discover(root, "HEAD", ["src/runtime-host/main.ts"]);
   expect(host.runtime).toBeTrue();
-  const workflow = Bun.YAML.parse(readFileSync(path.join(root, ".github/workflows/bun-runtime.yml"), "utf8")) as { jobs: Record<string, { strategy: { matrix: { codex: string[] } } }> };
-  expect(host.codexVersions).toEqual(workflow.jobs["native-queue-campaign"]!.strategy.matrix.codex);
+  expect(host.codexVersions).toEqual(gateSuites(root).codexVersions);
   expect(host.codexVersions).toContain("0.162.1");
-  expect(plan("pre-push", ["src/runtime-host/main.ts"], host).filter(step => step.codex).map(step => step.codex))
+  expect(plan("pre-merge", ["src/runtime-host/main.ts"], host).filter(step => step.codex).map(step => step.codex))
     .toEqual([...host.codexVersions]);
   const native = discover(root, "HEAD", ["src/lib/runtime/nativeCodexQueue.ts"]);
   expect(native.native).toBeFalse();

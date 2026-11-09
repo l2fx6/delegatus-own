@@ -108,7 +108,7 @@ export function shapeOf(argv: string[], tree: Tree, cwd: string): Shape | Refusa
   const program = path.basename(argv[0] ?? "");
   const script = (index: number) => argv[index] ? path.relative(tree.root, path.resolve(cwd, argv[index]!)) : "";
   let shape: Shape | null = null;
-  if (program === "bun" && script(1) === "scripts/local-gate.ts" && argv[2] === "pre-push" && argv[3] === "--admitted" && argv.length === 4) shape = { name: "pre-push", driver: false, exportOk: false };
+  if (program === "bun" && script(1) === "scripts/local-gate.ts" && (argv[2] === "pre-push" || argv[2] === "pre-merge") && argv[3] === "--admitted" && argv.length === 4) shape = { name: argv[2], driver: false, exportOk: false };
   else if (program === "bun" && argv[1] === "test") shape = { name: "test", driver: argv.slice(2).some(arg => /\.browser\.test\.tsx$/.test(arg)), exportOk: true };
   else if (program === "bun" && argv[1] === "run" && argv[2] === "test") shape = { name: "test", driver: argv.slice(3).some(arg => /\.browser\.test\.tsx$/.test(arg)), exportOk: true };
   else if (program === "bunx" && argv[1] === "tsc") shape = { name: "tsc", driver: false, exportOk: true };

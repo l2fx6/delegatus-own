@@ -32,14 +32,14 @@ test("repository default budgets follow current changes across fresh hook proces
   f.git("add", "src/lib/pipelines/engine.ts", "example.ts"); f.git("commit", "-m", "engine change");
   const run = (caller?: string) => {
     const before = f.calls().length;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir,
+    const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir,
       env: { ...f.env, LLV_GATE_PUSH_DEADLINE: caller }, encoding: "utf8" });
     expect(result.status, result.stdout + result.stderr).toBe(0);
     const calls = f.calls().slice(before);
     const types = calls.find(call => call.args[0] === "tsc")!;
     expect(types).toBeDefined();
     expect(types.now).toBe(now);
-    const wait = Number(/publication checks CPU wait: (\d+) ms/.exec(result.stderr)![1]);
+    const wait = Number(/merge checks CPU wait: (\d+) ms/.exec(result.stderr)![1]);
     // The fixed child clock has not advanced through real admission; remove
     // the measured queue interval when comparing the execution allowance.
     return { deadline: Number(types.deadline), ownedBudget: Number(types.ownedBudget) - wait };
@@ -53,7 +53,7 @@ test("repository default budgets follow current changes across fresh hook proces
   expect(run(String(now + 30_000))).toEqual({ deadline: now + 30_000, ownedBudget: 30_000 + SUPERVISOR_MARGIN_MS });
 }, 120_000);
 
-for (const mode of ["pre-commit", "pre-push"] as const) test(`${mode} allows KanbanBoard baseline errors and rejects one added error by file/line`, () => {
+for (const mode of ["pre-commit", "pre-merge"] as const) test(`${mode} allows KanbanBoard baseline errors and rejects one added error by file/line`, () => {
   const f = hookFixture(true);
   const file = "src/components/kanban/KanbanBoard.tsx";
   mkdirSync(path.dirname(path.join(f.dir, file)), { recursive: true });
@@ -64,7 +64,8 @@ for (const mode of ["pre-commit", "pre-push"] as const) test(`${mode} allows Kan
   f.git("update-ref", "refs/remotes/origin/main", "HEAD");
   writeFileSync(path.join(f.dir, file), `// Harmless line shift\n${source}`);
   f.git("add", file);
-  const run = () => spawnSync("bash", [`.githooks/${mode}`], { cwd: f.dir, env: f.env, encoding: "utf8" });
+  const run = () => mode === "pre-commit" ? spawnSync("bash", [".githooks/pre-commit"], { cwd: f.dir, env: f.env, encoding: "utf8" })
+    : spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: f.env, encoding: "utf8" });
   const accepted = run();
   expect(accepted.status).toBe(0);
   expect((accepted.stdout + accepted.stderr)).toContain("0 errors introduced by this change");
@@ -108,7 +109,7 @@ test("linked-worktree pre-commit clears Git selectors and preserves the complete
   const calls = f.calls();
   expect(calls.some(call => call.gitDir === undefined && call.index === undefined && call.workTree === undefined && call.commonDir === undefined && call.configCount === undefined && call.configKey === undefined)).toBeTrue();
 });
-test("pre-push hook resolves an explicit base and runs named touched tests in a sandbox", () => {
+test("a real push runs privacy alone; the merge gate resolves an explicit base and runs named touched tests in a sandbox", () => {
   const f = hookFixture(); writeFileSync(path.join(f.dir, "example.ts"), "export const value = 2;\n"); f.git("add", "example.ts"); f.git("commit", "-m", "change");
   expect(changedSinceBase(f.dir, "origin/main")).toEqual(["example.ts"]);
   const remote = mkdtempSync(path.join(tmpdir(), "hook-remote-")); roots.push(remote);
@@ -116,17 +117,28 @@ test("pre-push hook resolves an explicit base and runs named touched tests in a 
   execFileSync("git", ["--git-dir", remote, "fetch", f.dir, "origin/main:main"], { stdio: "pipe", env: f.env });
   f.git("remote", "add", "origin", remote);
   // Keep main at the base: both pushes must still contain a guarded change.
-  const result = spawnSync("git", ["push", "origin", "HEAD:feature"], { cwd: f.dir, env: f.env, encoding: "utf8" });
-  expect(result.status).toBe(0);
-  expect(result.stderr).toContain("pre-push: CPU admission for publication checks");
-  expect(result.stderr).toMatch(/pre-push: publication checks CPU wait: \d+ ms \(excluded from execution budget\)/);
+  // The commit above ran pre-commit's own lint; judge only what the push ran.
+  const beforePush = f.calls().length;
+  const pushed = spawnSync("git", ["push", "origin", "HEAD:feature"], { cwd: f.dir, env: f.env, encoding: "utf8" });
+  expect(pushed.status, pushed.stderr).toBe(0);
+  expect(pushed.stderr).toContain("pre-push: privacy only; types, lint and tests run before the merge");
+  expect(pushed.stderr).not.toContain("CPU admission");
+  const pushCalls = f.calls().slice(beforePush);
+  expect(pushCalls.some(call => call.args.includes("--check-commits"))).toBeTrue();
+  for (const command of ["tsc", "scripts/eslint-changes.ts", "scripts/local-gate-tests.ts"]) expect(pushCalls.some(call => call.args[0] === command), command).toBeFalse();
+  const privacyRefused = spawnSync("git", ["push", "origin", "HEAD:refused"], { cwd: f.dir, env: { ...f.env, HOOK_FAIL: "scripts/privacy-publication-gate.ts" }, encoding: "utf8" });
+  expect(privacyRefused.status).not.toBe(0);
+  const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: f.env, encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stderr).toContain("pre-merge: CPU admission for merge checks");
+  expect(result.stderr).toMatch(/pre-merge: merge checks CPU wait: \d+ ms \(excluded from execution budget\)/);
   const tests = f.calls().find(call => call.args[0] === "scripts/local-gate-tests.ts")!;
   expect(tests.args).toEqual(["scripts/local-gate-tests.ts", "--base", f.git("rev-parse", "HEAD^").toString().trim(), "./example.test.ts"]);
   expect(tests.gitDir).toBeUndefined(); expect(tests.index).toBeUndefined(); expect(tests.workTree).toBeUndefined(); expect(tests.commonDir).toBeUndefined();
   for (const key of ["state", "home", "config", "tmp"] as const) expect(tests[key]).toContain("delegatus-local-gate-");
   expect(existsSync(tests.state!)).toBeFalse();
   expect(f.calls().some(call => call.args.includes("--check-commits"))).toBeTrue();
-  const rejected = spawnSync("git", ["push", "origin", "HEAD:blocked"], { cwd: f.dir, env: { ...f.env, HOOK_FAIL: "tsc" }, encoding: "utf8" });
+  const rejected = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: { ...f.env, HOOK_FAIL: "tsc" }, encoding: "utf8" });
   expect(rejected.status).not.toBe(0);
 }, 20_000);
 test("linked-worktree pre-push clears Git selectors and preserves the complete shared config", () => {
@@ -175,28 +187,28 @@ test("the gate temp root cannot inherit a pipeline's operator scratch TMPDIR", (
 test("a push that changes nothing checks every pushed commit for privacy and runs no types or tests", () => {
   // Lane branch N commits behind main, stage changed nothing: the diff against
   // the merge base is empty whatever main has become since.
-  const steps = plan("pre-push", [], context({ linux: true, runtime: true, native: true }));
+  const steps = plan("pre-merge", [], context({ linux: true, runtime: true, native: true }));
   expect(steps.map(step => step.name)).toEqual(["privacy"]);
   expect(steps[0]!.command).toEqual(["bun", "scripts/privacy-publication-gate.ts", "--base", "base", "--require-known-values", "--check-commits"]);
   expect(discover(root, "HEAD", []).linux).toBeFalse();
 });
 test("a push that changes one document keeps privacy and leaves main's types and tests alone", () => {
   const existing = new Set(["docs/design/note.md"]);
-  const steps = plan("pre-push", ["docs/design/note.md"], context({ existing }));
+  const steps = plan("pre-merge", ["docs/design/note.md"], context({ existing }));
   expect(steps.map(step => step.name)).toEqual(["privacy"]);
   expect(steps[0]!.command).toContain("--check-commits");
   expect(discover(root, "HEAD", ["docs/design/note.md"]).linux).toBeFalse();
 });
 test("no changed code file skips types or its tests, alone or beside a document", () => {
   for (const files of [["src/example.ts"], ["docs/design/note.md", "src/example.ts"], ["src/example.test.ts"], ["package.json"], ["src/deleted.ts"]]) {
-    const names = plan("pre-push", files, context({ existing: new Set([...context().existing, "docs/design/note.md"]) })).map(step => step.name);
+    const names = plan("pre-merge", files, context({ existing: new Set([...context().existing, "docs/design/note.md"]) })).map(step => step.name);
     expect(names.slice(0, 2)).toEqual(files.includes("package.json") ? ["privacy", "frozen install"] : ["privacy", "types"]);
     expect(names).toContain("types");
     if (files.some(file => file.startsWith("src/example"))) expect(names).toContain("touched tests");
   }
 });
 test("platform tests are judged against the merge base, so a test main already fails never blocks", () => {
-  const linux = plan("pre-push", ["src/example.ts"], context({ linux: true })).find(step => step.name === "Linux tests")!;
+  const linux = plan("pre-merge", ["src/example.ts"], context({ linux: true })).find(step => step.name === "Linux tests")!;
   expect(linux.command).toEqual(["bun", "scripts/local-gate-tests.ts", "--base", "base", "./src/platform.test.ts"]);
   expect(linux.isolated).toBeTrue();
 });
@@ -206,7 +218,7 @@ test("gate checks never inherit the pushing Viewer's language, launcher handoff 
   for (const key of ["LLV_LANG", "LLV_LAUNCHER_REEXEC", "LLV_LAUNCHER_CHECKOUT", "LLV_TOKEN"]) expect(env[key]).toBeUndefined();
   expect(env.LLV_GATE_SLOTS).toBe("2");
 });
-test("pre-push hook on a branch behind main that changed nothing runs privacy on the pushed commits and nothing else", () => {
+test("pre-push hook on a branch behind main runs privacy on the pushed commits and nothing else", () => {
   const f = hookFixture();
   const remote = mkdtempSync(path.join(tmpdir(), "hook-remote-")); roots.push(remote);
   execFileSync("git", ["init", "--bare", "-b", "main", remote], { stdio: "pipe", env: f.env });
@@ -219,8 +231,7 @@ test("pre-push hook on a branch behind main that changed nothing runs privacy on
   expect(f.git("rev-list", "--count", "HEAD..origin/main").toString().trim()).toBe("2");
   // A types or test step would fail here: the recorder refuses tsc.
   const result = spawnSync("git", ["push", "origin", "HEAD:refs/heads/lane"], { cwd: f.dir, env: { ...f.env, HOOK_FAIL: "tsc" }, encoding: "utf8" });
-  expect(result.stderr).toContain("pre-push: branch is 2 commit(s) behind origin/main");
-  expect(result.stderr).toContain("pre-push: nothing changed since");
+  expect(result.stderr).toContain("pre-push: privacy only");
   expect(result.status).toBe(0);
   const calls = f.calls();
   expect(calls.map(call => call.args[0])).toEqual(["scripts/privacy-publication-gate.ts"]);
@@ -273,14 +284,14 @@ test("a red lane cancels its peer and never starts its next step", async () => {
   expect(existsSync(path.join(runner.dir, "next"))).toBeFalse();
 });
 
-test.skipIf(process.platform !== "linux")("a real push takes one queue ticket and nested capped steps reuse its slot", () => {
+test.skipIf(process.platform !== "linux")("a real merge gate takes one queue ticket and nested capped steps reuse its slot", () => {
   const f = hookFixture();
   const slot = path.join(f.dir, "scripts/gate-slot.sh");
   writeFileSync(slot, readFileSync(slot, "utf8").replace('queue_key="command:$$:$RANDOM:$RANDOM"', 'queue_key="command:$$:$RANDOM:$RANDOM"\nprintf "%s\\n" "$queue_key" >> "$QUEUE_PROBE"'));
   writeFileSync(path.join(f.dir, "example.ts"), "export const value = 2;\n");
   const env: NodeJS.ProcessEnv = { ...f.env, DELEGATUS_CPU_PRESSURE: "off", QUEUE_PROBE: path.join(f.dir, "queue-probe") };
   delete env.LLV_GATE_SLOT_LEASE;
-  const result = spawnSync("bash", [".githooks/pre-push"], { cwd: f.dir, env, encoding: "utf8" });
+  const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env, encoding: "utf8" });
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(readFileSync(env.QUEUE_PROBE!, "utf8").trim().split("\n")).toHaveLength(1);
   const calls = f.calls();
@@ -289,7 +300,7 @@ test.skipIf(process.platform !== "linux")("a real push takes one queue ticket an
   expect(calls.some(call => call.args.includes("scripts/local-gate-tests.ts"))).toBeTrue();
 }, 20_000);
 
-for (const failed of ["privacy", "checks"] as const) test(`publication refuses ${failed} after its peer passes`, async () => {
+for (const failed of ["privacy", "checks"] as const) test(`the merge gate refuses ${failed} after its peer passes`, async () => {
   const f = hookFixture();
   writeFileSync(path.join(f.dir, "example.ts"), "export const value = 2;\n");
   const record = path.join(f.dir, "record.ts");
@@ -309,11 +320,11 @@ if (${JSON.stringify(failed)} === "privacy" ? process.argv.includes("scripts/loc
   require("node:fs").writeFileSync(process.env.PEER_PASSED!, "passed");
 `);
   const passed = path.join(f.dir, "peer-passed");
-  const child = Bun.spawn({ cmd: ["bash", ".githooks/pre-push"], cwd: f.dir, env: { ...f.env, PEER_PASSED: passed }, stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn({ cmd: f.merge, cwd: f.dir, env: { ...f.env, PEER_PASSED: passed }, stdout: "pipe", stderr: "pipe" });
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
   expect(code).toBe(1);
   expect(existsSync(passed)).toBeTrue();
-  expect(stdout + stderr).toContain(failed === "privacy" ? "pre-push: bun failed (19); gate failed" : 'pre-push: "types" failed: 19; gate failed');
+  expect(stdout + stderr).toContain(failed === "privacy" ? "pre-merge: bun failed (19); gate failed" : 'pre-merge: "types" failed: 19; gate failed');
 }, 20000);
 
 test("privacy refusal stops running admitted checks and their detached helper", async () => {
@@ -336,7 +347,7 @@ if (process.argv.includes("scripts/privacy-publication-gate.ts")) {
 }
 `);
   const check = path.join(f.dir, "check.pid"), helper = path.join(f.dir, "helper.pid");
-  const child = Bun.spawn({ cmd: ["bash", ".githooks/pre-push"], cwd: f.dir, env: { ...f.env, CHECK_PID: check, HELPER_PID: helper }, stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn({ cmd: f.merge, cwd: f.dir, env: { ...f.env, CHECK_PID: check, HELPER_PID: helper }, stdout: "pipe", stderr: "pipe" });
   const output = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
   let identities: ProcessIdentity[] = [];
   try {
@@ -347,7 +358,7 @@ if (process.argv.includes("scripts/privacy-publication-gate.ts")) {
     await output;
   }
   expect(await child.exited).toBe(1);
-  expect((await output).join("")).toContain("pre-push: bun failed (19); gate failed");
+  expect((await output).join("")).toContain("pre-merge: bun failed (19); gate failed");
   for (const identity of identities) expect(processIdentityStatus(identity)).toBe("dead");
 }, 20000);
 
@@ -423,7 +434,7 @@ test("the admitted hook credits its caller's completed admission instead of the 
 test("shared gate cache and hook fixture changes select every verification consumer", () => {
   const tests = ["scripts/local-gate.test.ts", "scripts/local-gate.hooks.test.ts", "scripts/local-gate.publication.test.ts", "scripts/local-gate.transport.test.ts", "scripts/local-gate.receipts.test.ts", "scripts/local-gate-tests.test.ts", "scripts/eslint-changes.test.ts", "scripts/gate-cache.test.ts"];
   for (const file of ["scripts/gate-cache.ts", "scripts/local-gate.fixture.ts", "scripts/gateTest.fixture.ts", "scripts/publicationHook.fixture.ts"]) {
-    const steps = plan("pre-push", [file], context({ existing: new Set([file]), tests }));
+    const steps = plan("pre-merge", [file], context({ existing: new Set([file]), tests }));
     expect(steps.find(step => step.name === "touched tests")?.command.slice(4)).toEqual(tests.map(test => `./${test}`));
   }
 });

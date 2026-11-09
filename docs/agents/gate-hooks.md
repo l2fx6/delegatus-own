@@ -1,11 +1,26 @@
-# Local hooks mirror the publication gate
+# Pushes are cheap; the gate runs before the merge
 
 Run `git config core.hooksPath .githooks` once per clone. Worktrees inherit
 that config and run the hooks from their own checkout. Pre-commit runs staged
-whitespace, privacy with the committed fingerprints, and eslint. Pre-push checks
-commit publication, types, changed-file lint, touched tests, and scoped Linux,
-pinned Bun runtime, native Codex and supply-chain gates. Tests and builds use
-isolated state roots; heavy commands go through `scripts/gate-slot.sh`.
+whitespace, privacy with the committed fingerprints, and eslint. Pre-push scans
+the pushed commits for privacy and nothing else: a branch push publishes
+nothing a test could protect, and the fork runs no hosted CI.
+
+The whole gate runs once, before the merge, as `bun scripts/local-gate.ts
+pre-merge`: privacy, types, changed-file lint, touched tests, and scoped Linux,
+pinned Bun runtime, native Codex and supply-chain gates. Merge through
+`bun scripts/merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run]`:
+it fetches the PR's head, runs the merge gate in that checkout (this one when it
+already is the head and clean, otherwise a detached worktree beside it that
+reuses this checkout's `node_modules` when `bun.lock` matches), and only then
+merges with `--match-head-commit <head>`, so a push after the checks is refused
+by the forge rather than merged unchecked. It exits with the gate's code on a
+refusal; 75 means no verdict (budget or CPU queue) — retry on a quieter
+machine. A pipeline publication under custody (`--publication-prepare` and its
+transport) still runs the whole gate before it pushes; the fixed runtime and
+platform test lists and Codex versions live in `scripts/gate-suites.json`.
+Tests and builds use isolated state roots; heavy commands go through
+`scripts/gate-slot.sh`.
 Touched tests run the branch first, up to eight explicit head files at once, each
 with fresh state, HOME and TMPDIR under the OS temp root. Only files failing on
 the branch are sampled on the merge base with `origin/main`, filtered to the
@@ -28,7 +43,7 @@ which allows that deadline plus 30 seconds, never less than fifteen minutes and
 never more than the 30-minute publication budget plus one minute; a test file's
 own guardian keeps fifteen minutes. Both must pass; a refusal or
 timeout stops the peer and waits for owned process cleanup. Privacy retains its
-refusal text and exit behaviour. Pre-push takes one admission for independent types/lint,
+refusal text and exit behaviour. The merge gate takes one admission for independent types/lint,
 test, runtime and native lanes. Pre-commit lint on up to 40 files needs no
 admission. Privacy, types and ESLint retain their own checks.
 Types is the whole-project `tsc --noEmit`, run incrementally by
@@ -42,8 +57,8 @@ missing, expired or corrupt entry, or a seeded compiler failing without a
 diagnostic, runs the full check. The run's record sits at the checkout root
 as `.delegatus-gate-types-*.tsbuildinfo` (ignored, outside the receipt's
 working inputs) and is removed afterwards. The compiler keeps an 8 GiB heap.
-A push with no changed file against the merge base runs privacy with
-`--check-commits` and nothing else; a prose-only push (`.md`, `.mdx`, `.txt`)
+A head with no changed file against the merge base runs privacy with
+`--check-commits` and nothing else; a prose-only head (`.md`, `.mdx`, `.txt`)
 skips types; scoped Linux tests are compared against the merge base like touched
 tests. A pipeline's publication runs this hook without the Viewer's own
 settings (`pipelinePublicationHookEnv`): on 2026-10-04 the Viewer's `LLV_LANG`
@@ -59,9 +74,11 @@ interrupted by a signal or a stopped Viewer before it reached the remote is
 counted the same way, whatever the stage changed. A refusal of a
 head that changes files, or of commits privacy refused, gets one repair turn
 from the producer that wrote them; its park keeps the cause on the first line.
-`LLV_SKIP_HOOKS=1` is the escape hatch for a false positive. Pre-push warns if
-the branch is behind `origin/main`. Missing local media tools defer named media
-files to the required CI OCR gate. See CONTRIBUTING.md for slot settings.
+`LLV_SKIP_HOOKS=1` is the escape hatch for a false positive; it skips the merge
+gate too. The merge gate warns if the branch is behind `origin/main`. Missing
+local media tools skip OCR of named media files, and no hosted check repeats
+it: install `tesseract`, `ffmpeg` and `ffprobe`. See CONTRIBUTING.md for slot
+settings.
 
 ## Heavy commands may run on the gate runner
 
