@@ -1,3 +1,4 @@
+import type { BoardColumnKey } from "@/fork/board/boardColumns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { flushSync } from "react-dom";
@@ -41,7 +42,7 @@ Object.assign(globalThis, {
 });
 const runFrames = () => { for (const callback of frames.splice(0)) callback(0); };
 
-const COLUMN_X: Record<TaskStatus, number> = { inbox: 0, assigned: 300, blocked: 600, done: 900 };
+const COLUMN_X: Record<BoardColumnKey, number> = { inbox: 0, assigned: 300, ready: 600, done: 900 };
 const prototype = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
 const originalRect = prototype.getBoundingClientRect;
 let rectReads = 0;
@@ -49,7 +50,7 @@ beforeEach(() => {
   rectReads = 0;
   prototype.getBoundingClientRect = function (this: HTMLElement) {
     rectReads += 1;
-    const status = this.classList?.contains("column") ? (this.dataset.status as TaskStatus) : null;
+    const status = this.classList?.contains("column") ? (this.dataset.status as BoardColumnKey) : null;
     const board = this.classList?.contains("kb");
     const x = status ? COLUMN_X[status] : 0;
     const width = board ? 1440 : status ? 290 : 100;
@@ -222,10 +223,10 @@ test("a strip that opens under the dragged card moves its neighbours, and the dr
   const title = cardOf(host).querySelector<HTMLElement>("[data-rename]")!;
   /* Inbox and Assigned are 280 wide; Blocked and Done are strips of 48 until one is under the card and opens to 280. */
   prototype.getBoundingClientRect = function (this: HTMLElement) {
-    const column = this.classList?.contains("column") ? this.dataset.status as TaskStatus : null;
+    const column = this.classList?.contains("column") ? this.dataset.status as BoardColumnKey : null;
     if (!column) return { x: 0, y: 0, top: 0, left: 0, bottom: 120, right: 100, width: 100, height: 120, toJSON() {} } as DOMRect;
-    const open = (status: TaskStatus) => status === "inbox" || status === "assigned" || host.querySelector(`.column[data-status="${status}"]`)!.hasAttribute("data-drop");
-    const order: TaskStatus[] = ["inbox", "assigned", "blocked", "done"];
+    const open = (status: BoardColumnKey) => status === "inbox" || status === "assigned" || host.querySelector(`.column[data-status="${status}"]`)!.hasAttribute("data-drop");
+    const order: BoardColumnKey[] = ["inbox", "assigned", "ready", "done"];
     let left = 0;
     for (const status of order) {
       const width = open(status) ? 280 : 48;
@@ -235,15 +236,15 @@ test("a strip that opens under the dragged card moves its neighbours, and the dr
     throw new Error("unreachable");
   };
   /* Blocked is 560-608 and Done 608-656 while both are strips; opened, Blocked is 560-840 and Done 840-888. */
-  nudge(title, [400, 40], [580, 90]);
-  expect(host.querySelector('.column[data-status="blocked"]')!.hasAttribute("data-drop")).toBe(true);
-  fire(title, point("pointermove", 620, 90));
+  nudge(title, [400, 40], [650, 90]);
+  expect(host.querySelector('.column[data-status="done"]')!.hasAttribute("data-drop")).toBe(true);
+  fire(title, point("pointermove", 650, 90));
   runFrames();
-  expect(host.querySelector('.column[data-status="blocked"]')!.hasAttribute("data-drop"), "620 is inside the opened Blocked").toBe(true);
-  expect(host.querySelector('.column[data-status="done"]')!.hasAttribute("data-drop")).toBe(false);
-  fire(title, point("pointerup", 620, 90));
+  expect(host.querySelector('.column[data-status="done"]')!.hasAttribute("data-drop"), "620 is inside the opened Blocked").toBe(true);
+  expect(host.querySelector('.column[data-status="ready"]')!.hasAttribute("data-drop")).toBe(false);
+  fire(title, point("pointerup", 650, 90));
   await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(patches).toEqual([{ id: "a", status: "blocked" }]);
+  expect(patches).toEqual([{ id: "a", status: "done" }]);
 });
 
 test("nothing is selected while a card is dragged, and selecting works again afterwards", () => {
@@ -288,19 +289,19 @@ test("the move path writes one transform per frame: no layout read, no left/top,
 test("dropping over another column moves the task; over nothing, or after Escape, moves nothing", async () => {
   const host = mount();
   const title = cardOf(host).querySelector<HTMLElement>("[data-rename]")!;
-  nudge(title, [400, 40], [700, 90]);
-  expect(host.querySelector('.column[data-status="blocked"]')!.hasAttribute("data-drop")).toBe(true);
+  nudge(title, [400, 40], [1000, 90]);
+  expect(host.querySelector('.column[data-status="done"]')!.hasAttribute("data-drop")).toBe(true);
   expect(host.querySelector('.column[data-status="assigned"]')!.hasAttribute("data-drop")).toBe(false);
-  fire(title, point("pointerup", 700, 90));
+  fire(title, point("pointerup", 1000, 90));
   await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(patches).toEqual([{ id: "a", status: "blocked" }]);
+  expect(patches).toEqual([{ id: "a", status: "done" }]);
   expect(host.querySelector(".column[data-drop]")).toBeNull();
 
   const other = mount();
   const handle = cardOf(other).querySelector<HTMLElement>("[data-rename]")!;
-  nudge(handle, [400, 40], [700, 90]);
+  nudge(handle, [400, 40], [1000, 90]);
   flushSync(() => { document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }) as unknown as Event); });
-  fire(handle, point("pointerup", 700, 90));
+  fire(handle, point("pointerup", 1000, 90));
   await new Promise((resolve) => setTimeout(resolve, 5));
   expect(patches).toEqual([]);
   expect(ghost(other)).toBeNull();
@@ -329,18 +330,18 @@ test("a press on a scrollbar belongs to the scroller, and a press beside it does
 test("only a strip carries the class that opens it: the board is restyled once for a strip, and a column that is already open takes an attribute nothing else names (2026-10-16)", async () => {
   const host = mount();
   const title = cardOf(host).querySelector<HTMLElement>("[data-rename]")!;
-  const column = (status: TaskStatus) => host.querySelector<HTMLElement>(`.column[data-status="${status}"]`)!;
-  const state = (status: TaskStatus) => [column(status).hasAttribute("data-drop"), column(status).classList.contains("drop-open")];
+  const column = (status: BoardColumnKey) => host.querySelector<HTMLElement>(`.column[data-status="${status}"]`)!;
+  const state = (status: BoardColumnKey) => [column(status).hasAttribute("data-drop"), column(status).classList.contains("drop-open")];
   /* Blocked holds a card; Done holds none and is a strip. */
-  expect(column("blocked").classList.contains("strip")).toBe(false);
-  expect(column("done").classList.contains("strip")).toBe(true);
+  expect(column("ready").classList.contains("strip")).toBe(false);
+  expect(column("done").classList.contains("strip")).toBe(false);
   nudge(title, [400, 40], [700, 90]);
-  expect(state("blocked")).toEqual([true, false]);
-  expect(column("blocked").classList.contains("drop")).toBe(false);
+  expect(state("ready")).toEqual([false, false]);
+  expect(column("ready").classList.contains("drop")).toBe(false);
   fire(title, point("pointermove", 1000, 90));
   runFrames();
-  expect(state("blocked")).toEqual([false, false]);
-  expect(state("done")).toEqual([true, true]);
+  expect(state("ready")).toEqual([false, false]);
+  expect(state("done")).toEqual([true, false]);
   fire(title, point("pointerup", 1000, 90));
   await new Promise((resolve) => setTimeout(resolve, 5));
   expect(host.querySelector(".column[data-drop], .column.drop-open")).toBeNull();
@@ -349,7 +350,7 @@ test("only a strip carries the class that opens it: the board is restyled once f
 test("a board held by a pointer does not render a poll or a clock tick, and catches up when the card is let go", async () => {
   const { host, render } = mountLive();
   const title = cardOf(host).querySelector<HTMLElement>("[data-rename]")!;
-  const blocked = () => host.querySelector('.column[data-status="blocked"]')!.textContent ?? "";
+  const blocked = () => host.querySelector('.column[data-status="assigned"]')!.textContent ?? "";
   expect(blocked()).toContain("Waiting on a review");
   nudge(title, [400, 40], [430, 40]);
   /* A poll and a 30 s clock tick, in the middle of the drag. */
@@ -371,10 +372,21 @@ test("a drag cancelled with Escape releases the held board too", async () => {
   const title = cardOf(host).querySelector<HTMLElement>("[data-rename]")!;
   nudge(title, [400, 40], [430, 40]);
   render("Waiting on legal", 1_800_000_000);
-  expect(host.querySelector('.column[data-status="blocked"]')!.textContent).toContain("Waiting on a review");
+  expect(host.querySelector('.column[data-status="assigned"]')!.textContent).toContain("Waiting on a review");
   flushSync(() => { document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }) as unknown as Event); });
   fire(title, point("pointerup", 430, 40));
   await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(host.querySelector('.column[data-status="blocked"]')!.textContent).toContain("Waiting on legal");
+  expect(host.querySelector('.column[data-status="assigned"]')!.textContent).toContain("Waiting on legal");
+  expect(patches).toEqual([]);
+});
+
+
+test("Ready To Merge takes no drop and writes no status", async () => {
+  const host = mount();
+  const title = cardOf(host).querySelector<HTMLElement>("[data-rename]")!;
+  nudge(title, [400, 40], [700, 90]);
+  expect(host.querySelector('.column[data-status="ready"]')!.hasAttribute("data-drop")).toBe(false);
+  fire(title, point("pointerup", 700, 90));
+  await new Promise(resolve => setTimeout(resolve, 5));
   expect(patches).toEqual([]);
 });

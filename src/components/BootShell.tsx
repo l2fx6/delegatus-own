@@ -90,7 +90,7 @@ t=typeof n[p]==="string"&&n[p].trim()?n[p].trim():null;
 if(!t&&!/^(?:repo|dir)-[0-9a-f]{16,}$/.test(p)){t=p==="project_unresolved"?"Unresolved project":p.indexOf("-agents-tools-")===0&&p.length>14?p.slice(14):(p.replace(/^-+/,"")||p)}}
 if(t){r.style.setProperty("--boot-name",JSON.stringify(t.replace(/[\\n\\r]+/g," ")));r.setAttribute("data-boot-named","")}
 var hidden=g(${JSON.stringify(RAIL_HIDDEN_STORAGE_KEY)})==="hidden";if(hidden)r.setAttribute("data-boot-rail","hidden");
-var w=window.innerWidth-(hidden?34:248),md=w>=1400?"wide":w>=1200?"narrow":w>=768?"scroll":"tabs";
+var w=window.innerWidth-(hidden?34:248),md=w>=1400?"wide":w>=1186?"narrow":w>=768?"scroll":"tabs";
 r.setAttribute("data-boot-mode",md);
 var tr=(ov?${JSON.stringify(OVERVIEW_TRACKS)}:${JSON.stringify(TRACKS)})[md];if(tr)for(var k in tr)r.style.setProperty(k,tr[k]);
 if(!ov){var rc={};try{rc=JSON.parse(g(${JSON.stringify(SEAT_STORAGE_KEY)})||"{}")||{}}catch(e){}

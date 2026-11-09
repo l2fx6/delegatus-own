@@ -13,3 +13,15 @@ const media = new RegExp(`\\.(?:${PRESERVED_MEDIA_EXTENSIONS.join("|")})$`, "i")
 export function isPreservedMedia(pathname: string): boolean {
   return media.test(pathname);
 }
+
+/** Files a rendered-evidence root may serve: frames and recorded motion. */
+export function isEvidenceMedia(pathname: string): boolean {
+  return isEvidenceImage(pathname) || /\.(?:mp4|webm)$/i.test(pathname);
+}
+
+/** Video delivery for native players; document preview classification stays unchanged. */
+export function evidenceVideoClass(pathname: string): { kind: "video"; mime: string } | null {
+  if (/\.mp4$/i.test(pathname)) return { kind: "video", mime: "video/mp4" };
+  if (/\.webm$/i.test(pathname)) return { kind: "video", mime: "video/webm" };
+  return null;
+}

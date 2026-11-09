@@ -82,7 +82,7 @@ if (args[0] === "--namespace-guardian") {
   fs.writeFileSync(ledger, "", { mode: 0o600 });
   const guardianOwner = captureProcessIdentity(process.pid);
   const budget = cpuWaitBudget(process.env);
-  const guardian = Bun.spawn([process.execPath, path.join(import.meta.dir, "test-child-guardian.ts"), ledger, JSON.stringify(guardianOwner)], { env: budget.env, stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+  const guardian = Bun.spawn([process.execPath, path.join(import.meta.dir, "test-child-guardian.ts"), ledger, JSON.stringify(guardianOwner), String(timeoutMs)], { env: budget.env, stdin: "ignore", stdout: "ignore", stderr: "inherit" });
   guardian.unref();
   const slot = inheritedCpuSlot() ?? cpuSlotForOwner(captureProcessIdentity(process.pid));
   if (slot) budget.env.LLV_GATE_SLOT_LEASE = JSON.stringify(slot);

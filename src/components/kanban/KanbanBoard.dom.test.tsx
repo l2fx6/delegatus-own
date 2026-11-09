@@ -1,3 +1,4 @@
+import type { BoardColumnKey } from "@/fork/board/boardColumns";
 import { afterEach, expect, jest, test } from "bun:test";
 import { Window } from "happy-dom";
 import { flushSync } from "react-dom";
@@ -7,6 +8,7 @@ import type { BoardTask, TaskStatus } from "@/lib/tasks/types";
 
 import { KanbanBoard, kanbanColumnTracks, kanbanLayoutMode, kanbanLayoutModeBeside, type KanbanBoardProps } from "./KanbanBoard";
 import type { TaskMutationPorts } from "./useTaskMutations";
+import { parsePinned } from "./kanbanWideStore";
 import { DWELL_MS } from "./useColumnDwell";
 import { setKanbanCardsOpenByDefault } from "@/components/kanban/cardOpenDefault";
 import { timelineStorageKey } from "./boardTimelineStore";
@@ -63,12 +65,12 @@ function task(id: string, status: TaskStatus, text: string, extra: Partial<Board
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-function mount(tasks: BoardTask[], ports: TaskMutationPorts, extra: Partial<KanbanBoardProps> = {}) {
+function mount(tasks: BoardTask[], ports: TaskMutationPorts, extra: Partial<KanbanBoardProps> = {}, wrap: (node: React.ReactElement) => React.ReactElement = (node) => node) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
   roots.push(root);
-  const render = (next: BoardTask[]) => flushSync(() => root.render(
+  const render = (next: BoardTask[]) => flushSync(() => root.render(wrap(
     <KanbanBoard
       project="fixture"
       groups={[]}
@@ -89,7 +91,7 @@ function mount(tasks: BoardTask[], ports: TaskMutationPorts, extra: Partial<Kanb
       barTrail={testTrail}
       {...extra}
     />,
-  ));
+  )));
   render(tasks);
   return { host, render };
 }
@@ -140,8 +142,9 @@ test("the layout mode follows the board's own width, tabbed from 640 px up to 76
   expect(kanbanLayoutMode(640)).toBe("tabs");
   expect(kanbanLayoutMode(767)).toBe("tabs");
   expect(kanbanLayoutMode(768)).toBe("scroll");
-  expect(kanbanLayoutMode(1199)).toBe("scroll");
-  expect(kanbanLayoutMode(1200)).toBe("narrow");
+  expect(kanbanLayoutMode(1185)).toBe("scroll");
+  expect(kanbanLayoutMode(1186)).toBe("narrow");
+  expect(kanbanLayoutMode(1192)).toBe("narrow");
   expect(kanbanLayoutMode(1399)).toBe("narrow");
   expect(kanbanLayoutMode(1400)).toBe("wide");
 });
@@ -204,13 +207,13 @@ test("four columns hold every task; an empty task taken off the board is counted
     task("c", "done", "Merge the approved queue adapter"),
     task("d", "done", "An old empty task", { board: "hidden" }),
   ], { patch: async () => ({ ok: false, status: 500, error: "unused" }), read: async () => null, changed: () => {} });
-  expect([...host.querySelectorAll(".column")].map((column) => (column as HTMLElement).dataset.status)).toEqual(["inbox", "assigned", "blocked", "done"]);
+  expect([...host.querySelectorAll(".column")].map((column) => (column as HTMLElement).dataset.status)).toEqual(["inbox", "assigned", "ready", "done"]);
   expect(columnOf(host, "a")).toBe("inbox");
   expect(columnOf(host, "b")).toBe("assigned");
   expect(columnOf(host, "c")).toBe("done");
   expect(columnOf(host, "d")).toBeNull();
   expect(hiddenCount(host)).toBe("1");
-  expect(host.querySelector(".column[data-status=blocked] .empty")?.textContent).toContain("Nothing waiting");
+  expect(host.querySelector(".column[data-status=ready] .empty")?.textContent).toContain("Nothing to merge");
 });
 
 test("choosing a status moves the card at once, writes it with the guard, and offers Undo", async () => {
@@ -250,7 +253,7 @@ test("a column names its cards' status, so a card draws no status pill; S opens 
   const ports: TaskMutationPorts = {
     patch: async (id, body) => {
       patches.push({ id, body });
-      return { ok: true, task: task("a", "blocked", "Repair old links", { revision: REV(2) }) };
+      return { ok: true, task: task("a", "done", "Repair old links", { revision: REV(2) }) };
     },
     read: async () => null,
     changed: () => {},
@@ -259,17 +262,17 @@ test("a column names its cards' status, so a card draws no status pill; S opens 
   expect(host.querySelectorAll(".card .pill")).toHaveLength(0);
   /* The status is still said: by the column, and in the card's own name. */
   const card = host.querySelector<HTMLElement>('.card[data-id="task:a"]')!;
-  expect(card.getAttribute("aria-label")).toContain("In progress");
+  expect(card.getAttribute("aria-label")).toContain("In Progress");
 
   card.focus();
   flushSync(() => card.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "s", bubbles: true }) as unknown as Event));
   const menu = host.querySelector<HTMLElement>(".menu");
   expect(menu?.getAttribute("aria-label")).toBe("Status of «Repair old links»");
-  expect([...menu!.querySelectorAll('[role="menuitemradio"]')].map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
-  click([...menu!.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent?.includes("Waiting")));
-  expect(columnOf(host, "a")).toBe("blocked");
+  expect([...menu!.querySelectorAll('[role="menuitemradio"]')].map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+  click([...menu!.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent?.includes("Done")));
+  expect(columnOf(host, "a")).toBe("done");
   await tick();
-  expect(patches).toEqual([{ id: "a", body: { status: "blocked", expectedProject: "fixture", expectedRevision: REV(1) } }]);
+  expect(patches).toEqual([{ id: "a", body: { status: "done", expectedProject: "fixture", expectedRevision: REV(1) } }]);
   expect(document.activeElement?.getAttribute("data-id")).toBe("task:a");
 });
 
@@ -283,12 +286,12 @@ test("a refused write returns the card to its column with an error receipt and R
   const card = host.querySelector<HTMLElement>('.card[data-id="task:a"]')!;
   card.focus();
   flushSync(() => card.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "]", bubbles: true }) as unknown as Event));
-  expect(columnOf(host, "a")).toBe("blocked");
+  expect(columnOf(host, "a")).toBe("done");
   await tick();
   await tick();
   expect(columnOf(host, "a")).toBe("assigned");
   expect(receiptTexts(host)).toContain("Couldn't save the status of «Repair old links»: disk full");
-  expect(receiptTexts(host)).not.toContain("Moved «Repair old links» to Waiting");
+  expect(receiptTexts(host)).not.toContain("Moved «Repair old links» to Done");
   expect([...host.querySelectorAll("[data-kanban-receipt].error .act")].map((node) => node.textContent)).toEqual(["Retry"]);
 });
 
@@ -300,11 +303,11 @@ test("a status changed elsewhere puts the card where the server has it and offer
   };
   const { host } = mount([task("a", "inbox", "Repair old links")], ports);
   click(host.querySelector('.card[data-id="task:a"] [data-menu]'));
-  click([...host.querySelectorAll('.menu [role="menuitemradio"]')].find((item) => item.textContent?.includes("In progress")));
+  click([...host.querySelectorAll('.menu [role="menuitemradio"]')].find((item) => item.textContent?.includes("In Progress")));
   await tick();
   await tick();
-  expect(columnOf(host, "a")).toBe("blocked");
-  expect(receiptTexts(host)).toContain("«Repair old links» was changed elsewhere to Waiting");
+  expect(columnOf(host, "a")).toBe("assigned");
+  expect(receiptTexts(host)).toContain("«Repair old links» was changed elsewhere to In Progress");
   expect([...host.querySelectorAll("[data-kanban-receipt] .act")].map((node) => node.textContent)).toContain("Move anyway");
 });
 
@@ -348,11 +351,11 @@ test("/ inside the board finds a task and never reaches the Viewer's global sear
 });
 
 test("the board's keys work on the Ukrainian layout: . finds a task, ї moves the card on", async () => {
-  const { host } = mount([task("a", "assigned", "Repair old links")], { patch: async () => ({ ok: true, task: task("a", "blocked", "Repair old links", { revision: REV(2) }) }), read: async () => null, changed: () => {} });
+  const { host } = mount([task("a", "assigned", "Repair old links")], { patch: async () => ({ ok: true, task: task("a", "done", "Repair old links", { revision: REV(2) }) }), read: async () => null, changed: () => {} });
   const card = host.querySelector<HTMLElement>('.card[data-id="task:a"]')!;
   card.focus();
   flushSync(() => card.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ї", code: "BracketRight", bubbles: true }) as unknown as Event));
-  expect(columnOf(host, "a")).toBe("blocked");
+  expect(columnOf(host, "a")).toBe("done");
   await tick();
   const moved = host.querySelector<HTMLElement>('.card[data-id="task:a"]')!;
   moved.focus();
@@ -407,8 +410,8 @@ test("U undoes the last edit after its receipt has closed (#1856)", async () => 
 /* ── #1841: a column can take the wide share; `O` folds the seat ─────────── */
 
 const NO_PORTS: TaskMutationPorts = { patch: async () => ({ ok: false, status: 500, error: "unused" }), read: async () => null, changed: () => {} };
-const column = (host: HTMLElement, status: TaskStatus) => host.querySelector<HTMLElement>(`.column[data-status="${status}"]`)!;
-const widthButton = (host: HTMLElement, status: TaskStatus) => host.querySelector<HTMLElement>(`[data-col-width="${status}"]`);
+const column = (host: HTMLElement, status: BoardColumnKey) => host.querySelector<HTMLElement>(`.column[data-status="${status}"]`)!;
+const widthButton = (host: HTMLElement, status: BoardColumnKey) => host.querySelector<HTMLElement>(`[data-col-width="${status}"]`);
 const wideColumns = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.column[data-wide="1"]')].map((node) => node.dataset.status);
 
 /* happy-dom lays nothing out; the board is given a 1440 px desktop so it
@@ -442,12 +445,12 @@ test("a shelf takes the wide share, one at a time, and gives it back when work r
   expect(widthButton(host, "assigned")?.getAttribute("data-col-width-action")).toBe("widen");
 
   /* Widening another narrows the previous one. */
-  click(widthButton(host, "blocked"));
-  expect(wideColumns(host)).toEqual(["blocked"]);
+  click(widthButton(host, "ready"));
+  expect(wideColumns(host)).toEqual(["ready"]);
 
   /* Reading inside the wide column keeps it wide; a focus on a card in Assigned gives the space back. */
-  flushSync(() => host.querySelector<HTMLElement>('.card[data-id="task:b"]')!.dispatchEvent(new dom.FocusEvent("focusin", { bubbles: true }) as unknown as Event));
-  expect(wideColumns(host)).toEqual(["blocked"]);
+  flushSync(() => host.querySelector<HTMLElement>('.column[data-status="ready"] .col-body')!.dispatchEvent(new dom.FocusEvent("focusin", { bubbles: true }) as unknown as Event));
+  expect(wideColumns(host)).toEqual(["ready"]);
   flushSync(() => host.querySelector<HTMLElement>('.card[data-id="task:a"]')!.dispatchEvent(new dom.FocusEvent("focusin", { bubbles: true }) as unknown as Event));
   expect(wideColumns(host)).toEqual(["assigned"]);
 
@@ -483,7 +486,7 @@ test("the mouse resting in a narrow column widens it after the dwell, with the c
   try {
     const tasks = [task("a", "assigned", "Repair old links"), task("d", "done", "Merge the approved queue adapter"), task("b", "blocked", "Waiting on a review")];
     const { host } = mount(tasks, NO_PORTS);
-    const rest = (status: TaskStatus, x: number) => flushSync(() => column(host, status).querySelector(".card")!.dispatchEvent(new dom.PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: 300, pointerType: "mouse" }) as unknown as Event));
+    const rest = (status: BoardColumnKey, x: number) => flushSync(() => column(host, status).querySelector(".col-body")!.dispatchEvent(new dom.PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: 300, pointerType: "mouse" }) as unknown as Event));
     const wait = (ms: number) => flushSync(() => jest.advanceTimersByTime(ms));
 
     /* The wide column never counts. */
@@ -505,7 +508,7 @@ test("the mouse resting in a narrow column widens it after the dwell, with the c
     /* A column menu open over the board: Blocked stays narrow under the resting pointer. */
     click(host.querySelector('[data-colmenu="inbox"]'));
     expect(host.querySelector(".menu")).toBeTruthy();
-    rest("blocked", 900);
+    rest("ready", 900);
     wait(DWELL_MS * 2);
     expect(wideColumns(host)).toEqual(["done"]);
     flushSync(() => document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event));
@@ -517,18 +520,18 @@ test("the mouse resting in a narrow column widens it after the dwell, with the c
     composerMenu.setAttribute("role", "menu");
     composerMenu.setAttribute("data-runtime-popover", "");
     document.body.appendChild(composerMenu);
-    rest("blocked", 940);
+    rest("ready", 940);
     wait(DWELL_MS / 2);
-    expect(column(host, "blocked").hasAttribute("data-dwell")).toBe(false);
+    expect(column(host, "ready").hasAttribute("data-dwell")).toBe(false);
     wait(DWELL_MS * 2);
     expect(wideColumns(host)).toEqual(["done"]);
     composerMenu.remove();
 
     /* Pinned, the wide shelf keeps its share against any dwell. */
     click(host.querySelector('[data-col-pin="done"]'));
-    rest("blocked", 910);
+    rest("ready", 910);
     wait(DWELL_MS / 2);
-    expect(column(host, "blocked").hasAttribute("data-dwell")).toBe(false);
+    expect(column(host, "ready").hasAttribute("data-dwell")).toBe(false);
     wait(DWELL_MS * 2);
     expect(wideColumns(host)).toEqual(["done"]);
     expect(localStorage.getItem("llv:kanban-wide:v1")).toBe("done");
@@ -541,17 +544,17 @@ test("the mouse resting in a narrow column widens it after the dwell, with the c
 
 test("the Overview keeps its fixed shares: no width control and no read of a project's pin", () => atDesktopWidth(() => {
   localStorage.clear();
-  localStorage.setItem("llv:kanban-wide:v1", "blocked");
+  localStorage.setItem("llv:kanban-wide:v1", "ready");
   const tasks = [task("a", "assigned", "Repair old links"), task("b", "blocked", "Waiting on a review")];
   const { host } = mount(tasks, NO_PORTS, { project: "__overview__", overview: { names: { fixture: "fixture" }, onOpenProject: () => {}, keep: () => true } });
   expect(host.querySelector("[data-board]")?.getAttribute("data-mode")).toBe("wide");
   expect(host.querySelector("[data-col-width], [data-col-pin]")).toBeNull();
   expect(host.querySelector('.column[data-wide]')).toBeNull();
   /* Its shelves keep the 264 px cap a project board gave up on large screens. */
-  expect(host.querySelector<HTMLElement>("[data-board]")!.style.getPropertyValue("--c-blocked")).toBe("minmax(232px, var(--shelf-w))");
+  expect(host.querySelector<HTMLElement>("[data-board]")!.style.getPropertyValue("--c-ready")).toBe("minmax(232px, var(--shelf-w))");
   /* The project board still reads the pin. */
   const project = mount(tasks, NO_PORTS);
-  expect(wideColumns(project.host)).toEqual(["blocked"]);
+  expect(wideColumns(project.host)).toEqual(["ready"]);
   localStorage.clear();
 }));
 
@@ -562,7 +565,7 @@ const tracks = (host: HTMLElement) => {
   const style = host.querySelector<HTMLElement>("[data-board]")!.style;
   return Object.fromEntries(STATUSES.map((status) => [status, style.getPropertyValue(`--c-${status}`)]));
 };
-const STATUSES: TaskStatus[] = ["inbox", "assigned", "blocked", "done"];
+const STATUSES: BoardColumnKey[] = ["inbox", "assigned", "ready", "done"];
 const BALANCED = "minmax(232px, var(--shelf-balanced))";
 const CAPPED = "minmax(232px, var(--shelf-w))";
 const WORK = "minmax(var(--work-min), 1fr)";
@@ -580,93 +583,93 @@ test("on a large screen a project board balances its columns; narrow, scroll, ta
   for (const width of [1440, 1920, 2560]) {
     const wide = at(width);
     expect(wide.mode).toBe("wide");
-    expect(wide.tracks).toEqual({ inbox: BALANCED, assigned: WORK, blocked: BALANCED, done: BALANCED });
+    expect(wide.tracks).toEqual({ inbox: BALANCED, assigned: WORK, ready: BALANCED, done: BALANCED });
     /* The Overview keeps the capped shelves it had. */
     const cross = at(width, overview);
     expect(cross.mode).toBe("wide");
-    expect(cross.tracks).toEqual({ inbox: CAPPED, assigned: WORK, blocked: CAPPED, done: CAPPED });
+    expect(cross.tracks).toEqual({ inbox: CAPPED, assigned: WORK, ready: CAPPED, done: CAPPED });
   }
-  /* 1200–1399: 220 px shelves and a 440 px floor, on a project board and the Overview alike. */
+  /* 1186–1399: 196 px shelves, a 264 px Ready To Merge and a 440 px floor, on a project board and the Overview alike. */
   for (const extra of [{}, overview]) {
     const narrow = at(1300, extra);
     expect(narrow.mode).toBe("narrow");
-    expect(narrow.tracks).toEqual({ inbox: "220px", assigned: "minmax(440px, 1fr)", blocked: "220px", done: "220px" });
+    expect(narrow.tracks).toEqual({ inbox: "196px", assigned: "minmax(440px, 1fr)", ready: "264px", done: "196px" });
   }
   /* The scroller and the tabs are flex rows: no grid tracks at all. */
   for (const [width, mode] of [[1000, "scroll"], [700, "tabs"]] as const) {
     const flex = at(width);
     expect(flex.mode).toBe(mode);
-    expect(flex.tracks).toEqual({ inbox: "", assigned: "", blocked: "", done: "" });
+    expect(flex.tracks).toEqual({ inbox: "", assigned: "", ready: "", done: "" });
   }
 
   /* The wide share (#1841) swaps onto the widened shelf, and Assigned takes a balanced shelf's track. */
   atBoardWidth(1920, () => {
     const { host } = mount(tasks, NO_PORTS);
     click(widthButton(host, "done"));
-    expect(tracks(host)).toEqual({ inbox: BALANCED, assigned: BALANCED, blocked: BALANCED, done: WORK });
+    expect(tracks(host)).toEqual({ inbox: BALANCED, assigned: BALANCED, ready: BALANCED, done: WORK });
   });
   localStorage.clear();
 });
 
 test("the column template function holds the reading width and the wide share in every grid mode", () => {
-  const none = new Set<TaskStatus>();
-  const reading = new Set<TaskStatus>(["blocked"]);
+  const none = new Set<BoardColumnKey>();
+  const reading = new Set<BoardColumnKey>(["ready"]);
   expect(kanbanColumnTracks("scroll", { overview: false, wide: null, reading })).toBeNull();
   expect(kanbanColumnTracks("tabs", { overview: false, wide: "done", reading: none })).toBeNull();
   /* Reading: at least 420–460 px, never narrower than a balanced shelf beside it. */
   expect(kanbanColumnTracks("wide", { overview: false, wide: null, reading })).toEqual({
-    "--c-inbox": BALANCED, "--c-assigned": "minmax(440px, 1fr)", "--c-blocked": "minmax(420px, max(460px, var(--shelf-balanced)))", "--c-done": BALANCED,
+    "--c-inbox": BALANCED, "--c-assigned": "minmax(440px, 1fr)", "--c-ready": "minmax(420px, max(460px, var(--shelf-balanced)))", "--c-done": BALANCED,
   });
   /* Narrow and the Overview read exactly as before. */
   expect(kanbanColumnTracks("narrow", { overview: false, wide: null, reading })).toEqual({
-    "--c-inbox": "220px", "--c-assigned": "minmax(440px, 1fr)", "--c-blocked": "minmax(420px, 460px)", "--c-done": "220px",
+    "--c-inbox": "196px", "--c-assigned": "minmax(440px, 1fr)", "--c-ready": "minmax(420px, 460px)", "--c-done": "196px",
   });
   expect(kanbanColumnTracks("wide", { overview: true, wide: null, reading })).toEqual({
-    "--c-inbox": CAPPED, "--c-assigned": "minmax(440px, 1fr)", "--c-blocked": "minmax(420px, 460px)", "--c-done": CAPPED,
+    "--c-inbox": CAPPED, "--c-assigned": "minmax(440px, 1fr)", "--c-ready": "minmax(420px, 460px)", "--c-done": CAPPED,
   });
   expect(kanbanColumnTracks("narrow", { overview: false, wide: "inbox", reading: none })).toEqual({
-    "--c-inbox": "minmax(440px, 1fr)", "--c-assigned": "220px", "--c-blocked": "220px", "--c-done": "220px",
+    "--c-inbox": "minmax(440px, 1fr)", "--c-assigned": "196px", "--c-ready": "264px", "--c-done": "196px",
   });
   /* A widened shelf that also holds reading keeps the wide share. */
-  expect(kanbanColumnTracks("wide", { overview: false, wide: "blocked", reading })).toEqual({
-    "--c-inbox": BALANCED, "--c-assigned": BALANCED, "--c-blocked": WORK, "--c-done": BALANCED,
+  expect(kanbanColumnTracks("wide", { overview: false, wide: "ready", reading })).toEqual({
+    "--c-inbox": BALANCED, "--c-assigned": BALANCED, "--c-ready": WORK, "--c-done": BALANCED,
   });
 });
 
 test("an open agent keeps its minimum width and an empty column folds to a strip in every grid mode", () => {
-  const none = new Set<TaskStatus>();
-  const assigned = new Set<TaskStatus>(["assigned"]);
-  const blocked = new Set<TaskStatus>(["blocked"]);
-  expect(kanbanColumnTracks("scroll", { overview: false, wide: null, reading: none, agents: assigned, strips: blocked })).toBeNull();
+  const none = new Set<BoardColumnKey>();
+  const assigned = new Set<BoardColumnKey>(["assigned"]);
+  const ready = new Set<BoardColumnKey>(["ready"]);
+  expect(kanbanColumnTracks("scroll", { overview: false, wide: null, reading: none, agents: assigned, strips: ready })).toBeNull();
   /* An agent open in Assigned: the workspace never goes under the agent minimum. */
   expect(kanbanColumnTracks("narrow", { overview: false, wide: null, reading: none, agents: assigned })).toEqual({
-    "--c-inbox": "220px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-blocked": "220px", "--c-done": "220px",
+    "--c-inbox": "196px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-ready": "264px", "--c-done": "196px",
   });
   /* One open in a shelf holds the same minimum, balanced beside the others. */
-  expect(kanbanColumnTracks("wide", { overview: false, wide: null, reading: blocked, agents: blocked })).toEqual({
-    "--c-inbox": BALANCED, "--c-assigned": "minmax(440px, 1fr)", "--c-blocked": "minmax(var(--agent-min), max(460px, var(--shelf-balanced)))", "--c-done": BALANCED,
+  expect(kanbanColumnTracks("wide", { overview: false, wide: null, reading: ready, agents: ready })).toEqual({
+    "--c-inbox": BALANCED, "--c-assigned": "minmax(440px, 1fr)", "--c-ready": "minmax(var(--agent-min), max(460px, var(--shelf-balanced)))", "--c-done": BALANCED,
   });
   /* An empty shelf is a strip that opens to the track it would have had. */
-  expect(kanbanColumnTracks("narrow", { overview: false, wide: null, reading: none, agents: assigned, strips: blocked })).toEqual({
-    "--c-inbox": "220px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-blocked": "var(--kb-open-blocked, var(--strip-w))", "--c-done": "220px",
-    "--kb-track-blocked": "220px",
+  expect(kanbanColumnTracks("narrow", { overview: false, wide: null, reading: none, agents: assigned, strips: ready })).toEqual({
+    "--c-inbox": "196px", "--c-assigned": "minmax(var(--agent-min), 1fr)", "--c-ready": "var(--kb-open-ready, var(--strip-w))", "--c-done": "196px",
+    "--kb-track-ready": "264px",
   });
   /* The wide share and reading are never folded. */
-  expect(kanbanColumnTracks("wide", { overview: false, wide: "blocked", reading: none, strips: blocked })).toEqual({
-    "--c-inbox": BALANCED, "--c-assigned": BALANCED, "--c-blocked": WORK, "--c-done": BALANCED,
+  expect(kanbanColumnTracks("wide", { overview: false, wide: "ready", reading: none, strips: ready })).toEqual({
+    "--c-inbox": BALANCED, "--c-assigned": BALANCED, "--c-ready": WORK, "--c-done": BALANCED,
   });
-  expect(kanbanColumnTracks("wide", { overview: false, wide: null, reading: blocked, strips: blocked })?.["--c-blocked"]).toBe("minmax(420px, max(460px, var(--shelf-balanced)))");
+  expect(kanbanColumnTracks("wide", { overview: false, wide: null, reading: ready, strips: ready })?.["--c-ready"]).toBe("minmax(420px, max(460px, var(--shelf-balanced)))");
 });
 
-test("an empty column draws as a strip and a filled one does not", () => {
+test("empty columns retain their shelf width beside a filled workspace", () => {
   localStorage.clear();
   atBoardWidth(1440, () => {
     const { host } = mount([task("a", "assigned", "Merge the approved queue adapter")], NO_PORTS);
     const column = (status: string) => host.querySelector(`.column[data-status="${status}"]`)!;
-    expect(column("blocked").classList.contains("strip")).toBe(true);
-    expect(column("done").classList.contains("strip")).toBe(true);
+    expect(column("ready").classList.contains("strip")).toBe(false);
+    expect(column("done").classList.contains("strip")).toBe(false);
     expect(column("assigned").classList.contains("strip")).toBe(false);
-    expect(tracks(host).blocked).toBe("var(--kb-open-blocked, var(--strip-w))");
+    expect(tracks(host).ready).toBe(BALANCED);
   });
   localStorage.clear();
 });
@@ -707,4 +710,71 @@ test("O folds and unfolds the orchestrator seat while no field holds the keys", 
   press(host.querySelector("[data-kanban-search]")!);
   expect(folded()).toBe(!first);
   localStorage.clear();
+});
+
+
+test("an old Waiting pin is ignored and Ready To Merge can be pinned", () => {
+  expect(parsePinned("blocked")).toBeNull();
+  expect(parsePinned("ready")).toBe("ready");
+});
+
+test("a Ready card opens its review and a keyboard move writes In Progress or Done", async () => {
+  for (const [key, status] of [["[", "assigned"], ["]", "done"]] as const) {
+    const writes: unknown[] = [];
+    const lane = { id: "ready-lane", project: "fixture", task: "Review the export queue", taskIds: ["ready"], state: "completed", closedAt: new Date((1_800_000_000 - 600) * 1000).toISOString(),
+      createdAt: "2026-09-14T10:00:00.000Z", stages: [], runs: [], cursor: null,
+      merge: { state: "queued", repository: "acme/atlas", prNumber: 24, requestedAt: "2026-09-14T11:00:00.000Z" } } as unknown as import("@/lib/pipelines/types").Pipeline;
+    const { host } = mount([task("ready", "assigned", "Review the export queue")], {
+      patch: async (_id, body) => {
+        writes.push(body);
+        return { ok: true, task: task("ready", status, "Review the export queue", { revision: REV(2), statusBy: { actor: { kind: "operator" }, from: "assigned", at: new Date(1_800_000_000 * 1000).toISOString() } }) };
+      }, read: async () => null, changed: () => {},
+    }, { pipelines: [lane] });
+    expect(columnOf(host, "ready")).toBe("ready");
+    const card = host.querySelector<HTMLElement>('[data-id="task:ready"]')!;
+    click(card.querySelector(".title-trigger"));
+    expect(document.querySelector("[data-merge-review=ready-lane] [role=dialog]")).not.toBeNull();
+    flushSync(() => window.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event));
+    await tick();
+    expect(document.querySelector("[data-merge-review=ready-lane]")).toBeNull();
+    card.focus();
+    flushSync(() => card.dispatchEvent(new dom.KeyboardEvent("keydown", { key, bubbles: true }) as unknown as Event));
+    await tick();
+    expect(columnOf(host, "ready")).toBe(status);
+    expect(writes).toEqual([{ status, expectedProject: "fixture", expectedRevision: REV(1) }]);
+  }
+});
+
+test.each(["en", "uk"] as const)("a Ready To Merge card never carries the Done column's word, in its line or its dot (%s)", async (language) => {
+  const { buildPipeline } = await import("@/lib/pipelines/store");
+  const { resolvePipelineRole, pipelineRoleLookup } = await import("@/lib/pipelines/roles");
+  const { WorkLinksProvider } = await import("@/components/workLinks/workLinksContext");
+  const { setLocale, translate } = await import("@/lib/i18n");
+  setLocale(language);
+  try {
+    const now = 1_800_000_000, stamp = (ago: number) => new Date((now - ago) * 1000).toISOString();
+    const role = { roleId: "builder" as const };
+    const resolved = resolvePipelineRole({ role, engine: "codex", model: null, effort: "high", access: "read-write" }, "run", pipelineRoleLookup);
+    if (!resolved.role) throw new Error(resolved.error);
+    const lane = buildPipeline({ id: "ready-lane", task: "Keep the receipt", project: "fixture", taskIds: ["finished"], repoDir: "/fixture",
+      srcPath: null, srcConversationId: null, now: stamp(3600), stages: [{ id: "build", kind: "run", next: null, prompt: "Build", role, effectiveRole: resolved.role }] });
+    lane.state = "completed";
+    lane.cursor = null;
+    lane.closedAt = stamp(300);
+    lane.runs[0]!.attempts.push({ n: 1, state: "passed", effectiveRole: resolved.role, launchId: null, conversationId: null, sessionId: null,
+      agentPath: null, paneId: null, flowId: null, startedAt: stamp(1800), completedAt: stamp(300), input: null, output: null, activatedBy: null, verdict: null, error: null });
+    const links = { pipelines: { "ready-lane": { noPr: false, links: [{ key: "acme/atlas#2400", kind: "pr" as const, repository: "acme/atlas", number: 2400, url: "https://github.com/acme/atlas/pull/2400", source: "auto" as const, via: ["delivery-pr" as const], state: "open" as const, checkedAt: stamp(60) }] } }, tasks: {} };
+    const { host } = mount([task("finished", "assigned", "Keep the receipt"), task("merged", "done", "Merge the adapter")], { patch: async () => { throw new Error("unexpected write"); }, read: async () => null, changed: () => {} },
+      { pipelines: [lane] }, (node) => <WorkLinksProvider value={links}>{node}</WorkLinksProvider>);
+    expect(columnOf(host, "finished")).toBe("ready");
+    const ready = host.querySelector<HTMLElement>('.card[data-id="task:finished"]')!;
+    const line = ready.querySelector("[data-card-state-text]")!.textContent!;
+    expect(line).toContain(translate(language, "fork.board.cardReady"));
+    const done = translate(language, "fork.board.column.done"), plain = translate(language, "cardState.done.plain");
+    expect(line.split(" · ")[0]).not.toBe(plain);
+    expect(line).not.toContain(done);
+    const dot = ready.querySelector("[data-card-state-dot]");
+    expect(dot?.getAttribute("aria-label")).toContain(language === "en" ? "Ready to merge for" : "Готово до мерджу вже");
+    expect(dot?.getAttribute("aria-label")).not.toMatch(language === "en" ? /Done \d/ : /Готово \d/);
+  } finally { setLocale("en"); }
 });

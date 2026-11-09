@@ -62,6 +62,10 @@ import { RemoteAgents, type RemoteAgentView } from "./RemoteAgents";
 import { HostChip, RemoteLanes } from "./RemoteLanes";
 import type { RemoteCard } from "./remoteFeed";
 import type { StageDrafts } from "./stageDrafts";
+import { browserZone, clockText } from "@/components/activity/format";
+import { columnLabel, type BoardColumnKey } from "@/fork/board/boardColumns";
+import { waitHint } from "@/fork/board/waitHint";
+import { useWaitHint } from "@/fork/board/CardWaitHint";
 import type { PipelineActionKind } from "./stagesModel";
 
 /* One card of the kanban board, in the approved prototype's anatomy
@@ -193,8 +197,11 @@ export interface KanbanCardProps {
       look, draws that machine's lanes, and says where to manage it. */
   remote?: RemoteCard | null;
   card: KanbanCardModel;
-  status: TaskStatus;
+  /** The desktop column it stands in (docs/design/board-columns.md §3.1). */
+  status: BoardColumnKey;
   pending: boolean;
+  /** A Ready To Merge card opens its review screen on a click (§3.4). */
+  onOpenReview?: (card: KanbanCardModel) => void;
   collapsed: boolean;
   nowMs: number;
   onToggleCollapsed: (id: string) => void;
@@ -453,7 +460,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
   /* The card holding the orchestrator's conversation stays on the board. */
   const protectedSeat = card.holdsSeat;
   const resurfaced = card.task && !card.hide.hidden ? card.hide.resurfaced : null;
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const linkIndex = useWorkLinks();
   const onWorkLinks = props.onWorkLinks;
   const workspace = status === "assigned";
@@ -461,7 +468,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
   const title = card.titlePending ? t("kanban.untitled") : card.title;
   /* A placeholder's text is no title to guess an icon from: it gets the quiet default. */
   const iconTitle = card.titlePending ? "" : card.title;
-  const statusText = statusLabel(t, status);
+  const statusText = columnLabel(t, status);
   /* A pipeline stage's conversation is reached through its stage chip, as in
      the prototype; tiles are the conversations that run outside a pipeline. */
   const tiles = card.members.filter((member) => member.stage === null);
@@ -492,6 +499,11 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
   /* Who has the card now (§5): the state line, the dot and «Answer» read it. */
   const state = cardState(card, nowMs / 1000);
   const answers = collapsed && cardAnswers(state) && props.onAnswerCard ? props.onAnswerCard : null;
+  /* The waiting signal (board-columns.md §4): yellow exactly when the hint has words. */
+  const hintText = card.task ? waitHint(t, card, { column: status, ready: card.ready, nowMs, clock: (ms) => clockText(ms, locale, browserZone()), locale }) : null;
+  const waitAnchor = useRef<HTMLElement | null>(null);
+  const hint = useWaitHint(hintText, `wait-hint-${card.id}`, waitAnchor);
+  const opensReview = status === "ready" && card.ready && props.onOpenReview ? props.onOpenReview : null;
   /* What is happening now, never a status, at the foot of the open card: who
      is working, and how many conversations it holds or that nothing is on it.
      Why it needs the operator, and who cleared it, the state line and the
@@ -594,6 +606,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
   const style = hex ? ({ "--label": hex, "--label-strong": hex } as React.CSSProperties) : undefined;
   return (
     <article
+      ref={waitAnchor}
       className={`card${status === "done" ? " done" : ""} ${workspace ? "work" : "shelf"}${collapsed ? " folded" : ""}${reading ? " has-reader" : ""}${remote ? " remote remote-surface" : ""}`}
       data-id={card.id}
       data-remote={remote ? remote.install : undefined}
@@ -602,13 +615,25 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
       data-collapsed={collapsed ? "1" : "0"}
       data-color={card.color ?? "none"}
       data-attention={attention}
+      data-waiting={hintText ? "1" : undefined}
+      data-ready={opensReview ? "1" : undefined}
       data-protected={protectedSeat ? "1" : undefined}
       style={style}
       tabIndex={0}
       aria-label={protectedSeat ? `${aria}, ${t("kanban.staysOnBoard")}` : aria}
+      aria-describedby={hint.describedBy}
       onKeyDown={(event) => props.onKey(card, event)}
       onPointerDown={(event) => props.onPointerDown(card, event)}
+      onClick={opensReview ? (event) => {
+        /* A click on the card's own controls keeps their action; a drag's release click is swallowed by the drag. */
+        const target = event.target as HTMLElement;
+        if (target.closest("button, a, input, textarea, select, summary, video, [contenteditable], [role='button'], .reader-slot, [data-no-drag]")) return;
+        opensReview(card);
+      } : undefined}
+      {...hint.handlers}
     >
+      {hint.description}
+      {hint.bubble}
       <span className="label" aria-hidden="true" />
       <span className="saving" aria-hidden="true" />
       {projectName ? (
@@ -664,9 +689,9 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
                 type="button"
                 className="title-trigger"
                 data-rename={card.id}
-                aria-label={card.titlePending ? t("kanban.renamePending") : t("kanban.renameAria", { title })}
-                title={card.title.length > 80 ? card.title : t("kanban.renameHint")}
-                onClick={() => props.onStartEdit(card, "title")}
+                aria-label={opensReview ? t("fork.board.openReview") : card.titlePending ? t("kanban.renamePending") : t("kanban.renameAria", { title })}
+                title={opensReview ? t("fork.board.openReview") : card.title.length > 80 ? card.title : t("kanban.renameHint")}
+                onClick={() => opensReview ? opensReview(card) : props.onStartEdit(card, "title")}
               >
                 <span className="clamp">{title}</span>
               </button>
@@ -728,6 +753,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
           onToggle={motionLinks ? undefined : () => props.onToggleCollapsed(card.id)}
           expanded={!collapsed}
           progress={card.task?.progress ? { progress: card.task.progress, running: card.workingSinceMs !== null, color: hex } : undefined}
+          ready={status === "ready" ? { draft: card.ready?.pr?.state === "draft" } : undefined}
         />
       ) : collapsed && card.task && card.priority !== "normal" ? (
         /* A closed card that has not started keeps its priority mark, which is how the Inbox reads at a glance. */
@@ -759,6 +785,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
             nowMs={nowMs}
             taskTitle={card.titlePending ? null : card.title}
             reasonLine={false}
+            mergeInLine={status === "ready" || status === "done"}
             aside={otherOpen ? t("cardState.moreLanes", { count: otherOpen }) : undefined}
             onOpenStage={(pipeline, stage) => props.onOpenStage(pipeline, stage, card.id)}
           />

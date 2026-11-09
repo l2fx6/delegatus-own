@@ -56,7 +56,8 @@ export async function cleanupFinishedWorkAtStartup(now = new Date().toISOString(
       let count = 0;
       const tasks = state.tasks.map(task => {
         const status = finished.taskStatus(task);
-        if (status === task.status || [...task.assignments, ...(stageReferences.get(task.id) ?? [])].some(live)) return task;
+        /* Derived Done is never written here: durable completion keeps its own authority (#2187 §5). */
+        if (status === task.status || status === "done" || [...task.assignments, ...(stageReferences.get(task.id) ?? [])].some(live)) return task;
         count += 1;
         const next = { ...task, status, updatedAt: now };
         delete next.statusBy;

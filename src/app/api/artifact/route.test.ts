@@ -249,7 +249,7 @@ test("an evidence image under /var/tmp opens by default (#2084)", async () => {
   }
 });
 
-test("an evidence root serves images only, and nothing outside the roots opens", async () => {
+test("an evidence root serves frames and refuses other documents, and nothing outside the roots opens", async () => {
   const evidence = fs.mkdtempSync(path.join(sandbox, "evidence-"));
   const elsewhere = fs.mkdtempSync(path.join(sandbox, "elsewhere-"));
   process.env.LLV_EVIDENCE_ROOTS = evidence;
@@ -331,5 +331,26 @@ test("file routes refuse unrelated home files while admitting registered project
     }
   } finally {
     if (previous) fs.writeFileSync(catalog, previous); else fs.rmSync(catalog, { force: true });
+  }
+});
+
+
+test("recorded video in an evidence root streams with ranges; outside files, links and false extensions are refused", async () => {
+  const evidence = fs.mkdtempSync(path.join(sandbox, "video-evidence-"));
+  const outside = fs.mkdtempSync(path.join(sandbox, "video-outside-"));
+  process.env.LLV_EVIDENCE_ROOTS = evidence;
+  for (const [extension, bytes, mime] of [
+    ["mp4", Buffer.from([0, 0, 0, 20, ...Buffer.from("ftypisom"), 0, 0, 0, 0]), "video/mp4"],
+    ["webm", Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 1, 2, 3]), "video/webm"],
+  ] as const) {
+    const file = path.join(evidence, `motion.${extension}`); fs.writeFileSync(file, bytes);
+    const response = await GET(request({ path: file }, { range: "bytes=0-3" }));
+    expect(response.status).toBe(206); expect(response.headers.get("content-type")).toBe(mime);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes.subarray(0, 4));
+    const foreign = path.join(outside, `private.${extension}`); fs.writeFileSync(foreign, bytes);
+    const link = path.join(evidence, `link.${extension}`); fs.symlinkSync(foreign, link);
+    for (const denied of [foreign, link]) expect((await GET(request({ path: denied }))).status).toBe(403);
+    fs.writeFileSync(file, "plain text under a video extension");
+    expect((await GET(request({ path: file }))).status).toBe(415);
   }
 });

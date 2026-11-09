@@ -290,3 +290,19 @@ test("a failed 'load more' says so beside the button, and the next press clears 
     globalThis.fetch = served;
   }
 });
+
+
+test("a named recording uses native video controls and never joins the image lightbox", async () => {
+  const clip = { ...PAGE.items[0]!, kind: "video" as const, src: "/api/artifact?path=%2Fevidence%2Fmotion.webm", name: "motion.webm" };
+  albumPage = { ...PAGE, items: [clip, PAGE.items[1]!, PAGE.items[2]!] };
+  const host = await mountButton();
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-album-button='task-1']")!.click());
+  await settle(60);
+  const tile = document.querySelector("[data-album-item='newest']")!;
+  expect(tile.querySelector("img")).toBeNull();
+  expect(tile.querySelector("video")?.getAttribute("src")).toBe(clip.src);
+  expect(tile.querySelector("video")?.hasAttribute("controls")).toBe(true);
+  expect(tile.getAttribute("data-album-item-new")).toBe("1");
+  await act(async () => document.querySelector<HTMLButtonElement>("[data-album-item='oldest'] button")!.click());
+  expect(document.querySelector("[data-lightbox-position]")!.textContent).toBe("1 / 2");
+});

@@ -603,7 +603,8 @@ const ROLE_AVATARS = SCENARIO === "role-avatars";
    its routes stamped as `/api/files` stamps them. Cards start closed here, as in
    the product; every other scenario starts them open (`&cards=closed` closes
    them too), so the blocks that read lane rows keep their setup. */
-const CALM = SCENARIO === "calm-cards";
+const BOARD_COLUMNS_SCENE = SCENARIO === "board-columns";
+const CALM = SCENARIO === "calm-cards" || BOARD_COLUMNS_SCENE;
 setKanbanCardsOpenByDefault(!CALM && new URLSearchParams(location.search).get("cards") !== "closed");
 /* Five states no single press reaches (`?naseed=`): a handoff draft, restored the way the product restores
    a tab's drafts, continuing the conversation «Worker waiting for a seat»; the same draft when the source's
@@ -3937,6 +3938,65 @@ function fixtureDigest(canonical: string): string {
   return hex;
 }
 
+/* Four-column desktop evidence, using the same board, lanes and forms as the calm-card case. */
+if (BOARD_COLUMNS_SCENE) {
+  const keep = new Set(["t-calm-inbox", "t-calm-run", "t-calm-form", "t-calm-commit", "t-calm-done"]);
+  tasks.splice(0, tasks.length, ...tasks.filter(entry => keep.has(entry.id)));
+  pipelines.splice(0, pipelines.length, ...pipelines.filter(lane => lane.taskIds.some(id => keep.has(id))));
+  const retained = new Set(pipelines.flatMap(lane => lane.runs.flatMap(run => run.attempts.map(row => row.agentPath))));
+  files.splice(0, files.length, ...files.filter(file => file === orchestrator || retained.has(file.path)));
+  for (const [key, kind, title, note] of [
+    ["pr", "pr", L("Export API awaits its shared dependency", "API експорту очікує спільної залежності"), L("The shared dependency must land first", "Спершу має увійти спільна залежність")],
+    ["limit", "limit", L("Resume attachment validation after the limit", "Продовжити перевірку вкладень після ліміту"), L("Provider capacity returns this evening", "Ліміт провайдера оновиться ввечері")],
+    ["bare", "unstated", L("Clarify the import recovery requirements", "Уточнити вимоги відновлення імпорту"), ""],
+  ] as const) tasks.push(task(`t-board-${key}`, "blocked", title, "", 10 * MIN, [], key === "bare" ? {} : { hold: { kind, note, since: iso(10 * MIN), by: "operator", ...(key === "pr" ? { ref: "31" } : {}) } } as Partial<BoardTask>));
+  for (const [index, key] of ["summary", "visual", "pending", "blocked", "draft"].entries()) {
+    const title = L({ summary: "Keep the queue receipt after a retry", visual: "Export progress: clearer motion and contrast", pending: "Upload recovery: waiting for PR checks", blocked: "Task album: repair the failed check", draft: "Review the new export presets" }[key]!,
+      { summary: "Зберегти квитанцію черги після повтору", visual: "Прогрес експорту: виразніші рух і контраст", pending: "Відновлення завантажень: очікує перевірки PR", blocked: "Альбом задачі: виправити невдалу перевірку", draft: "Перевірити нові пресети експорту" }[key]!);
+    const lane = structuredClone(pipelines.find(lane => lane.id === "p-calm-done")!);
+    lane.id = `p-board-${key}`; lane.taskIds = [`t-board-${key}`]; lane.task = title; lane.branch = `pipeline/${lane.id}`;
+    lane.closedAt = iso(5 * MIN); lane.lastPassedCommit = "a".repeat(40); delete lane.merge;
+    for (const run of lane.runs) for (const row of run.attempts) { row.agentPath = null; row.conversationId = null; }
+    if (key === "pending" || key === "blocked") {
+      lane.merge = { ...structuredClone(pipelines.find(lane => lane.id === "p-calm-done")!.merge!), state: key === "pending" ? "waiting-checks" : "blocked", prNumber: 2400 + index,
+        by: null, mergedAt: null, reason: key === "blocked" ? 'check "privacy-publication" failed' : null, requestedAt: iso(5 * MIN) };
+    }
+    pipelines.push(lane);
+    const changed = {
+      summary: [L("Keeps the queue receipt after a retry", "Зберігає квитанцію черги після повтору"), L("Preserves the queue receipt and shows a clear recovery action after a retry.", "Зберігає квитанцію черги й показує зрозумілу дію відновлення після повтору.")],
+      visual: [L("Export progress moves and contrasts more clearly", "Прогрес експорту рухається й контрастує виразніше"), L("The progress bar eases between steps, and its fill meets the contrast bar on both themes.", "Смуга прогресу плавно переходить між кроками, а її заливка відповідає порогу контрасту в обох темах.")],
+      pending: [L("Interrupted uploads continue from the last chunk", "Перервані завантаження продовжуються з останнього фрагмента"), L("An upload that stopped halfway resumes instead of starting over, and the row shows how much is left.", "Завантаження, що обірвалося посередині, продовжується, а не починається заново, а рядок показує, скільки лишилося.")],
+      blocked: [L("The task album reads frames from the repaired index", "Альбом задачі читає кадри з виправленого індексу"), L("Frames of a finished lane come back after a reindex, so the album lists them again.", "Кадри завершеної лінії повертаються після переіндексації, тож альбом знову їх показує.")],
+      draft: [L("Export presets get their own review screen", "Пресети експорту отримують власний екран перегляду"), L("Each preset shows its size and quality before the export starts, with a note on what it changes.", "Кожен пресет показує розмір і якість до початку експорту, із приміткою про те, що він змінює.")],
+    }[key]!;
+    tasks.push(task(`t-board-${key}`, "assigned", title, "", 30 * MIN, [], { summary: { headline: changed[0], text: changed[1], updatedAt: iso(5 * MIN), author: { kind: "operator" } } } as Partial<BoardTask>));
+  }
+  // The merged status is derived; this fixture deliberately retains Assigned on disk.
+  tasks.find(entry => entry.id === "t-calm-done")!.status = "assigned";
+  // A completed design lane leaves a derived Inbox task with an unanswered
+  // form. It still belongs In Progress and keeps the yellow answer signal.
+  tasks.find(entry => entry.id === "t-calm-form")!.status = "inbox";
+  const formLane = pipelines.find(lane => lane.id === "p-calm-form")!;
+  formLane.state = "completed"; formLane.cursor = null; formLane.closedAt = iso(10 * MIN);
+  // A merged lane whose task still waits on a design decision: the stored status stays Inbox or Assigned, and the board derives the rest.
+  for (const [key, stored, hue] of [["inbox", "inbox", 150], ["assigned", "assigned", 280]] as const) {
+    const title = L({ inbox: "Retry banner copy: pick the wording", assigned: "Export dialog: pick the layout" }[key], { inbox: "Текст банера повтору: обрати формулювання", assigned: "Діалог експорту: обрати макет" }[key]);
+    const lane = structuredClone(pipelines.find(entry => entry.id === "p-calm-done")!);
+    lane.id = `p-board-merged-${key}`; lane.taskIds = [`t-board-merged-${key}`]; lane.task = title; lane.branch = `pipeline/${lane.id}`;
+    lane.merge = { ...lane.merge!, prNumber: 2410 + (key === "inbox" ? 0 : 1) };
+    for (const run of lane.runs) for (const row of run.attempts) { row.agentPath = null; row.conversationId = null; }
+    pipelines.push(lane);
+    tasks.push(task(`t-board-merged-${key}`, stored, title, "", 45 * MIN, [], {}));
+    const media = (number: number): PrototypeMediaView => ({ id: `m-merged-${key}-${number}`, mime: "image/png", bytes: 48_000, available: true, url: mockRender(960, 600, hue + number * 40, `${key} · ${number}`) });
+    protoRounds[`t-board-merged-${key}`] = [{
+      id: `r-board-merged-${key}`, taskId: `t-board-merged-${key}`, project: PROJECT, title, createdAt: iso(15 * MIN), source: { conversationId: null }, variants: [1, 2].map(number => ({
+        number, name: L(`Option ${number}`, `Варіант ${number}`), description: "", videos: [], frames: [{ image: media(number), caption: L("board, desktop", "дошка, десктоп"), width: 1440, lang: "en" as const }],
+      })),
+    }];
+  }
+  protoPublish();
+}
+
 /* The links go through the board's own resolver, over an invented forge
    cache: the same rules and the same shapes `/api/files` answers with. */
 function fixtureWorkLinks(): FilesWorkLinks {
@@ -3945,6 +4005,8 @@ function fixtureWorkLinks(): FilesWorkLinks {
     number, url: `https://github.com/${repository}/pull/${number}`, headRefName: head, createdAt: iso(openedAgo * MIN), state, closes, checkedAt: iso(2 * MIN),
   });
   const prs = [
+    ...(BOARD_COLUMNS_SCENE ? ["summary", "visual", "pending", "blocked", "draft"].map((key, index) => pr(2400 + index, `pipeline/p-board-${key}`, key === "draft" ? "draft" : "open", [], 60)) : []),
+    ...(BOARD_COLUMNS_SCENE ? ["inbox", "assigned"].map((key, index) => pr(2410 + index, `pipeline/p-board-merged-${key}`, "merged", [], 60)) : []),
     pr(2201, "pipeline/p-many-pills", "open", [2059, 2060]),
     pr(2188, "fix/shared-pill-head", "merged"),
     pr(2170, "pipeline/p-many-collapse", "closed"),
@@ -4222,6 +4284,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (SCENARIO === "buildstation" && url.pathname === "/api/fork/buildstation/verify") return serverFetch(url.pathname, init);
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
+  if (BOARD_COLUMNS_SCENE && /^\/api\/pipelines\/p-board-[^/]+$/.test(url.pathname) && method === "GET") return json({ pipeline: pipelines.find(lane => lane.id === url.pathname.split("/").at(-1)) });
+  if (BOARD_COLUMNS_SCENE && (/^\/api\/pipelines\/p-board-/.test(url.pathname) || /^\/api\/tasks\/t-board-(?!merged-)/.test(url.pathname))) return serverFetch(url.pathname + url.search, init);
+
   /* The lane review case answers these from the driver's own server, through
      the real route handlers over a real repository (docs/design/lane-diff-comments.md). */
   if (new URLSearchParams(location.search).has("laneReview")

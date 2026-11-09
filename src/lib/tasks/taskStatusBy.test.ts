@@ -42,6 +42,14 @@ describe("task statusBy", () => {
     expect(moved.ok && moved.task.statusBy).toEqual({ actor: { kind: "operator" }, from: "assigned", at: "2026-10-19T06:00:00.000Z" });
   });
 
+  test("an explicit operator Inbox write overrides a Ready lane without changing the stored status", () => {
+    const at = "2026-11-08T00:00:00.000Z";
+    const moved = patchTask([task()], "task-1", { status: "inbox" }, at, { statusActor: { kind: "operator" } });
+    expect(moved.ok && moved.task.statusBy).toEqual({ actor: { kind: "operator" }, from: "inbox", at });
+    const renamed = patchTask([task()], "task-1", { status: "inbox", text: "Renamed" }, at, { statusActor: { kind: "operator" } });
+    expect(renamed.ok && renamed.task.statusBy).toBeUndefined();
+  });
+
   test("a status change with no named writer drops the earlier writer's record", () => {
     const by = { actor: SEAT, from: "inbox" as const, at: "2026-10-06T10:05:00.000Z" };
     const moved = patchTask([task({ status: "assigned", statusBy: by })], "task-1", { status: "done" }, "2026-10-06T10:06:00.000Z");

@@ -361,7 +361,7 @@ test("a neighbour whose width stays fixed slides as one wrapper without text eff
   board.style.gridTemplateColumns = "220px 220px 240px 420px";
   const neighbour = document.createElement("section");
   neighbour.className = "column";
-  neighbour.dataset.status = "blocked";
+  neighbour.dataset.status = "ready";
   neighbour.dataset.wide = "0";
   neighbour.innerHTML = '<div class="col-body"><article class="card"><button>Fixed wrapping</button></article></div>';
   board.prepend(neighbour);
@@ -583,7 +583,7 @@ test("the latest width choice retires an older, longer promotion queue", async (
   dom.cancelAnimationFrame = (id) => { frames.delete(id); clearImmediate(id); };
   const { root, layout: initial } = mount(); initial.dispose();
   const board = root.querySelector<HTMLElement>(".board")!; board.replaceChildren();
-  for (const [index, status] of ["inbox", "assigned", "blocked", "done"].entries()) {
+  for (const [index, status] of ["inbox", "assigned", "ready", "done"].entries()) {
     const column = document.createElement("section"); column.className = "column";
     column.dataset.status = status; column.dataset.wide = status === "assigned" ? "1" : "0";
     column.innerHTML = '<div class="col-head"><button>Head</button></div><div class="col-body">' +
@@ -684,7 +684,7 @@ test("a four-column retarget at 32ms RAF cadence completes every reveal before c
   const root = document.createElement("div"); root.className = "kb";
   root.innerHTML = '<div class="board"></div>'; document.body.append(root);
   const board = root.firstElementChild as HTMLElement;
-  const statuses = ["inbox", "assigned", "blocked", "done"];
+  const statuses = ["inbox", "assigned", "ready", "done"];
   let wide = "assigned";
   const tracks = () => board.style.gridTemplateColumns ? board.style.gridTemplateColumns.split(" ").map(Number.parseFloat) : statuses.map((status) => status === wide ? 420 : 220);
   dom.getComputedStyle = (node: Parameters<typeof dom.getComputedStyle>[0]) => {

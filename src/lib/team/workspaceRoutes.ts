@@ -116,6 +116,7 @@ export const WORKSPACE_ROUTES = {
   "/api/pipelines/[id]": "project",
   "/api/pipelines/[id]/changes": "owner",
   "/api/pipelines/[id]/checks": "owner",
+  "/api/pipelines/[id]/merge-readiness": "owner",
   "/api/pipelines/[id]/review": "owner",
   "/api/pipelines/from-conversation": "project",
   "/api/pipelines/preflight": "project",

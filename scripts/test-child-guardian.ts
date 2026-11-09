@@ -3,8 +3,9 @@ import { captureProcessIdentity, processIdentityStatus, type ProcessIdentity } f
 import { procBackend } from "../src/lib/proc";
 import { cpuBudgetTimer, cpuInheritedWaitMs } from "../src/lib/runtime/cpuAdmissionBudget";
 import { recordedSupervisorObligation, recordedSupervisorRefusal, supervisorCancellation, writeEnvelope } from "../src/lib/recordedChecks/wire";
+import { RUNTIME_PUBLICATION_PUSH_MS } from "../src/lib/pipelines/gateBudget";
 
-const [ledger, ownerJson] = process.argv.slice(2);
+const [ledger, ownerJson, runnerTimeout] = process.argv.slice(2);
 const owner = JSON.parse(ownerJson!) as ProcessIdentity;
 const recorded = recordedSupervisorObligation();
 const owned = new Map<string, ProcessIdentity>();
@@ -32,7 +33,15 @@ let interrupted = false;
 process.on("SIGTERM", () => { interrupted = true; });
 process.on("SIGINT", () => { interrupted = true; });
 let expired = false;
-const limitMs = 15 * 60 * 1000;
+// A portable owned runner passes its validated deadline so a hook step granted
+// more than fifteen minutes is not cut before its own timer. The guardian keeps
+// a margin past that timer, never drops below fifteen minutes and never exceeds
+// the longest publication budget. Test preloads pass none and keep the default.
+const DEFAULT_LIMIT_MS = 15 * 60 * 1000;
+const runnerMs = /^\d+$/.test(runnerTimeout ?? "") ? Number(runnerTimeout) : NaN;
+const limitMs = Number.isSafeInteger(runnerMs) && runnerMs >= 1
+  ? Math.min(Math.max(DEFAULT_LIMIT_MS, runnerMs + 30_000), RUNTIME_PUBLICATION_PUSH_MS + 60_000)
+  : DEFAULT_LIMIT_MS;
 const initialWait = cpuInheritedWaitMs();
 const stopTimer = cpuBudgetTimer(limitMs, () => Math.max(0, cpuInheritedWaitMs() - initialWait), () => {
   console.error(`owned test child guardian: ${limitMs} ms execution limit exceeded during child execution (CPU admission wait excluded)`);

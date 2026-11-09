@@ -11,7 +11,7 @@ import { pipelineTaskFinishState } from "@/lib/pipelines/taskFinish";
 import type { Pipeline, PipelineStage, PipelineStageReportEntry, StageFinding } from "@/lib/pipelines/types";
 import { humanizeDuration } from "@/components/turnDuration";
 import { fmtAge } from "@/components/utils";
-import { WorkLinkRow, WorkLinkText } from "@/components/workLinks/WorkLinkChips";
+import { MergedPrText, WorkLinkRow, WorkLinkText } from "@/components/workLinks/WorkLinkChips";
 import { useWorkLinks, type WorkLinkTarget } from "@/components/workLinks/workLinksContext";
 import { CountCircle, identityTitle, StageIdentity, StagePlaceLine, StagePlaceMark } from "@/components/kanban/identityMarks";
 import type { KanbanPipeline, KanbanStageChip } from "@/components/kanban/kanbanModel";
@@ -549,6 +549,8 @@ export interface PipelineBlockProps {
   /** Card density: the warning line naming why the lane stopped. The closed
       desktop card and the phone card leave it to their state line. */
   reasonLine?: boolean;
+  /** Card density: the card's state line already says the merge's progress, so the footer does not say it again (a Ready To Merge card). */
+  mergeInLine?: boolean;
   /** Screen density: a waiting stage's ⚙, which opens its configuration. */
   onConfigureStage?: (pipeline: Pipeline, stage: PipelineStage) => void;
   /** Screen density: what the host knows about a stage's conversation, which
@@ -586,6 +588,16 @@ export interface StageConversation {
 
 const NO_STAGES: ReadonlySet<string> = new Set();
 
+/** The ended line's words, then the last word with its age as one unbreakable piece, so the line never wraps a lone dot, a lone age or splits "2h 40m". One element, because the line is a flex row and loose text beside a span would shrink as separate letters-wide items. */
+function EndedLine({ words, age }: { words: Array<string | null>; age: string }) {
+  const head = words.filter(Boolean).join(" · ");
+  if (!age) return <span>{head}</span>;
+  if (!head) return <span className="pb-nowrap">{age}</span>;
+  const cut = head.lastIndexOf(" ");
+  const lead = cut < 0 ? "" : head.slice(0, cut + 1);
+  return <span>{lead}<span className="pb-nowrap">{head.slice(cut + 1)} · {age}</span></span>;
+}
+
 export function PipelineBlock(props: PipelineBlockProps) {
   const { summary, density, nowMs } = props;
   const { t } = useLocale();
@@ -618,14 +630,18 @@ export function PipelineBlock(props: PipelineBlockProps) {
 
   if (density === "card") {
     const age = moved === null ? "" : humanizeDuration(blockAgeSeconds((nowMs - moved) / 1000));
-    const text = props.managedOn ? null : <WorkLinkText resolved={links} testId={pipeline.id} className="pb-pr" />;
+    /* A merge record that names its PR is the lane's link even when no link row resolved: "no PR" never sits beside a named PR. */
+    const mergePr = pipeline.merge?.prNumber ?? null;
+    const text = props.managedOn ? null : mergePr && !links?.links.some((link) => link.kind === "pr")
+      ? <MergedPrText number={mergePr} testId={pipeline.id} className="pb-pr" />
+      : <WorkLinkText resolved={links} testId={pipeline.id} className="pb-pr" />;
     if (pipelineEnded(pipeline)) {
       return (
         <span className="pblock" {...root} data-managed={props.managedOn ? "" : undefined}>
           <span className="pb-line ended">
             <span className="pb-ended">
               <StageToneMark state="passed" />
-              {[pipelineStateLabel(t, pipeline.state), laneMergeText(t, pipeline, nowMs), age].filter(Boolean).join(" · ")}
+              <EndedLine words={[pipelineStateLabel(t, pipeline.state), props.mergeInLine ? null : laneMergeText(t, pipeline, nowMs)]} age={age} />
             </span>
             <span className="pb-grow" />
             {text}

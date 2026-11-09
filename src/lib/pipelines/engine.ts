@@ -16997,7 +16997,11 @@ async function patchPipelineImpl(
       return result;
     }
     if (req.action === "retry-merge") {
-      const refused = retryMerge(pipeline, ports.now(), pipelines);
+      /* The review screen's Merge (board-columns.md §7.1): the operator's own
+         press stands in for the project's merge setting for this lane. */
+      if (req.operatorRequest !== undefined && typeof req.operatorRequest !== "boolean") return { error: "operatorRequest must be a boolean", status: 400 };
+      if (req.operatorRequest && actor?.kind !== "operator") return { error: "only the operator can merge outside the merge setting", status: 403 };
+      const refused = retryMerge(pipeline, ports.now(), pipelines, new Set(), { operator: req.operatorRequest === true });
       if (refused) return refused;
       await persist();
       return { pipeline };
@@ -18189,11 +18193,11 @@ async function patchPipelineImpl(
  * attempt is counted. Refused while the project's setting is off, because the
  * runner would cancel it again at once.
  */
-function retryMerge(pipeline: Pipeline, now: string, pipelines: readonly Pipeline[], visited = new Set<string>()): PipelinePatchResult | null {
+function retryMerge(pipeline: Pipeline, now: string, pipelines: readonly Pipeline[], visited = new Set<string>(), options: { operator?: boolean } = {}): PipelinePatchResult | null {
   if (visited.has(pipeline.id)) return { error: "refresh lineage contains a cycle", status: 409 };
   visited.add(pipeline.id);
   if (!pipeline.merge) {
-    const admission = mergeAdmission(pipeline, Date.parse(now));
+    const admission = mergeAdmission(pipeline, Date.parse(now), undefined, options);
     if ("reason" in admission) return { error: admission.reason, status: 409 };
     pipeline.merge = admission.merge;
     nudgeAutoMerge();
@@ -18202,7 +18206,7 @@ function retryMerge(pipeline: Pipeline, now: string, pipelines: readonly Pipelin
   const merge = pipeline.merge;
   if (pipeline.state !== "completed") return { error: "only a completed pipeline can retry its merge", status: 409 };
   if (merge.state !== "blocked" && merge.state !== "cancelled" && merge.state !== "refreshing") return { error: `the merge is ${merge.state}; only a stopped merge can be tried again`, status: 409 };
-  if (!mergeOnReviewEnabled(pipeline.project)) return { error: "the project's \"merge when the review passes\" setting is off", status: 409 };
+  if (!options.operator && !mergeOnReviewEnabled(pipeline.project)) return { error: "the project's \"merge when the review passes\" setting is off", status: 409 };
   if (merge.refresh?.pipelineId) {
     const successor = pipelines.find(lane => lane.id === merge.refresh!.pipelineId);
     if (!successor || successor.refreshOf?.pipelineId !== pipeline.id || successor.refreshOf.base !== merge.refresh.base)
@@ -18218,9 +18222,10 @@ function retryMerge(pipeline: Pipeline, now: string, pipelines: readonly Pipelin
       // Keep review authority on the successor's head. Retry its stopped or
       // missing record in this same transaction; a running merge only needs a nudge.
       if (!successor.merge || ["blocked", "cancelled", "refreshing"].includes(successor.merge.state)) {
-        const refused = retryMerge(successor, now, pipelines, visited);
+        const refused = retryMerge(successor, now, pipelines, visited, options);
         if (refused) return refused;
       }
+      if (options.operator) { merge.requestedBy = "operator"; successor.merge!.requestedBy = "operator"; }
       merge.state = successor.merge!.state === "merged" ? "refreshing" : successor.merge!.state;
       merge.reason = successor.merge!.reason;
       merge.blockedAt = successor.merge!.blockedAt;
@@ -18233,6 +18238,7 @@ function retryMerge(pipeline: Pipeline, now: string, pipelines: readonly Pipelin
   } else if (merge.state === "refreshing") {
     return { error: "refresh creation is still pending; retry after it settles", status: 409 };
   }
+  if (options.operator) merge.requestedBy = "operator";
   merge.state = "queued";
   merge.attempts += 1;
   merge.reason = null;

@@ -46,6 +46,7 @@ import { projectRestoredFlows } from "@/lib/reviewHistory/visibility";
 import { reconcileEmbeddedReviewFlows } from "@/lib/pipelines/engine";
 import type { Pipeline } from "@/lib/pipelines/types";
 import { workLinksForBoard } from "@/lib/forge/resolve";
+import { finishedWorkForgePorts, withDerivedDoneAt } from "@/fork/board/forgePorts";
 import { pathForPanePid, reconcileTasks } from "@/lib/tasks/reconcile";
 import { projectSupersededTaskHandoffs } from "@/lib/tasks/supersedence";
 import { reportRunIdFromAttemptId, TELEGRAM_REPORT_PROJECT } from "@/lib/telegram/reportLineage";
@@ -959,11 +960,14 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
      classifier recorded for each conversation. */
   overlayOperatorAsks(projected.files);
   markTiming("files-operator-asks");
-  const finished = finishedWorkIndex(boardTasks, terminalPipelines, seatIdentityResolver(conversationLookup.canonicalConversationId), [], terminalOwnershipComplete);
+  // Resolve answers and local dismissals before deriving completion: a merge
+  // must not retire an outstanding form by assigning it a synthetic doneAt.
+  boardTasks = withPrototypeReviewSummaries(boardTasks);
+  const finished = finishedWorkIndex(boardTasks, terminalPipelines, seatIdentityResolver(conversationLookup.canonicalConversationId), [], terminalOwnershipComplete, finishedWorkForgePorts());
   /* The task column receives the same terminal ownership projection as the
      conversation card. Visible pipelines may omit a closed or archived owner,
      so leaving this derivation to the client would keep the task assigned. */
-  boardTasks = boardTasks.map(task => ({ ...task, status: finished.taskStatus(task) }));
+  boardTasks = boardTasks.map(task => withDerivedDoneAt(task, finished.taskStatus(task), finished.mergedAt));
   projected.files = projected.files.map(file => withFinishedAttention(file, Date.now() / 1000, finished));
   markTiming("files-finished-attention");
   /* Who answers each wait (docs/design/attention-auto-resolve.md): a worker's
@@ -972,7 +976,7 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
      source above, so the stamp names the reason the board will draw. A wait
      the seat escalated stays on its decision form while the form waits, as
      the board draws it: undecided, undismissed, the task's newest round. */
-  const summarizedTasks = withPrototypeReviewSummaries(boardTasks);
+  const summarizedTasks = boardTasks;
   const seatDecisions = seatDecisionNotices();
   overlayAttentionRoutes(projected.files, pipelines, waitingRoundIds(summarizedTasks, seatDecisions), Date.now() / 1000,
     productionRoutingSources(seatIdentityResolver(conversationLookup.canonicalConversationId)));

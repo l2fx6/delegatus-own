@@ -173,7 +173,7 @@ export function TaskAlbum({ taskId, title, pipelines, files, onClose }: TaskAlbu
   const groups = useMemo(() => groupsOf(items), [items]);
   const labels = useMemo(() => new Map(groups.map((group) => [group.source.key, albumSourceLabel(t, group.source, pipelines, files)] as const)), [groups, t, pipelines, files]);
   /* The viewer steps through the pictures in the order the album draws them. */
-  const gallery = useMemo<GalleryImage[]>(() => groups.flatMap((group) => group.items.map((item) => ({
+  const gallery = useMemo<GalleryImage[]>(() => groups.flatMap((group) => group.items.filter((item) => item.kind !== "video").map((item) => ({
     src: item.src,
     alt: itemName(t, item),
     caption: itemName(t, item),
@@ -192,7 +192,7 @@ export function TaskAlbum({ taskId, title, pipelines, files, onClose }: TaskAlbu
   /* The header's «N new» brings the first new picture into view and onto
      the keyboard's focus, wherever its group sits. */
   const showFirstNew = useCallback(() => {
-    const tile = body.current?.querySelector<HTMLElement>("[data-album-item-new='1'] > button");
+    const tile = body.current?.querySelector<HTMLElement>("[data-album-item-new='1'] > :is(button,video)");
     if (!tile) return;
     tile.scrollIntoView({ block: "center", behavior: "smooth" });
     tile.focus({ preventScroll: true });
@@ -324,6 +324,12 @@ function AlbumTile({ item, label, onOpen }: { item: AlbumItem; label: string; on
   const [broken, setBroken] = useState(false);
   const name = itemName(t, item);
   const age = fmtAge(item.ts / 1000);
+  if (item.kind === "video") return (
+    <li className="min-w-0" data-album-item={item.id} data-album-item-new={item.isNew ? "1" : "0"}>
+      <video src={item.src} controls preload="metadata" aria-label={name} className={`h-[132px] w-full rounded-control border bg-sunken object-contain ${item.isNew ? "border-accent ring-1 ring-accent" : "border-border"}`} />
+      <p className="mt-1 truncate text-label text-secondary" title={name}>{name}</p>
+    </li>
+  );
   return (
     <li className="min-w-0" data-album-item={item.id} data-album-item-new={item.isNew ? "1" : "0"}>
       <button

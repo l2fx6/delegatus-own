@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { admittedAs, lexicalAllowedRoots, descriptorPlace, openAdmitted, openedAt } from "./localFile";
+import { admittedAs, lexicalAllowedRoots, realpathAdmitted, descriptorPlace, openAdmitted, openedAt } from "./localFile";
 
 /* Where an open file lies, asked of the platform this run is on. Linux and
    macOS each have their own mechanism, so the same cases run on both. */
@@ -94,5 +94,19 @@ test("a catalog entry for the home directory never reopens unrelated personal fi
   } finally {
     if (previous.home === undefined) delete process.env.HOME; else process.env.HOME = previous.home;
     if (previous.state === undefined) delete process.env.LLV_STATE_DIR; else process.env.LLV_STATE_DIR = previous.state;
+  }
+});
+
+
+test("evidence roots admit frames and video, and refuse other types and escapes", () => {
+  const roots = { home: "/home", projects: [], evidence: ["/evidence"], fenced: ["/evidence/private"] };
+  for (const name of ["frame.png", "motion.mp4", "motion.webm"]) {
+    expect(admittedAs(`/evidence/${name}`, roots)).toBe("evidence");
+    expect(realpathAdmitted("evidence", `/evidence/${name}`, roots)).toBe(true);
+    expect(realpathAdmitted("evidence", `/outside/${name}`, roots)).toBe(false);
+  }
+  for (const name of ["notes.txt", "script.svg", "report.pdf", "private/motion.mp4"]) {
+    expect(admittedAs(`/evidence/${name}`, roots)).toBeNull();
+    expect(realpathAdmitted("evidence", `/evidence/${name}`, roots)).toBe(false);
   }
 });

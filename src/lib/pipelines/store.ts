@@ -960,6 +960,7 @@ function isPipelineMerge(value: unknown): boolean {
   const merge = value as Record<string, unknown>;
   return MERGE_STATES.has(String(merge.state))
     && (merge.effectUncertain === undefined || typeof merge.effectUncertain === "boolean")
+    && (merge.requestedBy === undefined || merge.requestedBy === "operator")
     && (merge.refresh === undefined || isMergeRefresh(merge.refresh))
     && (merge.state !== "refreshing" || merge.refresh !== undefined)
     && (merge.by === null || merge.by === "auto-merge" || merge.by === "outside")

@@ -1,3 +1,5 @@
+import { BOARD_COLUMNS, type BoardColumnKey } from "@/fork/board/boardColumns";
+
 import type { KanbanCard, KanbanColumn, KanbanModel } from "./kanbanModel";
 import { KANBAN_STATUSES } from "./kanbanModel";
 
@@ -79,17 +81,18 @@ export function reuseKanbanModel(previous: KanbanModel | null, next: KanbanModel
   remember(previous.unlinked);
   remember(previous.hiddenGroups);
 
-  const columns = {} as Record<(typeof KANBAN_STATUSES)[number], KanbanColumn>;
-  for (const status of KANBAN_STATUSES) {
-    const was = previous.columns[status];
-    const now = next.columns[status];
-    const cards = reuseList(now.cards, previousById, was.cards);
-    const shown = reuseList(now.shown, previousById, was.shown);
-    columns[status] = cards === was.cards && shown === was.shown && now.working === was.working && now.needsYou === was.needsYou
+  const reuseColumn = <K extends string>(was: KanbanColumn<K> | undefined, now: KanbanColumn<K>): KanbanColumn<K> => {
+    const cards = reuseList(now.cards, previousById, was?.cards);
+    const shown = reuseList(now.shown, previousById, was?.shown);
+    return was && cards === was.cards && shown === was.shown && now.working === was.working && now.needsYou === was.needsYou
       && now.stopped === was.stopped && sameElements(now.parked, was.parked) && now.noReason === was.noReason
       ? was
       : { ...now, cards, shown };
-  }
+  };
+  const columns = {} as Record<(typeof KANBAN_STATUSES)[number], KanbanColumn>;
+  for (const status of KANBAN_STATUSES) columns[status] = reuseColumn(previous.columns[status], next.columns[status]);
+  const board = {} as Record<BoardColumnKey, KanbanColumn<BoardColumnKey>>;
+  for (const key of BOARD_COLUMNS) board[key] = reuseColumn(previous.board?.[key], next.board[key]);
   const unlinked = reuseList(next.unlinked, previousById, previous.unlinked);
   const unlinkedShown = reuseList(next.unlinkedShown, previousById, previous.unlinkedShown);
   const hiddenGroups = reuseList(next.hiddenGroups, previousById, previous.hiddenGroups);
@@ -99,6 +102,7 @@ export function reuseKanbanModel(previous: KanbanModel | null, next: KanbanModel
     return earlier && card && structurallyEqual(card, entry.card) ? earlier : { ...entry, card: card && structurallyEqual(card, entry.card) ? card : entry.card };
   });
   const same = KANBAN_STATUSES.every((status) => columns[status] === previous.columns[status])
+    && BOARD_COLUMNS.every((key) => board[key] === previous.board?.[key])
     && unlinked === previous.unlinked && unlinkedShown === previous.unlinkedShown && hiddenGroups === previous.hiddenGroups
     && sameElements(resurfaced, previous.resurfaced)
     && structurallyEqual(next.offBoard, previous.offBoard) && structurallyEqual(next.seatTasks, previous.seatTasks)
@@ -107,6 +111,7 @@ export function reuseKanbanModel(previous: KanbanModel | null, next: KanbanModel
   return {
     ...next,
     columns,
+    board,
     unlinked,
     unlinkedShown,
     offBoard: structurallyEqual(next.offBoard, previous.offBoard) ? previous.offBoard : next.offBoard,

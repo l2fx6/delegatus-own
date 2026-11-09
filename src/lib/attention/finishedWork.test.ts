@@ -130,3 +130,60 @@ test("a revived host with the same permission id reappears despite the earlier a
   const reopened = { ...live, proc: "killed" } as FileEntry;
   expect(buildNeedsYouQueue([reopened], [{ ...lane, state: "running" }], now, [], null, [task])).toHaveLength(1);
 });
+
+/* docs/design/board-columns.md §5.2: merged work reads Done, derived on read. */
+const mergedAt = "2026-10-12T08:00:00Z";
+const merged = { ...lane, merge: { state: "merged", mergedAt, prNumber: 7 } } as unknown as Pipeline;
+const plain = { ...lane, runs: [] } as unknown as Pipeline;
+
+test("a merged lane derives Done with the merge time; a newer status write, an open lane and an open PR keep their column", () => {
+  const index = finishedWorkIndex([task], [{ ...merged, runs: [] } as Pipeline]);
+  expect(index.taskStatus(task)).toBe("done");
+  expect(index.mergedAt(task)).toBe(new Date(mergedAt).toISOString());
+  /* A PR merged outside the runner, seen through the forge port. */
+  expect(finishedWorkIndex([task], [plain], undefined, [], true, { prMerged: row => row.id === "lane" }).taskStatus(task)).toBe("done");
+  /* Someone moved the task after the lane ended: the stored status decides. */
+  const moved = { ...task, statusBy: { actor: { kind: "operator" }, from: "inbox", at: "2026-10-13T00:00:00Z" } } as BoardTask;
+  expect(finishedWorkIndex([moved], [{ ...merged, runs: [] } as Pipeline]).taskStatus(moved)).toBe("assigned");
+  /* One lane merged, another still running. */
+  const running = { ...plain, id: "other", state: "running", closedAt: null } as unknown as Pipeline;
+  expect(finishedWorkIndex([task], [{ ...merged, runs: [] } as Pipeline, running]).taskStatus(task)).toBe("assigned");
+  /* One lane merged, a later lane completed with its PR still open: not Done (it reads Ready). */
+  const later = { ...plain, id: "later" } as Pipeline;
+  expect(finishedWorkIndex([task], [{ ...merged, runs: [] } as Pipeline, later], undefined, [], true, { prOpen: row => row.id === "later" }).taskStatus(task)).toBe("inbox");
+  /* A cancelled merge with no merged PR returns to Inbox as before. */
+  const cancelled = { ...plain, merge: { state: "cancelled", mergedAt: null } } as unknown as Pipeline;
+  expect(finishedWorkIndex([task], [cancelled]).taskStatus(task)).toBe("inbox");
+  /* A blocked merge still owes the operator: the stored status stays. */
+  const blocked = { ...plain, merge: { state: "blocked", mergedAt: null } } as unknown as Pipeline;
+  expect(finishedWorkIndex([task], [blocked]).taskStatus(task)).toBe("assigned");
+  /* Without a merge time, Done dates from the lane's end. */
+  expect(finishedWorkIndex([task], [plain], undefined, [], true, { prMerged: () => true }).mergedAt(task)).toBe(new Date(finishedAt).toISOString());
+});
+
+
+test("an Inbox task with a Ready lane becomes Done after an external merge, even before its old merge record catches up", () => {
+  const inbox = { ...task, status: "inbox" as const };
+  const stale = { ...plain, merge: { state: "waiting-checks" } } as unknown as Pipeline;
+  expect(finishedWorkIndex([inbox], [stale], undefined, [], true, { prMerged: () => true }).taskStatus(inbox)).toBe("done");
+});
+
+test("automatic Done preserves pending decisions from summaries, stored rounds and replicas", () => {
+  const review = { latestReviewId: "review", waitingReviewId: "review", title: "Pick the layout", rounds: 1, createdAt: at };
+  const round = { id: "review", taskId: task.id, project: task.project, title: review.title, createdAt: at,
+    source: { conversationId: null }, publicationKey: "fixture-review", inputDigest: "fixture-digest", variants: [] };
+  for (const status of ["inbox", "assigned"] as const) {
+    for (const form of [{ prototypeReview: review }, { prototypeReviews: [round] }, { prototypeReviewReplica: { summary: review, rounds: [round] } }]) {
+      const pending = { ...task, status, ...form };
+      for (const lanes of [[merged], [plain]]) {
+        expect(finishedWorkIndex([pending], lanes, undefined, [], true, { prMerged: () => true }).taskStatus(pending)).toBe("inbox");
+      }
+    }
+    for (const summary of [{ ...review, waitingReviewId: null }, { ...review, waitingDismissal: { at: finishedAt, by: { kind: "operator" as const } } }]) {
+      const settled = { ...task, status, prototypeReview: summary };
+      expect(finishedWorkIndex([settled], [merged]).taskStatus(settled)).toBe("done");
+    }
+  }
+  const explicit = { ...task, status: "done" as const, doneAt: finishedAt, prototypeReview: review };
+  expect(finishedWorkIndex([explicit], [merged]).taskStatus(explicit)).toBe("done");
+});

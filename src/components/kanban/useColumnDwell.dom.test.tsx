@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
-import type { TaskStatus } from "@/lib/tasks/types";
+import type { BoardColumnKey } from "@/fork/board/boardColumns";
 
 import { DWELL_CUE_MS, DWELL_EXIT_MS, DWELL_MS, useColumnDwell, type ColumnDwellOptions } from "./useColumnDwell";
 
@@ -40,7 +40,7 @@ function Board({ options }: { options: ColumnDwellOptions }) {
   return (
     <div ref={ref} className="kb">
       <aside className="rail">rail</aside>
-      {(["inbox", "assigned", "blocked", "done"] as const).map((status) => (
+      {(["inbox", "assigned", "ready", "done"] as const).map((status) => (
         <section key={status} className="column" data-status={status}>
           <div className="col-head"><button type="button" data-col-width={status}>widen</button></div>
           <div className="col-body"><article className="card">{status} card</article></div>
@@ -51,8 +51,8 @@ function Board({ options }: { options: ColumnDwellOptions }) {
 }
 
 function mount(overrides: Partial<ColumnDwellOptions> = {}) {
-  const widened: TaskStatus[] = [];
-  const state = { busy: false, wide: "assigned" as TaskStatus, pinned: false };
+  const widened: BoardColumnKey[] = [];
+  const state = { busy: false, wide: "assigned" as BoardColumnKey, pinned: false };
   const options: ColumnDwellOptions = {
     enabled: true,
     canWiden: (status) => !state.pinned && status !== state.wide,
@@ -71,8 +71,8 @@ function mount(overrides: Partial<ColumnDwellOptions> = {}) {
   return { host, widened, state };
 }
 
-const column = (host: HTMLElement, status: TaskStatus) => host.querySelector<HTMLElement>(`.column[data-status="${status}"]`)!;
-const inside = (host: HTMLElement, status: TaskStatus) => column(host, status).querySelector<HTMLElement>(".card")!;
+const column = (host: HTMLElement, status: BoardColumnKey) => host.querySelector<HTMLElement>(`.column[data-status="${status}"]`)!;
+const inside = (host: HTMLElement, status: BoardColumnKey) => column(host, status).querySelector<HTMLElement>(".card")!;
 const cued = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>(".column[data-dwell]")].map((node) => node.dataset.status);
 
 function pointer(target: Element, type: string, x: number, y: number, extra: { pointerType?: string; buttons?: number } = {}) {
@@ -106,14 +106,14 @@ test("resting in a narrow column shows the cue after the grace and widens it at 
 
 test("movement throughout the column keeps counting from its first entry", () => {
   const { host, widened } = mount();
-  const card = inside(host, "blocked");
+  const card = inside(host, "ready");
   move(card, 400, 300);
   for (let i = 1; i <= 9; i++) { wait(100); move(card, 400 + i * 20, 300 + i * 25); }
-  expect(cued(host)).toEqual(["blocked"]);
+  expect(cued(host)).toEqual(["ready"]);
   wait(99);
   expect(widened).toEqual([]);
   wait(1);
-  expect(widened).toEqual(["blocked"]);
+  expect(widened).toEqual(["ready"]);
 });
 
 test("leaving after the dwell deadline cancels a width commit queued for the next frame", () => {
@@ -143,25 +143,25 @@ test("leaving after the dwell deadline cancels a width commit queued for the nex
 
 test("a brief gap pauses presence without resetting it or counting time outside", () => {
   const { host, widened } = mount();
-  move(inside(host, "blocked"), 500, 300);
+  move(inside(host, "ready"), 500, 300);
   wait(800);
   move(host.querySelector(".rail")!, 20, 300);
   wait(DWELL_EXIT_MS - 1);
   expect(widened).toEqual([]);
-  move(inside(host, "blocked"), 550, 350);
+  move(inside(host, "ready"), 550, 350);
   wait(199);
   expect(widened).toEqual([]);
   wait(1);
-  expect(widened).toEqual(["blocked"]);
+  expect(widened).toEqual(["ready"]);
 });
 
 test("a gap at the grace threshold resets; a blur cancels immediately", () => {
   const { host, widened } = mount();
-  move(inside(host, "blocked"), 500, 300);
+  move(inside(host, "ready"), 500, 300);
   wait(800);
   pointer(host.querySelector(".kb")!, "pointerleave", 0, 0);
   wait(DWELL_EXIT_MS);
-  move(inside(host, "blocked"), 550, 350);
+  move(inside(host, "ready"), 550, 350);
   wait(200);
   expect(widened).toEqual([]);
   window.dispatchEvent(new dom.Event("blur") as unknown as Event);
@@ -345,7 +345,7 @@ test("a pointer move never scans the document; only the dwell's timers do", () =
   }
   try {
     /* A mouse sweeping across narrow columns, each move past the jitter. */
-    for (let step = 0; step < 60; step++) move(inside(host, step % 2 ? "done" : "blocked"), 400 + step * 20, 300);
+    for (let step = 0; step < 60; step++) move(inside(host, step % 2 ? "done" : "ready"), 400 + step * 20, 300);
     expect(scans).toEqual([]);
     /* Resting: one look when the cue would show and one at the threshold. */
     wait(DWELL_CUE_MS);
@@ -361,10 +361,10 @@ test("a pointer move never scans the document; only the dwell's timers do", () =
 
 test("a press cancels and holds the column until the pointer leaves it; a key or a scroll restarts the count", () => {
   const { host, widened } = mount();
-  const card = inside(host, "blocked");
+  const card = inside(host, "ready");
   move(card, 600, 300);
   wait(600);
-  pointer(column(host, "blocked").querySelector("button")!, "pointerdown", 600, 300);
+  pointer(column(host, "ready").querySelector("button")!, "pointerdown", 600, 300);
   expect(cued(host)).toEqual([]);
   move(card, 640, 320);
   wait(DWELL_MS * 2);
@@ -384,7 +384,7 @@ test("a press cancels and holds the column until the pointer leaves it; a key or
   wait(200);
   expect(widened).toEqual([]);
   wait(DWELL_MS - 200);
-  expect(widened).toEqual(["blocked"]);
+  expect(widened).toEqual(["ready"]);
 });
 
 test("touch and pen never count, and a disabled board (tabs, the Overview) never listens", () => {

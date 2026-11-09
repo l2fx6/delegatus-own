@@ -1759,3 +1759,97 @@ test("a refresh review that fails at the merge mutation fence refuses dispatch",
   expect(loadPipelines()[0]!.merge).toMatchObject({ state: "blocked", reason: MERGE_REASONS.refreshReviewRequired });
   expect(writes).toEqual([]);
 });
+
+/* docs/design/board-columns.md §7.1: the review screen's Merge is the
+   operator's own press. It stands in for the merge setting for one lane and
+   leaves every other gate in place; an agent cannot send it. */
+describe("operator-requested merge", () => {
+  const AGENT = { kind: "agent", conversationId: "conversation_agent", role: null } as const;
+  const linked = (id: string) => {
+    const lane = completedLane(id);
+    lane.workLinks = [{ kind: "pr", repository: REPO, number: 7, addedAt: iso(T0), addedBy: "operator" }];
+    return lane;
+  };
+
+  test("with the setting off, the operator's request creates a record the runner does not cancel; without the flag the refusal stays", async () => {
+    resetAutoMergeForTests();
+    setMergeOnReview(PROJECT, false, "operator", iso(T0 - 7_200_000));
+    savePipelines([linked("op-merge")]);
+    const unregister = registerPipelineTick(async () => {});
+    try {
+      const plain = await patchPipeline("op-merge", { action: "retry-merge" }, { now: () => iso(T0) } as never);
+      expect([plain.status, plain.error]).toEqual([409, 'the project\'s "merge when the review passes" setting is off']);
+      expect(loadPipelines().find(row => row.id === "op-merge")!.merge).toBeUndefined();
+      const asked = await patchPipeline("op-merge", { action: "retry-merge", operatorRequest: true }, { now: () => iso(T0) } as never);
+      expect(asked.error).toBeUndefined();
+      expect(loadPipelines().find(row => row.id === "op-merge")!.merge).toMatchObject({ state: "queued", requestedBy: "operator", prNumber: 7, repository: REPO, chain: [HEAD] });
+    } finally { for (let i = 0; i < 20; i++) await Promise.resolve(); unregister(); }
+
+    /* The sweep with the setting still off reads the PR and keeps the record. */
+    const ports = productionAutoMergePorts({
+      now: () => T0 + MERGE_POLL_MS,
+      loadPipelines,
+      pullRequestOf: () => ({ repository: REPO, number: 7 }),
+      cachedState: () => null,
+      log: () => undefined,
+      run: async (args) => {
+        if (args[0] === "pr" && args[1] === "view") return JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: HEAD, baseRefName: "main", mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED",
+          statusCheckRollup: [{ __typename: "CheckRun", name: "ci", status: "IN_PROGRESS", conclusion: "", startedAt: iso(T0) }], mergeCommit: null, mergedAt: null });
+        if (args[0] === "api") return "[]";
+        if (args[0] === "repo") return JSON.stringify({ squashMergeAllowed: true });
+        throw new Error(`unexpected gh ${args.join(" ")}`);
+      },
+    });
+    await sweepAutoMerge(ports);
+    const after = loadPipelines().find(row => row.id === "op-merge")!.merge!;
+    expect(after.state).not.toBe("cancelled");
+    expect(after.reason).not.toBe(MERGE_REASONS.settingOff);
+    expect(after.requestedBy).toBe("operator");
+  });
+
+  test("an agent's request is refused with 403 and a malformed flag with 400; nothing is written", async () => {
+    resetAutoMergeForTests();
+    setMergeOnReview(PROJECT, false, "operator", iso(T0 - 7_200_000));
+    savePipelines([linked("op-refused")]);
+    const agent = await patchPipeline("op-refused", { action: "retry-merge", operatorRequest: true }, { now: () => iso(T0) } as never, AGENT);
+    expect([agent.status, agent.error]).toEqual([403, "only the operator can merge outside the merge setting"]);
+    const anonymous = await patchPipeline("op-refused", { action: "retry-merge", operatorRequest: true }, { now: () => iso(T0) } as never, null);
+    expect(anonymous.status).toBe(403);
+    const malformed = await patchPipeline("op-refused", { action: "retry-merge", operatorRequest: "yes" as never }, { now: () => iso(T0) } as never);
+    expect([malformed.status, malformed.error]).toEqual([400, "operatorRequest must be a boolean"]);
+    expect(loadPipelines().find(row => row.id === "op-refused")!.merge).toBeUndefined();
+  });
+
+  test("authority withdrawn during admission prevents persisting an operator merge request", async () => {
+    resetAutoMergeForTests();
+    setMergeOnReview(PROJECT, false, "operator", iso(T0 - 7_200_000));
+    savePipelines([linked("op-revoked")]);
+    let authorized = true;
+    const unregister = registerPipelineTick(async () => {});
+    try {
+      await expect(patchPipeline("op-revoked", { action: "retry-merge", operatorRequest: true }, {
+        now: () => { authorized = false; return iso(T0); },
+      } as never, { kind: "operator" }, () => { if (!authorized) throw new Error("operator authority withdrawn"); })).rejects.toThrow("operator authority withdrawn");
+      expect(loadPipelines().find(row => row.id === "op-revoked")!.merge).toBeUndefined();
+    } finally { for (let i = 0; i < 20; i++) await Promise.resolve(); unregister(); }
+  });
+
+  test("a stopped record is requeued by the operator's request with the setting off; a live one is refused", async () => {
+    resetAutoMergeForTests();
+    setMergeOnReview(PROJECT, false, "operator", iso(T0 - 7_200_000));
+    const blocked = { ...linked("op-blocked"), merge: {
+      state: "blocked", by: null, repository: REPO, prNumber: 7, policyChangedAt: iso(T0), reviewedHead: HEAD, chain: [HEAD], updates: [],
+      seenChecks: [], head: HEAD, headSeenAt: iso(T0), lastChecks: [], readAt: iso(T0), nextReadAt: null, readFailures: 0, requestedAt: iso(T0),
+      mergedHead: null, mergeCommit: null, method: null, mergedAt: null, attempts: 0, reason: MERGE_REASONS.conflict, blockedAt: iso(T0), updatedAt: iso(T0),
+    } } as Pipeline;
+    savePipelines([blocked]);
+    const unregister = registerPipelineTick(async () => {});
+    try {
+      const retried = await patchPipeline("op-blocked", { action: "retry-merge", operatorRequest: true }, { now: () => iso(T0 + 1) } as never);
+      expect(retried.error).toBeUndefined();
+      expect(loadPipelines().find(row => row.id === "op-blocked")!.merge).toMatchObject({ state: "queued", requestedBy: "operator", attempts: 1, reason: null });
+      const again = await patchPipeline("op-blocked", { action: "retry-merge", operatorRequest: true }, { now: () => iso(T0 + 2) } as never);
+      expect([again.status, again.error]).toEqual([409, "the merge is queued; only a stopped merge can be tried again"]);
+    } finally { for (let i = 0; i < 20; i++) await Promise.resolve(); unregister(); }
+  });
+});

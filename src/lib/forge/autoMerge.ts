@@ -1005,7 +1005,7 @@ async function stepLane(read: Pipeline, ports: AutoMergePorts, mayMerge = true, 
   }
   /* A move on GitHub: the setting is read again first (§4.1), and the move
      is recorded before it is made, so a crash leaves a record that says so. */
-  if (!setting.enabled) {
+  if (!setting.enabled && merge.requestedBy !== "operator") {
     await commit(ports, read, (live) => { bookkeeping(live); live.state = "cancelled"; live.reason = MERGE_REASONS.settingOff; live.nextReadAt = null; });
     return;
   }
@@ -1108,7 +1108,7 @@ async function startRefresh(read: Pipeline, ports: AutoMergePorts): Promise<void
   if (!ports.startRefresh || !read.merge?.refresh || read.merge.refresh.pipelineId) return;
   const reservation = read.merge.refresh;
   try {
-    if (!ports.setting(read.project).enabled) return;
+    if (!ports.setting(read.project).enabled && read.merge.requestedBy !== "operator") return;
     const lineage = await ports.activeSeat?.(read.project) ?? {
       srcPath: read.srcPath, srcConversationId: read.srcConversationId, srcDeputyConversationId: read.srcDeputyConversationId ?? undefined,
     };
@@ -1121,7 +1121,7 @@ async function startRefresh(read: Pipeline, ports: AutoMergePorts): Promise<void
       legacyBase = await refreshBaseBranch(read, view.baseRefName, ports);
     }
     const current = ports.loadPipelines().find((lane) => lane.id === read.id);
-    if (!ports.setting(read.project).enabled || current?.merge?.state !== "refreshing"
+    if ((!ports.setting(read.project).enabled && current?.merge?.requestedBy !== "operator") || current?.merge?.state !== "refreshing"
       || current.merge.refresh?.key !== reservation.key || current.merge.refresh.pipelineId) return;
     const held = !ports.loadRefreshByKey?.(reservation.key) && refreshCapacityReason(ports, read.merge.repository);
     if (held) {
@@ -1183,15 +1183,16 @@ type MergeAdmissionPorts = Pick<AutoMergePorts, "setting" | "pullRequestOf" | "h
  * its write lock: a pre-lock observation grants no admission authority. */
 export function mergeAdmission(pipeline: Pipeline, now: number, ports: MergeAdmissionPorts = {
   setting: mergeOnReviewSetting, pullRequestOf: lanePullRequest, hasPublishedPrototype,
-}): { merge: PipelineMerge } | { reason: string } {
+}, options: { operator?: boolean } = {}): { merge: PipelineMerge } | { reason: string } {
   const proactiveError = proactivePipelineExecutionError(pipeline);
   if (proactiveError) return { reason: proactiveError };
   if (pipeline.state !== "completed") return { reason: "only a completed pipeline can queue its merge" };
   if (pipeline.hiddenAt) return { reason: "lane is hidden" };
   if (pipeline.merge) return { reason: "lane already has a merge record" };
   const setting = ports.setting(pipeline.project);
-  if (!setting.enabled) return { reason: 'the project\'s "merge when the review passes" setting is off' };
-  if (!setting.changedAt || !(Date.parse(pipeline.closedAt ?? "") >= Date.parse(setting.changedAt)))
+  /* The operator's Merge press is this lane's policy (board-columns.md §7.1); every other gate stays. */
+  if (!options.operator && !setting.enabled) return { reason: 'the project\'s "merge when the review passes" setting is off' };
+  if (!options.operator && (!setting.changedAt || !(Date.parse(pipeline.closedAt ?? "") >= Date.parse(setting.changedAt))))
     return { reason: "lane did not complete after the merge setting was enabled" };
   if (!pipeline.lastPassedCommit) return { reason: "lane has no passed commit" };
   if (!mergeEligible(pipeline)) return { reason: "lane has not met the review merge bar" };
@@ -1201,6 +1202,7 @@ export function mergeAdmission(pipeline: Pipeline, now: number, ports: MergeAdmi
   const repository = pr?.repository ?? pipelineRepository(pipeline);
   if (!repository) return { reason: "lane has no resolved repository" };
   const merge = newMerge(pipeline, { repository, number: pr?.number ?? null }, setting, now);
+  if (options.operator) merge.requestedBy = "operator";
   if (!pr) block(merge, MERGE_REASONS.noPr, now);
   return { merge };
 }
@@ -1290,6 +1292,13 @@ export async function sweepAutoMerge(ports: AutoMergePorts): Promise<void> {
   await ports.prepareRead?.();
   const now = ports.now();
   const pipelines = performanceSpans.sync("forge.auto-merge.read", ports.loadPipelines);
+  const admissionById = new Map(pipelines.map(lane => [lane.id, lane]));
+  const operatorRefresh = (lane: Pipeline, parent: Pipeline | undefined): boolean => {
+    const pr = ports.pullRequestOf(lane);
+    return Boolean(parent?.merge?.requestedBy === "operator" && lane.refreshOf
+      && parent.merge.refresh?.pipelineId === lane.id && parent.merge.refresh.base === lane.refreshOf.base
+      && parent.project === lane.project && pr?.repository === parent.merge.repository && pr?.number === parent.merge.prNumber);
+  };
   const successorOwners = indexMergeSuccessors(pipelines);
   const pending = new Set<string>();
   const retained = new Set<string>();
@@ -1360,7 +1369,7 @@ export async function sweepAutoMerge(ports: AutoMergePorts): Promise<void> {
       continue;
     }
     if (!merge) {
-      const admission = mergeAdmission(pipeline, now, ports);
+      const admission = mergeAdmission(pipeline, now, ports, { operator: operatorRefresh(pipeline, pipeline.refreshOf ? admissionById.get(pipeline.refreshOf.pipelineId) : undefined) });
       if ("reason" in admission) {
         notAdmitted(ports, pipeline.id, admission.reason);
         continue;
@@ -1368,7 +1377,8 @@ export async function sweepAutoMerge(ports: AutoMergePorts): Promise<void> {
       let reason = "lane was missing or unavailable at admission";
       try {
         const admitted = await ports.mutate(pipeline.id, (live) => {
-          const current = mergeAdmission(live, ports.now(), ports);
+          const parent = live.refreshOf ? ports.loadPipelines().find(lane => lane.id === live.refreshOf!.pipelineId) : undefined;
+          const current = mergeAdmission(live, ports.now(), ports, { operator: operatorRefresh(live, parent) });
           if ("reason" in current) { reason = current.reason; return false; }
           live.merge = current.merge;
           if (live.merge.reason) ports.log?.(`[auto merge] ${pipeline.id}: admission blocked: ${live.merge.reason}`);
@@ -1381,13 +1391,13 @@ export async function sweepAutoMerge(ports: AutoMergePorts): Promise<void> {
       }
       continue;
     }
-    if ((PIPELINE_MERGE_LIVE_STATES.has(merge.state) || merge.state === "refreshing") && merge.state !== "merging" && !setting.enabled) {
+    if ((PIPELINE_MERGE_LIVE_STATES.has(merge.state) || merge.state === "refreshing") && merge.state !== "merging" && !setting.enabled && merge.requestedBy !== "operator") {
       await commit(ports, pipeline, (live) => { live.state = "cancelled"; live.reason = MERGE_REASONS.settingOff; live.nextReadAt = null; });
       continue;
     }
     // Only retirement by this reserved refresh may reopen a cancelled parent.
     if (merge.state !== "merged"
-      && (merge.state !== "cancelled" || (setting.enabled
+      && (merge.state !== "cancelled" || ((setting.enabled || merge.requestedBy === "operator")
         && merge.reason === `Merge superseded by delivery owner ${merge.refresh?.pipelineId}`))
       && (merge.state === "refreshing" || merge.refresh?.pipelineId)) {
       const refreshed = ports.loadPipelines().find((lane) => lane.id === merge.refresh?.pipelineId);
@@ -1408,13 +1418,13 @@ export async function sweepAutoMerge(ports: AutoMergePorts): Promise<void> {
         && refreshed.refreshOf?.pipelineId === pipeline.id && refreshed.refreshOf.base === merge.refresh?.base) {
         // A refused successor cannot carry the queue slot. An eligible lane
         // still awaiting admission keeps it; a failed admission write retries.
-        const admission = mergeAdmission(refreshed, now, ports);
+        const admission = mergeAdmission(refreshed, now, ports, { operator: operatorRefresh(refreshed, pipeline) });
         if ("reason" in admission && (merge.state !== "blocked" || merge.reason !== `Refresh was not admitted: ${admission.reason}`)) {
           await commit(ports, pipeline, (live) => {
             const current = ports.loadPipelines().find(lane => lane.id === refreshed.id);
             if (current?.state !== "completed" || current.merge
               || current.refreshOf?.pipelineId !== pipeline.id || current.refreshOf.base !== live.refresh?.base) return;
-            const latest = mergeAdmission(current, ports.now(), ports);
+            const latest = mergeAdmission(current, ports.now(), ports, { operator: operatorRefresh(current, ports.loadPipelines().find(lane => lane.id === pipeline.id)) });
             if ("reason" in latest) block(live, `Refresh was not admitted: ${latest.reason}`, ports.now());
           });
         }
@@ -1441,7 +1451,7 @@ export async function sweepAutoMerge(ports: AutoMergePorts): Promise<void> {
             if (current?.state !== "completed" || current.lastPassedCommit !== refreshed.lastPassedCommit
               || current.merge?.updatedAt !== progress.updatedAt || !mergeEligible(current)
               || current.refreshOf?.pipelineId !== pipeline.id || current.refreshOf.base !== merge.refresh?.base
-              || !ports.setting(pipeline.project).enabled) return;
+              || (!ports.setting(pipeline.project).enabled && live.requestedBy !== "operator")) return;
             live.state = progress.state;
             live.reason = progress.reason;
             live.blockedAt = progress.blockedAt;

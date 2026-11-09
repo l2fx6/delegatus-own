@@ -22,7 +22,11 @@ and use the same publication budget as the pipeline's publisher: changes to
 the pipeline engine source/test family, `git.ts` or `parkedPublication.test.ts`
 get 25 minutes for the push, including one minute for the pack; other changes
 retain 15 minutes. An explicit caller deadline remains authoritative. The
-shared rule is `src/lib/pipelines/gateBudget.ts`. Both must pass; a refusal or
+shared rule is `src/lib/pipelines/gateBudget.ts`. On macOS and the Linux
+portable fallback the owned runner hands its deadline to the child guardian,
+which allows that deadline plus 30 seconds, never less than fifteen minutes and
+never more than the 30-minute publication budget plus one minute; a test file's
+own guardian keeps fifteen minutes. Both must pass; a refusal or
 timeout stops the peer and waits for owned process cleanup. Privacy retains its
 refusal text and exit behaviour. Pre-push takes one admission for independent types/lint,
 test, runtime and native lanes. Pre-commit lint on up to 40 files needs no

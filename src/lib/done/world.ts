@@ -54,7 +54,7 @@ function evidenceFile(src: string): string | null {
 export function matchingDoneAlbumFrame(items: readonly AlbumItem[], pipelineId: string, frame: { src: string; caption: string }): AlbumItem | null {
   const requested = frameName(frame);
   if (!requested) return null;
-  const matches = items.filter(item => item.source.stage?.pipelineId === pipelineId
+  const matches = items.filter(item => item.kind !== "video" && item.source.stage?.pipelineId === pipelineId
     && item.src !== frame.src
     && frameName({src:item.src,caption:item.name ?? ""}) === requested);
   const unique = [...new Map(matches.map(item => [item.src,item])).values()];
@@ -158,7 +158,7 @@ export function productionDoneWorld(options: { recover?: boolean } = {}): DoneWo
     async album(taskId, pipeline) {
       const page = await readTaskAlbum(taskId, { limit: ALBUM_PAGE_MAX }, productionAlbumDeps());
       const roles = new Map(pipeline.stages.map((stage) => [stage.id, stage.effectiveRole?.roleId ?? stage.role?.roleId ?? null] as const));
-      const own = page.items.filter((item) => item.source.stage?.pipelineId === pipeline.id);
+      const own = page.items.filter((item) => item.kind !== "video" && item.source.stage?.pipelineId === pipeline.id);
       const hit = own.find((item) => roles.get(item.source.stage!.stageId) === "visual-critic") ?? own.find((item) => evidenceFile(item.src) !== null);
       return { frame: hit ? { src: hit.src, caption: hit.name ?? "" } : null, settled: !page.indexing };
     },

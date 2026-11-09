@@ -35,6 +35,8 @@ export function parseByteRange(header: string | null, size: number): ByteRange |
 }
 
 const SIGNATURES: Record<string, (head: Buffer) => boolean> = {
+  "video/mp4": (head) => head.length >= 12 && head.subarray(4, 8).toString("latin1") === "ftyp",
+  "video/webm": (head) => head.length >= 4 && head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])),
   "application/pdf": (head) => head.subarray(0, 5).toString("latin1") === "%PDF-",
   "image/png": (head) => head.length >= 8 && head[0] === 0x89 && head.subarray(1, 4).toString("latin1") === "PNG",
   "image/jpeg": (head) => head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff,

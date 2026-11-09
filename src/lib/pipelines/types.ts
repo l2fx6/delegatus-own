@@ -1393,6 +1393,10 @@ export type PipelineRefresh = {
 };
 
 export type PipelineMerge = {
+  /** The operator's Merge press admitted this record outside the project's
+      merge setting (docs/design/board-columns.md §7.1): the runner keeps it
+      when the setting is off. Absent on every other record. */
+  requestedBy?: "operator";
   /** A proactive write began without a terminal forge receipt. Only receipt
       reconciliation, never a repeated write, may advance it automatically. */
   effectUncertain?: boolean;
@@ -1515,6 +1519,10 @@ export type PipelineAction = (typeof PIPELINE_ACTIONS)[number];
 export type PatchPipelineRequest = {
   /** Required for resolve-decision, continue-review and accept-head, preserved as its durable receipt key. */
   clientRequestId?: string;
+  /** for retry-merge: the operator's own press on the review screen. It stands
+      in for the project's merge setting for this one lane; honoured only for an
+      operator actor (docs/design/board-columns.md §7.1). */
+  operatorRequest?: boolean;
   /** Opaque revision returned by get_pipeline or the pipeline detail route. */
   expectedRevision?: string;
   /** Answer to the settled question, up to MAX_DECISION_ANSWER_CHARS. */

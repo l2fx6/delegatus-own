@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 
 import { installColumnLayoutAnimation } from "./columnLayoutAnimation";
 
-import type { TaskStatus } from "@/lib/tasks/types";
+import type { BoardColumnKey } from "@/fork/board/boardColumns";
 
 /** A mouse accumulates presence in a column, moving or resting. Short gap
  * crossings pause the count; a press latches the column until it is left.
@@ -18,11 +18,11 @@ export interface ColumnDwellOptions {
   /** The board draws width controls (columns mode, a project board). */
   enabled: boolean;
   /** The column is narrow and nothing pins another wide. */
-  canWiden(status: TaskStatus): boolean;
+  canWiden(status: BoardColumnKey): boolean;
   /** Something the board holds takes the pointer: a drag, a menu, a sheet. */
   busy(): boolean;
   /** Widen the column, as its Widen button does. */
-  widen(status: TaskStatus): void;
+  widen(status: BoardColumnKey): void;
 }
 
 const COLUMN = ".column[data-status]";
@@ -74,7 +74,7 @@ export function useColumnDwell(rootRef: RefObject<HTMLElement | null>, options: 
     /* The column a press landed in: it does not arm again until the pointer leaves it. */
     let latched: HTMLElement | null = null;
 
-    const statusOf = (column: HTMLElement) => column.dataset.status as TaskStatus;
+    const statusOf = (column: HTMLElement) => column.dataset.status as BoardColumnKey;
     /* What a pointer move may check: no document scan. */
     const eligible = (column: HTMLElement) => column.isConnected && optionsRef.current.canWiden(statusOf(column));
     const may = (column: HTMLElement) => eligible(column) && !optionsRef.current.busy() && !held();

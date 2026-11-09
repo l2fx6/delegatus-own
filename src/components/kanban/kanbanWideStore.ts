@@ -2,12 +2,12 @@
 
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 
-import type { TaskStatus } from "@/lib/tasks/types";
+import type { BoardColumnKey } from "@/fork/board/boardColumns";
 
 /**
  * Which kanban column takes the wide share (#1841).
  *
- * Assigned is the wide column by default. Widening a shelf (Inbox, Blocked,
+ * Assigned is the wide column by default. Widening a shelf (Inbox, Ready,
  * Done) swaps the shares: that column takes the workspace width and Assigned
  * the shelf's. One wide column at a time. A widened shelf gives the space back
  * by itself when the operator goes back to work in Assigned, unless it is
@@ -15,7 +15,8 @@ import type { TaskStatus } from "@/lib/tasks/types";
  */
 
 export const WIDE_STORAGE_KEY = "llv:kanban-wide:v1";
-const SHELVES: readonly TaskStatus[] = ["inbox", "blocked", "done"];
+/* A stored pin of the old Waiting column reads as no pin. */
+const SHELVES: readonly BoardColumnKey[] = ["inbox", "ready", "done"];
 
 function storage(): Storage | null {
   try {
@@ -26,19 +27,19 @@ function storage(): Storage | null {
 }
 
 /** The pinned shelf as stored, or null for none. Anything else reads as none. */
-export function parsePinned(raw: string | null): TaskStatus | null {
-  return raw && (SHELVES as readonly string[]).includes(raw) ? (raw as TaskStatus) : null;
+export function parsePinned(raw: string | null): BoardColumnKey | null {
+  return raw && (SHELVES as readonly string[]).includes(raw) ? (raw as BoardColumnKey) : null;
 }
 
-let memoryPin: TaskStatus | null = null;
+let memoryPin: BoardColumnKey | null = null;
 const listeners = new Set<() => void>();
 
-function readPinned(): TaskStatus | null {
+function readPinned(): BoardColumnKey | null {
   const store = storage();
   return store ? parsePinned(store.getItem(WIDE_STORAGE_KEY)) : memoryPin;
 }
 
-function writePinned(value: TaskStatus | null): void {
+function writePinned(value: BoardColumnKey | null): void {
   memoryPin = value;
   try {
     const store = storage();
@@ -64,10 +65,10 @@ function subscribe(listener: () => void): () => void {
 
 export interface KanbanWideState {
   /** The shelf holding the wide share, or null when Assigned has it. */
-  wide: TaskStatus | null;
-  pinned: TaskStatus | null;
+  wide: BoardColumnKey | null;
+  pinned: BoardColumnKey | null;
   /** Give a column the wide share; `assigned` is the default layout. */
-  widen(status: TaskStatus): void;
+  widen(status: BoardColumnKey): void;
   /** Back to the default layout, unpinning. */
   narrow(): void;
   /** Pin or unpin the wide shelf. */
@@ -78,16 +79,16 @@ export interface KanbanWideState {
       from the rail, the pointer resting on the column): the same as its Widen
       button, except that a column already wide stays as it is and a pin is
       never overridden. */
-  widenIfNarrow(status: TaskStatus): void;
+  widenIfNarrow(status: BoardColumnKey): void;
 }
 
 export function useKanbanWide(): KanbanWideState {
   const pinned = useSyncExternalStore(subscribe, readPinned, () => null);
-  const [transient, setTransient] = useState<TaskStatus | null>(null);
+  const [transient, setTransient] = useState<BoardColumnKey | null>(null);
   const wide = pinned ?? transient;
   const transientRef = useRef(transient);
   transientRef.current = transient;
-  const widen = useCallback((status: TaskStatus) => {
+  const widen = useCallback((status: BoardColumnKey) => {
     const shelf = status === "assigned" ? null : status;
     setTransient(shelf);
     /* Widening another column unpins. */
@@ -111,7 +112,7 @@ export function useKanbanWide(): KanbanWideState {
   const workInAssigned = useCallback(() => {
     if (!readPinned()) setTransient(null);
   }, []);
-  const widenIfNarrow = useCallback((status: TaskStatus) => {
+  const widenIfNarrow = useCallback((status: BoardColumnKey) => {
     if (readPinned()) return;
     const current = transientRef.current;
     if (current ? current === status : status === "assigned") return;
