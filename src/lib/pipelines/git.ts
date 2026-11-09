@@ -957,12 +957,19 @@ export async function commitPipelineStage(
       if (add.code !== 0) return stagingFailure(add);
     }
   } else {
-    const tracked = await exec("git", ["add", "-u", "--", ...changedOutputPaths.map(file => `:(top,literal)${file}`)], pipeline.worktreeDir);
-    if (tracked.code !== 0) return stagingFailure(tracked);
+    // `git add -u` rejects a literal pathspec that names an untracked file, so
+    // classify first: update only tracked outputs, then add untracked ones.
     const untracked = await exec("git", ["ls-files", "--others", "--exclude-standard", "-z", "--", ...declaredOutputs], pipeline.worktreeDir);
     if (untracked.code !== 0) return stagingFailure(untracked);
     const outputPaths = new Set(changedOutputPaths);
     const eligibleUntracked = untracked.stdout.split("\0").filter((candidate) => candidate && outputPaths.has(candidate));
+    const untrackedSet = new Set(eligibleUntracked);
+    const trackedOutputs = changedOutputPaths.filter(file => !untrackedSet.has(file));
+    // An empty pathspec list would make `git add -u` update the whole tree.
+    if (trackedOutputs.length > 0) {
+      const tracked = await exec("git", ["add", "-u", "--", ...trackedOutputs.map(file => `:(top,literal)${file}`)], pipeline.worktreeDir);
+      if (tracked.code !== 0) return stagingFailure(tracked);
+    }
     for (let start = 0; start < eligibleUntracked.length; start += 100) {
       const add = await exec("git", ["add", "--", ...eligibleUntracked.slice(start, start + 100).map(file => `:(top,literal)${file}`)], pipeline.worktreeDir);
       if (add.code !== 0) return stagingFailure(add);

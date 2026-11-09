@@ -1332,6 +1332,64 @@ test("declared output settlement refuses a stale report and accepts its repaired
   } finally { fs.rmSync(box.root, { recursive: true, force: true }); }
 });
 
+test.each(["new", "modified", "deleted", "mixed"] as const)("read-only settlement lands %s declared outputs and nothing else", async (shape) => {
+  const box = await isolatedIdentityRepo();
+  try {
+    fs.mkdirSync(path.join(box.repo, "reports"));
+    fs.writeFileSync(path.join(box.repo, "reports", "old.md"), "old\n");
+    fs.writeFileSync(path.join(box.repo, "reports", "gone.md"), "gone\n");
+    await box.run("add", "reports");
+    await box.run("commit", "-m", "reports", "--no-verify");
+    const subject = pipeline(); subject.worktreeDir = box.repo; subject.baseBranch = "main";
+    subject.lastPassedCommit = await box.run("rev-parse", "HEAD");
+    const expected: string[] = [];
+    if (shape === "new" || shape === "mixed") { fs.writeFileSync(path.join(box.repo, "reports", "new.md"), "new\n"); expected.push("reports/new.md"); }
+    if (shape === "modified" || shape === "mixed") { fs.writeFileSync(path.join(box.repo, "reports", "old.md"), "changed\n"); expected.push("reports/old.md"); }
+    if (shape === "deleted" || shape === "mixed") { fs.rmSync(path.join(box.repo, "reports", "gone.md")); expected.push("reports/gone.md"); }
+    const result = await commitPipelineStage(subject, "audit", false, box.exec, ["reports"], subject.lastPassedCommit);
+    expect(result.ok).toBe(true);
+    expect((await box.run("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD")).split("\n").sort()).toEqual(expected.sort());
+    expect(await box.run("status", "--porcelain")).toBe("");
+  } finally { fs.rmSync(box.root, { recursive: true, force: true }); }
+});
+
+test("read-only settlement refuses an undeclared change beside a new declared output and stages nothing", async () => {
+  const box = await isolatedIdentityRepo();
+  try {
+    const subject = pipeline(); subject.worktreeDir = box.repo; subject.baseBranch = "main";
+    subject.lastPassedCommit = await box.run("rev-parse", "HEAD");
+    fs.mkdirSync(path.join(box.repo, "reports"));
+    fs.writeFileSync(path.join(box.repo, "reports", "new.md"), "new\n");
+    fs.writeFileSync(path.join(box.repo, "stray.md"), "stray\n");
+    expect(await commitPipelineStage(subject, "audit", false, box.exec, ["reports"], subject.lastPassedCommit))
+      .toEqual({ ok: false, error: "read-only stage audit modified undeclared worktree paths" });
+    expect(await box.run("diff", "--cached", "--name-only")).toBe("");
+    expect(await box.run("rev-parse", "HEAD")).toBe(subject.lastPassedCommit);
+  } finally { fs.rmSync(box.root, { recursive: true, force: true }); }
+});
+
+test("a settlement that failed staging a new declared output succeeds on retry without rerunning the agent", async () => {
+  const box = await isolatedIdentityRepo();
+  try {
+    const subject = pipeline(); subject.worktreeDir = box.repo; subject.baseBranch = "main";
+    subject.lastPassedCommit = await box.run("rev-parse", "HEAD");
+    fs.mkdirSync(path.join(box.repo, "reports"));
+    fs.writeFileSync(path.join(box.repo, "reports", "new.md"), "new\n");
+    let failNextAdd = true;
+    const flaky: ExecPort = (command, args, cwd, overrides, options) => {
+      if (failNextAdd && args[0] === "add") { failNextAdd = false; return { code: 128, stdout: "", stderr: "fatal: simulated staging failure" }; }
+      return box.exec(command, args, cwd, overrides, options);
+    };
+    const first = await commitPipelineStage(subject, "audit", false, flaky, ["reports"], subject.lastPassedCommit);
+    expect(first.ok).toBe(false);
+    expect(await box.run("rev-parse", "HEAD")).toBe(subject.lastPassedCommit);
+    expect(fs.readFileSync(path.join(box.repo, "reports", "new.md"), "utf8")).toBe("new\n");
+    const retry = await commitPipelineStage(subject, "audit", false, box.exec, ["reports"], subject.lastPassedCommit);
+    expect(retry.ok).toBe(true);
+    expect(await box.run("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD")).toBe("reports/new.md");
+  } finally { fs.rmSync(box.root, { recursive: true, force: true }); }
+});
+
 test("declared output custody refuses an undeclared path staged after its initial path read", async () => {
   const box = await isolatedIdentityRepo();
   try {
