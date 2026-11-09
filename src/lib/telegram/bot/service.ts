@@ -7,12 +7,14 @@ export { TelegramBotError } from "./errors";
 import path from "node:path";
 import { decodeHTML } from "entities";
 import type { TelegramPublishReceipt } from "@/lib/externalRelay/publish";
+import { ownerDeliverySchema } from "@/lib/externalRelay/protocol";
 import { ownerReviewDestination, publishDurableTelegramMessage, telegramPublicationTarget } from "@/lib/externalRelay/telegramPublication";
 import { effectiveReportTelegram, reportTelegramChoice } from "@/lib/projects/settings";
 import type { OwnerDestinationFailure } from "@/lib/externalRelay/ownerDestination";
 
 import { agentRegistry } from "@/lib/agent/registry";
 import { stateDir } from "@/lib/configDir";
+import { withViewerOperation } from "@/lib/viewerLoopMonitor";
 import { homeDirectory } from "@/lib/platformHome";
 import { teamTelegramHook } from "@/lib/team";
 
@@ -52,6 +54,11 @@ import { admitReportReplies, drainReportReplies, productionReportReplyPorts, typ
 import { outboundPostingAllowed, recordOutbound, outboundState, type OutboundMessage, type PublicationTarget } from "./outbound";
 import { OutboundPublication } from "./outboundPublication";
 import type { ReviewPollInput } from "./reviewPolls";
+import { permittedCheck, type ReactionTarget } from "./reactions";
+import { withFileTransactionAsync } from "@/lib/state/fileTransaction";
+import { admitPrototypeReply, answerPrototypeReply, prototypeReplyOwner, storedPrototypeMatch } from "./prototypeReplies";
+import { findPrototypeRound } from "@/lib/prototypeReview/store";
+import { matchPrototypeAnswer, parsePrototypeAnswer } from "@/lib/prototypeReview/telegramAnswer";
 import {
   createBotApiTransport,
   removeBotToken,
@@ -980,9 +987,31 @@ export class TelegramBotService {
       }
       // Durable intake precedes confirmation of Telegram's update cursor.
       const commands = await optionalTelegramCommands();
-      const relayUpdates = commands ? await commands.interceptBotUpdates({ service: this, store, updates, botId: publishBotId,
+      const commandUpdates = commands ? await commands.interceptBotUpdates({ service: this, store, updates, botId: publishBotId,
         operatorId: this.deps.reportReplies?.operatorId }) : updates;
-      if (this.deps.reportReplies) admitReportReplies(store, this.storedBotId()!, relayUpdates, this.deps.reportReplies);
+      const ordinaryUpdates: TgUpdate[] = [];
+      for (const update of commandUpdates) {
+        if (update.message && /^\/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(update.message.text ?? "")) {
+          ordinaryUpdates.push(update);
+          continue;
+        }
+        const row = update.message && !update.edited_message && !update.edited_channel_post
+          ? admitPrototypeReply(store, update.message) : null;
+        if (!row) { ordinaryUpdates.push(update); continue; }
+        const authorize = () => {
+          if (signal.aborted || !prototypeReplyOwner(row.userId)) throw new Error("Telegram owner reply no longer authorized");
+        };
+        const text = await answerPrototypeReply(store, row, () => this.react({ chatId: row.chatId, messageId: row.messageId }, authorize));
+        if (text && !signal.aborted) {
+          try {
+            await this.sendText({ conversationId: null, clientRequestId: `prototype-answer:${row.chatId}:${row.messageId}`,
+              chat: row.chatId, topicId: row.topicId ?? undefined, replyToMessageId: row.messageId, text }, authorize,
+              row.chatId === row.userId && store.chat(row.chatId)?.type === "private"
+                ? { authorize, chat: store.chat(row.chatId)! } : undefined);
+          } catch { console.warn("Telegram form reply unavailable"); }
+        }
+      }
+      if (this.deps.reportReplies) admitReportReplies(store, this.storedBotId()!, ordinaryUpdates, this.deps.reportReplies);
       if (applied.maxUpdateId !== null) this.offset = applied.maxUpdateId + 1;
       if (this.deps.reportReplies) await drainReportReplies(store, this.storedBotId()!, this.deps.reportReplies);
       await this.answerSignIns(transport, updates, signal, publishBotId);
@@ -1041,6 +1070,127 @@ export class TelegramBotService {
   }
 
   /* ---- the agent surface ----------------------------------------------- */
+
+  private prototypeStore(): TelegramBotStore | null {
+    try { return this.store(); }
+    catch (error) {
+      // Optional relay context cannot make an ordinary reply depend on an
+      // unsafe Telegram directory. The bot's own intake still refuses it.
+      if (error instanceof UnsafeTelegramSessionError) return null;
+      throw error;
+    }
+  }
+
+  /** Numeric delivery coordinates identify the same owner reply even when the
+   * relay's opaque conversation lost its parent. Reads only admitted intake. */
+  prototypeReply(delivery: import("@/lib/externalRelay/protocol").OwnerDelivery | undefined, userId: string, text: string) {
+    if (!delivery || !prototypeReplyOwner(userId)) return null;
+    const store = this.prototypeStore();
+    if (!store) return null;
+    const row = store.prototypeReply(String(delivery.chat_id), delivery.reply_to_message_id);
+    if (!row || row.userId !== userId || row.text !== text || row.topicId !== delivery.message_thread_id) return null;
+    return this.prototypeReplyRow(store, row);
+  }
+
+  /** Relay-first answers create the same durable intake row the poller will
+   * later replay, so both routes share its decision key and terminal receipt. */
+  prototypeReplyFromRelay(delivery: import("@/lib/externalRelay/protocol").OwnerDelivery | undefined,
+    userId: string, text: string,
+    publishedParent?: { chatId: string; messageId: number; topicId?: number | null } | null) {
+    const parsed = ownerDeliverySchema.safeParse(delivery);
+    if (!parsed.success || !prototypeReplyOwner(userId)) return null;
+    // Delivery identifies the incoming Telegram message, never its parent.
+    // Conversation ids belong to the relay's opaque reference domain.
+    const { chat_id: chat, reply_to_message_id: messageId, message_thread_id: topicId } = parsed.data;
+    const store = this.prototypeStore();
+    if (!store) return null;
+    const chatId = String(chat);
+    const held = store.prototypeReply(chatId, messageId);
+    if (held) return held.userId === userId && held.text === text && held.topicId === topicId
+      ? this.prototypeReplyRow(store, held) : null;
+    const parent = publishedParent?.chatId === chatId && publishedParent.topicId === topicId ? publishedParent : null;
+    const match = (parent ? this.prototypeReplyTo(parent, text) : null)
+      ?? matchPrototypeAnswer(text, undefined, undefined, undefined);
+    if (!match) return null;
+    const round = match.round;
+    const row = store.admitPrototypeReply({ chatId, messageId, topicId, parentId: parent?.messageId ?? 0,
+      userId, text, date: Math.floor(Date.now() / 1000), reviewId: round.id, taskId: round.taskId });
+    if (row.userId !== userId || row.text !== text || row.topicId !== topicId) return null;
+    return this.prototypeReplyRow(store, row);
+  }
+
+  private prototypeReplyRow(store: TelegramBotStore, row: import("./store").PrototypeReplyRow) {
+    const match = storedPrototypeMatch(row);
+    return match ? { match, replyKey: row.replyKey, recordedReply: () => store.prototypeReply(row.chatId, row.messageId)?.reply,
+      recordedOutcome: () => store.prototypeReply(row.chatId, row.messageId)?.recorded === true,
+      recordReply: (reply: string, recorded?: boolean) => store.completePrototypeReply(row, reply, recorded) } : null;
+  }
+
+  /** One persisted receipt and one asynchronous acknowledgement lock serve polling,
+   * relay and replay, including separate service instances/processes. Network
+   * work holds no database transaction or shared poll/state lock. */
+  async react(target: ReactionTarget, authorize: () => void): Promise<boolean> {
+    if (!Number.isSafeInteger(target.messageId) || target.messageId <= 0
+      || !/^-?\d+$/.test(target.chatId) || !Number.isSafeInteger(Number(target.chatId))) return false;
+    try {
+      authorize();
+      const store = this.prototypeStore();
+      if (!store) return false;
+      return await withViewerOperation("telegram.acknowledgement", () => withFileTransactionAsync(
+        `${store.filename}.acknowledgements`, "Telegram acknowledgement busy", async () => {
+          authorize();
+          if (store.reaction(target.chatId, target.messageId) !== null) return true;
+          if (!store.chat(target.chatId)) return false;
+          for (const bot of this.postingBots()) {
+            const guard = () => {
+              authorize();
+              const current = store.chat(target.chatId);
+              const live = this.postingBots().find(b => b.id === bot.id && b.transport === bot.transport && b.tokenState !== "rejected");
+              if (!current || !live || bot.receiving && ["left", "kicked"].includes(current.botStatus ?? ""))
+                throw new Error("Telegram acknowledgement destination changed");
+            };
+            if (bot.tokenState === "rejected") continue;
+            const chat = store.chat(target.chatId)!;
+            if (chat.type === "private" && !bot.receiving) continue;
+            guard();
+            if (chat.type !== "private") {
+              const member = await bot.transport.call<{ status: string; is_member?: boolean }>("getChatMember",
+                { chat_id: Number(target.chatId), user_id: Number(bot.id) }, { timeoutMs: 5000 });
+              guard();
+              if (!member.ok || !member.result || !["creator", "administrator", "member", "restricted"].includes(member.result.status)
+                || member.result.status === "restricted" && member.result.is_member !== true) continue;
+            }
+            const reaction = await permittedCheck(bot.transport, target.chatId, guard);
+            guard();
+            if (!reaction) continue;
+            const result = await bot.transport.call<boolean>("setMessageReaction", { chat_id: Number(target.chatId), message_id: target.messageId,
+              reaction: [reaction] }, { timeoutMs: 8000 });
+            // Preserve the confirmed effect even if authority changes during the call.
+            if (result.ok && result.result === true) {
+              store.recordReaction(target.chatId, target.messageId, reaction.custom_emoji_id, Math.floor(this.deps.now().getTime() / 1000));
+              return true;
+            }
+            guard();
+          }
+          return false;
+        }, { waitMs: 30_000 }));
+    } catch { return false; }
+  }
+
+  /** A relay publication receipt proves a parent even when its conversation
+   * window omits the form's text. */
+  prototypeReplyTo(reference: { chatId: string; messageId: number; topicId?: number | null }, text: string) {
+    if (reference.topicId === undefined) return null;
+    const store = this.prototypeStore();
+    if (!store) return null;
+    const posted = store.postedPrototype(reference.chatId, reference.messageId, reference.topicId);
+    if (posted) {
+      const round = findPrototypeRound(posted.taskId, posted.reviewId);
+      return round ? parsePrototypeAnswer(round, text, true) : null;
+    }
+    const legacy = store.legacyPrototypeText(reference.chatId, reference.messageId, reference.topicId);
+    return legacy ? matchPrototypeAnswer(text, undefined, undefined, undefined, legacy) : null;
+  }
 
   private agentChat(chat: ChatRow, bot: BotRow | null): TelegramBotAgentChat {
     const visibility = chatVisibility(chat, bot);
@@ -1138,14 +1288,19 @@ export class TelegramBotService {
     topicId?: unknown;
     silent?: unknown;
   }, authorize?: () => void): Promise<TelegramBotSendAnswer> {
+    return this.sendText(input, authorize);
+  }
+
+  private async sendText(input: Parameters<TelegramBotService["send"]>[0], authorize?: () => void,
+    ownerReply?: { authorize: () => void; chat: ChatRow }): Promise<TelegramBotSendAnswer> {
     authorize?.();
     const connected = this.storedBotId() !== null;
     const store = this.store();
     if (!connected && (typeof input.chat !== "string" || !store.resolveChat(input.chat))) {
       throw new TelegramBotError("bot_not_connected", "no Telegram bot is connected");
     }
-    const chat = this.resolveChat(store, input.chat);
-    const refusal = postRefusal(chat);
+    const chat = ownerReply?.chat ?? this.resolveChat(store, input.chat);
+    const refusal = ownerReply ? null : postRefusal(chat);
     if (refusal) throw new TelegramBotError(refusal.code, refusal.reason);
     if (!connected && !await this.deps.clones?.route(chat.chatId)) {
       throw new TelegramBotError("bot_not_connected", "no Telegram bot is connected");
@@ -1159,7 +1314,7 @@ export class TelegramBotService {
     const replyTo = typeof input.replyToMessageId === "number" && Number.isSafeInteger(input.replyToMessageId) && input.replyToMessageId > 0 ? input.replyToMessageId : null;
     const topicId = typeof input.topicId === "number" && Number.isSafeInteger(input.topicId) && input.topicId > 0 ? input.topicId : null;
     const attributedTo: TelegramBotAttribution = input.conversationId ? { conversationId: input.conversationId } : { unidentified: true };
-    const callerKey = input.conversationId ?? "unidentified";
+    const callerKey = ownerReply ? "prototype-answer" : input.conversationId ?? "unidentified";
     const clientRequestId = input.clientRequestId.trim();
     const legacyRow = store.sendRow(callerKey, clientRequestId);
     const legacyKind = legacyRow ? store.sendKind(callerKey, clientRequestId) : null;
@@ -1185,11 +1340,11 @@ export class TelegramBotService {
       throw new TelegramBotError("send_uncertain", "an earlier send under this clientRequestId never finished, so it may already be posted and the bot cannot check; send again under a new clientRequestId only if a duplicate is acceptable", { refusals: publicRefusals(claim.row.attempts) });
     }
 
-    const selection = this.selection(chat, sendCallerKey, clientRequestId, "canPost", authorize ? () => {
+    const selection = this.selection(chat, sendCallerKey, clientRequestId, "canPost", ownerReply?.authorize ?? (authorize ? () => {
       authorize();
       const current = store.chat(chat.chatId) ?? (chat.alias ? store.resolveChat(chat.alias) : null);
       if (!current || !current.postAllowed || !current.alias) throw new TelegramBotError("chat_not_allowed", "posting permission changed");
-    } : undefined);
+    } : undefined));
     const transport = selection.transport;
     let chatId = chat.chatId;
     let migrated = false;
@@ -1405,9 +1560,10 @@ export class TelegramBotService {
     }
     const now = this.deps.now();
     const readable = sent.text ?? plainText ?? markdown;
-    await this.publishConfirmed(selection.botId, sent, chatId, topicId, readable, { ...publication, target: selection.target });
     store.completeSend({ callerKey, clientRequestId: key, chatId, conversationId: null, now,
+      prototype: input.message.review,
       sent: [{ messageId: sent.message_id, date: sent.date, text: markdown, replyToMessageId: null, topicId, kind: "text" }] });
+    await this.publishConfirmed(selection.botId, sent, chatId, topicId, readable, { ...publication, target: selection.target });
     await selection.delivery("sent");
     return { chat: store.chat(chatId)?.alias ?? chatId, chatId, messageIds: [sent.message_id], sentAt: now.toISOString(), attributedTo, parts: 1, ...selection.fields(), alreadySent: false };
   }

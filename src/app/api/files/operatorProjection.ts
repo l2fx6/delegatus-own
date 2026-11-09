@@ -19,6 +19,7 @@ import { BoardHistory } from "@/lib/boardHistory";
 import { acceptsGzip, gzipBody } from "@/lib/http/gzipBody";
 import { readStateCollectionRevision, readStateCollectionRevisions } from "@/lib/state/sqliteStateStore";
 import { ensureEmptyTaskBoardVisibilityMigration } from "@/lib/tasks/boardVisibilityMigration";
+import { ensureTaskKeys } from "@/lib/tasks/taskKeyBackfill";
 import { markBoardViewed } from "@/lib/links/boardPresence";
 import { buildFilesResponse } from "./response";
 import { cachedFileScan, fileScanBootstrapEpoch } from "@/lib/scanner/scanCache";
@@ -731,7 +732,11 @@ async function getFiles(request: Request, skipBootstrap = false, afterResponse: 
      carries — and only the scan can answer that. A partial scan is not an
      answer: it would report a conversation as gone because it had not been
      reached yet, so an incomplete one defers to the next request. */
-  if (scan.snapshot.complete && currentWriteHealth().state === "ok") ensureEmptyTaskBoardVisibilityMigration(scan.snapshot.files);
+  if (scan.snapshot.complete && currentWriteHealth().state === "ok") {
+    ensureEmptyTaskBoardVisibilityMigration(scan.snapshot.files);
+    /* Task keys (docs/design/task-keys.md §3), once per process. */
+    ensureTaskKeys();
+  }
 
   /* Completion retries already hold the last successful representation. While
      its requested scan is still running, rebuilding the multi-store projection

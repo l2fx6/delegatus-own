@@ -1,6 +1,7 @@
 import { privateClasses, type PublicDenyList } from "@/lib/bridge/publicSafe";
 import type { Locale } from "@/lib/i18n/core";
 import type { TgUpdate } from "@/lib/telegram/bot/store";
+import { boardMessage, type BoardMessageTask } from "./boardMessage";
 
 export type Command = "task" | "tasks" | "status" | "board" | "help";
 export interface ParsedCommand { command: Command; bot?: string; arguments: boolean; text?: string }
@@ -42,8 +43,18 @@ export function verifiedCommandOwner(update: TgUpdate, operatorId: string | null
     && Number.isSafeInteger(m.message_id) && m.message_id > 0;
 }
 
+export interface CommandBoardTask {
+  id: string;
+  text: string;
+  status: "inbox" | "assigned" | "blocked" | "done";
+  key?: string;
+  progress?: number;
+  priority?: "high" | "low";
+  /** Waits on the operator although its status is not blocked. */
+  waiting?: boolean;
+}
 export interface CommandBoard {
-  tasks: readonly { id: string; text: string; status: "inbox" | "assigned" | "blocked" | "done" }[];
+  tasks: readonly CommandBoardTask[];
   runningLanes: number;
   waitingDecisions: number;
   agents: number | null;
@@ -56,8 +67,8 @@ export function mappedProject(destinations: readonly CommandDestination[], chatI
 }
 
 const words = {
-  en: { tasks: "Open tasks", empty: "No open tasks.", inbox: "Inbox", assigned: "Active", blocked: "Blocked", hidden: "Private task", more: "more", unavailable: "Project state is unavailable. Try again later.", fallback: "Screenshot unavailable.", status: "Project status", lanes: "Running lanes", decisions: "Waiting decisions", agents: "Live agents", unknown: "unavailable", created: "Created in Inbox", tooLong: (n: number, max: number) => `Title is too long: ${n} characters, the limit is ${max} (${n - max} over). Put a short title on the first line and the rest on the next lines.`, usage: "Usage: /task [!high] <title>\nNext lines or the replied message become the description. Title: 1–200 characters; command text: at most 4000; description: at most 20000.", help: "/task [!high] <title> — create in Inbox (next lines or reply: description)\n/tasks — open tasks\n/status — lanes, decisions, agents\n/board — board image\n/help — commands\nOther commands take no arguments." },
-  uk: { tasks: "Відкриті задачі", empty: "Відкритих задач немає.", inbox: "Вхідні", assigned: "У роботі", blocked: "Заблоковано", hidden: "Приватна задача", more: "ще", unavailable: "Стан проєкту недоступний. Спробуйте пізніше.", fallback: "Знімок недоступний.", status: "Стан проєкту", lanes: "Активні лінії", decisions: "Очікують рішення", agents: "Активні агенти", unknown: "недоступно", created: "Створено у Вхідних", tooLong: (n: number, max: number) => `Назва задовга: ${n} символів, ліміт ${max} (на ${n - max} більше). Напишіть коротку назву в першому рядку, а решту з нового рядка.`, usage: "Вживання: /task [!high] <назва>\nНаступні рядки або повідомлення, на яке відповідаєте, стануть описом. Назва: 1–200 символів; текст команди: до 4000; опис: до 20000.", help: "/task [!high] <назва> — створити у Вхідних (наступні рядки або відповідь: опис)\n/tasks — відкриті задачі\n/status — лінії, рішення, агенти\n/board — знімок дошки\n/help — команди\nІнші команди без аргументів." },
+  en: { empty: "No open tasks.", hidden: "Private task", unavailable: "Project state is unavailable. Try again later.", status: "Project status", lanes: "Running lanes", decisions: "Waiting decisions", agents: "Live agents", unknown: "unavailable", created: "Created in Inbox", tooLong: (n: number, max: number) => `Title is too long: ${n} characters, the limit is ${max} (${n - max} over). Put a short title on the first line and the rest on the next lines.`, usage: "Usage: /task [!high] <title>\nNext lines or the replied message become the description. Title: 1–200 characters; command text: at most 4000; description: at most 20000.", help: "/task [!high] <title> — create in Inbox (next lines or reply: description)\n/tasks — open tasks\n/status — lanes, decisions, agents\n/board — tasks by state and board image\n/help — commands\nOther commands take no arguments." },
+  uk: { empty: "Відкритих задач немає.", hidden: "Приватна задача", unavailable: "Стан проєкту недоступний. Спробуйте пізніше.", status: "Стан проєкту", lanes: "Активні лінії", decisions: "Очікують рішення", agents: "Активні агенти", unknown: "недоступно", created: "Створено у Вхідних", tooLong: (n: number, max: number) => `Назва задовга: ${n} символів, ліміт ${max} (на ${n - max} більше). Напишіть коротку назву в першому рядку, а решту з нового рядка.`, usage: "Вживання: /task [!high] <назва>\nНаступні рядки або повідомлення, на яке відповідаєте, стануть описом. Назва: 1–200 символів; текст команди: до 4000; опис: до 20000.", help: "/task [!high] <назва> — створити у Вхідних (наступні рядки або відповідь: опис)\n/tasks — відкриті задачі\n/status — лінії, рішення, агенти\n/board — задачі за станами і знімок дошки\n/help — команди\nІнші команди без аргументів." },
 } as const;
 
 export function safeTitle(text: string, locale: Locale, deny: PublicDenyList): string {
@@ -71,12 +82,14 @@ function clip(text: string, limit: number): string {
   for (const point of text) { if (out.length + point.length > limit - 1) return out + "…"; out += point; }
   return out;
 }
-export function taskText(board: CommandBoard, locale: Locale, deny: PublicDenyList): string {
-  const w = words[locale];
-  const tasks = board.tasks.filter(t => t.status !== "done").slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  if (!tasks.length) return w.empty;
-  return [`${w.tasks}: ${tasks.length}`, ...tasks.slice(0, 12).map(t => `• ${w[t.status as "inbox" | "assigned" | "blocked"]}: ${safeTitle(t.text, locale, deny)}`),
-    ...(tasks.length > 12 ? [`+${tasks.length - 12} ${w.more}`] : [])].join("\n");
+/** The `/tasks` and `/board` text (docs/design/task-keys.md §6), or the
+    empty answer. Titles pass the privacy filter before anything else. */
+export function taskText(board: CommandBoard, projectName: string, locale: Locale, deny: PublicDenyList,
+  options: { html: boolean; limit?: number }): string {
+  const rows: BoardMessageTask[] = board.tasks.map(t => ({ id: t.id, title: safeTitle(t.text, locale, deny), status: t.status,
+    ...(t.key ? { key: t.key } : {}), ...(t.progress !== undefined ? { progress: t.progress } : {}),
+    ...(t.priority ? { priority: t.priority } : {}), ...(t.waiting ? { waiting: true } : {}) }));
+  return boardMessage(rows, projectName, locale, options) ?? words[locale].empty;
 }
 
 export interface CommandPorts {
@@ -86,14 +99,24 @@ export interface CommandPorts {
   authorized(): boolean;
   board(project: string): Promise<CommandBoard>;
   deny(): PublicDenyList;
-  screenshot(destination: CommandDestination, safeTitles: readonly string[]): Promise<boolean>;
-  reply(text: string): Promise<unknown>;
+  /** The connector sends HTML (the Bot API); the relay takes plain text. */
+  html?: boolean;
+  /** Visible characters the connector accepts in one answer. */
+  limit?: number;
+  /** `sentBy` names the bot that posted the text answer, when it said. */
+  screenshot(destination: CommandDestination, safeTitles: readonly string[], sentBy: string | null): Promise<boolean>;
+  /** Confirms a created task with a reaction on the command; false keeps the text. */
+  acknowledge?(): Promise<boolean>;
+  reply(text: string, format: "plain" | "html"): Promise<{ sentBy?: string | null } | void>;
 }
 /** Once admitted, failures remain connector replies and never become owner requests. */
 export async function answerCommand(command: ParsedCommand, destination: CommandDestination, ports: CommandPorts): Promise<void> {
   const w = words[ports.locale];
   if (!ports.authorized()) return;
   let text: string;
+  let format: "plain" | "html" = "plain";
+  let bounded = false;
+  let capture: readonly string[] | null = null;
   try {
     if (command.command === "task") {
       const draft = parseTask(command.text ?? "", ports.replyText);
@@ -103,6 +126,7 @@ export async function answerCommand(command: ParsedCommand, destination: Command
         if (!ports.createTask) throw new Error("Task creation unavailable");
         const title = await ports.createTask(draft);
         if (!ports.authorized()) return;
+        if (ports.acknowledge && await ports.acknowledge().catch(() => false)) return;
         text = `${w.created}: ${safeTitle(title, ports.locale, ports.deny())}`;
       }
     }
@@ -113,16 +137,21 @@ export async function answerCommand(command: ParsedCommand, destination: Command
       if (command.command === "status") text = `${w.status}\n${w.lanes}: ${board.runningLanes}\n${w.decisions}: ${board.waitingDecisions}\n${w.agents}: ${board.agents ?? w.unknown}`;
       else {
         const deny = ports.deny();
-        text = taskText(board, ports.locale, deny);
-        if (command.command === "board") {
-          try {
-            const titles = board.tasks.filter(t => t.status !== "done").slice(0, 200).map(t => safeTitle(t.text, ports.locale, deny));
-            if (await ports.screenshot(destination, titles)) return;
-          } catch { /* A browser or media failure keeps the compact text answer. */ }
-          text = `${w.fallback}\n${text}`;
-        }
+        const html = ports.html === true;
+        text = taskText(board, destination.projectName, ports.locale, deny, { html, limit: ports.limit });
+        if (text !== w.empty) { format = html ? "html" : "plain"; bounded = true; }
+        // The capture keeps only these labels readable: titles as the filter
+        // shows them, and the task keys the cards carry.
+        if (command.command === "board") capture = board.tasks.filter(t => t.status !== "done").slice(0, 200)
+          .flatMap(t => [safeTitle(t.text, ports.locale, deny), ...(t.key ? [t.key] : [])]);
       }
     }
-  } catch { text = w.unavailable; }
-  if (ports.authorized()) await ports.reply(clip(text, 2400));
+  } catch { text = w.unavailable; format = "plain"; bounded = false; capture = null; }
+  if (!ports.authorized()) return;
+  // The board text is already bounded to the connector; other answers are short.
+  const sent = await ports.reply(bounded ? text : clip(text, 2400), format);
+  if (!capture) return;
+  // Text first, then the photo replying to the command. A failed photo sends nothing more.
+  try { await ports.screenshot(destination, capture, (sent && typeof sent === "object" && typeof sent.sentBy === "string") ? sent.sentBy : null); }
+  catch { /* A browser or media failure leaves the text answer standing. */ }
 }

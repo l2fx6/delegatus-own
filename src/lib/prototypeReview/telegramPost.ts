@@ -104,7 +104,7 @@ export function renderPrototypeTelegram(round: PrototypeReviewRound, slides: rea
     lines.push(`<p>${[heading, ...options, ...(question.other ? ["+ Інше — у коментарі"] : [])].join("<br>")}</p>`, "");
     for (const link of question.links ?? []) lines.push(`[${inline(link.label)}](<${link.href}>)`, "");
   }
-  lines.push("---", `Як відповісти: надішліть клону текстовий reply з ${prototypeReference(round)} і відповіддю: 1b, 2a; 1: b; рекомендовані; або відповідь своїми словами. Рішення записує лише текстовий reply власника. Можна також скористатися кнопкою. Застереження до рекомендованих відповідей теж збережуться. Повне рев’ю — у Delegatus.`, "");
+  lines.push("---", `Як відповісти: дайте текстовий reply на цей пост: 1b, 2a; 1: b; рекомендовані; або відповідь своїми словами. Рішення записує лише текстовий reply власника. Можна також надіслати клону ${prototypeReference(round)} і відповідь або скористатися кнопкою. Застереження до рекомендованих відповідей теж збережуться. Повне рев’ю — у Delegatus.`, "");
   const button = (label: string, text: string, recommended = false) => `<tg-button type="copy_text"${recommended ? ' style="success"' : ""} text="${attribute(text)}">${label}</tg-button>`;
   if (round.questions?.length) lines.push('<tg-button-row align="center">', button("Скопіювати рекомендовані", prototypeCopyLine(round), true), "</tg-button-row>");
   const variants = [...round.variants].sort((a, b) => a.number - b.number);
@@ -120,7 +120,7 @@ export function renderPrototypeTelegram(round: PrototypeReviewRound, slides: rea
       ...(question.other ? ["+ Інше — у коментарі"] : []), "");
     for (const link of question.links ?? []) plain.push(`${link.label}: ${link.href}`, "");
   }
-  plain.push(`Надішліть клону текстовий reply з ${prototypeReference(round)} і відповіддю: 1b, 2a; 1: b; рекомендовані; або відповідь своїми словами. Рішення записує лише текстовий reply власника. Можна також надіслати скопійований рядок. Застереження теж збережуться. Повне рев’ю — у Delegatus.`);
+  plain.push(`Дайте текстовий reply на цей пост: 1b, 2a; 1: b; рекомендовані; або відповідь своїми словами. Рішення записує лише текстовий reply власника. Можна також надіслати клону ${prototypeReference(round)} і відповідь або скопійований рядок. Застереження теж збережуться. Повне рев’ю — у Delegatus.`);
   if (round.questions?.length) plain.push(`Скопіювати рекомендовані: ${prototypeCopyLine(round)}`);
   for (const variant of variants) plain.push(`Варіант ${variant.number}: ${prototypeCopyLine(round, variant.number)}`);
   return { markdown: lines.join("\n"), plainText: plain.join("\n"), images: slides.map(({ id, blob }) => ({ id, blob })),

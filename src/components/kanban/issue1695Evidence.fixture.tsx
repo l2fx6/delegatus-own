@@ -2061,11 +2061,17 @@ if (PROJECT_DERIVATION) for (let i = 0; i < 280; i++) {
   flows.push(flow);
 }
 let revision = 1;
+/* Task keys (docs/design/task-keys.md §5): every task of this scenario carries
+   the store's `PREFIX-n`, numbers of one to four digits; the long title holds
+   the widest. */
+const TASK_KEYS = SCENARIO === "task-keys";
+let keyNumber = 0;
 function task(id: string, status: TaskStatus, title: string, description: string, updatedAgo: number, members: FileEntry[] = [], over: Partial<BoardTask> = {}): BoardTask {
+  const key: Pick<BoardTask, "key"> = TASK_KEYS ? { key: id === "t-longtitle" ? "ATL-1042" : `ATL-${(keyNumber += 1) * 9 - 5}` } : {};
   return {
     id, project: PROJECT, text: description ? `${title}\n${description}` : title, status, placement: "unplaced",
     assignments: members.map((member) => ({ path: member.path, conversationId: member.conversationId, panePid: null, state: "delivered", error: null, at: iso(updatedAgo) })),
-    createdAt: iso(updatedAgo + 60 * MIN), updatedAt: iso(updatedAgo), revision: REV(revision++), ...over,
+    createdAt: iso(updatedAgo + 60 * MIN), updatedAt: iso(updatedAgo), revision: REV(revision++), ...key, ...over,
   } as BoardTask;
 }
 

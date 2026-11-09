@@ -1535,6 +1535,132 @@ test("each way gh can fail keeps its own name", async () => {
   }
 });
 
+/** One virtual clock drives both the PR timeout and the overall tick deadline. */
+function virtualScheduler() {
+  let at = 0;
+  let next = 0;
+  const pending = new Map<number, { due: number; handler: () => void }>();
+  const armed: number[] = [];
+  return {
+    armed,
+    now: () => at,
+    get live() { return pending.size; },
+    setTimeout(handler: () => void, ms: number) {
+      const id = next++;
+      armed.push(ms);
+      pending.set(id, { due: at + ms, handler });
+      return id;
+    },
+    clearTimeout(handle: unknown) { pending.delete(handle as number); },
+    advance(ms: number) {
+      at += ms;
+      for (const [id, timer] of [...pending].sort((a, b) => a[1].due - b[1].due)) {
+        if (timer.due <= at && pending.delete(id)) timer.handler();
+      }
+    },
+  };
+}
+
+/** A pull-request read the test finishes by hand, once it has started. */
+function gatedPullRequestRead(ports: SeatTickSources, scheduler: ReturnType<typeof virtualScheduler>) {
+  let release!: (result: Awaited<ReturnType<SeatTickSources["openPullRequests"]>> | Error) => void;
+  const gate = new Promise<Awaited<ReturnType<SeatTickSources["openPullRequests"]>> | Error>((resolve) => { release = resolve; });
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => { started = resolve; });
+  let calls = 0;
+  ports.pullRequestReadScheduler = scheduler;
+  ports.openPullRequests = async () => {
+    calls++;
+    started();
+    const answer = await gate;
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  return { reading, release, calls: () => calls };
+}
+
+test("a pull-request read that takes seconds is observed, not reported as timed out", async () => {
+  const scheduler = virtualScheduler();
+  const ports = sources({ pipelines: [finishedLane()] });
+  const read = gatedPullRequestRead(ports, scheduler);
+  const gathering = gatherSeatTickInput(PROJECT, withCursor(0, OVERDUE), DEFAULT_SEAT_TICK_POLICY, ports);
+  await read.reading;
+  // Far past the former 200 ms bound, well inside the new one.
+  scheduler.advance(3_000);
+  read.release({ ok: true, pullRequests: [openPullRequest()] });
+  const input = await gathering;
+  expect(input.pullRequestsUnavailable).toBeNull();
+  expect(input.pullRequestsObserved).toBe(true);
+  expect(input.pullRequests.map((pr) => pr.number)).toEqual([1289]);
+  expect(input.state.pullRequestGap).toBeNull();
+  // The bound was a few seconds and is not left running once the answer came.
+  expect(scheduler.armed).toEqual([5_000]);
+  expect(scheduler.live).toBe(0);
+});
+
+test("a pull-request read slower than the bound is still the timed-out gap", async () => {
+  const scheduler = virtualScheduler();
+  const ports = sources({ pipelines: [finishedLane()] });
+  const read = gatedPullRequestRead(ports, scheduler);
+  const gathering = gatherSeatTickInput(PROJECT, withCursor(0, OVERDUE), DEFAULT_SEAT_TICK_POLICY, ports);
+  await read.reading;
+  scheduler.advance(4_999);
+  scheduler.advance(1);
+  const input = await gathering;
+  read.release({ ok: true, pullRequests: [openPullRequest()] });
+  expect(input.pullRequestsUnavailable).toBe("timed-out");
+  expect(input.pullRequestsObserved).toBe(false);
+  expect(input.pullRequests).toEqual([]);
+  expect(input.state.pullRequestGap).toMatchObject({ gap: "timed-out", attempts: 1 });
+  // A late answer changes nothing: the gap is what this check concluded, and
+  // the standing-gap backoff tests below own what happens on later checks.
+  expect(scheduler.live).toBe(0);
+  expect(read.calls()).toBe(1);
+});
+
+test("a failing pull-request read is the command-failed gap, at once", async () => {
+  const scheduler = virtualScheduler();
+  const ports = sources({ pipelines: [finishedLane()] });
+  const read = gatedPullRequestRead(ports, scheduler);
+  const gathering = gatherSeatTickInput(PROJECT, withCursor(0, OVERDUE), DEFAULT_SEAT_TICK_POLICY, ports);
+  await read.reading;
+  read.release(new Error("gh is not authenticated"));
+  const input = await gathering;
+  expect(input.pullRequestsUnavailable).toBe("command-failed");
+  expect(input.pullRequestsObserved).toBe(false);
+  expect(input.state.pullRequestGap).toMatchObject({ gap: "command-failed", attempts: 1 });
+  expect(scheduler.live).toBe(0);
+});
+
+test.each([0, 1_500])("the pull-request wait reserves half the remaining tick budget after %i ms spent", async (spent) => {
+  const { SeatTickWork } = await import("./seatTickWork");
+  const scheduler = virtualScheduler();
+  const ports = sources({ pipelines: [finishedLane()] });
+  const archived = ports.archivedPipelines;
+  ports.archivedPipelinesAsync = async () => {
+    scheduler.advance(spent);
+    return archived();
+  };
+  const read = gatedPullRequestRead(ports, scheduler);
+  const work = new SeatTickWork(PROJECT, 2_000, scheduler.now, scheduler);
+  try {
+    const gathering = work.run(() => gatherSeatTickInput(PROJECT, withCursor(0, OVERDUE), DEFAULT_SEAT_TICK_POLICY, ports));
+    await read.reading;
+    const readBudget = (2_000 - spent) / 2;
+    expect(scheduler.armed).toEqual([2_000, readBudget]);
+    scheduler.advance(readBudget);
+    const input = await gathering;
+    expect(input.pullRequestsUnavailable).toBe("timed-out");
+    expect(work.remainingMs).toBe(readBudget);
+    // Delivery can still run under the original tick deadline.
+    await work.run(() => work.wait("delivery", Promise.resolve()));
+  } finally {
+    read.release({ ok: true, pullRequests: [openPullRequest()] });
+    work.close();
+  }
+  expect(scheduler.live).toBe(0);
+});
+
 /* The lanes are half of the correlation, so lanes that cannot be read leave
    the same question unanswered — and asking `gh` about lanes nobody could
    enumerate would answer it wrongly rather than not at all. */

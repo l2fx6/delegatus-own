@@ -158,6 +158,7 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.buildstation.buildCancelled": "Збірку скасовано",
   "fork.telegram.boardScreenshot": "Дошка проєкту на час звіту",
   "fork.telegram.mediaFailed": "Текст звіту надіслано, але знімок дошки не вдалося прикріпити",
+  "fork.telegram.commandMediaMissing": "Текст /board надіслано без знімка дошки",
   "fork.buildstation.loadFailed": "Не вдалося завантажити з BuildStation: {error}",
   "fork.buildstation.buildTriggeredDetail": "Збірку #{number} запущено: {preset}",
   "fork.buildstation.triggerFailed": "Не вдалося запустити {preset}: {error}",

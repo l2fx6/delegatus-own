@@ -485,7 +485,9 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
      it for assistive tech. The choice clears it, so there is no dismissal. */
   const reasons = !card.needsYou ? "" : card.reasons.length ? reasonsText(t, card.reasons) : t(card.task?.prototypeReview?.asks === "questions" ? "proto.notice.questions" : "proto.notice.ready");
   const remote = card.task ? props.remote ?? null : null;
-  const aria = [title, statusText, card.working ? t("kanban.activityWorking", { count: card.working }) : "", reasons, collapsed ? t("kanban.collapsed") : "", remote ? t("kanban.remote.hint", { host: remote.host }) : ""]
+  /* The task's key (docs/design/task-keys.md §5): a stored `PREFIX-n` only. */
+  const taskKey = card.task?.key && /^[A-Z]{2,5}-[1-9]\d{0,6}$/.test(card.task.key) ? card.task.key : null;
+  const aria = [taskKey ? `${taskKey} ${title}` : title, statusText, card.working ? t("kanban.activityWorking", { count: card.working }) : "", reasons, collapsed ? t("kanban.collapsed") : "", remote ? t("kanban.remote.hint", { host: remote.host }) : ""]
     .filter(Boolean)
     .join(", ");
   /* The card's one status hue is its edge (§3.4): amber while it owes the
@@ -669,6 +671,9 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
             <TaskIcon icon={card.icon} title={iconTitle} />
           </span>
         )}
+        {/* The key keeps its whole width beside the title, through a rename
+            too; the title wraps and clamps in the room that is left. */}
+        {taskKey ? <span className="task-key" data-task-key={taskKey}>{taskKey}</span> : null}
         {editing?.field === "title" ? (
           <CardInlineText
             field="title"

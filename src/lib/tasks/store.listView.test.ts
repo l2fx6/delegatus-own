@@ -35,7 +35,11 @@ function store(): string {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "llv-task-list-view-"));
   directories.push(directory);
   const file = path.join(directory, "tasks.json");
-  fs.writeFileSync(file, JSON.stringify({ tasks: [task("a"), task("b"), task("c", { project: "other" })] }));
+  /* Already numbered (docs/design/task-keys.md): a write rewrites only what it changed. */
+  fs.writeFileSync(file, JSON.stringify({
+    tasks: [task("a", { key: "PRJ-1" }), task("b", { key: "PRJ-2" }), task("c", { project: "other", key: "OTH-1" })],
+    migrations: { "taskKey:proj": JSON.stringify({ prefix: "PRJ", last: 2 }), "taskKey:other": JSON.stringify({ prefix: "OTH", last: 1 }) },
+  }));
   return file;
 }
 

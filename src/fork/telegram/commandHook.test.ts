@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,7 +9,13 @@ import { requestSchema } from "@/lib/externalRelay/protocol";
 import { updateRelayStore, type PairedRelay, type RelayTargetSettings } from "@/lib/externalRelay/store";
 import { persistProjectAliases } from "@/lib/projects/aliases";
 import { resetProjectSettingsForTests, setReportTelegram } from "@/lib/projects/settings";
-import { answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, productionCommandRuntime, type CommandRuntime } from "./commandHook";
+import { TelegramBotService, productionTelegramBotDependencies } from "@/lib/telegram/bot/service";
+import * as botService from "@/lib/telegram/bot/service";
+import { TelegramBotStore } from "@/lib/telegram/bot/store";
+import { FakeBotTransport, fakeBotToken, ok, refused } from "@/lib/telegram/bot/fakeTransport";
+import { interceptBotUpdates, answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, commandBoardTasks, productionCommandRuntime, type CommandRuntime } from "./commandHook";
+import type { BoardTask } from "@/lib/tasks/types";
+import { taskText } from "./commands";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "telegram-command-tests-"));
 const previousState = process.env.LLV_STATE_DIR;
@@ -49,10 +55,11 @@ function relayRequest(text = "/tasks") {
     owner_delivery: { chat_id: -1000000000101, reply_to_message_id: 20, message_thread_id: 2 }, input: { ...contextRequest.input,
       requester: { ...contextRequest.input.requester, is_owner: true }, conversation: [{ ...contextRequest.input.conversation[0], text }] } });
 }
+const productionReact = productionCommandRuntime.react;
 function runtime(): CommandRuntime {
   return { destinations: () => [{ project: "fixture", projectName: "Delegatus-own", chat: "-1000000000101", topicId: 2 }],
     board: async () => ({ tasks: [{ id: "a", text: "Implement commands", status: "inbox" }], runningLanes: 1, waitingDecisions: 0, agents: 2 }),
-    createTask: createCommandTask, deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false };
+    createTask: createCommandTask, deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false, react: productionReact };
 }
 test.each(["/tasks", "/status", "/board", "/help", "/task Fix delivery"])("paired relay %s answers without an agent", async command => {
   updateRelayStore(s => ({ ...s, relays: [relay] }));
@@ -103,7 +110,7 @@ async function fixture(directory: string, text = "/tasks", mode = "", release?: 
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect(exit, stderr).toBe(0);
-  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; tasks: Array<{ id: string; project: string; text: string; details?: string; priority?: string; status: string; note?: string }>; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
+  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; screenshotBots?: (string | null)[]; sendsBeforeScreenshot?: number | null; tasks: Array<{ id: string; project: string; text: string; details?: string; priority?: string; status: string; note?: string }>; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
 }
 for (const command of ["/tasks", "/status", "/board", "/help", "/task Fix delivery"]) {
   test.each(["solo-paired", "solo-empty-team", "team-owner"])(`${command} uses the production owner resolver for %s`, async mode => {
@@ -119,16 +126,46 @@ for (const command of ["/tasks", "/status", "/board", "/help", "/task Fix delive
     expect(result.reportReplies).toBe(["solo-other-member", "team-relay-sender"].includes(mode) ? "receiving_unavailable" : "operator_unlinked");
   });
 }
-test.each(["solo-revoke-read", "solo-revoke-capture", "solo-revoke-select", "solo-replace-select"])("production pairing change during %s prevents output", async mode => {
+test.each(["solo-revoke-read", "solo-revoke-select", "solo-replace-select"])("production pairing change during %s prevents output", async mode => {
   const result = await fixture(caseRoot, "/board", mode);
   expect(result).toMatchObject({ deliveries: 0, pending: 0 });
   expect(result.replies).toHaveLength(0);
+  expect(result.screenshotBots).toEqual([]);
+});
+test("a pairing change during the capture comes after the text: the text stands and the capture runs no further", async () => {
+  const result = await fixture(caseRoot, "/board", "solo-revoke-capture");
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.replies).toHaveLength(1);
+  expect(result.screenshotBots).toHaveLength(1);
+});
+test("/board posts one HTML text, then asks for the photo through the bot that posted the text", async () => {
+  const result = await fixture(caseRoot, "/board");
+  expect(result.replies).toHaveLength(1);
+  expect(result.replies[0]).toMatchObject({ parse_mode: "HTML", chat_id: -1000000000101, message_thread_id: 2 });
+  expect((result.replies[0] as unknown as { text: string }).text).toStartWith("<b>Delegatus-own</b> · open tasks: 1");
+  expect(result.sendsBeforeScreenshot).toBeGreaterThan(0);
+  expect(result.screenshotBots).toEqual(["fixture_bot"]);
+});
+test("the photo is skipped before any capture when the posting bot is not the configured report bot", async () => {
+  const previous = process.env.LLV_TELEGRAM_REPORT_BOT;
+  process.env.LLV_TELEGRAM_REPORT_BOT = "configured_bot";
+  let media = 0;
+  try {
+    const sent = await productionCommandRuntime.screenshot({ project: "fixture", projectName: "Delegatus-own", chat: "-1000000000101", topicId: 2 },
+      ["Implement commands"], "fixture-key", 20, () => true, { sendMedia: async () => { media++; throw new Error("must not send"); } }, "posting_bot");
+    expect(sent).toBe(false);
+    expect(media).toBe(0);
+  } finally {
+    if (previous === undefined) delete process.env.LLV_TELEGRAM_REPORT_BOT; else process.env.LLV_TELEGRAM_REPORT_BOT = previous;
+  }
 });
 test.each(["/tasks", "/status", "/board", "/help", "/help@Fixture_bot", "/help invalid"])("real poller consumes %s before report-reply admission", async command => {
   const result = await fixture(caseRoot, command);
   expect(result.hook).toBe(true); expect(result.deliveries).toBe(0); expect(result.pending).toBe(0); expect(result.replies).toHaveLength(1);
   expect(result.replies[0]).toMatchObject({ chat_id: -1000000000101, message_thread_id: 2 });
-  expect(result.replies[0]!.parse_mode).toBeUndefined();
+  // The board answers are HTML; the other answers stay plain text.
+  if (command === "/tasks" || command === "/board") expect(result.replies[0]!.parse_mode).toBe("HTML");
+  else expect(result.replies[0]!.parse_mode).toBeUndefined();
 });
 test.each(["other-member", "forward", "other-topic", "other-chat", "revoke-read"])("real poller consumes %s silently", async mode => {
   const result = await fixture(caseRoot, "/tasks", mode);
@@ -195,6 +232,66 @@ test("board reader keeps task and lane records scoped to the requested project",
   })));
   const snapshot = await commandBoard("fixture");
   expect(snapshot.tasks.map(t => t.id)).toEqual(["fixture-task-0"]); expect(snapshot.runningLanes).toBe(1); expect(snapshot.waitingDecisions).toBe(2);
+  expect(snapshot.tasks[0]!.key).toMatch(/^FXT-[1-9]\d*$/);
+});
+
+test("board rows drop the seat's own task and mark tasks waiting on the operator", () => {
+  const at = "2026-11-07T12:00:00Z";
+  const task = (id: string, extra: Partial<BoardTask> = {}): BoardTask => ({ id, project: "fixture", text: `Task ${id}`, status: "assigned",
+    placement: "unplaced", assignments: [], createdAt: at, updatedAt: at, ...extra });
+  const tasks = [
+    task("seat", { text: "orchestrator · You are this project's orchestrator", assignments: [{ path: "/sessions/seat.jsonl", panePid: null, state: "delivered", error: null, at, conversationId: "seat-conversation" }] }),
+    task("held", { key: "DLG-2", hold: { kind: "operator", note: "Waits for the operator", since: at, by: "agent" } }),
+    task("other-hold", { hold: { kind: "pr", note: "Waits for a PR", since: at, by: "agent" } }),
+    task("decision", { status: "inbox" }),
+    task("running", { key: "DLG-5", progress: { value: 80, setAt: at, by: { kind: "operator" } } as BoardTask["progress"], priority: "high" }),
+  ];
+  const lanes = [{ state: "needs_decision" as const, taskIds: ["decision"] }, { state: "running" as const, taskIds: ["running"] }];
+  const rows = commandBoardTasks(tasks, lanes, "fixture", [{ project: "fixture", conversationId: "seat-conversation", path: null }, { project: "other", conversationId: "x", path: null }]);
+  expect(rows).toEqual([
+    { id: "held", text: "Task held", status: "assigned", key: "DLG-2", waiting: true },
+    { id: "other-hold", text: "Task other-hold", status: "assigned" },
+    { id: "decision", text: "Task decision", status: "inbox", waiting: true },
+    { id: "running", text: "Task running", status: "assigned", key: "DLG-5", progress: 80, priority: "high" },
+  ]);
+  // Without an active seat or a readable seat record the task is an ordinary row.
+  expect(commandBoardTasks(tasks, [], "fixture", []).map(row => row.id)).toContain("seat");
+});
+
+const MANDATE = "orchestrator · You are this project's orchestrator in Delegatus — the agent that runs the board and keeps the notes";
+function seatBoardTask(id: string, conversationId: string, extra: Partial<BoardTask> = {}): BoardTask {
+  const at = "2026-11-07T12:00:00Z";
+  return { id, project: "fixture", text: MANDATE, status: "assigned", placement: "unplaced", createdAt: at, updatedAt: at,
+    assignments: [{ path: null, panePid: null, state: "delivered", error: null, at, conversationId }], ...extra };
+}
+const ordinary = (id: string): BoardTask => ({ ...seatBoardTask(id, "worker"), text: `Task ${id}` });
+const refs = (extra: { previous?: string[]; deputies?: string[]; current?: string[] } = {}) => ({
+  conversationIds: extra.current ?? [], paths: [],
+  previous: { conversationIds: extra.previous ?? [], paths: [] },
+  ...(extra.deputies ? { deputies: { conversationIds: extra.deputies, paths: [] } } : {}),
+});
+
+test("board rows leave out tasks held only by a revoked, superseded, pending or deputy seat conversation", () => {
+  const pending = { origin: { kind: "conversation" as const, key: "seat", refinement: "pending" as const } };
+  const tasks = [seatBoardTask("revoked", "old-seat"), seatBoardTask("deputy", "deputy-1"), seatBoardTask("current", "live-seat"),
+    seatBoardTask("mixed", "old-seat", { ...pending, assignments: [...seatBoardTask("m", "old-seat").assignments, ...ordinary("w").assignments] }),
+    seatBoardTask("in-lane", "old-seat", pending), ordinary("plain")];
+  const seatRefs = refs({ current: ["live-seat"], previous: ["old-seat"], deputies: ["deputy-1"] });
+  const rows = commandBoardTasks(tasks, [{ state: "running", taskIds: ["in-lane"] }], "fixture", [], seatRefs);
+  expect(rows.map(row => row.id)).toEqual(["mixed", "in-lane", "plain"]);
+  const text = taskText({ tasks: rows, runningLanes: 0, waitingDecisions: 0, agents: null }, "Fixture", "en", EMPTY_DENY_LIST, { html: true });
+  expect(text).not.toContain("You are this project");
+  expect(rows.map(row => row.text)).toEqual(["Orchestrator", "Orchestrator", "Task plain"]);
+});
+
+test("an unreadable seat record shows a mandate placeholder as Orchestrator and keeps refined titles", () => {
+  const origin = (refinement: "pending" | "titled") => ({ kind: "conversation" as const, key: "seat", refinement });
+  const tasks = [seatBoardTask("pending", "gone", { origin: origin("pending") }),
+    seatBoardTask("titled", "gone", { text: "Keep the notes", origin: origin("titled") }), ordinary("plain")];
+  const rows = commandBoardTasks(tasks, [], "fixture", [], null);
+  expect(rows.map(row => row.text)).toEqual(["Orchestrator", "Keep the notes", "Task plain"]);
+  const text = taskText({ tasks: rows, runningLanes: 0, waitingDecisions: 0, agents: null }, "Fixture", "en", EMPTY_DENY_LIST, { html: true });
+  expect(text).not.toContain("You are this project");
 });
 
 test.each([false, true])("the real relay runner consumes commands before account selection and owner launch (lease worker: %s)", async leaseWorker => {
@@ -358,3 +455,124 @@ test.each(["owner", "project", "chat", "topic", "disabled", "unchanged"])("bot t
   expect(result.tasks).toHaveLength(change === "unchanged" ? 1 : 0);
   expect(result.replies).toHaveLength(change === "unchanged" ? 1 : 0);
 });
+
+/* ---- reaction instead of the /task confirmation --------------------------- */
+
+const taskChat = { id: -1000000000101, type: "supergroup", is_forum: true, title: "Reports" };
+async function reactionHarness() {
+  const dir = await fs.mkdtemp(path.join(caseRoot, "bot-"));
+  const store = new TelegramBotStore(path.join(dir, "bot.sqlite"));
+  const transport = new FakeBotTransport();
+  let token: string | null = null;
+  const now = new Date("2026-11-07T12:00:00Z");
+  const service = new TelegramBotService({ ...productionTelegramBotDependencies(), openStore: () => store, removeStoreFiles: () => {},
+    transportFor: () => transport, now: () => now, saveToken: value => { token = value; }, removeToken: () => { token = null; },
+    withStoredToken: consume => token ? consume(token, "42") : null, publishMessage: () => {}, reportReplies: undefined, clones: undefined,
+    publicationTarget: () => null });
+  transport.script("getMe", ok({ id: 42, is_bot: true, first_name: "Fixture", username: "fixture_bot" }));
+  await service.connect(fakeBotToken());
+  await service.stopPoller();
+  store.applyUpdates([{ update_id: 1, message: { message_id: 1, date: now.getTime() / 1000, chat: taskChat, text: "hello" } }], now);
+  service.setChat("-1000000000101", "fixture-reports", true);
+  transport.handlers.sendMessage = () => ok({ message_id: 21, date: now.getTime() / 1000, chat: taskChat });
+  transport.handlers.getChatMember = () => ok({ status: "administrator" });
+  transport.handlers.getChat = () => ok({ available_reactions: [{ type: "custom_emoji", custom_emoji_id: "fixture-check" }] });
+  transport.handlers.getCustomEmojiStickers = () => ok([{ type: "custom_emoji", custom_emoji_id: "fixture-check", emoji: "✅" }]);
+  const update = (text: string, message_id = 20) => ({ update_id: 2, message: { message_id, date: now.getTime() / 1000, chat: taskChat, text,
+    from: { id: 700000505, is_bot: false }, message_thread_id: 2, is_topic_message: true } });
+  const ports = runtime();
+  const poll = (text: string, message_id = 20) => interceptBotUpdates({ service, store, updates: [update(text, message_id)], botId: "42",
+    operatorId: () => "700000505" }, ports);
+  const texts = () => transport.callsOf("sendMessage").map(c => String(c.params.text));
+  const reactions = () => transport.callsOf("setMessageReaction");
+  return { service, store, transport, ports, poll, texts, reactions, close: async () => { await service.remove(); store.close(); } };
+}
+
+test("polling /task confirms with a reaction on the command and posts no text", async () => {
+  const h = await reactionHarness();
+  try {
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    await h.poll("/task Fix delivery");
+    expect(h.reactions().map(c => c.params)).toEqual([{ chat_id: -1000000000101, message_id: 20, reaction: [{ type: "custom_emoji", custom_emoji_id: "fixture-check" }] }]);
+    expect(h.texts()).toEqual([]);
+    expect(h.store.reaction("-1000000000101", 20)).toBe("fixture-check");
+  } finally { await h.close(); }
+});
+
+test.each([["refused", () => refused(400, "REACTION_INVALID")], ["bot not allowed", () => refused(403, "Forbidden")]] as const)(
+  "polling /task falls back to the text when the reaction fails (%s)", async (_name, result) => {
+    const h = await reactionHarness();
+    try {
+      h.transport.handlers.setMessageReaction = result;
+      await h.poll("/task Fix delivery");
+      expect(h.reactions()).toHaveLength(1);
+      expect(h.texts()).toEqual(["Created in Inbox: Fix delivery"]);
+    } finally { await h.close(); }
+  });
+
+test("polling /task failures and content commands keep their text and set no reaction", async () => {
+  const h = await reactionHarness();
+  try {
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    for (const [n, text] of ["/task", "/task " + "x".repeat(211), "/tasks", "/status", "/help"].entries()) await h.poll(text, 30 + n);
+    expect(h.reactions()).toHaveLength(0);
+    expect(h.texts()).toHaveLength(5);
+  } finally { await h.close(); }
+});
+
+test.each(["polling", "relay"])("the same /task arriving through both intakes (%s first) is reacted to once", async first => {
+  const h = await reactionHarness();
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(h.service);
+  try {
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    updateRelayStore(s => ({ ...s, relays: [relay] }));
+    const viaRelay = () => answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), runtime());
+    if (first === "polling") await h.poll("/task Fix delivery");
+    else expect(await viaRelay()).toEqual({ action: "ignore", text: "", reply_to: null });
+    if (first === "polling") expect(await viaRelay()).toEqual({ action: "ignore", text: "", reply_to: null });
+    else await h.poll("/task Fix delivery");
+    await h.poll("/task Fix delivery");
+    expect(h.reactions()).toHaveLength(1);
+    expect(h.texts()).toEqual([]);
+    const created = (await import("@/lib/tasks/store")).loadTasksForList().filter(t => t.text === "Fix delivery");
+    expect(created).toHaveLength(1);
+  } finally { factory.mockRestore(); await h.close(); }
+});
+
+test("relay /task answers with the text when the reaction cannot be set, and ignores a failed command", async () => {
+  const h = await reactionHarness();
+  const factory = spyOn(botService, "telegramBotService").mockReturnValue(h.service);
+  try {
+    updateRelayStore(s => ({ ...s, relays: [relay] }));
+    h.transport.handlers.setMessageReaction = () => refused(400, "REACTION_INVALID");
+    expect(await answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), runtime())).toMatchObject({ action: "reply", text: "Created in Inbox: Fix delivery" });
+    expect(await answerRelayCommand(relay, target, relayRequest("/task"), runtime())).toMatchObject({ action: "reply", text: expect.stringContaining("Usage: /task") });
+    h.transport.handlers.setMessageReaction = () => ok(true);
+    const before = h.reactions().length;
+    expect(await answerRelayCommand(relay, target, relayRequest("/tasks"), runtime())).toMatchObject({ action: "reply" });
+    expect(await answerRelayCommand(relay, target, relayRequest("/task " + "x".repeat(211)), runtime())).toMatchObject({ action: "reply" });
+    expect(h.reactions()).toHaveLength(before);
+  } finally { factory.mockRestore(); await h.close(); }
+});
+
+for (const intake of ["polling", "relay"] as const)
+  for (const phase of ["getChatMember", "getChat", "getCustomEmojiStickers"])
+    test(`${intake} /task suppresses reaction and fallback after destination changes during ${phase}`, async () => {
+      const h = await reactionHarness();
+      const factory = spyOn(botService, "telegramBotService").mockReturnValue(h.service);
+      updateRelayStore(s => ({ ...s, relays: [relay] }));
+      const previous = h.transport.handlers[phase]!;
+      h.transport.handlers[phase] = async (params, options) => {
+        const result = await previous(params, options);
+        h.ports.destinations = () => [];
+        return result;
+      };
+      try {
+        h.transport.handlers.setMessageReaction = () => ok(true);
+        if (intake === "polling") await h.poll("/task Fix delivery");
+        else expect(await answerRelayCommand(relay, target, relayRequest("/task Fix delivery"), h.ports))
+          .toEqual({ action: "ignore", text: "", reply_to: null });
+        expect(h.reactions()).toHaveLength(0);
+        expect(h.texts()).toEqual([]);
+      } finally { factory.mockRestore(); await h.close(); }
+    });

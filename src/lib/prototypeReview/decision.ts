@@ -234,7 +234,7 @@ function decidedBy(request: PrototypeDeliveryContext): NonNullable<PrototypeDeci
  * an amendment under a key of its own.
  */
 export function decidePrototype(request: PrototypeDeliveryContext,taskId: string | null,input: DecidePrototypeInput | { reviewId: string; retry: true },
-  world: PrototypeWorld = prototypeWorld): boolean {
+  world: PrototypeWorld = prototypeWorld, telegramReplyKey?: string): boolean {
   const reviewId = input.reviewId;
   if (!/^pr_[a-f0-9]{32}$/.test(reviewId)) throw new PrototypeError("invalid review id");
   if (inProcess(request)) request.authorize();
@@ -246,6 +246,10 @@ export function decidePrototype(request: PrototypeDeliveryContext,taskId: string
         throw new PrototypeError("prototype round is no longer waiting", 409);
       }
     }
+    const priorTelegramReplyKeys = round.decision?.telegramReplyKeys ?? [];
+    // A replay after a crash may lack its Telegram response receipt, but its
+    // decision effect still carries the opaque message identity.
+    if (telegramReplyKey && priorTelegramReplyKeys.includes(telegramReplyKey)) return false;
     let nativeAssociationApproval: PrototypeDecision["nativeAssociationApproval"];
     if (round.nativeAssociation) {
       if (inProcess(request)) nativeAssociationApproval = "paired-owner";
@@ -304,7 +308,10 @@ export function decidePrototype(request: PrototypeDeliveryContext,taskId: string
     if (prior && JSON.stringify(prior.decidedBy ?? { kind: "operator" }) === JSON.stringify(decidedBy(request)) && prior.comment === input.comment && JSON.stringify(prior.chosen) === JSON.stringify(chosen)
       && JSON.stringify(prior.answers) === JSON.stringify(answers) && prior.skipped === skipped && prior.rejected === input.reject
       && prior.originalReply === input.originalReply && prior.recommendedWithReservation === input.recommendedWithReservation
-      && prior.nativeAssociationApproval === nativeAssociationApproval) return false;
+      && prior.nativeAssociationApproval === nativeAssociationApproval) {
+      if (telegramReplyKey) round.decision = { ...prior, telegramReplyKeys: [...new Set([...priorTelegramReplyKeys, telegramReplyKey])] };
+      return false;
+    }
     if (prior && inProcess(request) && !round.nativeAssociation) throw new PrototypeError("prototype round is already decided", 409);
     /* A record written before revisions existed may have been handed over
        without a mark, unless it never had anyone to go to. */
@@ -318,6 +325,7 @@ export function decidePrototype(request: PrototypeDeliveryContext,taskId: string
     if (questionnaire && Buffer.byteLength(text) > MAX_STRUCTURED_TEXT_BYTES) throw new PrototypeError("the answer is too long to send; shorten the comment");
     round.decision = { chosen, ...(ownerReply ? { originalReply: input.originalReply } : {}), ...(input.recommendedWithReservation ? { recommendedWithReservation: true as const } : {}),
       ...(input.reject ? { rejected: true as const } : {}), ...(answers ? { answers } : {}), ...(skipped ? { skipped } : {}), comment: input.comment, at: new Date().toISOString(),
+      ...(telegramReplyKey || priorTelegramReplyKeys.length ? { telegramReplyKeys: [...new Set([...priorTelegramReplyKeys, ...(telegramReplyKey ? [telegramReplyKey] : [])])] } : {}),
       decidedBy: decidedBy(request), ...(inProcess(request) && request.kind === "operator-in-process" && request.telegramUserId ? { telegramUserId: request.telegramUserId } : {}), ...(nativeAssociationApproval ? { nativeAssociationApproval } : {}), revision, delivery: {
         state: recipient ? "pending" : "no-orchestrator", conversationId: recipient, clientMessageId: messageKey(reviewId, revision), text } };
     return true;

@@ -158,6 +158,7 @@ export const forkEn = {
   "fork.buildstation.buildCancelled": "Build cancelled",
   "fork.telegram.boardScreenshot": "Project board at report time",
   "fork.telegram.mediaFailed": "The text report was sent, but its board screenshot could not be attached",
+  "fork.telegram.commandMediaMissing": "The /board text was sent without its board screenshot",
   "fork.buildstation.loadFailed": "Could not load from BuildStation: {error}",
   "fork.buildstation.buildTriggeredDetail": "Build #{number} started: {preset}",
   "fork.buildstation.triggerFailed": "Could not start {preset}: {error}",
