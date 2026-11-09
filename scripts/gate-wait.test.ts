@@ -11,6 +11,7 @@ import { isolatedEnvironment } from "./local-gate";
 import { withoutInheritedGate } from "../src/lib/testing/inheritedGateEnv";
 import { stopFixtureIdentity, stopFixtureProcess } from "../src/lib/testing/fixtureProcess";
 import { buildManifest, digest, writeEnvelope, readEnvelope, terminalSchema, descriptorSchema, reportSchema } from "../src/lib/recordedChecks/wire";
+import { gateCompletionBootEpoch } from "../src/lib/runtime/gateCompletionIdentity";
 
 const roots: string[] = [];
 const children: ChildProcess[] = [];
@@ -229,6 +230,43 @@ test("an unregistered gate cannot supply a completion result", async () => {
   const f = fixture(); ticket(f);
   await expect(waitForGateCompletion(f.log)).rejects.toThrow();
 });
+
+test("real recorder output survives fresh completion readers and rejects a foreign boot", async () => {
+  const f = fixture();
+  const env = withoutInheritedGate(isolatedEnvironment(f.root, checkEnvironment(process.env)));
+  // Refusal before admission produces a real terminal recording without
+  // executing a command or acquiring another test's machine slot.
+  Object.assign(env, { LLV_GATE_BUN: process.execPath, LLV_GATE_SLOTS: "0" });
+  const recorded = background(["--record", f.log, "/bin/true"], env);
+  expect(await recorded.closed).toBe(2);
+  const completion = path.join(f.dir, "completion.json");
+  const original = fs.readFileSync(completion, "utf8");
+  const ticket = JSON.parse(original);
+  expect(ticket.clockBootEpoch).toBe(gateCompletionBootEpoch());
+  const reader = path.join(f.root, "reader.ts");
+  fs.writeFileSync(reader, `import { waitForGateCompletion } from ${JSON.stringify(path.resolve(import.meta.dir, "../src/lib/runtime/gateWait.ts"))};
+try { console.log(JSON.stringify(await waitForGateCompletion(process.argv[2]))); }
+catch (error) { console.error(String(error)); process.exitCode = 2; }
+`);
+  const read = () => spawnSync(process.execPath, ["--no-env-file", reader, f.log], { env, encoding: "utf8", timeout: 10_000 });
+  for (const estimate of ["1000000000", "1000000001"]) {
+    if (process.platform === "darwin") {
+      const bin = path.join(f.root, `bin-${estimate}`); fs.mkdirSync(bin);
+      fs.writeFileSync(path.join(bin, "sysctl"), `#!/bin/sh
+if [ "$2" = kern.boottime ]; then echo '{ sec = ${estimate}, usec = 1 }'; else exec /usr/sbin/sysctl "$@"; fi
+`, { mode: 0o700 });
+      env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+    }
+    const result = read();
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ state: "finished exit=2", code: 2 });
+  }
+  fs.writeFileSync(completion, JSON.stringify({ ...ticket, clockBootEpoch: "foreign-boot-session" }));
+  const foreign = read();
+  expect(foreign.status).toBe(2);
+  expect(foreign.stderr).toContain("gate completion ticket identity changed");
+  fs.writeFileSync(completion, original);
+}, 30_000);
 
 test.skipIf(process.platform !== "linux")("a running record forwards cancellation and publishes only after gate cleanup", async () => {
   const f = fixture(), env = portableEnvironment(f);

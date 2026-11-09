@@ -11,6 +11,7 @@ import { descriptorDigest, manifestSchema, readEnvelope, writeEnvelope, verifyMa
 export { buildManifest } from "../src/lib/recordedChecks/wire";
 
 import { waitForGate } from "../src/lib/runtime/gateWait";
+import { gateCompletionBootEpoch } from "../src/lib/runtime/gateCompletionIdentity";
 export { waitForGate, waitForGateCompletion, gateSnapshot, logTail } from "../src/lib/runtime/gateWait";
 
 // A native dynamic tool can hold a model call beyond the exec tool's yield.
@@ -21,6 +22,8 @@ const directory = (log: string) => `${log}.gate`;
 
 export async function recordGate(log: string, command: string[], manifestFile?: string): Promise<number> {
   log = path.join(fs.realpathSync(path.dirname(log)), path.basename(log));
+  const clockBootEpoch = gateCompletionBootEpoch();
+  if (!clockBootEpoch) throw new Error("gate completion boot identity unavailable");
   const manifest = manifestFile ? manifestSchema.parse(readEnvelope(manifestFile)) : null;
   if (manifest) {
     await verifyManifest(manifest);
@@ -49,7 +52,7 @@ export async function recordGate(log: string, command: string[], manifestFile?: 
   let wrapperSignal: string | null = null;
   let cancellation: Terminal["cancellation"] = null;
   const deadlineUptimeMs = descriptor?.deadlineUptimeMs ?? custodyClock() + COMPLETION_WAIT_MS;
-  fs.writeFileSync(path.join(dir, "completion.json"), JSON.stringify({ recorder: cpuOwnerIdentity(process.pid), directoryIdentity: physical(dir), deadlineUptimeMs }), { mode: 0o600, flag: "wx" });
+  fs.writeFileSync(path.join(dir, "completion.json"), JSON.stringify({ recorder: cpuOwnerIdentity(process.pid), directoryIdentity: physical(dir), deadlineUptimeMs, clockBootEpoch }), { mode: 0o600, flag: "wx" });
   const originalRemaining = Math.max(0, deadlineUptimeMs - custodyClock());
   const monotonicDeadline = performance.now() + originalRemaining;
   const inheritedAllowance = Number(process.env.LLV_OWNED_RUN_TIMEOUT_MS ?? 900_000);
