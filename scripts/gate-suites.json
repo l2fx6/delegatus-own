@@ -1,0 +1,31 @@
+{
+  "runtimeTests": [
+    "scripts/verify-viewer-runtime.test.ts",
+    "src/runtime-host/hostRehearsal.test.ts",
+    "src/runtime-host/hostRehearsalRun.test.ts",
+    "src/runtime-host/journalStartup.test.ts",
+    "src/runtime-host/deploymentProxy.test.ts",
+    "scripts/capture-readme-media.test.ts",
+    "src/lib/mcp/answerSizes.test.ts"
+  ],
+  "platformTests": [
+    "src/lib/proc/memory.test.ts",
+    "src/lib/proc/portable.test.ts",
+    "src/lib/proc/darwinIdentity.test.ts",
+    "src/lib/proc/index.test.ts",
+    "src/lib/proc/windowsSnapshot.test.ts",
+    "src/lib/proc/windowsIdentity.test.ts",
+    "src/lib/proc/windowsCwd.test.ts",
+    "src/lib/proc/windows.test.ts",
+    "src/lib/processGroup.test.ts",
+    "src/lib/platformHome.test.ts",
+    "src/lib/runtime/localEndpoint.test.ts",
+    "src/lib/scanner/describe.test.ts",
+    "src/lib/state/durableJson.test.ts",
+    "src/runtime-host/socket.test.ts",
+    "src/runtime-host/runtimeHostFence.test.ts",
+    "bin/server-runtime.test.ts",
+    "bin/bind-guard.test.ts"
+  ],
+  "codexVersions": ["0.154.0", "0.159.0", "0.162.1", "0.163.0", "0.164.0", "0.165.0", "0.166.0"]
+}

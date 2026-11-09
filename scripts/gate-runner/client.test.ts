@@ -71,6 +71,8 @@ test("only the declared command shapes go remote, and an export takes only the h
   const shape = (argv: string[], tree = git) => shapeOf(argv, tree, REPO);
   expect(shape(["/opt/bun", "scripts/local-gate.ts", "pre-push", "--admitted"])).toMatchObject({ name: "pre-push" });
   expect(shape(["bun", "scripts/local-gate.ts", "pre-push"])).toHaveProperty("reason");
+  expect(shape(["/opt/bun", "scripts/local-gate.ts", "pre-merge", "--admitted"])).toMatchObject({ name: "pre-merge" });
+  expect(shape(["bun", "scripts/local-gate.ts", "pre-merge"])).toHaveProperty("reason");
   expect(shape(["bun", "test", "src/x.test.ts"])).toMatchObject({ name: "test", driver: false });
   expect(shape(["bun", "test", "src/components/kanban/kanbanBoard.browser.test.tsx"])).toMatchObject({ name: "test", driver: true });
   expect(shape(["bun", "run", "test", "src/x.test.ts"])).toMatchObject({ name: "test" });

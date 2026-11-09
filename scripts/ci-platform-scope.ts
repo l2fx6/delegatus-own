@@ -1,31 +1,12 @@
 /**
- * Decides whether a platform job has anything to run on this pull request
- * (#1761, step 10).
- *
- * The macOS job bills at ten times an Ubuntu minute and the Windows leg at
- * twice, and both used to run on every pull request whatever it touched. They
- * run now only when the pull request changes a file they execute: every repo
- * path their workflow names (the test files, the inline `bun -e` imports, the
- * scripts they call), everything those files import or spawn by path, followed
- * transitively, plus the directories #1761 named for the platform and the
+ * Decides whether the platform tests have anything to judge in a change: the
+ * merge gate runs them on Linux only when the change touches a file they
+ * execute — every test file in the list, everything those files import or
+ * spawn by path, followed transitively, plus the named directories and the
  * files that change what any of it resolves to.
  *
- *   bun scripts/ci-platform-scope.ts --workflow .github/workflows/macos-identity.yml \
- *     --prefix src/lib/proc/ --prefix src/lib/accounts/
- *
- * The changed files are the pull request's own change: the diff between the
- * merge commit the `pull_request` event checks out and its first parent, the
- * base branch it merges into. Anything this script cannot establish answers
- * `run=true`: no first parent, a failing `git diff`, an empty diff. Skipping is
- * the answer that has to be proven.
- *
- * The job this gates keeps its name and reports `skipped` when it has nothing
- * to run. GitHub counts a skipped job as a success for a required check, and
- * the project merge runner (`src/lib/forge/autoMerge.ts`) reads SKIPPED as
- * green, so every check name a head reported before is still present on the
- * next one. A workflow-level `paths:` filter would instead leave no check at
- * all, and the runner waits on a name it saw on an earlier head until it gives
- * up.
+ * Anything this cannot establish answers `run=true`: a failing `git diff` or
+ * an empty diff. Skipping is the answer that has to be proven.
  */
 
 import { spawnSync } from "node:child_process";
@@ -33,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** Files that change what every path below resolves to, or how it runs. */
-export const ALWAYS_IN_SCOPE = ["package.json", "bun.lock", "bunfig.toml", "tsconfig.json", "tsconfig.production.json", "scripts/ci-platform-scope.ts"];
+export const ALWAYS_IN_SCOPE = ["package.json", "bun.lock", "bunfig.toml", "tsconfig.json", "tsconfig.production.json", "scripts/ci-platform-scope.ts", "scripts/gate-suites.json"];
 
 const SOURCE_EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs", ".json", "/index.ts", "/index.tsx", "/index.js"];
 const IMPORT_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'`]([^"'`$]+)["'`]/g;
@@ -47,7 +28,6 @@ const SOURCE_FILE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs|json|py|sh)$/;
     and `import("./x").Name` written in a type position. */
 const TYPE_ONLY_STATEMENT = /^\s*(?:import|export)\s+type\s[^;]*;/gm;
 const TYPE_ONLY_IMPORT = /\bimport\s*\(\s*["'`][^"'`$]+["'`]\s*\)\s*\.(?!then\b|catch\b|finally\b)/g;
-const WORKFLOW_PATH = /(?:^|[\s"'`=(:,])\.?\/?((?:src|bin|scripts|docs|evidence)\/[\w@.\-/]+\.(?:ts|tsx|mts|cts|js|mjs|cjs|json|py|sh))/gm;
 
 function isFile(file: string): boolean {
   try { return fs.statSync(file).isFile(); } catch { return false; }
@@ -109,11 +89,6 @@ export function executedPaths(root: string, entries: readonly string[]): Set<str
   return reached;
 }
 
-/** The repo paths a workflow file names in its steps. */
-export function workflowEntries(workflowText: string): string[] {
-  return [...new Set([...workflowText.matchAll(WORKFLOW_PATH)].map((match) => match[1]!))];
-}
-
 export interface PlatformScope {
   run: boolean;
   reason: string;
@@ -121,16 +96,15 @@ export interface PlatformScope {
 
 export function platformScope(input: {
   root: string;
-  workflow: string;
+  entries: readonly string[];
   prefixes: readonly string[];
   changed: readonly string[] | null;
 }): PlatformScope {
-  if (input.changed === null) return { run: true, reason: "the pull request's changed files could not be read" };
-  if (input.changed.length === 0) return { run: true, reason: "the pull request's diff is empty" };
-  const workflowText = fs.readFileSync(path.join(input.root, input.workflow), "utf8");
-  const executed = executedPaths(input.root, workflowEntries(workflowText));
+  if (input.changed === null) return { run: true, reason: "the changed files could not be read" };
+  if (input.changed.length === 0) return { run: true, reason: "the diff is empty" };
+  const executed = executedPaths(input.root, input.entries);
   for (const file of input.changed) {
-    if (file === input.workflow || ALWAYS_IN_SCOPE.includes(file)) return { run: true, reason: `${file} changes how the job runs` };
+    if (ALWAYS_IN_SCOPE.includes(file)) return { run: true, reason: `${file} changes how the job runs` };
     const prefix = input.prefixes.find((candidate) => file.startsWith(candidate));
     if (prefix) return { run: true, reason: `${file} is under ${prefix}` };
     if (executed.has(file)) return { run: true, reason: `${file} is executed by the job` };
@@ -138,38 +112,7 @@ export function platformScope(input: {
   return { run: false, reason: `none of ${input.changed.length} changed files is executed by the job (${executed.size} are)` };
 }
 
-/** The merge commit's own change against the base it merges into. */
-export function changedInMergeCommit(root: string): string[] | null {
-  const parents = spawnSync("git", ["rev-list", "--parents", "-n", "1", "HEAD"], { cwd: root, encoding: "utf8" });
-  if (parents.status !== 0 || parents.stdout.trim().split(/\s+/).length < 3) return null;
-  const diff = spawnSync("git", ["diff", "--no-renames", "--name-only", "HEAD^1", "HEAD"], { cwd: root, encoding: "utf8" });
-  if (diff.status !== 0) return null;
-  return diff.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
-}
-
 export function changedSinceBase(root: string, base: string): string[] | null {
   const diff = spawnSync("git", ["diff", "--no-renames", "--name-only", "-z", `${base}...HEAD`], { cwd: root, encoding: "utf8" });
   return diff.status === 0 ? diff.stdout.split("\0").filter(Boolean) : null;
 }
-
-function main(argv: readonly string[]): void {
-  let base: string | undefined;
-  let workflow: string | null = null;
-  const prefixes: string[] = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === "--base") {
-      base = argv[++index];
-      if (!base || base.startsWith("--")) throw new Error("--base needs a revision");
-    }
-    else if (argv[index] === "--workflow") workflow = argv[++index] ?? null;
-    else if (argv[index] === "--prefix") prefixes.push(argv[++index] ?? "");
-    else throw new Error(`unknown argument ${argv[index]}`);
-  }
-  if (!workflow) throw new Error("--workflow is required");
-  const root = path.resolve(import.meta.dir, "..");
-  const scope = platformScope({ root, workflow, prefixes: prefixes.filter(Boolean), changed: base ? changedSinceBase(root, base) : changedInMergeCommit(root) });
-  console.log(`${scope.run ? "run" : "skip"}: ${scope.reason}`);
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `run=${scope.run}\n`);
-}
-
-if (import.meta.main) main(process.argv.slice(2));

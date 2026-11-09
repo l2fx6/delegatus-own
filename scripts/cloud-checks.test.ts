@@ -642,7 +642,7 @@ test("managed default configuration contacts the hosted service and completes Cl
   }
 });
 
-for (const selection of ["default", "cloud", "local"]) for (const failure of [false, true]) test(`unconfigured ${selection} pre-push runs the local plan once: ${failure ? "red" : "green"}`, () => {
+for (const selection of ["default", "cloud", "local"]) for (const failure of [false, true]) test(`unconfigured ${selection} pre-merge runs the local plan once: ${failure ? "red" : "green"}`, () => {
   const roots: string[] = [];
   const fixture = createHookFixture(process.cwd(), roots);
   try {
@@ -658,9 +658,9 @@ for (const selection of ["default", "cloud", "local"]) for (const failure of [fa
     env.PATH = `${routing}${path.delimiter}${env.PATH}`;
     if (selection === "default") delete env.LLV_GATE_EXECUTION;
     else env.LLV_GATE_EXECUTION = selection;
-    const result = spawnSync("bash", [".githooks/pre-push"], { cwd: fixture.dir, env, encoding: "utf8" });
+    const result = spawnSync(fixture.merge[0]!, fixture.merge.slice(1), { cwd: fixture.dir, env, encoding: "utf8" });
     expect(result.status, result.stderr).toBe(failure ? 1 : 0);
-    expect(result.stderr).not.toContain("pre-push: Cloud checks");
+    expect(result.stderr).not.toContain("pre-merge: Cloud checks");
     expect(result.stderr).not.toContain("Cloud unavailable");
     const calls = fixture.calls();
     expect(calls.filter(call => call.args[0] === "scripts/privacy-publication-gate.ts")).toHaveLength(1);

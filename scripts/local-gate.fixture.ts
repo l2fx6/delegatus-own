@@ -12,12 +12,13 @@ export function fixtureGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Proc
 export function createHookFixture(root: string, roots: string[], realLint = false, controlledClock = false, directory?: string) {
   const dir = directory ?? mkdtempSync(path.join(tmpdir(), "hooks-e2e-")); roots.push(dir);
   mkdirSync(dir, { recursive: true });
-  for (const leaf of [".githooks", "scripts", "shims", ".github/workflows"]) mkdirSync(path.join(dir, leaf), { recursive: true });
+  for (const leaf of [".githooks", "scripts", "shims"]) mkdirSync(path.join(dir, leaf), { recursive: true });
   for (const hook of ["pre-commit", "pre-push"]) copyFileSync(path.join(root, ".githooks", hook), path.join(dir, ".githooks", hook));
   symlinkSync(path.join(root, "scripts/local-gate.ts"), path.join(dir, "scripts/local-gate.ts"));
   // The types step's runner is real; with no installed compiler it runs the plain full check through the recorded `bunx tsc`.
   symlinkSync(path.join(root, "scripts/gate-types.ts"), path.join(dir, "scripts/gate-types.ts"));
   copyFileSync(path.join(root, "scripts/local-gate-capabilities.json"), path.join(dir, "scripts/local-gate-capabilities.json"));
+  copyFileSync(path.join(root, "scripts/gate-suites.json"), path.join(dir, "scripts/gate-suites.json"));
   if (realLint) {
     symlinkSync(path.join(root, "scripts/eslint-changes.ts"), path.join(dir, "scripts/eslint-changes.ts"));
     symlinkSync(path.join(root, "eslint.config.mjs"), path.join(dir, "eslint.config.mjs"));
@@ -31,7 +32,6 @@ export function createHookFixture(root: string, roots: string[], realLint = fals
   }
   symlinkSync(path.join(root, "scripts/owned-runner.ts"), path.join(dir, "scripts/owned-runner.ts"));
   symlinkSync(path.join(root, "scripts/cpu-admission.ts"), path.join(dir, "scripts/cpu-admission.ts"));
-  for (const file of ["platform-tests.yml", "bun-runtime.yml"]) copyFileSync(path.join(root, ".github/workflows", file), path.join(dir, ".github/workflows", file));
   const log = path.join(dir, ".git", "commands.jsonl");
   const clock = path.join(dir, "controlled-clock.ts");
   writeFileSync(clock, "Date.now = () => Number(process.env.HOOK_CLOCK_NOW);\n");
@@ -50,7 +50,9 @@ export function createHookFixture(root: string, roots: string[], realLint = fals
   writeFileSync(path.join(dir, "example.test.ts"), "// hook fixture\n"); git("add", "."); git("commit", "-m", "base");
   git("update-ref", "refs/remotes/origin/main", "HEAD"); git("config", "core.hooksPath", ".githooks");
   const calls = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line) as { args: string[]; now?: number; state?: string; home?: string; config?: string; tmp?: string; known?: string; gitDir?: string; index?: string; workTree?: string; commonDir?: string; configCount?: string; configKey?: string; deadline?: string; ownedBudget?: string; names: string[]; path?: string });
-  return { dir, env: { ...env, HOOK_REAL_LINT: realLint ? "1" : "0" }, git, calls };
+  // The merge gate's entry, through the same `bun` shim the hooks resolve.
+  const merge = [path.join(dir, "shims", "bun"), "scripts/local-gate.ts", "pre-merge"];
+  return { dir, env: { ...env, HOOK_REAL_LINT: realLint ? "1" : "0" }, git, calls, merge };
 }
 
 /** The variable names a Claude stage agent carries (values are stand-ins), and
