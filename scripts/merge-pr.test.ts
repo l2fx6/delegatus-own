@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -131,16 +131,36 @@ function fixtureRepo(): { root: string; head: string } {
   return { root, head };
 }
 
-test("after a gate killed mid-run left its checkout behind, a manual retry still refuses but an unattended one reclaims it and reaches the gate again", () => {
+const SCRIPT = path.join(import.meta.dir, "merge-pr.ts");
+
+/** A real merge-pr process that made the gate's checkout and holds it until killed. */
+async function startGatingRun(root: string, head: string): Promise<{ pid: number; dir: string; kill(): Promise<void> }> {
+  const code = `import { systemPorts } from ${JSON.stringify(SCRIPT)}; console.log(systemPorts.checkout(process.argv[1], process.argv[2], 7)); setInterval(() => {}, 1000);`;
+  const child = spawn("bun", ["-e", code, root, head], { stdio: ["ignore", "pipe", "inherit"] });
+  const dir = await new Promise<string>((resolve, reject) => {
+    child.stdout.once("data", data => resolve(String(data).trim()));
+    child.once("exit", status => reject(new Error(`gating run exited ${status} before it made its checkout`)));
+  });
+  child.stdout.destroy();
+  const exited = new Promise<void>(resolve => child.once("exit", () => resolve()));
+  return { pid: child.pid!, dir, async kill() { child.kill("SIGKILL"); await exited; } };
+}
+
+test("after a gate killed mid-run left its checkout behind, a manual retry still refuses but an unattended one reclaims it and reaches the gate again", async () => {
   const { root, head } = fixtureRepo();
-  const first = systemPorts.checkout(root, head, 7);
+  const run = await startGatingRun(root, head);
+  const first = run.dir;
   fs.writeFileSync(path.join(first, "gate-scratch.txt"), "left by the killed gate");
+  await run.kill();
   // The killed run never reached `release`, so the checkout and its worktree record remain.
   expect(() => systemPorts.checkout(root, head, 7)).toThrow("already exists");
   const second = systemPorts.checkout(root, head, 7, true);
   expect(second).toBe(first);
   expect(fs.existsSync(path.join(second, "gate-scratch.txt"))).toBe(false);
   expect(git(second, "rev-parse", "HEAD")).toBe(head);
+  systemPorts.release(root, second);
+  const dead = await startGatingRun(root, head);
+  await dead.kill();
   const gates: string[] = [];
   const view: PullRequest = { number: 7, state: "OPEN", isDraft: false, baseRefName: "main", headRefOid: head };
   const live: Ports = { ...systemPorts, gh: () => JSON.stringify(view), git: (cwd, args) => systemPorts.git(cwd, args), gate: dir => { gates.push(dir); return 0; }, say: () => {} };
@@ -151,6 +171,47 @@ test("after a gate killed mid-run left its checkout behind, a manual retry still
   // Released cleanly: another unattended retry has nothing to reclaim and still works.
   expect(systemPorts.checkout(root, head, 7, true)).toBe(first);
   systemPorts.release(root, first);
+});
+
+test("a reclaim never removes the checkout of a merge-pr run that is still alive, and neither run is broken", async () => {
+  const { root, head } = fixtureRepo();
+  const run = await startGatingRun(root, head);
+  try {
+    fs.writeFileSync(path.join(run.dir, "gate-scratch.txt"), "the live gate's work");
+    expect(() => systemPorts.checkout(root, head, 7, true)).toThrow("another merge-pr run is gating #7");
+    expect(fs.readFileSync(path.join(run.dir, "gate-scratch.txt"), "utf8")).toBe("the live gate's work");
+    const gates: string[] = [];
+    const view: PullRequest = { number: 7, state: "OPEN", isDraft: false, baseRefName: "main", headRefOid: head };
+    const live: Ports = { ...systemPorts, gh: () => JSON.stringify(view), gate: dir => { gates.push(dir); return 0; }, say: () => {} };
+    fs.writeFileSync(path.join(root, "dirty.txt"), "keeps the retry out of the in-place shortcut");
+    expect(() => mergePullRequest(root, parseArgs(["7", "--dry-run", "--expect-head", head, "--reclaim"]), live)).toThrow("another merge-pr run is gating #7");
+    expect(gates).toEqual([]);
+    expect(fs.existsSync(path.join(run.dir, "gate-scratch.txt"))).toBe(true);
+    expect(git(root, "worktree", "list")).toContain("merge-7");
+  } finally {
+    await run.kill();
+  }
+  // Once its owner is gone the same call reclaims it.
+  expect(systemPorts.checkout(root, head, 7, true)).toBe(run.dir);
+  systemPorts.release(root, run.dir);
+});
+
+test("a dead owner's checkout directory deleted by hand does not block the next unattended run", async () => {
+  const { root, head } = fixtureRepo();
+  const run = await startGatingRun(root, head);
+  await run.kill();
+  fs.rmSync(run.dir, { recursive: true, force: true });
+  expect(systemPorts.checkout(root, head, 7, true)).toBe(run.dir);
+  systemPorts.release(root, run.dir);
+});
+
+test("a checkout with no recorded merge-pr owner is not reclaimed", () => {
+  const { root, head } = fixtureRepo();
+  const dir = path.join(path.dirname(root), `${path.basename(root)}-merge-7`);
+  git(root, "worktree", "add", "--detach", dir, head);
+  fs.writeFileSync(path.join(dir, "mine.txt"), "an operator's checkout");
+  expect(() => systemPorts.checkout(root, head, 7, true)).toThrow("no recorded merge-pr owner");
+  expect(fs.readFileSync(path.join(dir, "mine.txt"), "utf8")).toBe("an operator's checkout");
 });
 
 test("a reclaim never removes a directory that is not a worktree of this repository", () => {

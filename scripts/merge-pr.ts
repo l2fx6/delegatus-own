@@ -9,11 +9,13 @@
  * `--match-head-commit`, so a push that lands after the checks is refused by
  * the forge instead of merged unchecked. Exit codes: 0 merged (or dry run
  * passed), the gate's own code when it refused (75 means no verdict: retry on
- * a quieter machine), 1 for anything else.
+ * a quieter machine), 1 for anything else. The gate's checkout is locked with
+ * the pid and start time of the run that made it; `--reclaim` clears a
+ * leftover checkout only when that run is gone, and refuses while it is alive.
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, symlinkSync } from "node:fs";
+import { existsSync, realpathSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
 export interface PullRequest {
@@ -104,6 +106,43 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
   return spawnSync(command, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+function safeRealpathParent(target: string): string {
+  try { return realpathSync(path.dirname(target)); } catch { return path.dirname(path.resolve(target)); }
+}
+
+function safeRealpath(target: string): string {
+  try { return realpathSync(target); } catch { return path.join(safeRealpathParent(target), path.basename(target)); }
+}
+
+/** Worktrees of `root`, keyed by real path, with the lock reason git holds for each ("" when locked without one, null when unlocked). */
+function listedWorktrees(root: string): Map<string, string | null> {
+  const listed = new Map<string, string | null>();
+  const out = run("git", ["worktree", "list", "--porcelain"], root).stdout ?? "";
+  let current: string | null = null;
+  for (const line of out.split("\n")) {
+    if (line.startsWith("worktree ")) { current = safeRealpath(line.slice("worktree ".length)); listed.set(current, null); }
+    else if (current && (line === "locked" || line.startsWith("locked "))) listed.set(current, line.slice("locked".length).trim());
+  }
+  return listed;
+}
+
+/** The process that holds a gate's checkout; the checkout is locked with its pid and start time when it is made. */
+function checkoutOwner(root: string, dir: string): { pid: number; stamp: string } | null {
+  const reason = listedWorktrees(root).get(safeRealpath(dir));
+  const match = reason ? /^merge-pr pid (\d+)(?: start (.+))?$/.exec(reason) : null;
+  return match ? { pid: Number(match[1]), stamp: match[2] ?? "" } : null;
+}
+
+function processStamp(pid: number): string {
+  return (run("ps", ["-o", "lstart=", "-p", String(pid)], process.cwd()).stdout ?? "").trim();
+}
+
+function ownerIsAlive(owner: { pid: number; stamp: string }): boolean {
+  try { process.kill(owner.pid, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return false; }
+  // A reused pid has a different start time.
+  return !owner.stamp || processStamp(owner.pid) === owner.stamp;
+}
+
 export const systemPorts: Ports = {
   gh(args) {
     const result = run("gh", args, process.cwd());
@@ -125,14 +164,22 @@ export const systemPorts: Ports = {
       throw new Error(`cannot fetch the head of #${number}: ${(fetched.stderr ?? "").trim()}`);
     }
     const dir = path.join(path.dirname(root), `${path.basename(root)}-merge-${number}`);
-    // An unattended caller whose earlier run was killed mid-gate (its `finally` never ran) asks for the leftover checkout to be cleared.
+    // An unattended caller whose earlier run was killed mid-gate (its `finally` never ran) asks for the leftover checkout to be cleared, but only once the process that made it is gone.
     if (reclaim) {
-      if (existsSync(dir)) run("git", ["worktree", "remove", "--force", dir], root);
+      const owner = checkoutOwner(root, dir);
+      if (owner && ownerIsAlive(owner)) throw new Error(`another merge-pr run is gating #${number} (pid ${owner.pid}); not reclaiming its checkout`);
+      if (!owner && listedWorktrees(root).has(safeRealpath(dir))) throw new Error(`${dir} is a worktree of this repository with no recorded merge-pr owner; remove it`);
+      if (owner) {
+        // A locked record survives `worktree prune`, so a dead owner's lock goes first.
+        run("git", ["worktree", "unlock", dir], root);
+        if (existsSync(dir)) run("git", ["worktree", "remove", "--force", dir], root);
+      }
       run("git", ["worktree", "prune"], root);
       if (existsSync(dir)) throw new Error(`${dir} is left over from an earlier run and is not a worktree of this repository; remove it`);
     }
     if (existsSync(dir)) throw new Error(`${dir} already exists; remove it or merge from that checkout`);
-    const added = run("git", ["worktree", "add", "--detach", dir, head], root);
+    const stamp = processStamp(process.pid);
+    const added = run("git", ["worktree", "add", "--detach", "--lock", "--reason", `merge-pr pid ${process.pid}${stamp ? ` start ${stamp}` : ""}`, dir, head], root);
     if (added.status !== 0) throw new Error(`git worktree add failed: ${(added.stderr ?? "").trim()}`);
     // Reuse this checkout's install when the head resolves the same graph.
     const same = run("git", ["diff", "--quiet", head, "--", "bun.lock", "package.json"], root).status === 0;
@@ -144,7 +191,7 @@ export const systemPorts: Ports = {
     return dir;
   },
   release(root, dir) {
-    run("git", ["worktree", "remove", "--force", dir], root);
+    run("git", ["worktree", "remove", "--force", "--force", dir], root);
   },
   say: line => console.error(line),
 };
