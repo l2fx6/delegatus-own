@@ -102,7 +102,8 @@ export function readStartIdentity(pid, platform = process.platform, run = spawnS
     return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? null;
   } catch {
     if (platform === "darwin") {
-      const result = run("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", timeout: 2_000 });
+      // `lstart` is a date in the reader's locale; the Viewer reads it in C too.
+      const result = run("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", timeout: 2_000, env: { ...process.env, LC_ALL: "C" } });
       return result.status === 0 && result.stdout.trim() ? `ps:${result.stdout.trim()}` : null;
     }
     return null;
