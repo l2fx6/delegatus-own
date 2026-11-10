@@ -26,6 +26,8 @@ import { openCurrentDatabase } from "@/lib/state/currentDatabase";
 import { loadTasksForListAsync, mutateTasksFile } from "@/lib/tasks/store";
 import { createTask, patchTask } from "@/lib/tasks/commands";
 import { OPERATOR_PAUSE_RESUME_ACTOR } from "@/lib/pauseResumeActor";
+import { requestPipelineTick } from "@/lib/pipelines/controllerSignal";
+import { getPipeline, patchPipeline } from "@/lib/pipelines/engine";
 import { waitForStateLock } from "@/lib/state/lockWait";
 import { existingTeamStore } from "@/lib/team/store";
 import { workspaceDefaultsForProject } from "@/lib/team/workspaceDefaultsRead";
@@ -37,6 +39,8 @@ import type { TelegramBotStore, TgUpdate } from "@/lib/telegram/bot/store";
 import { answerCommand, askUnmappedText, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandBoardTask, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
 import { BOARD_MESSAGE_LIMIT } from "./boardMessage";
 import { prepareDestination, projectName } from "./index";
+import { handleCardPress, syncLaneCards, type CardContext, type LaneCardRuntime } from "./laneCards";
+import { LaneCardStore } from "./laneCardStore";
 import { captureReportBoard, sendMediaReport } from "./mediaReport";
 
 export interface CommandRuntime {
@@ -221,22 +225,64 @@ export const productionCommandRuntime: CommandRuntime = {
   },
 };
 
+/** The same engine call the pipeline route makes, so a card press passes its guards; the controller wake is harmless for actions that need none. */
+export const productionLaneCardRuntime: LaneCardRuntime = {
+  now: () => new Date(),
+  open: () => new LaneCardStore(),
+  lanes: () => loadPipelinesForListAsync(),
+  read: id => getPipeline(id),
+  act: async (id, body) => {
+    const result = await patchPipeline(id, body);
+    if (!result.pipeline) return { ok: false, error: result.error ?? "could not update pipeline", ...(result.code ? { code: result.code } : {}) };
+    requestPipelineTick();
+    return { ok: true };
+  },
+};
+
 function sameDestination(current: CommandDestination | null, expected: CommandDestination): boolean {
   return current?.project === expected.project && current.chat === expected.chat && current.topicId === expected.topicId;
 }
 
 interface BotCommandContext {
-  service: Pick<TelegramBotService, "send" | "sendMedia" | "react">;
+  service: Pick<TelegramBotService, "send" | "sendMedia" | "react"> & Partial<Pick<TelegramBotService, "sendCard" | "editCard" | "answerCallback">>;
   store: TelegramBotStore;
   updates: readonly TgUpdate[];
   botId: string | null;
   operatorId?: () => string | null;
 }
-export async function interceptBotUpdates(context: BotCommandContext, runtime = productionCommandRuntime): Promise<readonly TgUpdate[]> {
+interface CardSession { store: LaneCardStore; context: CardContext }
+function openCardSession(context: BotCommandContext, cards: LaneCardRuntime): CardSession | null {
+  const { sendCard, editCard, answerCallback } = context.service;
+  if (!sendCard || !editCard || !answerCallback) return null;
+  try {
+    const service = context.service;
+    return { store: cards.open(), context: { store: context.store, operatorId: () => (context.operatorId ?? reportReplyOperatorId)(),
+      service: { sendCard: sendCard.bind(service), editCard: editCard.bind(service), answerCallback: answerCallback.bind(service) } } };
+  } catch { return null; /* Decision cards are optional; commands keep working without them. */ }
+}
+
+export async function interceptBotUpdates(context: BotCommandContext, runtime = productionCommandRuntime,
+  cards: LaneCardRuntime = productionLaneCardRuntime): Promise<readonly TgUpdate[]> {
   if (process.env.LLV_TELEGRAM_COMMANDS === "0") return context.updates;
+  const session = openCardSession(context, cards);
+  try {
+    const remaining = await interceptCommands(context, runtime, session, cards);
+    if (session) await syncLaneCards(session.context, runtime, cards, session.store).catch(() => undefined);
+    return remaining;
+  } finally { session?.store.close(); }
+}
+
+async function interceptCommands(context: BotCommandContext, runtime: CommandRuntime, session: CardSession | null, cards: LaneCardRuntime): Promise<readonly TgUpdate[]> {
   const { store, service } = context;
   const remaining: TgUpdate[] = [];
   for (const update of context.updates) {
+    if (update.callback_query) {
+      // A card press is consumed here, even a refused one; any other press keeps its ordinary routing.
+      let handled = false;
+      try { handled = !!session && await handleCardPress(update, session.context, runtime, cards, session.store); } catch { handled = true; }
+      if (!handled) remaining.push(update);
+      continue;
+    }
     const command = parseCommand(update.message?.text ?? update.message?.caption);
     if (!command) { remaining.push(update); continue; }
     const message = update.message!;
