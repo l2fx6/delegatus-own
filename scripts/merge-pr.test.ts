@@ -82,3 +82,16 @@ test("arguments are validated", () => {
   expect(() => parseArgs(["1", "--repo", "not a repo"])).toThrow("--repo");
   expect(() => parseArgs(["1", "2"])).toThrow("unknown argument 2");
 });
+
+test("an expected head that is not the forge's head checks and merges nothing", () => {
+  const { value, calls } = ports({});
+  expect(mergePullRequest("/repo", parseArgs(["7", "--expect-head", OTHER]), value)).toBe(1);
+  expect(calls).toEqual(["gh pr view 7 --json number,state,isDraft,baseRefName,headRefOid,url"]);
+});
+
+test("an expected head equal to the forge's head runs the gate on it", () => {
+  const { value, calls } = ports({});
+  expect(mergePullRequest("/repo", parseArgs(["7", "--dry-run", "--expect-head", HEAD]), value)).toBe(0);
+  expect(calls).toContain(`gate /merge-7 ${HEAD}`);
+  expect(() => parseArgs(["7", "--expect-head", "abc"])).toThrow("--expect-head");
+});

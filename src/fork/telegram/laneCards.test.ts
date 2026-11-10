@@ -12,7 +12,8 @@ import { TelegramBotStore, type TgUpdate } from "@/lib/telegram/bot/store";
 import { FakeBotTransport, fakeBotToken, ok, refused } from "@/lib/telegram/bot/fakeTransport";
 import { mobilePipelineActions } from "@/components/mobile/MobilePipelineScreen";
 import { interceptBotUpdates, type CommandRuntime } from "./commandHook";
-import { cardKey, handleCardPress, laneEpisode, laneOffers, syncLaneCards, type CardCommands, type CardContext, type LaneCardRuntime } from "./laneCards";
+import { cardKey, handleCardPress, laneEpisode, laneOffers, mergeCardKey, MERGE_CONFIRM_TTL_MS, syncLaneCards, type CardCommands, type CardContext, type LaneCardRuntime } from "./laneCards";
+import { laneMergeOffer } from "./mergeOffer";
 import { LaneCardStore } from "./laneCardStore";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "telegram-lane-card-tests-"));
@@ -55,7 +56,38 @@ function inReview(overrides: Partial<Pipeline> = {}): Pipeline {
   } as Partial<Pipeline>);
 }
 
+const HEAD_A = "a".repeat(40);
+const HEAD_B = "b".repeat(40);
+const BUILDER = { engine: "claude", model: null, effort: null, roleId: null, access: "read-write", promptScaffold: null };
+const REVIEWER = { ...BUILDER, access: "read-only" };
+
+/** A completed lane whose review passed on HEAD_A and whose pull request is #11. */
+function mergeable(overrides: Partial<Pipeline> = {}): Pipeline {
+  return {
+    id: "lane-bbbb2222", project: "fixture", task: "Stop repeated downloads", taskIds: [], state: "completed", closedAt: "2026-11-10T11:00:00Z", hiddenAt: null,
+    createdAt: "2026-11-10T09:00:00Z", lastPassedCommit: HEAD_A, cursor: null,
+    delivery: { target: { remote: "https://github.com/acme/widgets.git", pr: 11 } },
+    stages: [
+      { id: "build", kind: "run", prompt: "build", next: "review", onFail: null, effectiveRole: BUILDER },
+      { id: "review", kind: "run", prompt: "review", next: null, onFail: { to: "build", maxRounds: 2 }, effectiveRole: REVIEWER },
+    ],
+    runs: [
+      { stageId: "build", attempts: [{ n: 1, state: "passed", effectiveRole: BUILDER }] },
+      { stageId: "review", attempts: [{ n: 1, state: "passed", effectiveRole: REVIEWER }] },
+    ],
+    reviewAcceptances: [],
+    ...overrides,
+  } as unknown as Pipeline;
+}
+const mergeRecord = (overrides: Record<string, unknown> = {}) => ({
+  state: "queued", by: null, repository: "acme/widgets", prNumber: 11, policyChangedAt: "", reviewedHead: HEAD_A, chain: [HEAD_A], updates: [], seenChecks: [],
+  head: null, headSeenAt: null, lastChecks: null, readAt: null, nextReadAt: null, requestedAt: "", mergedHead: null, mergeCommit: null, method: null,
+  mergedAt: null, attempts: 0, reason: null, blockedAt: null, updatedAt: "", requestedBy: "operator", ...overrides,
+}) as unknown as Pipeline["merge"];
+
 interface Harness {
+  clock: { at: Date };
+  forge: Map<string, { state: "open" | "draft" | "merged" | "closed"; headRefOid?: string }>;
   service: TelegramBotService;
   store: TelegramBotStore;
   transport: FakeBotTransport;
@@ -101,8 +133,11 @@ async function harness(): Promise<Harness> {
   const file = path.join(dir, "lane-cards.sqlite");
   const opened: LaneCardStore[] = [];
   const restart = () => { const db = new LaneCardStore(file); opened.push(db); return db; };
+  const clock = { at: now };
+  const forge: Harness["forge"] = new Map([["acme/widgets#11", { state: "open", headRefOid: HEAD_A }]]);
   const cards: LaneCardRuntime = {
-    now: () => now, open: restart, lanes: async () => [...lanes.values()], read: id => [...lanes.values()].find(lane => lane.id === id) ?? null,
+    now: () => clock.at, open: restart,
+    mergeOffer: lane => laneMergeOffer(lane, (repository, number) => forge.get(`${repository}#${number}`) ?? null, clock.at.getTime()), lanes: async () => [...lanes.values()], read: id => [...lanes.values()].find(lane => lane.id === id) ?? null,
     act: async (id, body) => {
       acts.push({ id, body });
       if (actResult.value === "throw") throw new Error("connection lost");
@@ -118,7 +153,7 @@ async function harness(): Promise<Harness> {
     message: { message_id: input.message ?? 100, date: 1, chat: chatObject, message_thread_id: input.thread ?? TOPIC, is_topic_message: true } } } as unknown as TgUpdate);
   const sends = () => transport.callsOf("sendMessage").map(call => call.params);
   const edits = () => transport.callsOf("editMessageText").map(call => call.params);
-  return { service, store, transport, lanes, acts, actResult, cards, commands, context, file, restart, press, sends, edits,
+  return { clock, forge, service, store, transport, lanes, acts, actResult, cards, commands, context, file, restart, press, sends, edits,
     toasts: () => transport.callsOf("answerCallbackQuery").map(call => String(call.params.text)),
     buttons: call => ((call.reply_markup as { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> }).inline_keyboard).flat(),
     close: async () => { for (const db of opened) try { db.close(); } catch { /* already closed */ } await service.remove(); store.close(); } };
@@ -723,5 +758,268 @@ test("a press whose handling throws is consumed, answered as not confirmed and j
       expect(h.toasts()).toEqual(["Not confirmed. Check the board before pressing again."]);
       expect(lines).toEqual(["[telegram cards] press failed (SQLITE_CORRUPT)"]);
     });
+  });
+});
+
+const last = (h: Harness) => h.edits().at(-1)!;
+const textOf = (call: Record<string, unknown>) => String(call.text);
+const codes = (h: Harness, call: Record<string, unknown>) => h.buttons(call).map(button => button.callback_data.split(":")[3]);
+async function mergeCardHarness(h: Harness, lane: Pipeline = mergeable()) {
+  h.lanes.set("m", lane);
+  const db = h.restart();
+  await sync(h, db);
+  return db;
+}
+
+test("a merge card is offered only for a completed, reviewed lane whose open pull request sits at the reviewed head", async () => {
+  const cases: Array<[string, (h: Harness) => Pipeline]> = [
+    ["merge-ready", () => mergeable()],
+    ["review failed", () => mergeable({ runs: [{ stageId: "build", attempts: [{ n: 1, state: "passed", effectiveRole: BUILDER }] },
+      { stageId: "review", attempts: [{ n: 1, state: "failed", effectiveRole: REVIEWER }] }] } as Partial<Pipeline>)],
+    ["hidden", () => mergeable({ hiddenAt: "2026-11-10T11:30:00Z" })],
+    ["no pull request", () => mergeable({ delivery: undefined })],
+    ["merge already queued", () => mergeable({ merge: mergeRecord({ state: "queued" }) })],
+    ["merge running", () => mergeable({ merge: mergeRecord({ state: "checking" }) })],
+    ["merged", () => mergeable({ merge: mergeRecord({ state: "merged" }) })],
+    ["finished long ago", () => mergeable({ closedAt: "2026-10-01T11:00:00Z" })],
+    ["no reviewed commit", () => mergeable({ lastPassedCommit: undefined })],
+    ["still running", () => mergeable({ state: "running" })],
+  ];
+  const offered: string[] = [];
+  for (const [name, build] of cases) {
+    await withHarness(async h => {
+      await mergeCardHarness(h, build(h));
+      if (h.sends().length) offered.push(name);
+    });
+  }
+  expect(offered).toEqual(["merge-ready"]);
+  const forgeCases: Array<[string, { state: "open" | "draft" | "merged" | "closed"; headRefOid?: string } | null]> = [
+    ["closed", { state: "closed", headRefOid: HEAD_A }], ["merged", { state: "merged", headRefOid: HEAD_A }], ["draft", { state: "draft", headRefOid: HEAD_A }],
+    ["head moved", { state: "open", headRefOid: HEAD_B }], ["head unknown", { state: "open" }], ["unknown", null],
+  ];
+  for (const [name, entry] of forgeCases) {
+    await withHarness(async h => {
+      if (entry) h.forge.set("acme/widgets#11", entry); else h.forge.delete("acme/widgets#11");
+      await mergeCardHarness(h);
+      expect([name, h.sends().length]).toEqual([name, 0]);
+    });
+  }
+});
+
+test("the merge card names the PR and head, offers only Merge, and a second pass posts nothing more", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await sync(h, h.restart());
+    expect(h.sends()).toHaveLength(1);
+    const call = h.sends()[0]!;
+    expect(call.chat_id).toBe(Number(CHAT));
+    expect(textOf(call)).toContain("PR #11 · head " + HEAD_A.slice(0, 12));
+    expect(textOf(call)).toContain("Ready to merge");
+    expect(codes(h, call)).toEqual(["mg"]);
+    expect(h.acts).toHaveLength(0);
+    expect(db.card(mergeCardKey("lane-bbbb2222", { pr: 11, head: HEAD_A }))?.state).toBe("open");
+  });
+});
+
+test("the first press only asks; the second press on Confirm merges once through the engine's retry-merge", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    expect(h.acts).toHaveLength(0);
+    expect(h.toasts().at(-1)).toContain("Confirm within 2 minutes");
+    const asked = last(h);
+    expect(textOf(asked)).toContain(`Merge PR #11 at head ${HEAD_A.slice(0, 12)}?`);
+    expect(codes(h, asked)).toEqual(["mc", "mx"]);
+    await h.press(db, { id: "confirm", data: find(h, "mc", asked).callback_data });
+    expect(h.acts).toHaveLength(1);
+    expect(h.acts[0]).toEqual({ id: "lane-bbbb2222", body: expect.objectContaining({ action: "retry-merge", operatorRequest: true }) });
+    expect(h.toasts().at(-1)).toContain("pre-merge gate runs first");
+    // The engine queued the merge: the card reports it and offers nothing.
+    h.lanes.set("m", mergeable({ merge: mergeRecord({ state: "checking", reason: "running the pre-merge gate on head " + HEAD_A.slice(0, 12) }) }));
+    await sync(h, db);
+    expect(textOf(last(h))).toContain("Merging: running the pre-merge gate on head " + HEAD_A.slice(0, 12));
+    expect(h.buttons(last(h))).toEqual([]);
+  });
+});
+
+test("a press from anyone but the paired owner never asks or confirms", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    const merge = find(h, "mg", h.sends()[0]!).callback_data;
+    await h.press(db, { id: "x1", data: merge, from: 111 });
+    expect(db.confirm(mergeCardKey("lane-bbbb2222", { pr: 11, head: HEAD_A }))).toBeNull();
+    await h.press(db, { id: "ask", data: merge });
+    const confirm = find(h, "mc", last(h)).callback_data;
+    await h.press(db, { id: "x2", data: confirm, from: 111 });
+    expect(h.acts).toHaveLength(0);
+    expect(h.toasts().filter(text => text === "Only the paired owner can use these buttons.")).toHaveLength(2);
+  });
+});
+
+test("a confirmation asked by one account is not spent by another account that is now the owner", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    const confirm = find(h, "mc", last(h)).callback_data;
+    h.context.operatorId = () => "700000999";
+    await h.press(db, { id: "other", data: confirm, from: 700000999 });
+    expect(h.acts).toHaveLength(0);
+    expect(h.toasts().at(-1)).toContain("asked by another account");
+  });
+});
+
+test("an expired confirmation merges nothing and the card offers Merge again", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    const confirm = find(h, "mc", last(h)).callback_data;
+    h.clock.at = new Date(h.clock.at.getTime() + MERGE_CONFIRM_TTL_MS + 1000);
+    await h.press(db, { id: "late", data: confirm });
+    expect(h.acts).toHaveLength(0);
+    expect(h.toasts().at(-1)).toContain("expired");
+    expect(codes(h, last(h))).toEqual(["mg"]);
+    // Before a press, the next pass already takes the stale confirmation off an unanswered card.
+  });
+});
+
+test("an unanswered confirmation expires on the card by itself", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    expect(codes(h, last(h))).toEqual(["mc", "mx"]);
+    h.clock.at = new Date(h.clock.at.getTime() + MERGE_CONFIRM_TTL_MS + 1000);
+    await sync(h, db);
+    expect(codes(h, last(h))).toEqual(["mg"]);
+    expect(h.acts).toHaveLength(0);
+  });
+});
+
+test("a cancelled confirmation does nothing and its old Confirm button cannot merge", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    const asked = last(h);
+    await h.press(db, { id: "cancel", data: find(h, "mx", asked).callback_data });
+    expect(h.toasts().at(-1)).toContain("Cancelled");
+    expect(codes(h, last(h))).toEqual(["mg"]);
+    await h.press(db, { id: "again", data: find(h, "mc", asked).callback_data });
+    expect(h.acts).toHaveLength(0);
+    expect(h.toasts().at(-1)).toContain("out of date");
+  });
+});
+
+test("a head that moved between the presses refuses with a clear message and merges nothing", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    const confirm = find(h, "mc", last(h)).callback_data;
+    // The branch got a new commit on the forge before the second press.
+    h.forge.set("acme/widgets#11", { state: "open", headRefOid: HEAD_B });
+    await h.press(db, { id: "late", data: confirm });
+    expect(h.acts).toHaveLength(0);
+    expect(h.toasts().at(-1)).toContain("no longer ready to merge");
+    // The lane re-reviewed on the new head: that head gets its own card and the old one settles.
+    h.lanes.set("m", mergeable({ lastPassedCommit: HEAD_B }));
+    await sync(h, db);
+    expect(h.sends()).toHaveLength(2);
+    expect(textOf(h.sends()[1]!)).toContain(HEAD_B.slice(0, 12));
+    expect(h.buttons(last(h))).toEqual([]);
+    expect(textOf(last(h))).toContain("No longer waiting");
+  });
+});
+
+test("a confirmation bound to another PR or head is refused by the store itself", async () => {
+  await withHarness(async h => {
+    const db = h.restart();
+    const now = h.clock.at;
+    const ask = (head: string) => db.ask({ cardKey: "k", userId: OWNER, prNumber: 11, head, expiresAt: new Date(now.getTime() + 60_000) }, now);
+    ask(HEAD_A);
+    expect(db.consume("k", { userId: OWNER, prNumber: 12, head: HEAD_A }, now)).toBe("moved");
+    ask(HEAD_A);
+    expect(db.consume("k", { userId: OWNER, prNumber: 11, head: HEAD_B }, now)).toBe("moved");
+    ask(HEAD_A);
+    expect(db.consume("k", { userId: "other", prNumber: 11, head: HEAD_A }, now)).toBe("user");
+    expect(db.consume("k", { userId: OWNER, prNumber: 11, head: HEAD_A }, now)).toBe("consumed");
+    expect(db.consume("k", { userId: OWNER, prNumber: 11, head: HEAD_A }, now)).toBe("none");
+  });
+});
+
+test("a repeated Confirm callback id merges once, also after a restart, and a second tap with a new id is stale", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    const confirm = find(h, "mc", last(h)).callback_data;
+    await h.press(db, { id: "confirm", data: confirm });
+    await h.press(db, { id: "confirm", data: confirm });
+    await h.press(h.restart(), { id: "confirm", data: confirm });
+    await h.press(db, { id: "confirm-2", data: confirm });
+    expect(h.acts).toHaveLength(1);
+    const toasts = h.toasts();
+    expect(toasts.slice(-4, -1).every(text => text === toasts.at(-4))).toBe(true);
+    expect(toasts.at(-1)).toContain("out of date");
+  });
+});
+
+test("a merge request whose result is unknown says so and is never run twice", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    const confirm = find(h, "mc", last(h)).callback_data;
+    h.actResult.value = "throw";
+    await h.press(db, { id: "confirm", data: confirm });
+    expect(h.toasts().at(-1)).toContain("Not confirmed");
+    h.actResult.value = { ok: true };
+    await h.press(db, { id: "confirm", data: confirm });
+    await h.press(db, { id: "confirm-2", data: confirm });
+    expect(h.acts).toHaveLength(1);
+    expect(h.toasts().at(-1)).toContain("out of date");
+  });
+});
+
+test("the engine's refusal of the merge is shown on the card and the merge can be asked for again", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    h.actResult.value = { ok: false, error: "the merge is checking; only a stopped merge can be tried again" };
+    await h.press(db, { id: "confirm", data: find(h, "mc", last(h)).callback_data });
+    expect(h.toasts().at(-1)).toContain("refused");
+    expect(textOf(last(h))).toContain("The action was refused");
+    expect(codes(h, last(h))).toEqual(["mg"]);
+    await h.press(db, { id: "ask-2", data: find(h, "mg", last(h)).callback_data });
+    expect(codes(h, last(h))).toEqual(["mc", "mx"]);
+    expect(textOf(last(h))).not.toContain("The action was refused");
+  });
+});
+
+test("the card reports the gate running, the gate's refusal with a retry offer, and the merged commit", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    h.lanes.set("m", mergeable({ merge: mergeRecord({ state: "checking", reason: "running the pre-merge gate on head " + HEAD_A.slice(0, 12) }) }));
+    await sync(h, db);
+    expect(textOf(last(h))).toContain("Merging: running the pre-merge gate");
+    expect(h.buttons(last(h))).toEqual([]);
+
+    h.lanes.set("m", mergeable({ merge: mergeRecord({ state: "blocked", reason: "the pre-merge gate refused this head: pre-merge: lint failed in <path>", attempts: 1 }) }));
+    await sync(h, db);
+    expect(textOf(last(h))).toContain("Merge stopped: The pre-merge gate refused this head: pre-merge: lint failed in &lt;path&gt;");
+    expect(codes(h, last(h))).toEqual(["mg"]);
+
+    h.lanes.set("m", mergeable({ merge: mergeRecord({ state: "merged", method: "squash", mergeCommit: "c0ffee1234567890".padEnd(40, "0"), attempts: 1 }) }));
+    await sync(h, db);
+    expect(textOf(last(h))).toContain("Merged (squash): c0ffee123456");
+    expect(h.buttons(last(h))).toEqual([]);
+    expect(db.card(mergeCardKey("lane-bbbb2222", { pr: 11, head: HEAD_A }))?.state).toBe("settled");
+    expect(h.sends()).toHaveLength(1);
+  });
+});
+
+test("the destination being revoked blocks the merge press", async () => {
+  await withHarness(async h => {
+    const db = await mergeCardHarness(h);
+    await h.press(db, { id: "ask", data: find(h, "mg", h.sends()[0]!).callback_data });
+    const confirm = find(h, "mc", last(h)).callback_data;
+    process.env.LLV_TELEGRAM_COMMANDS = "0";
+    try { await h.press(db, { id: "confirm", data: confirm }); } finally { delete process.env.LLV_TELEGRAM_COMMANDS; }
+    expect(h.acts).toHaveLength(0);
   });
 });

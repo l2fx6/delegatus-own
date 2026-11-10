@@ -3268,6 +3268,7 @@ export const en = {
   "pipelineBlock.mergeReason.check": "check {name} failed",
   "pipelineBlock.mergeReason.refusedMerge": "GitHub refused the merge: {message}",
   "pipelineBlock.mergeReason.refusedUpdate": "GitHub refused to update the branch: {message}",
+  "pipelineBlock.mergeReason.gateRefused": "The pre-merge gate refused this head: {message}",
   "pipelineBlock.foldPassed": { one: "{count} passed stage", other: "{count} passed stages" },
   "pipelineBlock.foldMore": { one: "{count} more stage", other: "{count} more stages" },
   "pipelineBlock.passedRow": { one: "{count} passed", other: "{count} passed" },

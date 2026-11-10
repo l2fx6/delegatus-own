@@ -27,6 +27,7 @@ import { loadTasksForListAsync, mutateTasksFile } from "@/lib/tasks/store";
 import { createTask, patchTask } from "@/lib/tasks/commands";
 import { OPERATOR_PAUSE_RESUME_ACTOR } from "@/lib/pauseResumeActor";
 import { requestPipelineTick } from "@/lib/pipelines/controllerSignal";
+import { forgeCacheView } from "@/lib/forge/cache";
 import { getPipeline, patchPipeline } from "@/lib/pipelines/engine";
 import { waitForStateLock } from "@/lib/state/lockWait";
 import { existingTeamStore } from "@/lib/team/store";
@@ -37,6 +38,7 @@ import { canonicalOrchestratorProject } from "@/lib/orchestrator/seats";
 import { telegramBotService, type TelegramBotService } from "@/lib/telegram/bot/service";
 import type { TelegramBotStore, TgUpdate } from "@/lib/telegram/bot/store";
 import { answerCommand, askUnmappedText, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandBoardTask, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
+import { laneMergeOffer } from "./mergeOffer";
 import { BOARD_MESSAGE_LIMIT } from "./boardMessage";
 import { prepareDestination, projectName } from "./index";
 import { handleCardPress, isCardPress, logCardFailure, syncLaneCards, unconfirmedText, type CardContext, type LaneCardRuntime } from "./laneCards";
@@ -231,6 +233,7 @@ export const productionLaneCardRuntime: LaneCardRuntime = {
   open: () => new LaneCardStore(),
   lanes: () => loadPipelinesForListAsync(),
   read: id => getPipeline(id),
+  mergeOffer: lane => laneMergeOffer(lane, (repository, number) => forgeCacheView().repository(repository)?.pr(number) ?? null, Date.now()),
   act: async (id, body) => {
     const result = await patchPipeline(id, body);
     if (!result.pipeline) return { ok: false, error: result.error ?? "could not update pipeline", ...(result.code ? { code: result.code } : {}) };

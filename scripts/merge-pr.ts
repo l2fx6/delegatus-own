@@ -1,7 +1,7 @@
 /**
  * Merges a pull request only after the whole gate passed on its head.
  *
- *   bun scripts/merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run]
+ *   bun scripts/merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>]
  *
  * Pushing a branch runs privacy alone (.githooks/pre-push). Types, lint and
  * touched tests run here, once, as `local-gate.ts pre-merge` on the exact head
@@ -25,7 +25,7 @@ export interface PullRequest {
   url?: string;
 }
 
-export interface Options { number: number; repo?: string; method: "squash" | "merge" | "rebase"; dryRun: boolean }
+export interface Options { number: number; repo?: string; method: "squash" | "merge" | "rebase"; dryRun: boolean; expectHead?: string }
 
 export interface Ports {
   /** Runs `gh` and returns its stdout; throws on a non-zero exit. */
@@ -49,11 +49,15 @@ export function parseArgs(argv: readonly string[]): Options {
       const method = argv[++index];
       if (method !== "squash" && method !== "merge" && method !== "rebase") throw new Error("--method takes squash, merge or rebase");
       options.method = method;
+    } else if (arg === "--expect-head") {
+      const head = argv[++index];
+      if (!head || !/^[0-9a-f]{40}$/.test(head)) throw new Error("--expect-head takes a 40-character commit id");
+      options.expectHead = head;
     } else if (arg === "--dry-run") options.dryRun = true;
     else if (/^#?\d+$/.test(arg) && options.number === undefined) options.number = Number(arg.replace("#", ""));
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (options.number === undefined) throw new Error("usage: merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run]");
+  if (options.number === undefined) throw new Error("usage: merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>]");
   if (options.repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(options.repo)) throw new Error("--repo takes owner/name");
   return options as Options;
 }
@@ -73,6 +77,11 @@ export function mergePullRequest(root: string, options: Options, ports: Ports): 
   const refused = refusal(pr);
   if (refused) { ports.say(`merge-pr: ${refused}`); return 1; }
   const head = pr.headRefOid;
+  // A caller that reviewed one head must not gate or merge another.
+  if (options.expectHead && options.expectHead !== head) {
+    ports.say(`merge-pr: #${pr.number} head moved from ${options.expectHead.slice(0, 12)} to ${head.slice(0, 12)}; nothing was checked or merged`);
+    return 1;
+  }
   // The checkout already at the head, with nothing uncommitted, is the head.
   const here = ports.git(root, ["rev-parse", "HEAD"]).out === head && ports.git(root, ["status", "--porcelain", "--untracked-files=normal"]).out === "";
   const dir = here ? root : ports.checkout(root, head, pr.number);

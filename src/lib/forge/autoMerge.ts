@@ -23,7 +23,8 @@ import { patchTask } from "@/lib/tasks/commands";
 import { loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/store";
 
 import { forgeCacheView } from "./cache";
-import { checkFailedReason, MERGE_REASONS } from "./mergeReasons";
+import { checkFailedReason, gateRefusedReason, gateRunningReason, MERGE_REASONS } from "./mergeReasons";
+import { mergeGateJobs, runRepositoryGate, type MergeGate } from "./mergeGate";
 import { lanePullRequest, pipelineRepository } from "./resolve";
 import { type PullRequestState } from "./workLinks";
 import { readBatchLanding } from "./batchLanding";
@@ -82,6 +83,8 @@ export interface AutoMergePorts {
   loadRefreshAncestors?: (ids: readonly string[]) => readonly Pipeline[];
   /** Indexed immutable creation receipts, including closed and archived children. */
   loadRefreshByKey?: (key: string) => Pipeline | null;
+  /** The pre-merge gate on the exact head about to be merged. Absent, no gate runs. A refusal blocks the merge until an explicit retry. */
+  gate?: MergeGate;
   /** Fill the shared immutable view cooperatively before synchronous lookups. */
   prepareRead?: () => Promise<void>;
   /** Applies `change` to the live record under the pipeline lock and persists
@@ -1009,6 +1012,30 @@ async function stepLane(read: Pipeline, ports: AutoMergePorts, mayMerge = true, 
     await commit(ports, read, (live) => { bookkeeping(live); live.state = "cancelled"; live.reason = MERGE_REASONS.settingOff; live.nextReadAt = null; });
     return;
   }
+  if (ports.gate) {
+    /* The gate runs on the head just read and is keyed by the retry count, so a
+       refusal waits for an explicit retry and a later head is checked afresh. */
+    const head = view.headRefOid;
+    const key = `${read.id}:${merge.attempts}:${head}`;
+    const standing = mergeGateJobs.standing(key, now);
+    if (standing?.kind === "refused") {
+      await commit(ports, read, (live) => { bookkeeping(live); block(live, gateRefusedReason(standing.reason), now); });
+      return;
+    }
+    if (standing?.kind !== "passed") {
+      if (!standing) {
+        const request = { laneId: read.id, repoDir: read.repoDir, repository: merge.repository, prNumber: merge.prNumber, head };
+        mergeGateJobs.start(key, () => ports.gate!(request), now, nudgeAutoMerge);
+      }
+      await commit(ports, read, (live) => {
+        bookkeeping(live);
+        live.state = "checking";
+        live.reason = gateRunningReason(head);
+        live.nextReadAt = iso(now + MERGE_POLL_MS);
+      });
+      return;
+    }
+  }
   const method = await mergeMethod(merge.repository, ports).catch(() => "squash" as const);
   let reserved = false;
   const recorded = await commitReviewed(ports, read, (live) => {
@@ -1838,6 +1865,7 @@ export function productionAutoMergePorts(overrides: Partial<AutoMergePorts> & Pi
       await yieldToRuntime();
       return changed;
     },
+    gate: runRepositoryGate,
     setting: mergeOnReviewSetting,
     pullRequestOf: lanePullRequest,
     cachedState: (repository, number) => forgeCacheView().repository(repository)?.pr(number)?.state ?? null,

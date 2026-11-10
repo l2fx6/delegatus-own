@@ -428,5 +428,7 @@ export function mergeReasonText(t: TFunction, reason: string | null): string {
   if (refresh) return t("pipelineBlock.mergeReason.refusedRefresh", { message: refresh[1]! });
   const update = MERGE_REASON_PATTERNS.refusedUpdate.exec(reason);
   if (update) return t("pipelineBlock.mergeReason.refusedUpdate", { message: update[1]! });
+  const gate = MERGE_REASON_PATTERNS.gate.exec(reason);
+  if (gate) return t("pipelineBlock.mergeReason.gateRefused", { message: gate[1]! });
   return reason;
 }

@@ -23,6 +23,9 @@ export interface LaneCardRow {
   note: string | null;
 }
 export interface PressRow { callbackId: string; cardKey: string; version: number; action: string; outcome: "done" | "refused" | null; text: string | null }
+/** A first Merge press waiting for its second: bound to who asked, the PR and the head, and it expires. */
+export interface ConfirmRow { cardKey: string; userId: string; prNumber: number; head: string; expiresAt: string; state: "pending" | "consumed" | "cancelled" | "expired" | "moved" }
+export type ConfirmOutcome = "consumed" | "none" | "user" | "expired" | "moved";
 export type PressClaim = { kind: "claimed" } | { kind: "replay"; press: PressRow } | { kind: "stale" };
 
 const SCHEMA = `
@@ -34,6 +37,10 @@ CREATE INDEX IF NOT EXISTS cards_pipeline ON cards(pipeline_id, state);
 CREATE TABLE IF NOT EXISTS presses (
   callback_id TEXT PRIMARY KEY, card_key TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL,
   outcome TEXT, text TEXT, at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS confirms (
+  card_key TEXT PRIMARY KEY, user_id TEXT NOT NULL, pr_number INTEGER NOT NULL, head TEXT NOT NULL,
+  expires_at TEXT NOT NULL, state TEXT NOT NULL, at TEXT NOT NULL
 );`;
 
 interface CardSql { key: string; pipeline_id: string; project: string; chat: string; topic_id: number; message_id: number | null; state: LaneCardRow["state"]; version: number; shown: number; view: string; note: string | null }
@@ -41,6 +48,9 @@ const card = (r: CardSql): LaneCardRow => ({ key: r.key, pipelineId: r.pipeline_
   messageId: r.message_id, state: r.state, version: r.version, shown: r.shown, view: r.view, note: r.note });
 interface PressSql { callback_id: string; card_key: string; version: number; action: string; outcome: PressRow["outcome"]; text: string | null }
 const press = (r: PressSql): PressRow => ({ callbackId: r.callback_id, cardKey: r.card_key, version: r.version, action: r.action, outcome: r.outcome, text: r.text });
+
+interface ConfirmSql { card_key: string; user_id: string; pr_number: number; head: string; expires_at: string; state: ConfirmRow["state"] }
+const confirm = (r: ConfirmSql): ConfirmRow => ({ cardKey: r.card_key, userId: r.user_id, prNumber: r.pr_number, head: r.head, expiresAt: r.expires_at, state: r.state });
 
 export class LaneCardStore {
   private readonly db: Database;
@@ -108,5 +118,29 @@ export class LaneCardStore {
   }
   finishPress(callbackId: string, outcome: "done" | "refused", text: string): void {
     this.db.query("UPDATE presses SET outcome = ?, text = ? WHERE callback_id = ?").run(outcome, text, callbackId);
+  }
+
+  confirm(cardKey: string): ConfirmRow | null {
+    const row = this.db.query<ConfirmSql, [string]>("SELECT * FROM confirms WHERE card_key = ?").get(cardKey);
+    return row ? confirm(row) : null;
+  }
+  /** The first press: one pending confirmation per card, replacing any earlier, spent one. */
+  ask(input: { cardKey: string; userId: string; prNumber: number; head: string; expiresAt: Date }, now: Date): void {
+    this.db.query(`INSERT OR REPLACE INTO confirms(card_key, user_id, pr_number, head, expires_at, state, at) VALUES (?, ?, ?, ?, ?, 'pending', ?)`)
+      .run(input.cardKey, input.userId, input.prNumber, input.head, input.expiresAt.toISOString(), now.toISOString());
+  }
+  cancelConfirm(cardKey: string): void { this.db.query("UPDATE confirms SET state = 'cancelled' WHERE card_key = ? AND state = 'pending'").run(cardKey); }
+  /** The second press, in one transaction: only the asker, on the same PR and head, before the expiry, spends the confirmation, and only once. */
+  consume(cardKey: string, input: { userId: string; prNumber: number; head: string }, now: Date): ConfirmOutcome {
+    return this.db.transaction((): ConfirmOutcome => {
+      const row = this.confirm(cardKey);
+      if (!row || row.state !== "pending") return "none";
+      if (row.userId !== input.userId) return "user";
+      const settle = (state: ConfirmRow["state"]) => { this.db.query("UPDATE confirms SET state = ? WHERE card_key = ?").run(state, cardKey); };
+      if (Date.parse(row.expiresAt) <= now.getTime()) { settle("expired"); return "expired"; }
+      if (row.prNumber !== input.prNumber || row.head !== input.head) { settle("moved"); return "moved"; }
+      settle("consumed");
+      return "consumed";
+    })();
   }
 }

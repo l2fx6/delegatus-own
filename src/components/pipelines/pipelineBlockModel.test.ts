@@ -6,6 +6,7 @@ import type { Pipeline, PipelineStage } from "@/lib/pipelines/types";
 
 import type { KanbanStageChip } from "@/components/kanban/kanbanModel";
 import { STAGE_TONE } from "@/components/kanban/pipelineGraph";
+import { gateRefusedReason } from "@/lib/forge/mergeReasons";
 
 import {
   answerLabel, cardChain, screenCurrentStageId, blockAgeSeconds, cardChainLevels, chainSteps, currentChipIndex, laneMergeWord, mergeNeedsYou, mergeReasonText, pipelineAnswers, pipelineReason, reviewStop, reviewStopFindings, sameTitle, STAGE_MARK, type ChainItem,
@@ -215,6 +216,8 @@ test("a completed lane's merge says its word, and a stopped one asks with two pl
   expect(mergeReasonText(uk, "a reviewer requested changes")).toBe("ревʼюер запросив зміни");
   expect(mergeReasonText(uk, "conflict with the base branch")).toBe("конфлікт з базовою гілкою");
   expect(mergeReasonText(t, "GitHub refused the merge: Head branch was modified")).toBe("GitHub refused the merge: Head branch was modified");
+  expect(mergeReasonText(t, gateRefusedReason("pre-merge: lint failed"))).toBe("The pre-merge gate refused this head: pre-merge: lint failed");
+  expect(mergeReasonText(uk, gateRefusedReason("pre-merge: lint failed"))).toBe("Перевірка перед мерджем відхилила цей head: pre-merge: lint failed");
 
   /* Cleared by a dismissal made after it stopped; one made before does not count. */
   expect(mergeNeedsYou({ ...stopped, dismissedAt: "2026-09-25T10:05:00.000Z" } as Pipeline)).toBe(false);

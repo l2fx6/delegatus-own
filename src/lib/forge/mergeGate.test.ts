@@ -1,0 +1,101 @@
+import { afterAll, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { GATE_PASS_TTL_MS, MERGE_GATE_BUDGET_MS, MergeGateJobs, gateRefusalDetail, runRepositoryGate, type MergeGateRequest, type MergeGateVerdict } from "./mergeGate";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-tests-"));
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+const HEAD = "a".repeat(40);
+const request = (repoDir: string): MergeGateRequest => ({ laneId: "lane-1", repoDir, repository: "acme/widgets", prNumber: 11, head: HEAD });
+const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+function deferred() {
+  let resolve!: (verdict: MergeGateVerdict) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<MergeGateVerdict>((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
+}
+function repo(scripts: boolean): string {
+  const dir = fs.mkdtempSync(path.join(root, "repo-"));
+  if (scripts) {
+    fs.mkdirSync(path.join(dir, "scripts"));
+    fs.writeFileSync(path.join(dir, "scripts/merge-pr.ts"), "");
+    fs.writeFileSync(path.join(dir, "scripts/local-gate.ts"), "");
+  }
+  return dir;
+}
+
+test("a gate job runs once per key, reads as running until it answers, then as passed until the pass expires", async () => {
+  const jobs = new MergeGateJobs();
+  const run = deferred();
+  let runs = 0;
+  let woken = 0;
+  expect(jobs.standing("k", 0)).toBeNull();
+  jobs.start("k", () => { runs += 1; return run.promise; }, 0, () => { woken += 1; });
+  jobs.start("k", () => { runs += 1; return run.promise; }, 0, () => { woken += 1; });
+  expect(runs).toBe(1);
+  expect(jobs.standing("k", 1)).toEqual({ kind: "running" });
+  run.resolve({ ok: true });
+  await settle();
+  expect(woken).toBe(1);
+  expect(jobs.standing("k", 1000)).toEqual({ kind: "passed" });
+  // An old pass is never trusted: the same key starts a fresh gate.
+  expect(jobs.standing("k", GATE_PASS_TTL_MS + 1)).toBeNull();
+});
+
+test("a refusal stays refused for its key, so nothing retries it by itself", async () => {
+  const jobs = new MergeGateJobs();
+  jobs.start("k", async () => ({ ok: false, reason: "pre-merge: lint failed" }), 0, () => {});
+  await settle();
+  expect(jobs.standing("k", GATE_PASS_TTL_MS * 10)).toEqual({ kind: "refused", reason: "pre-merge: lint failed" });
+  expect(jobs.standing("k2", 0)).toBeNull();
+});
+
+test("a gate that throws is a refusal naming the error code, never a pass", async () => {
+  const jobs = new MergeGateJobs();
+  jobs.start("a", () => Promise.reject(Object.assign(new Error("spawn failed at /srv/fixture/x"), { code: "ENOENT" })), 0, () => {});
+  jobs.start("b", () => { throw new Error("sync failure with /srv/fixture/y"); }, 0, () => {});
+  await settle();
+  expect(jobs.standing("a", 1)).toEqual({ kind: "refused", reason: "the merge gate could not run (ENOENT)" });
+  expect(jobs.standing("b", 1)).toEqual({ kind: "refused", reason: "the merge gate could not run (error)" });
+});
+
+test("finished jobs are bounded and a lane's jobs can be forgotten", async () => {
+  const jobs = new MergeGateJobs();
+  for (let index = 0; index < 100; index++) jobs.start(`lane-${index}:0:h`, async () => ({ ok: true }), 0, () => {});
+  await settle();
+  jobs.start("lane-x:0:h", async () => ({ ok: true }), 0, () => {});
+  expect(jobs.size).toBeLessThanOrEqual(33);
+  jobs.forget("lane-x");
+  expect(jobs.standing("lane-x:0:h", 0)).toBeNull();
+});
+
+test("refusal detail names the failing step without paths, the budget or the missing verdict", () => {
+  expect(gateRefusalDetail(null, "")).toContain(`${MERGE_GATE_BUDGET_MS / 60_000} min`);
+  expect(gateRefusalDetail(75, "")).toContain("no verdict");
+  const detail = gateRefusalDetail(1, "noise\npre-merge: lint failed\nmerge-pr: refusing to merge #11 (see /srv/fixture/work/repo/log.txt)\n");
+  expect(detail).toBe("pre-merge: lint failed; merge-pr: refusing to merge #11 (see <path>)");
+  expect(gateRefusalDetail(2, "nothing useful")).toBe("it exited 2");
+});
+
+test("the repository's gate runs as a dry run on the exact head and passes on exit 0", async () => {
+  const dir = repo(true);
+  const calls: Array<{ command: string; args: string[]; cwd: string | undefined; timeoutMs: number | undefined }> = [];
+  const verdict = await runRepositoryGate(request(dir), async (command, args, cwd, _env, options) => {
+    calls.push({ command, args, cwd, timeoutMs: options?.timeoutMs });
+    return { code: 0, stdout: "", stderr: "" };
+  });
+  expect(verdict).toEqual({ ok: true });
+  expect(calls).toEqual([{ command: "bun", args: ["scripts/merge-pr.ts", "11", "--repo", "acme/widgets", "--dry-run", "--expect-head", HEAD], cwd: dir, timeoutMs: MERGE_GATE_BUDGET_MS }]);
+});
+
+test("a failing, timed out or unavailable gate refuses; a repository with no gate scripts has none to run", async () => {
+  const dir = repo(true);
+  expect(await runRepositoryGate(request(dir), async () => ({ code: 1, stdout: "", stderr: "pre-merge: tests failed" }))).toEqual({ ok: false, reason: "pre-merge: tests failed" });
+  const timedOut = await runRepositoryGate(request(dir), async () => ({ code: null, stdout: "", stderr: "" }));
+  expect(timedOut.ok).toBe(false);
+  expect(await runRepositoryGate(request(dir), async () => ({ code: 75, stdout: "", stderr: "" }))).toMatchObject({ ok: false });
+  expect(await runRepositoryGate(request(path.join(root, "gone")), async () => { throw new Error("must not run"); })).toMatchObject({ ok: false });
+  expect(await runRepositoryGate(request(repo(false)), async () => { throw new Error("must not run"); })).toEqual({ ok: true, skipped: true });
+});
