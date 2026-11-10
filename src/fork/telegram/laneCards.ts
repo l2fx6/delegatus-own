@@ -74,6 +74,15 @@ const words = {
   },
 } as const;
 
+/** One journal line naming the place and the error's code or name; never its message, which can carry paths. */
+export function logCardFailure(place: string, error: unknown): void {
+  const code = (error as { code?: unknown } | null)?.code;
+  const name = error instanceof Error ? error.name : typeof error;
+  console.error(`[telegram cards] ${place} failed (${typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : name})`);
+}
+export const unconfirmedText = (locale: Locale): string => words[locale].unconfirmed;
+export const isCardPress = (update: TgUpdate): boolean => typeof update.callback_query?.data === "string" && update.callback_query.data.startsWith("lc:");
+
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const PARKED = new Set<Pipeline["state"]>(["needs_decision", "needs_review"]);
@@ -204,7 +213,7 @@ export async function syncLaneCards(ctx: CardContext, commands: CardCommands, ca
         guard(ctx, commands, destination.project, destination.chat, destination.topicId)).catch((): CardResult<{ messageId: number }> => ({ ok: false, definite: true, code: "authority" }));
       if (result.ok) db.posted(key, result.messageId, cards.now());
       else if (result.definite) db.release(key);
-    } catch { /* One lane's failure never stops the others or the poll. */ }
+    } catch (error) { logCardFailure("lane sync", error); /* One lane's failure never stops the others or the poll. */ }
   }
 }
 

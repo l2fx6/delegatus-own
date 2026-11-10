@@ -39,7 +39,7 @@ import type { TelegramBotStore, TgUpdate } from "@/lib/telegram/bot/store";
 import { answerCommand, askUnmappedText, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandBoardTask, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
 import { BOARD_MESSAGE_LIMIT } from "./boardMessage";
 import { prepareDestination, projectName } from "./index";
-import { handleCardPress, syncLaneCards, type CardContext, type LaneCardRuntime } from "./laneCards";
+import { handleCardPress, isCardPress, logCardFailure, syncLaneCards, unconfirmedText, type CardContext, type LaneCardRuntime } from "./laneCards";
 import { LaneCardStore } from "./laneCardStore";
 import { captureReportBoard, sendMediaReport } from "./mediaReport";
 
@@ -258,7 +258,7 @@ function openCardSession(context: BotCommandContext, cards: LaneCardRuntime): Ca
     const service = context.service;
     return { store: cards.open(), context: { store: context.store, operatorId: () => (context.operatorId ?? reportReplyOperatorId)(),
       service: { sendCard: sendCard.bind(service), editCard: editCard.bind(service), answerCallback: answerCallback.bind(service) } } };
-  } catch { return null; /* Decision cards are optional; commands keep working without them. */ }
+  } catch (error) { logCardFailure("open", error); return null; /* Decision cards are optional; commands keep working without them. */ }
 }
 
 export async function interceptBotUpdates(context: BotCommandContext, runtime = productionCommandRuntime,
@@ -267,7 +267,7 @@ export async function interceptBotUpdates(context: BotCommandContext, runtime = 
   const session = openCardSession(context, cards);
   try {
     const remaining = await interceptCommands(context, runtime, session, cards);
-    if (session) await syncLaneCards(session.context, runtime, cards, session.store).catch(() => undefined);
+    if (session) await syncLaneCards(session.context, runtime, cards, session.store).catch(error => logCardFailure("sync", error));
     return remaining;
   } finally { session?.store.close(); }
 }
@@ -279,7 +279,12 @@ async function interceptCommands(context: BotCommandContext, runtime: CommandRun
     if (update.callback_query) {
       // A card press is consumed here, even a refused one; any other press keeps its ordinary routing.
       let handled = false;
-      try { handled = !!session && await handleCardPress(update, session.context, runtime, cards, session.store); } catch { handled = true; }
+      const toast = async () => { try { await context.service.answerCallback?.(update.callback_query!.id, unconfirmedText(runtime.locale())); } catch { /* the toast is best effort */ } };
+      try { handled = !!session && await handleCardPress(update, session.context, runtime, cards, session.store); } catch (error) {
+        logCardFailure("press", error); handled = true; await toast();
+      }
+      // With no card session the press cannot be confirmed; it is answered, never routed on or left spinning.
+      if (!session && isCardPress(update) && context.service.answerCallback) { handled = true; await toast(); }
       if (!handled) remaining.push(update);
       continue;
     }

@@ -649,3 +649,79 @@ test("the card key is the stable prefix of the episode", () => {
   expect(laneEpisode(parked())).toBe(episode);
   expect(laneEpisode(parked({ state: "running" }))).toBeNull();
 });
+
+async function withJournal(run: (lines: string[]) => Promise<void>) {
+  const lines: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => { lines.push(args.map(String).join(" ")); };
+  try { await run(lines); } finally { console.error = original; }
+}
+
+test("a card store that cannot open absorbs the owner's press, answers it, runs nothing and journals the place", async () => {
+  await withHarness(async h => {
+    h.lanes.set("a", parked());
+    const db = h.restart();
+    await sync(h, db);
+    const data = find(h, "rt", h.sends()[0]!).callback_data;
+    const press = { update_id: 10, callback_query: { id: "cb-1", from: { id: Number(OWNER), is_bot: false }, data,
+      message: { message_id: 100, date: 1, chat: chatObject, message_thread_id: TOPIC, is_topic_message: true } } } as unknown as TgUpdate;
+    const other = { update_id: 11, callback_query: { id: "cb-2", from: { id: Number(OWNER), is_bot: false }, data: "other:1" } } as unknown as TgUpdate;
+    const broken: LaneCardRuntime = { ...h.cards, open: () => { throw Object.assign(new Error("disk I/O error at /private/path"), { code: "SQLITE_IOERR" }); } };
+    await withJournal(async lines => {
+      const remaining = await interceptBotUpdates({ service: h.service, store: h.store, updates: [press, other], botId: "42", operatorId: () => OWNER }, h.commands, broken);
+      expect(remaining.map(update => update.update_id)).toEqual([11]);
+      expect(h.acts).toHaveLength(0);
+      expect(h.toasts()).toEqual(["Not confirmed. Check the board before pressing again."]);
+      expect(lines).toEqual(["[telegram cards] open failed (SQLITE_IOERR)"]);
+    });
+  });
+});
+
+test("a lane read that throws during sync is journaled with its place and the poll carries on", async () => {
+  await withHarness(async h => {
+    h.lanes.set("a", parked());
+    const failing: LaneCardRuntime = { ...h.cards, lanes: async () => { throw new Error("registry unreadable"); } };
+    await withJournal(async lines => {
+      const remaining = await interceptBotUpdates({ service: h.service, store: h.store, updates: [], botId: "42", operatorId: () => OWNER }, h.commands, failing);
+      expect(remaining).toEqual([]);
+      expect(lines).toEqual(["[telegram cards] sync failed (Error)"]);
+      expect(h.sends()).toHaveLength(0);
+    });
+    await interceptBotUpdates({ service: h.service, store: h.store, updates: [], botId: "42", operatorId: () => OWNER }, h.commands, h.cards);
+    expect(h.sends()).toHaveLength(1);
+  });
+});
+
+test("a failure inside one lane's sync is journaled and the other lanes still get their cards", async () => {
+  await withHarness(async h => {
+    h.lanes.set("a", parked());
+    h.lanes.set("b", parked({ id: "lane-bbbb2222" }));
+    const db = h.restart();
+    const realClaim = db.claim.bind(db);
+    let first = true;
+    db.claim = ((...args: Parameters<typeof db.claim>) => { if (first) { first = false; throw Object.assign(new Error("locked"), { code: "SQLITE_BUSY" }); } return realClaim(...args); }) as typeof db.claim;
+    await withJournal(async lines => {
+      await sync(h, db);
+      expect(lines).toEqual(["[telegram cards] lane sync failed (SQLITE_BUSY)"]);
+      expect(h.sends()).toHaveLength(1);
+    });
+  });
+});
+
+test("a press whose handling throws is consumed, answered as not confirmed and journaled", async () => {
+  await withHarness(async h => {
+    h.lanes.set("a", parked());
+    await interceptBotUpdates({ service: h.service, store: h.store, updates: [], botId: "42", operatorId: () => OWNER }, h.commands, h.cards);
+    const data = find(h, "rt", h.sends()[0]!).callback_data;
+    const press = { update_id: 10, callback_query: { id: "cb-1", from: { id: Number(OWNER), is_bot: false }, data,
+      message: { message_id: 100, date: 1, chat: chatObject, message_thread_id: TOPIC, is_topic_message: true } } } as unknown as TgUpdate;
+    const throwing: LaneCardRuntime = { ...h.cards, read: () => { throw Object.assign(new Error("boom"), { code: "SQLITE_CORRUPT" }); } };
+    await withJournal(async lines => {
+      const remaining = await interceptBotUpdates({ service: h.service, store: h.store, updates: [press], botId: "42", operatorId: () => OWNER }, h.commands, throwing);
+      expect(remaining).toEqual([]);
+      expect(h.acts).toHaveLength(0);
+      expect(h.toasts()).toEqual(["Not confirmed. Check the board before pressing again."]);
+      expect(lines).toEqual(["[telegram cards] press failed (SQLITE_CORRUPT)"]);
+    });
+  });
+});
