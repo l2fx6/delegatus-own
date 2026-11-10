@@ -1266,7 +1266,8 @@ describe("checkout install: a staged build and restarts by the launcher", () => 
     expect(h.spawned).toEqual([]);
   });
 
-  test.each(["green", "red", "pending", "unknown"] as const)("legacy update-first builds a green installed SHA without a previous pointer: %s", async verdict => {
+  // A checkout builds its own tracked branch: the fork has no forge checks to wait for.
+  test.each(["green", "red", "pending", "unknown"] as const)("legacy update-first builds a checkout's installed SHA without reading forge checks: %s", async verdict => {
     const h = harness(); const record = JSON.parse(readFileSync(h.recordFile, "utf8"));
     const target = await readRevision(checkout, "HEAD");
     h.deps.remote = "https://github.com/example/fixture.git";
@@ -1280,13 +1281,13 @@ describe("checkout install: a staged build and restarts by the launcher", () => 
     expect((await h.service.snapshot())).toMatchObject({ check: { state: "up-to-date" }, action: { id: "update-first", button: true } });
     expect(existsSync(record.releasePointer)).toBe(false);
     const result = await h.service.startUpdate("legacy-prerequisite-build");
-    expect(result).toMatchObject(verdict === "green" ? { ok: true } : { ok: false, code: "deployment-refused", detail: verdict });
-    expect(reads).toEqual([[h.deps.remote, h.deps.branch, target.sha, checkout]]);
-    expect(builds).toBe(verdict === "green" ? 1 : 0);
+    expect(result).toMatchObject({ ok: true });
+    expect(reads).toEqual([]);
+    expect(builds).toBe(1);
     await Bun.sleep(10);
   });
 
-  for (const legacyToken of [false, true]) test.each(["red", "green"] as const)(`hand-managed rebuild verifies the installed SHA before dispatch, legacyToken=${legacyToken}: %s`, async verdict => {
+  for (const legacyToken of [false, true]) test.each(["red", "green"] as const)(`hand-managed rebuild of a checkout dispatches without reading forge checks, legacyToken=${legacyToken}: %s`, async verdict => {
     const h = harness(); const record = JSON.parse(readFileSync(h.recordFile, "utf8"));
     writeFileSync(record.releasePointer, JSON.stringify({ sha: firstSha, dir: checkout, checkoutHead: tipSha }));
     const target = await readRevision(checkout, "HEAD");
@@ -1301,9 +1302,9 @@ describe("checkout install: a staged build and restarts by the launcher", () => 
     await h.service.check();
     expect((await h.service.snapshot()).auto?.availability).toBe(legacyToken ? "launcher-upgrade" : "hand-managed");
     const result = await h.service.startUpdate("manual-rebuild");
-    expect(result).toMatchObject(verdict === "green" ? { ok: true } : { ok: false, status: 409, code: "deployment-refused", detail: "red" });
-    expect(reads).toEqual([[h.deps.remote, h.deps.branch, target.sha, checkout]]);
-    expect(builds).toBe(verdict === "green" ? 1 : 0);
+    expect(result).toMatchObject({ ok: true });
+    expect(reads).toEqual([]);
+    expect(builds).toBe(1);
     await Bun.sleep(10);
   });
 
@@ -1602,7 +1603,7 @@ for (const operation of ["update", "retry", "deploy", "rebuild"] as const) test.
       else await expect(attempt).rejects.toThrow(`not green (${expected})`);
     } else {
       const result = operation !== "retry" ? await service.startUpdate("fresh-package-update") : await service.retry("fresh-package-retry");
-      expect(result).toMatchObject(verdict === "green" ? { ok: true } : { ok: false, code: "deployment-refused", detail: expected });
+      expect(result).toMatchObject(verdict === "green" ? { ok: true } : { ok: false, code: "not-green", detail: expected });
     }
     expect((await runGit(["cat-file", "-e", `${targetSha}^{commit}`], repo)).code === 0).toBe(verdict !== "fetch-failed");
     await Bun.sleep(10);
@@ -1631,7 +1632,7 @@ for (const operation of ["update", "retry"] as const) {
     const registry = spyOn(globalThis, "fetch").mockRejectedValue(new Error("fixture delivery boundary"));
     try {
       const result = operation === "update" ? await service.startUpdate("package-update") : await service.retry("package-retry");
-      expect(result).toMatchObject(verdict === "green" ? { ok: true } : { ok: false, status: 409, code: "deployment-refused", detail: verdict });
+      expect(result).toMatchObject(verdict === "green" ? { ok: true } : { ok: false, status: 409, code: "not-green", detail: verdict });
       expect(reads).toEqual([[deps.remote, deps.branch, target.sha, checkout]]);
       expect(registry.mock.calls.length).toBe(verdict === "green" ? 1 : 0);
       await Bun.sleep(10);
