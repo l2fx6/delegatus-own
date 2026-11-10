@@ -52,7 +52,10 @@ export const realExec: ExecPort = (command, args, cwd, env, options = {}) => new
   let stderr = "";
   let bytes = 0;
   let stopped: string | null = null;
-  const budget = cpuWaitBudget({ ...process.env, GIT_TERMINAL_PROMPT: "0", ...env });
+  // Callers read Git's messages (lock contention, worktree lock reasons): keep
+  // them untranslated whatever the operator's locale. A caller may still set one.
+  const locale = path.basename(command) === "git" && !env?.LC_ALL ? { LC_ALL: "C" } : {};
+  const budget = cpuWaitBudget({ ...process.env, GIT_TERMINAL_PROMPT: "0", ...env, ...locale });
   const child = spawn(command, args, {
     cwd, detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe", ...(options.inheritFd === undefined ? [] : [options.inheritFd]), ...options.additionalInheritedFds ?? []],

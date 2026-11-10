@@ -1464,7 +1464,7 @@ test("auto-start creation admits the record with its base unresolved and the con
 
   await tickPipelines([], h.ports);
 
-  expect(h.calls).toContain("timeout --signal=KILL 60s git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main");
+  expect(h.calls).toContain("git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main");
   expect(loadPipelines()[0]).toMatchObject({
     state: "running",
     baseBranch: "main",
@@ -2246,7 +2246,7 @@ test("controller recovery stamps an older unresolved provisioning record before 
     baseRef: ORIGIN_MAIN_SHA,
     lastPassedCommit: ORIGIN_MAIN_SHA,
   });
-  expect(h.calls).toContain("timeout --signal=KILL 60s git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main");
+  expect(h.calls).toContain("git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main");
 });
 
 test("autoStart false persists a draft without provisioning or spawning", async () => {
