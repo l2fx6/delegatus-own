@@ -23,6 +23,7 @@ const {
 const productionAutoMergePorts: typeof productionPortsWithGate = overrides => productionPortsWithGate({ gate: undefined, ...overrides });
 const { ForgeAppTokenSource, ForgeAppWriteRefused, forgeAppWriter, forgeWriter } = await import("./appWrite");
 const { pipelineGraphError } = await import("../pipelines/store");
+const { GATE_PASS_TTL_MS } = await import("./mergeGate");
 
 afterAll(() => {
   if (previousStateDir === undefined) delete process.env.LLV_STATE_DIR;
@@ -2137,6 +2138,23 @@ describe("the pre-merge gate on the exact head (operator decision 2026-11-10)", 
     await sweeps(h, ports, settled + 4, () => h.merge("G3")?.state === "blocked");
     expect(h.merge("G3")).toMatchObject({ state: "blocked", reason: "the pre-merge gate refused this head: the merge gate could not run (ENOENT)" });
     expect(h.merges()).toHaveLength(0);
+  });
+
+  test("a pass that arrives more than the pass lifetime after the gate started is merged on, with no second gate", async () => {
+    const g = deferredGate();
+    const h = harness({ lanes: [lane("G5")], prs: [openPr(11)] });
+    const ports = { ...h.ports, gate: g.gate };
+    await sweeps(h, ports, settled, () => g.requests.length > 0);
+    h.advance(GATE_PASS_TTL_MS + 60_000);
+    await sweepAutoMerge(ports);
+    expect(h.merge("G5")).toMatchObject({ state: "checking" });
+    g.answer({ ok: true });
+    await settle();
+    h.advance(MERGE_POLL_MS);
+    await sweeps(h, ports, 4, () => h.merges().length > 0);
+    expect(h.merges()).toHaveLength(1);
+    expect(g.requests).toHaveLength(1);
+    expect(h.merge("G5")).toMatchObject({ state: "merged" });
   });
 
   test("a gate that answers for an older head does not cover a newer one", async () => {

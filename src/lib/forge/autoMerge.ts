@@ -1025,7 +1025,7 @@ async function stepLane(read: Pipeline, ports: AutoMergePorts, mayMerge = true, 
     if (standing?.kind !== "passed") {
       if (!standing) {
         const request = { laneId: read.id, repoDir: read.repoDir, repository: merge.repository, prNumber: merge.prNumber, head };
-        mergeGateJobs.start(key, () => ports.gate!(request), now, nudgeAutoMerge);
+        mergeGateJobs.start(key, () => ports.gate!(request), () => ports.now(), nudgeAutoMerge);
       }
       await commit(ports, read, (live) => {
         bookkeeping(live);

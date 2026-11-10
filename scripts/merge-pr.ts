@@ -1,7 +1,7 @@
 /**
  * Merges a pull request only after the whole gate passed on its head.
  *
- *   bun scripts/merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>]
+ *   bun scripts/merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>] [--reclaim]
  *
  * Pushing a branch runs privacy alone (.githooks/pre-push). Types, lint and
  * touched tests run here, once, as `local-gate.ts pre-merge` on the exact head
@@ -25,7 +25,7 @@ export interface PullRequest {
   url?: string;
 }
 
-export interface Options { number: number; repo?: string; method: "squash" | "merge" | "rebase"; dryRun: boolean; expectHead?: string }
+export interface Options { number: number; repo?: string; method: "squash" | "merge" | "rebase"; dryRun: boolean; expectHead?: string; reclaim?: boolean }
 
 export interface Ports {
   /** Runs `gh` and returns its stdout; throws on a non-zero exit. */
@@ -35,7 +35,7 @@ export interface Ports {
   /** Runs the merge gate in `cwd` for `head`; returns its exit code. */
   gate(cwd: string, head: string): number;
   /** Prepares a detached checkout of `head` beside `root`; returns its path. */
-  checkout(root: string, head: string, number: number): string;
+  checkout(root: string, head: string, number: number, reclaim?: boolean): string;
   release(root: string, checkout: string): void;
   say(line: string): void;
 }
@@ -54,10 +54,11 @@ export function parseArgs(argv: readonly string[]): Options {
       if (!head || !/^[0-9a-f]{40}$/.test(head)) throw new Error("--expect-head takes a 40-character commit id");
       options.expectHead = head;
     } else if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--reclaim") options.reclaim = true;
     else if (/^#?\d+$/.test(arg) && options.number === undefined) options.number = Number(arg.replace("#", ""));
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (options.number === undefined) throw new Error("usage: merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>]");
+  if (options.number === undefined) throw new Error("usage: merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>] [--reclaim]");
   if (options.repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(options.repo)) throw new Error("--repo takes owner/name");
   return options as Options;
 }
@@ -84,7 +85,7 @@ export function mergePullRequest(root: string, options: Options, ports: Ports): 
   }
   // The checkout already at the head, with nothing uncommitted, is the head.
   const here = ports.git(root, ["rev-parse", "HEAD"]).out === head && ports.git(root, ["status", "--porcelain", "--untracked-files=normal"]).out === "";
-  const dir = here ? root : ports.checkout(root, head, pr.number);
+  const dir = here ? root : ports.checkout(root, head, pr.number, options.reclaim);
   ports.say(`merge-pr: #${pr.number} head ${head.slice(0, 12)}: running the merge gate in ${here ? "this checkout" : dir}`);
   let code: number;
   try { code = ports.gate(dir, head); }
@@ -118,12 +119,18 @@ export const systemPorts: Ports = {
     const result = spawnSync("bun", ["scripts/local-gate.ts", "pre-merge"], { cwd, env: { ...process.env, LLV_GATE_PUSH_HEAD: head }, stdio: "inherit" });
     return result.status ?? 1;
   },
-  checkout(root, head, number) {
+  checkout(root, head, number, reclaim) {
     const fetched = run("git", ["fetch", "--quiet", "origin", `refs/pull/${number}/head`], root);
     if (fetched.status !== 0 || run("git", ["cat-file", "-e", `${head}^{commit}`], root).status !== 0) {
       throw new Error(`cannot fetch the head of #${number}: ${(fetched.stderr ?? "").trim()}`);
     }
     const dir = path.join(path.dirname(root), `${path.basename(root)}-merge-${number}`);
+    // An unattended caller whose earlier run was killed mid-gate (its `finally` never ran) asks for the leftover checkout to be cleared.
+    if (reclaim) {
+      if (existsSync(dir)) run("git", ["worktree", "remove", "--force", dir], root);
+      run("git", ["worktree", "prune"], root);
+      if (existsSync(dir)) throw new Error(`${dir} is left over from an earlier run and is not a worktree of this repository; remove it`);
+    }
     if (existsSync(dir)) throw new Error(`${dir} already exists; remove it or merge from that checkout`);
     const added = run("git", ["worktree", "add", "--detach", dir, head], root);
     if (added.status !== 0) throw new Error(`git worktree add failed: ${(added.stderr ?? "").trim()}`);

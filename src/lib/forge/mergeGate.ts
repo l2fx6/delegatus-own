@@ -19,7 +19,7 @@ export const MERGE_GATE_BUDGET_MS = 35 * 60_000;
 export const GATE_PASS_TTL_MS = 30 * 60_000;
 const MAX_JOBS = 32;
 
-interface Job { startedAt: number; verdict: MergeGateVerdict | null }
+interface Job { verdict: MergeGateVerdict | null; finishedAt: number }
 
 /** Jobs keyed by lane, attempt and head: a head gets one gate per explicit retry, never an automatic one. */
 export class MergeGateJobs {
@@ -28,12 +28,13 @@ export class MergeGateJobs {
     const job = this.jobs.get(key);
     if (!job) return null;
     if (!job.verdict) return { kind: "running" };
-    if (job.verdict.ok && now - job.startedAt > GATE_PASS_TTL_MS) { this.jobs.delete(key); return null; }
+    if (job.verdict.ok && now - job.finishedAt > GATE_PASS_TTL_MS) { this.jobs.delete(key); return null; }
     return job.verdict.ok ? { kind: "passed" } : { kind: "refused", reason: job.verdict.reason };
   }
-  start(key: string, run: () => Promise<MergeGateVerdict>, now: number, done: () => void): void {
+  /** `clock` stamps the verdict, so a pass ages from its answer and never from when its gate started. */
+  start(key: string, run: () => Promise<MergeGateVerdict>, clock: () => number, done: () => void): void {
     if (this.jobs.has(key)) return;
-    const job: Job = { startedAt: now, verdict: null };
+    const job: Job = { verdict: null, finishedAt: 0 };
     this.jobs.set(key, job);
     for (const [name, other] of this.jobs) {
       if (this.jobs.size <= MAX_JOBS) break;
@@ -41,7 +42,8 @@ export class MergeGateJobs {
     }
     let started: Promise<MergeGateVerdict>;
     try { started = run(); } catch (error) { started = Promise.reject(error); }
-    started.then(verdict => { job.verdict = verdict; }, (error: unknown) => {
+    started.then(verdict => { job.finishedAt = clock(); job.verdict = verdict; }, (error: unknown) => {
+      job.finishedAt = clock();
       const code = (error as { code?: unknown } | null)?.code;
       job.verdict = { ok: false, reason: `the merge gate could not run (${typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : "error"})` };
     }).finally(done);
@@ -68,7 +70,7 @@ export async function runRepositoryGate(request: MergeGateRequest, exec: typeof 
   if (!fs.existsSync(request.repoDir)) return { ok: false, reason: "the repository checkout is missing, so its gate cannot run" };
   if (!fs.existsSync(path.join(request.repoDir, "scripts/merge-pr.ts")) || !fs.existsSync(path.join(request.repoDir, "scripts/local-gate.ts"))) return { ok: true, skipped: true };
   const { pipelinePublicationHookEnv } = await import("@/lib/pipelines/git");
-  const result = await exec("bun", ["scripts/merge-pr.ts", String(request.prNumber), "--repo", request.repository, "--dry-run", "--expect-head", request.head],
+  const result = await exec("bun", ["scripts/merge-pr.ts", String(request.prNumber), "--repo", request.repository, "--dry-run", "--expect-head", request.head, "--reclaim"],
     request.repoDir, pipelinePublicationHookEnv(), { timeoutMs: MERGE_GATE_BUDGET_MS });
   if (result.code === 0) return { ok: true };
   return { ok: false, reason: gateRefusalDetail(result.code, `${result.stderr}\n${result.stdout}`) };
