@@ -165,6 +165,7 @@ export type RefusalCode =
   | "managed-restart"
   | "deployment-busy"
   | "deployment-refused"
+  | "not-green"
   | "bad-key"
   | "bad-role"
   | "confirm-required"
@@ -172,7 +173,7 @@ export type RefusalCode =
 
 export const REFUSAL_CODES: readonly RefusalCode[] = [
   "busy-update", "busy-restart-web", "busy-restart-runtime-host", "no-update", "not-failed", "cannot-check",
-  "cannot-update", "cannot-restart", "managed-restart", "deployment-busy", "deployment-refused", "bad-key", "bad-role", "confirm-required", "auto-unavailable",
+  "cannot-update", "cannot-restart", "managed-restart", "deployment-busy", "deployment-refused", "not-green", "bad-key", "bad-role", "confirm-required", "auto-unavailable",
 ];
 
 /** The work in progress a restart would land on, as the last observational

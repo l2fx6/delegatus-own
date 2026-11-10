@@ -6791,6 +6791,7 @@ export const uk: Record<keyof typeof en, Message> = {
   "selfUpdate.refusal.managed-restart": "Керована установка перезапускає процеси через розгортання.",
   "selfUpdate.refusal.deployment-busy": "Уже триває інше розгортання.",
   "selfUpdate.refusal.deployment-refused": "Runtime host не прийняв розгортання",
+  "selfUpdate.refusal.not-green": "Обрана ревізія не пройшла перевірки",
   "selfUpdate.refusal.bad-key": "Delegatus відхилив некоректний запит.",
   "selfUpdate.refusal.bad-role": "Delegatus відхилив некоректний запит.",
   "selfUpdate.refusal.confirm-required": "Перезапуск runtime host потребує підтвердження.",

@@ -1573,10 +1573,14 @@ export class SelfUpdateService {
   }
 
   private async operatorRevisionAdmission(record: LauncherRecord, target: string): Promise<ActionResult | null> {
-    if (!githubRepositoryOfRemote(this.deps.remote)) return record.checkout ? null
-      : refuse(409, "deployment-refused", "The selected revision is not green", "unknown");
+    /* The operator updating a checkout builds its own tracked branch. The fork
+       runs no hosted CI (a merge is gated locally by scripts/merge-pr.ts), so
+       no revision carries forge checks, and a private repository answers the
+       forge's anonymous read with 404: neither may hold the operator's Update. */
+    if (record.checkout) return null;
+    if (!githubRepositoryOfRemote(this.deps.remote)) return refuse(409, "not-green", "The selected revision is not green", "unknown");
     const green = await this.installRevisionGreen(record, target);
-    return green.state === "green" ? null : refuse(409, "deployment-refused", "The selected revision is not green", green.state);
+    return green.state === "green" ? null : refuse(409, "not-green", "The selected revision is not green", green.state);
   }
 
   private async installRevisionGreen(record: LauncherRecord, target: string): Promise<GreenVerdict> {
@@ -1683,9 +1687,9 @@ export class SelfUpdateService {
       if (!intent || ["done", "failed"].includes(intent.state)) {
         const release = await new ReleasePointer(record.releasePointer, record.checkout ?? packageRoot(record)).current();
         if (!/^[a-f0-9]{40}$/.test(release.sha)) return refuse(409, "cannot-restart", "Build the launcher upgrade first");
-        if (githubRepositoryOfRemote(this.deps.remote)) {
+        if (!record.checkout && githubRepositoryOfRemote(this.deps.remote)) {
           const green = await this.installRevisionGreen(record, release.sha);
-          if (green.state !== "green") return refuse(409, "deployment-refused", "The selected revision is not green", green.state);
+          if (green.state !== "green") return refuse(409, "not-green", "The selected revision is not green", green.state);
         }
         if (this.active() || this.apply.current && ["building", "ready", "switching"].includes(this.apply.current.state)) return busy("update");
         // Old code may have published the candidate and switched only web.

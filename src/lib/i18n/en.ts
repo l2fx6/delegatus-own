@@ -6887,6 +6887,7 @@ export const en = {
   "selfUpdate.refusal.managed-restart": "A managed install restarts its processes through a deployment.",
   "selfUpdate.refusal.deployment-busy": "Another deployment is running.",
   "selfUpdate.refusal.deployment-refused": "The runtime host did not take the deployment",
+  "selfUpdate.refusal.not-green": "The selected revision has not passed its checks",
   "selfUpdate.refusal.bad-key": "Delegatus refused a malformed request.",
   "selfUpdate.refusal.bad-role": "Delegatus refused a malformed request.",
   "selfUpdate.refusal.confirm-required": "Restarting the runtime host needs a confirmation.",
