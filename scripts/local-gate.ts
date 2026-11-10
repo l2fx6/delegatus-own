@@ -8,7 +8,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFi
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { changedSinceBase, platformScope } from "./ci-platform-scope";
-import { gateSuites } from "./gate-suites";
+import { gateSuites, manualTests } from "./gate-suites";
 import { cpuBudgetTimer, cpuInheritedWaitMs, cpuWaitBudget } from "../src/lib/runtime/cpuAdmissionBudget";
 import { cacheDirectory, checkEnvironment, environmentFingerprint, fileFingerprint, fingerprint, GateCache, gateToolFiles, installedFingerprint, workingInputsFingerprint } from "./gate-cache";
 import { publicationHookDeadline, publicationPushBudgetMs } from "../src/lib/pipelines/gateBudget";
@@ -48,6 +48,8 @@ export interface PlanEnvironment {
   linuxTests: readonly string[];
   runtimeTests: readonly string[];
   codexVersions: readonly string[];
+  /** Tests only a manual suite runs: never selected for a change to their module. */
+  manual?: ReadonlySet<string>;
 }
 const isTest = (file: string) => /\.test\.[cm]?[jt]sx?$/.test(file) && !file.includes(".browser.test.");
 const lintable = (file: string) => /\.(?:ts|tsx|js|mjs|cjs)$/.test(file);
@@ -115,7 +117,7 @@ export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvir
   for (const file of files.filter(isTest)) touched.add(file);
   for (const file of files.filter(lintable)) {
     const stem = file.replace(/\.[^.]+$/, "");
-    for (const test of env.tests) if (test.startsWith(`${stem}.`) && isTest(test)) touched.add(test);
+    for (const test of env.tests) if (test.startsWith(`${stem}.`) && isTest(test) && !env.manual?.has(test)) touched.add(test);
   }
   if (changedFiles.some(file => file.startsWith(".githooks/") || file === "scripts/gate-slot.sh")) {
     for (const file of env.tests) if (/scripts\/(?:local-gate|gate-slot).*\.test\.ts$/.test(file)) touched.add(file);
@@ -160,6 +162,17 @@ export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvir
   return steps;
 }
 
+/** Tests a change to their module would select that a manual suite holds instead. */
+export function manualSkips(changedFiles: readonly string[], env: PlanEnvironment): string[] {
+  const changed = new Set(changedFiles);
+  const skipped = new Set<string>();
+  for (const file of changedFiles.filter(file => env.existing.has(file) && lintable(file))) {
+    const stem = file.replace(/\.[^.]+$/, "");
+    for (const test of env.tests) if (test.startsWith(`${stem}.`) && isTest(test) && env.manual?.has(test) && !changed.has(test)) skipped.add(test);
+  }
+  return [...skipped].sort();
+}
+
 /** Match publication media by extension and magic bytes, including disguised
  * rasters. Read only the header; the privacy gate still performs the inspection.
  */
@@ -197,12 +210,15 @@ export function discover(root: string, base: string, files: readonly string[]): 
   const runtimeChanged = files.some(file => file === "Dockerfile" || file.startsWith("src/runtime-host/") || file.startsWith("bin/"));
   const suites = gateSuites(root);
   return {
+    manual: manualTests(suites),
     base, existing, skippedMedia, tests: siblingTests(root, [...files, "scripts/local-gate.ts"]),
     // An empty diff is "run" to the platform scope, where skipping must be
     // proven. Here it is proven: nothing changed, so the tests have no subject.
     linux: process.platform === "linux" && files.length > 0 && platformScope({ root, entries: suites.platformTests, prefixes: ["src/lib/proc/"], changed: files }).run,
     runtime: runtimeChanged,
-    native: runtimeChanged,
+    // The native Codex fixture is a Linux musl binary (codexFixture); elsewhere
+    // the check could only fail, so a runtime change on macOS goes without it.
+    native: runtimeChanged && process.platform === "linux",
     linuxTests: suites.platformTests.filter(isTest),
     runtimeTests: suites.runtimeTests.filter(isTest),
     codexVersions: suites.codexVersions,
@@ -966,6 +982,11 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
   const privacyBase = mode === "pre-commit" ? "HEAD" : base;
   for (const file of context.skippedMedia) console.warn(`${mode}: media OCR deferred to required CI (tesseract/ffmpeg/ffprobe unavailable): ${file}`);
   const steps = plan(mode, files, { ...context, base: privacyBase, lintBase: base }, { publication: publicationPrepare || transport || !!(admitted && receiptFile) });
+  if (!admitted && steps.some(step => step.name === "touched tests" || step.name === "types")) {
+    const skipped = manualSkips(files, context);
+    if (skipped.length) console.error(`${mode}: ${skipped.length} test file(s) of this change are left to manual suites (bun scripts/manual-suite.ts --list)`);
+    if (context.runtime && !context.native) console.error(`${mode}: native Codex checks need Linux; skipped on ${process.platform}`);
+  }
   const binding = publicationPrepare || transport ? publicationCheckBinding(process.env) : undefined;
   if (mode !== "pre-commit" && !deadline) {
     const startedAt = Date.now();
