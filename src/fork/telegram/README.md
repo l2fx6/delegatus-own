@@ -124,7 +124,8 @@ else gets a short refusal and nothing happens. State lives in
 - One row per parked state (lane, stage, attempt, reviewed head), written
   before the send, so a restart or a second poll never posts a second card. A
   send whose result is unknown is not repeated; that lane stays without a card.
-- One row per callback id. A repeated press replays its first answer. A press
+- One row per callback id. A repeated press replays its first answer; one whose
+  action's result was unknown answers "not confirmed" and never runs it again. A press
   moves the card to a new version, so a second tap or a button of an older
   version is refused as out of date.
 - When the state changes, the same message is edited: the result of a press,

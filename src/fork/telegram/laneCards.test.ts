@@ -478,6 +478,39 @@ test("an action whose result is unknown says so, and the same callback id is nev
     await h.press(db, { id: "cb-1", data: retry });
     expect(h.toasts()).toEqual(["Not confirmed. Check the board before pressing again."]);
     expect(db.press("cb-1")?.outcome).toBeNull();
+    // The same callback id is delivered again, now with a healthy engine: nothing runs and the answer stays "not confirmed".
+    h.actResult.value = { ok: true };
+    await h.press(db, { id: "cb-1", data: retry });
+    expect(h.acts).toHaveLength(1);
+    expect(h.toasts()).toEqual(Array(2).fill("Not confirmed. Check the board before pressing again."));
+    // The same id after a restart is still not run.
+    await h.press(h.restart(), { id: "cb-1", data: retry });
+    expect(h.acts).toHaveLength(1);
+  });
+});
+
+test("a sync reads live cards once and ignores lanes that are neither parked nor holding a card", async () => {
+  await withHarness(async h => {
+    for (let i = 0; i < 50; i += 1) h.lanes.set(`done-${i}`, parked({ id: `done-${i}`, state: i % 2 ? "completed" : "closed" }));
+    h.lanes.set("a", parked());
+    const db = h.restart();
+    let live = 0, liveAll = 0;
+    const origLive = db.live.bind(db), origAll = db.liveAll.bind(db);
+    db.live = id => { live += 1; return origLive(id); };
+    db.liveAll = () => { liveAll += 1; return origAll(); };
+    await sync(h, db);
+    await sync(h, db);
+    expect(h.sends()).toHaveLength(1);
+    expect(live).toBe(0);
+    expect(liveAll).toBe(2);
+    // A paused lane keeps its card current, and a lane that left the registry settles its card.
+    h.lanes.set("a", parked({ state: "paused" }));
+    await sync(h, db);
+    expect(h.edits()).toHaveLength(1);
+    expect(h.buttons(h.edits()[0]!).map(button => button.text)).toContain("Resume");
+    h.lanes.delete("a");
+    await sync(h, db);
+    expect(db.liveAll()).toHaveLength(0);
   });
 });
 

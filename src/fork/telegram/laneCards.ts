@@ -169,14 +169,16 @@ export async function syncLaneCards(ctx: CardContext, commands: CardCommands, ca
   const destinations = commands.destinations(resolveWith(ctx.store));
   let posted = 0;
   const projectName = (project: string) => destinations.find(d => d.project === project)?.projectName ?? project;
-  // Cards of a lane the registry no longer holds settle too.
-  const ids = new Set([...lanes.map(lane => lane.id), ...db.liveAll().map(card => card.pipelineId)]);
+  // One query for every live card; lanes without a card matter only while parked. Cards of a lane the registry no longer holds settle too.
+  const liveByLane = new Map<string, LaneCardRow[]>();
+  for (const card of db.liveAll()) liveByLane.set(card.pipelineId, [...(liveByLane.get(card.pipelineId) ?? []), card]);
+  const ids = new Set([...lanes.filter(lane => PARKED.has(lane.state)).map(lane => lane.id), ...liveByLane.keys()]);
   for (const id of ids) {
     const lane = byId.get(id) ?? null;
     const episode = lane ? laneEpisode(lane) : null;
     const key = episode ? cardKey(episode) : null;
     try {
-      for (const card of db.live(id)) {
+      for (const card of liveByLane.get(id) ?? []) {
         if (card.state !== "open" || card.messageId === null) continue;
         const mode: Mode = !lane ? "settled" : card.key === key ? "current" : lane.state === "paused" ? "paused" : "settled";
         const next = render(lane, mode, { projectName: projectName(card.project) }, card.note, commands);
@@ -228,7 +230,8 @@ export async function handleCardPress(update: TgUpdate, ctx: CardContext, comman
   const [, key, versionText, code] = match as unknown as [string, string, string, LaneActionCode];
   const version = Number(versionText);
   const prior = db.press(query.id);
-  if (prior?.outcome) { await answer(prior.text ?? w.stale); return true; }
+  // A press whose action may have run is never run again; only the card's own refresh reopens it.
+  if (prior) { await answer(prior.outcome ? prior.text ?? w.stale : w.unconfirmed); return true; }
   const card = db.card(key);
   const message = query.message!;
   if (!card || card.state !== "open" || card.messageId !== message.message_id || card.chat !== String(message.chat.id) || card.topicId !== message.message_thread_id
@@ -236,11 +239,9 @@ export async function handleCardPress(update: TgUpdate, ctx: CardContext, comman
     await answer(w.stale);
     return true;
   }
-  if (!prior) {
-    const claim = db.claimPress({ callbackId: query.id, cardKey: key, version, action: code }, cards.now());
-    if (claim.kind === "replay") { await answer(claim.press.text ?? w.stale); return true; }
-    if (claim.kind === "stale") { db.finishPress(query.id, "refused", w.stale); await answer(w.stale); return true; }
-  }
+  const claim = db.claimPress({ callbackId: query.id, cardKey: key, version, action: code }, cards.now());
+  if (claim.kind === "replay") { await answer(claim.press.outcome ? claim.press.text ?? w.stale : w.unconfirmed); return true; }
+  if (claim.kind === "stale") { db.finishPress(query.id, "refused", w.stale); await answer(w.stale); return true; }
   const refuse = async (text: string) => { db.finishPress(query.id, "refused", text); await answer(text); return true; };
   const lane = cards.read(card.pipelineId);
   const locale = commands.locale();
@@ -261,7 +262,7 @@ export async function handleCardPress(update: TgUpdate, ctx: CardContext, comman
       : { action: ACTION_OF[code] };
   let result: Awaited<ReturnType<LaneCardRuntime["act"]>>;
   try { result = await cards.act(card.pipelineId, body); } catch {
-    // The write may or may not have run: the press stays open, and the card follows the lane.
+    // The write may or may not have run: the press stays unresolved and a repeat of this callback id answers the same.
     await answer(w.unconfirmed);
     return true;
   }
