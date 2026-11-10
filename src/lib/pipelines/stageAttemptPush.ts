@@ -292,6 +292,10 @@ export async function settleStageAttemptPush(pipeline: Pipeline, attempt: Pipeli
     if (!repair && directories.length <= 1 && head === start.head && candidates.length === 0 && !await hasCreatedCommits(directory)) {
       const status = await exec("git", ["status", "--porcelain"], pipeline.worktreeDir);
       if (status.code !== 0 || status.stdout.trim()) return null;
+      // An internal lane publishes nowhere, so no scratch push can hold its
+      // work: a clean checkout at the original head produced nothing, and no
+      // unreachable network may hold that verdict.
+      if (pipeline.publication === "internal") return null;
       // A scratch push can leave a clean checkout at the original head. Read
       // its remote before deciding that this stage produced nothing.
     }

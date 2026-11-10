@@ -339,7 +339,9 @@ test("an internal terminal pass an older build left waiting on publication close
   await tickPipelines([h.finish("/codex/stage-1.jsonl", "pass")], h.ports);
   const waiting = loadPipelines()[0]!;
   expect(waiting.state).toBe("running");
-  expect(waiting.stateDetail).toStartWith("passed but unpublished: ");
+  // With the network down, an unpublished lane cannot read its delivery
+  // remote to rule out a scratch push holding the stage's work.
+  expect(waiting.stateDetail).toBe("stage push verification is waiting for the delivery remote");
   const publishAttempts = remoteCalls.length;
   expect(publishAttempts).toBeGreaterThan(0);
 
@@ -387,7 +389,7 @@ test("an internal pipeline pinned to a baseRef is created and provisioned with t
   expect(parked.state).toBe("needs_decision");
   expect(parked.stateDetail).toContain("fetching origin/main: ssh: connect to host example.invalid port 22: Connection timed out");
   expect(parked.baseRef).toBe("");
-  expect(new Set(remoteCalls)).toEqual(new Set(["timeout --signal=KILL 60s git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main"]));
+  expect(new Set(remoteCalls)).toEqual(new Set(["git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main"]));
   expect(remoteCalls).toHaveLength(scheduled.length + 1);
 });
 

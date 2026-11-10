@@ -948,7 +948,12 @@ export async function commitPipelineStage(
     // even when it contains tracked files. Update the index's tracked paths
     // first, then add only eligible untracked files using literal pathspecs.
     const tracked = await exec("git", ["add", "-u", "--", ".", ...CONTROLLER_ARTIFACT_PATHSPECS], pipeline.worktreeDir);
-    if (tracked.code !== 0) return stagingFailure(tracked);
+    if (tracked.code !== 0) {
+      // A repository with no tracked file yet (an empty first commit) refuses
+      // the `.` pathspec outright: there is nothing tracked to update.
+      const known = await exec("git", ["ls-files", "-z", "--", "."], pipeline.worktreeDir);
+      if (known.code !== 0 || known.stdout) return stagingFailure(tracked);
+    }
     const untracked = await exec("git", ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ...CONTROLLER_ARTIFACT_PATHSPECS], pipeline.worktreeDir);
     if (untracked.code !== 0) return stagingFailure(untracked);
     const paths = untracked.stdout.split("\0").filter(Boolean);

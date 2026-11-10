@@ -1,6 +1,7 @@
 // Pre-S5 embedded-flow execution cases stay as history until S8 deletion.
 // Supported run-reviewer cases and flows/retirement.test.ts remain active.
-import { expect, test, spawn, spawnSync, fs, path, Database, reviewNote, tickPipelines, MAX_FLOW_NOTE_LENGTH, createPipelineFromRequest, loadPipelines, savePipelines, pipelineRevision, FAIL_EDGE_BUDGET_SPENT_DETAIL, failEdgeRoundsUsed, pipelineCompletedUnreviewed, asStoredLegacyReviewLane, patchPipeline, closeAndDrain, RUN_STAGES, ORIGIN_MAIN_SHA, entry, harness, finishReported, REMOTE_BRANCH, create, realWorktreeLane, PROVIDER_LIMIT_NOTICE, LIMITED_ACCOUNT, SPARE_ACCOUNT, limitInterruptedTranscript, codexUsageLimitTranscript, verdictTranscript, silentTranscript, readFixtures, usageLimitPorts, usageLimitStage, reviewPipeline, reviewStage, noteOf, CYCLE_STAGES, BUDGET_STAGES, failEveryCritique, STOP_AFTER_FIX, REVIEW_HEADS, movingHeadHarness, critiqueRound, buildRound, continueReview, movingHead, acceptHead, driveWithController, expectConvertedReview, REVIEW_LOOP_STAGE, BUILD_ONLY, publishHarness, PUBLISH_STAGES, deliveryRefusalPark, interruptedPublication } from "./engine.fixture";
+import { expect, test, spawn, fs, path, Database, reviewNote, tickPipelines, MAX_FLOW_NOTE_LENGTH, createPipelineFromRequest, loadPipelines, savePipelines, pipelineRevision, FAIL_EDGE_BUDGET_SPENT_DETAIL, failEdgeRoundsUsed, pipelineCompletedUnreviewed, asStoredLegacyReviewLane, patchPipeline, closeAndDrain, RUN_STAGES, ORIGIN_MAIN_SHA, entry, harness, finishReported, REMOTE_BRANCH, create, realWorktreeLane, PROVIDER_LIMIT_NOTICE, LIMITED_ACCOUNT, SPARE_ACCOUNT, limitInterruptedTranscript, codexUsageLimitTranscript, verdictTranscript, silentTranscript, readFixtures, usageLimitPorts, usageLimitStage, reviewPipeline, reviewStage, noteOf, CYCLE_STAGES, BUDGET_STAGES, failEveryCritique, STOP_AFTER_FIX, REVIEW_HEADS, movingHeadHarness, critiqueRound, buildRound, continueReview, movingHead, acceptHead, driveWithController, expectConvertedReview, REVIEW_LOOP_STAGE, BUILD_ONLY, publishHarness, PUBLISH_STAGES, deliveryRefusalPark, interruptedPublication } from "./engine.fixture";
+import { tryLockFenceExclusive } from "../../runtime-host/fenceLock";
 
 
 test("a failover whose remaining capacity disappears waits with the limit detail (#1371)", async () => {
@@ -1988,7 +1989,8 @@ test.each(["paused", "closed"] as const)("a quiescent accepted publication settl
 
   const descriptor = fs.openSync(pipeline.delivery!.operation!.executor!.lock, "a");
   try {
-    expect(spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "pipe", "pipe", descriptor] }).status).toBe(0);
+    // Hold the publisher's lock on this open file description, as a live publisher does.
+    expect(tryLockFenceExclusive({ fd: descriptor, filename: "publication.lock" })).not.toBeNull();
     await tickPipelines([], h.ports);
     expect(loadPipelines()[0]).toMatchObject({ state, delivery: { operation: { id: operationId, state: "running" } } });
   } finally { fs.closeSync(descriptor); }
@@ -2008,7 +2010,8 @@ test("a same-owner publication waits through another tick, then advances once se
   expect(operation.state).toBe("running");
   const descriptor = fs.openSync(operation.executor!.lock, "a");
   try {
-    expect(spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "pipe", "pipe", descriptor] }).status).toBe(0);
+    // Hold the publisher's lock on this open file description, as a live publisher does.
+    expect(tryLockFenceExclusive({ fd: descriptor, filename: "publication.lock" })).not.toBeNull();
     await tickPipelines([], h.ports);
     const waiting = loadPipelines()[0]!;
     expect(waiting.state).toBe("running");
@@ -2039,7 +2042,8 @@ test("a legacy HEAD-verification park waits for its in-flight publisher to settl
   box.setRemote(box.passedSha);
   const descriptor = fs.openSync(operation.executor!.lock, "a");
   try {
-    expect(spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "pipe", "pipe", descriptor] }).status).toBe(0);
+    // Hold the publisher's lock on this open file description, as a live publisher does.
+    expect(tryLockFenceExclusive({ fd: descriptor, filename: "publication.lock" })).not.toBeNull();
     await tickPipelines([], h.ports);
     expect(loadPipelines()[0]).toMatchObject({ state: "needs_decision", stateDetail: detail,
       cursor: { stageId: "build", state: "committing" }, delivery: { operation: { id: operation.id, state: "running" } } });
@@ -2108,7 +2112,8 @@ test("a stale running publication parks with its reservation, age and recovery a
   const operation = pipeline.delivery!.operation!;
   const descriptor = fs.openSync(operation.executor!.lock, "a");
   try {
-    expect(spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "pipe", "pipe", descriptor] }).status).toBe(0);
+    // Hold the publisher's lock on this open file description, as a live publisher does.
+    expect(tryLockFenceExclusive({ fd: descriptor, filename: "publication.lock" })).not.toBeNull();
     const stale = new Date(Date.now() - 120_000);
     fs.futimesSync(descriptor, stale, stale);
     await tickPipelines([], h.ports);
@@ -2145,7 +2150,8 @@ test.each(["reject", "edit"] as const)("revocation during stage settlement prese
   const exec = h.ports.exec;
   let revoked = false;
   try {
-    expect(spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "pipe", "pipe", descriptor] }).status).toBe(0);
+    // Hold the publisher's lock on this open file description, as a live publisher does.
+    expect(tryLockFenceExclusive({ fd: descriptor, filename: "publication.lock" })).not.toBeNull();
     fs.writeFileSync(artifact, "Retain the accepted work\n", { flag: "wx" });
     h.ports.exec = async (...args) => {
       if (!revoked) {

@@ -7,6 +7,10 @@ import { StaleControllerFlowError } from "./controllerSnapshot";
 import { setMachineCpuPressureForTests } from "@/lib/runtime/cpuPressure";
 import { spawnSync } from "node:child_process";
 
+/** The engine's handover sentence for a replaced attempt: the cause it names,
+    apart from the stage's standing instructions. */
+const handover = (prompt: string) => prompt.slice(prompt.lastIndexOf("This is a fresh attempt because"));
+
 async function continuationCloseFixture(marker: "actionAt" | "continuationRequestedAt" = "continuationRequestedAt") {
   const h = harness();
   const pipeline = await create(h.ports);
@@ -2101,7 +2105,7 @@ test.each([
   expect(replaced.runs[0]!.attempts[1]!.restartContext).toMatchObject({ previousAttempt: 1, cause: interruption === "dead" ? "host-lost" : "engine-stop" });
   await tickPipelines([], sameBoot);
   expect(h.spawnInputs[1]!.prompt).toContain(`stage attempt 1 ${detail}.`);
-  expect(`${replaced.runs[0]!.attempts[0]!.error} ${replaced.stateDetail} ${h.spawnInputs[1]!.prompt}`).not.toContain("restart");
+  expect(`${replaced.runs[0]!.attempts[0]!.error} ${replaced.stateDetail} ${handover(h.spawnInputs[1]!.prompt)}`).not.toContain("restart");
 
   await tickPipelines([entry(attempt.agentPath!)], sameBoot);
   const again = loadPipelines()[0]!;
@@ -2186,6 +2190,8 @@ test("a stage that keeps working after its turn ended keeps its host through the
 
     // Thirty seconds after the first cursor-only step the deferred write fires.
     deferred[0]!.run();
+    // The registry write behind it is admitted asynchronously: let it land.
+    for (const until = Date.now() + 5_000; f.row().structuredHost?.eventCursor !== 174 && Date.now() < until;) await Bun.sleep(10);
     expect(f.host.releaseCalls).toBe(0);
     expect(f.row()).toMatchObject({ status: "idle", claimOwner: f.claimOwner, structuredHost: { eventCursor: 174 } });
     const after = loadPipelines()[0]!;
@@ -2378,7 +2384,7 @@ test("an attempt that worked on after a restart and is stopped for silence later
   expect(replaced.runs[0]!.attempts[1]!.restartContext).toMatchObject({ cause: "engine-stop" });
   await tickPipelines([], h.ports);
   expect(h.spawnInputs[1]!.prompt).toContain("was stopped by Delegatus after its turn went silent");
-  expect(h.spawnInputs[1]!.prompt).not.toContain("restart");
+  expect(handover(h.spawnInputs[1]!.prompt)).not.toContain("restart");
 });
 
 test("an attempt that worked on after a restart and whose host is found gone later is not called a restart", async () => {
@@ -2391,7 +2397,7 @@ test("an attempt that worked on after a restart and whose host is found gone lat
   expect(replaced.runs[0]!.attempts[1]!.restartContext).toMatchObject({ cause: "host-lost" });
   await tickPipelines([], h.ports);
   expect(h.spawnInputs[1]!.prompt).toContain("lost its host while its turn was open");
-  expect(h.spawnInputs[1]!.prompt).not.toContain("restart");
+  expect(handover(h.spawnInputs[1]!.prompt)).not.toContain("restart");
 });
 
 test("an attempt whose transcript did not grow after the restart is still called a restart", async () => {

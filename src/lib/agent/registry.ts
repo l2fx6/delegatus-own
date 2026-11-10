@@ -8502,8 +8502,10 @@ export class AgentRegistry {
       if (!sameAgentScope(recordedAgentScope(entry.structuredHost), confirmedScope)) return false;
       const current = recordedScopeProcess(entry.structuredHost);
       if (expectedCustody !== undefined) {
+        // The stop's own release makes the binding give its claim up: the owner
+        // clears and the epoch stays. A cleared owner is no one else's custody.
         if (!expectedCustody || entry.claimEpoch !== expectedCustody.claimEpoch
-          || entry.claimOwner !== expectedCustody.claimOwner
+          || (entry.claimOwner !== expectedCustody.claimOwner && entry.claimOwner !== null)
           || (entry.structuredHost?.writerClaimEpoch ?? null) !== expectedCustody.writerClaimEpoch
           || ((current === null) !== (expectedCustody.process === null))
           || (current && expectedCustody.process && !sameRecordedProcessIdentity(current, expectedCustody.process))) return false;

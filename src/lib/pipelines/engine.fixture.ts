@@ -464,8 +464,10 @@ async function withRuntimeSnapshot(
       frame += String(chunk);
       const newline = frame.indexOf("\n");
       if (newline < 0) return;
-      const request = JSON.parse(frame.slice(0, newline)) as { id: string };
-      const supplied = typeof snapshot === "function" ? snapshot(requestNumber++) : snapshot;
+      const request = JSON.parse(frame.slice(0, newline)) as { id: string; method?: string };
+      // A scripted sequence answers snapshot reads only: a write's
+      // files-revision notification must not consume the snapshot scripted next.
+      const supplied = typeof snapshot !== "function" ? snapshot : request.method === "snapshot" ? snapshot(requestNumber++) : {};
       const result = { schemaVersion: 1, snapshotSeq: 0, retentionFloorSeq: 0, filesRevision: 0, ...supplied,
         runtime: { hostEpoch: 1, health: "healthy", ...(supplied.runtime as object) } };
       socket.end(`${JSON.stringify({ id: request.id, ok: true, result })}\n`);
