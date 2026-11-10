@@ -29,10 +29,12 @@ import { OPERATOR_PAUSE_RESUME_ACTOR } from "@/lib/pauseResumeActor";
 import { waitForStateLock } from "@/lib/state/lockWait";
 import { existingTeamStore } from "@/lib/team/store";
 import { workspaceDefaultsForProject } from "@/lib/team/workspaceDefaultsRead";
-import { reportReplyOperatorId, workspaceDirectiveChatAllowed } from "@/lib/telegram/bot/reportReplies";
+import { deliverReportReply, productionReportReplyPorts, reportReplyOperatorId, workspaceDirectiveChatAllowed, type ReplySeat } from "@/lib/telegram/bot/reportReplies";
+import { bridgeDirectiveBody, bridgeDirectiveId } from "@/lib/bridge/directive";
+import { canonicalOrchestratorProject } from "@/lib/orchestrator/seats";
 import { telegramBotService, type TelegramBotService } from "@/lib/telegram/bot/service";
 import type { TelegramBotStore, TgUpdate } from "@/lib/telegram/bot/store";
-import { answerCommand, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandBoardTask, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
+import { answerCommand, askUnmappedText, mappedProject, parseCommand, verifiedCommandOwner, type CommandBoard, type CommandBoardTask, type CommandDestination, type CommandPorts, type TaskDraft } from "./commands";
 import { BOARD_MESSAGE_LIMIT } from "./boardMessage";
 import { prepareDestination, projectName } from "./index";
 import { captureReportBoard, sendMediaReport } from "./mediaReport";
@@ -48,6 +50,19 @@ export interface CommandRuntime {
   screenshot(destination: CommandDestination, titles: readonly string[], key: string, messageId: number, authorized: () => boolean,
     service: Pick<TelegramBotService, "sendMedia">, bot: string | null): Promise<boolean>;
   react(destination: CommandDestination, messageId: number, authorized: () => boolean, service: Pick<TelegramBotService, "react">): Promise<boolean>;
+  /** The project's designated orchestrator seat, or null. */
+  seat(project: string): ReplySeat | null;
+  /** Direct durable send for a path with no writable bot store (the relay). */
+  deliverAsk(seat: ReplySeat, text: string, key: string): Promise<boolean>;
+}
+
+/** The operator's `/ask` text as the seat reads it. */
+export function askDirective(text: string): string {
+  return bridgeDirectiveBody(`Operator directive from Telegram (/ask):\n\n${text.trim()}`);
+}
+/** One identity per incoming message, independent of bot, intake, update id, process and seat. */
+export function askMessageKey(chat: string, messageId: number): string {
+  return createHash("sha256").update(`ask:${chat}:${messageId}`).digest("hex");
 }
 
 /** Read-only bot lookup; never opens a writable bot store in a relay worker. */
@@ -178,6 +193,12 @@ function repliedText(message: { reply_to_message?: { message_id: number } }): st
 
 export const productionCommandRuntime: CommandRuntime = {
   destinations: commandDestinations, board: commandBoard, createTask: createCommandTask, deny: commandDenyList, locale: () => operatorLocale() ?? "en",
+  seat: productionReportReplyPorts.seat,
+  deliverAsk: async (seat, text, key) => {
+    const result = await deliverReportReply({ conversationId: seat.conversationId, clientMessageId: bridgeDirectiveId(`telegram_${key}`, 0),
+      text: askDirective(text), origin: { kind: "operator" }, path: seat.path ?? "" });
+    return result.ok;
+  },
   react: (destination, messageId, authorized, service) => service.react({ chatId: destination.chat, messageId }, () => {
     if (!authorized()) throw new Error("Telegram command authority changed");
   }),
@@ -218,9 +239,11 @@ export async function interceptBotUpdates(context: BotCommandContext, runtime = 
   for (const update of context.updates) {
     const command = parseCommand(update.message?.text ?? update.message?.caption);
     if (!command) { remaining.push(update); continue; }
-    // Consume even refused commands, including commands sent as replies to bridge reports.
     const message = update.message!;
     const operatorId = context.operatorId ?? reportReplyOperatorId;
+    // /ask is new: anyone but the verified owner keeps the ordinary routing it had before.
+    if (command.command === "ask" && !verifiedCommandOwner(update, operatorId())) { remaining.push(update); continue; }
+    // Consume even refused commands, including commands sent as replies to bridge reports.
     const bot = store.bot()?.username ?? null;
     const current = () => mappedProject(runtime.destinations(chat => store.resolveChat(chat)?.chatId ?? null), String(message.chat.id), message.message_thread_id);
     let destination: CommandDestination | null = null;
@@ -229,11 +252,29 @@ export async function interceptBotUpdates(context: BotCommandContext, runtime = 
       && workspaceDirectiveChatAllowed(store, destination.project, destination.chat);
     try {
       destination = current();
-      if (!authorized() || !destination) continue;
       const key = `telegram-command:${createHash("sha256").update(`${context.botId}:${message.chat.id}:${message.message_id}`).digest("hex")}`;
+      if (!destination && command.command === "ask") {
+        // A real topic that maps to no project says so; the General topic never reaches here.
+        const owned = () => process.env.LLV_TELEGRAM_COMMANDS !== "0" && verifiedCommandOwner(update, operatorId()) && (!command.bot || command.bot === bot?.toLowerCase());
+        if (owned()) await service.send({ conversationId: null, clientRequestId: key, chat: String(message.chat.id), topicId: message.message_thread_id,
+          replyToMessageId: message.message_id, text: askUnmappedText(runtime.locale()), format: "plain", silent: true }, () => {
+          if (!owned()) throw new Error("Telegram command authority changed");
+        });
+        continue;
+      }
+      if (!authorized() || !destination) continue;
       await answerCommand(command, destination, { locale: runtime.locale(), authorized, board: runtime.board, deny: runtime.deny,
         replyText: repliedText(message), html: true, limit: BOARD_MESSAGE_LIMIT,
         createTask: draft => runtime.createTask(destination!, draft, taskMessageKey(String(message.chat.id), message.message_id), authorized),
+        // The seat check precedes the durable row; the report-reply drain delivers it once.
+        ask: async text => {
+          if (!runtime.seat(destination!.project)) return "no-seat";
+          if (!authorized() || !context.botId) throw new Error("Telegram command authority changed");
+          store.admitReportReply({ key: askMessageKey(String(message.chat.id), message.message_id), botId: context.botId!,
+            senderId: operatorId()!, chatId: String(message.chat.id), project: canonicalOrchestratorProject(destination!.project), seq: 0,
+            text: askDirective(text), state: "pending", attempt: 0, recipient: null, operationId: null, refused: false, revision: 0 });
+          return "sent";
+        },
         // The photo goes through the bot that posted the text, the rule report
         // media follows; a reply that names no bot gets no photo.
         screenshot: async (d, titles, sentBy) => !!sentBy && runtime.screenshot(d, titles, key, message.message_id, authorized, service, sentBy),
@@ -260,24 +301,29 @@ export async function answerRelayCommand(relay: PairedRelay, target: RelayTarget
   if (!command) return null;
   const ignored: ExternalRelayAnswer = { action: "ignore", text: "", reply_to: null };
   const owner = ownerTierFor(target, request);
+  // /ask is new: a sender who is not the owner keeps the ordinary relay handling.
+  if (command.command === "ask" && !owner) return null;
   const delivery = ownerDeliverySchema.safeParse(request.owner_delivery);
   if (!owner || relay.owner.namespace !== "telegram" || !delivery.success || !delivery.data.message_thread_id || delivery.data.chat_id >= 0
     || command.bot && command.bot !== process.env.LLV_TELEGRAM_REPORT_BOT?.replace(/^@/, "").toLowerCase()) return ignored;
   const current = () => mappedProject(runtime.destinations(recordedChat), String(delivery.data.chat_id), delivery.data.message_thread_id!);
   let destination: CommandDestination | null = null;
-  const authorized = () => {
+  const ownerAuthorized = () => {
     // Authority reads must not initialize settings or prune pending pairings.
     const saved = JSON.parse(fs.readFileSync(externalRelayFile("relays"), "utf8")) as RelayStore;
     if (saved.v !== 1 || !Array.isArray(saved.relays)) return false;
     const latest = saved.relays.find(r => r.id === relay.id && r.credential === relay.credential && !r.paused
       && r.owner.namespace === relay.owner.namespace && r.owner.id === relay.owner.id);
     const selected = latest?.targets.find(t => t.id === target.id && t.enabled && t.answered_by === "install" && t.ownerTier);
-    return process.env.LLV_TELEGRAM_COMMANDS !== "0" && !!selected && !!ownerTierFor(selected, request)
-      && !!destination && sameDestination(current(), destination);
+    return process.env.LLV_TELEGRAM_COMMANDS !== "0" && !!selected && !!ownerTierFor(selected, request);
   };
+  const authorized = () => ownerAuthorized() && !!destination && sameDestination(current(), destination);
   let answer: ExternalRelayAnswer = ignored;
   try {
     destination = current();
+    if (!destination && command.command === "ask") {
+      try { return ownerAuthorized() ? { action: "reply", text: askUnmappedText(runtime.locale()), reply_to: owner.messageId } : ignored; } catch { return ignored; }
+    }
     if (!destination || !authorized()) return ignored;
     await answerCommand(command, destination, { locale: runtime.locale(), authorized, board: runtime.board, deny: runtime.deny,
       replyText: trigger?.reply_to ? request.input.conversation.find(m => m.id === trigger.reply_to)?.text : undefined,
@@ -285,6 +331,13 @@ export async function answerRelayCommand(relay: PairedRelay, target: RelayTarget
       createTask: draft => runtime.createTask(destination!, draft, taskMessageKey(String(delivery.data.chat_id), delivery.data.reply_to_message_id), authorized),
       screenshot: (d, titles) => runtime.screenshot(d, titles, `relay-command:${relay.id}:${request.request_id}`, delivery.data.reply_to_message_id,
         authorized, telegramBotService(), null),
+      ask: async text => {
+        const seat = runtime.seat(destination!.project);
+        if (!seat) return "no-seat";
+        if (!authorized()) throw new Error("Telegram command authority changed");
+        if (!await runtime.deliverAsk(seat, text, askMessageKey(String(delivery.data.chat_id), delivery.data.reply_to_message_id))) throw new Error("Ask was not accepted");
+        return "sent";
+      },
       acknowledge: () => runtime.react(destination!, delivery.data.reply_to_message_id, authorized, telegramBotService()),
       reply: async text => { answer = { action: "reply", text: [...text].slice(0, Math.min(BOARD_MESSAGE_LIMIT, request.answer.max_chars)).join(""), reply_to: owner.messageId }; },
     });

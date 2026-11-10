@@ -3,11 +3,11 @@ import type { Locale } from "@/lib/i18n/core";
 import type { TgUpdate } from "@/lib/telegram/bot/store";
 import { boardMessage, type BoardMessageTask } from "./boardMessage";
 
-export type Command = "task" | "tasks" | "status" | "board" | "help";
+export type Command = "task" | "ask" | "tasks" | "status" | "board" | "help";
 export interface ParsedCommand { command: Command; bot?: string; arguments: boolean; text?: string }
 export function parseCommand(text: string | undefined): ParsedCommand | null {
-  const match = text?.trimStart().match(/^\/(task|tasks|status|board|help)(?:@([a-z0-9_]{1,32}))?(?=\s|$)([\s\S]*)$/i);
-  return match ? { command: match[1]!.toLowerCase() as Command, ...(match[2] ? { bot: match[2].toLowerCase() } : {}), arguments: !!match[3]?.trim(), ...(match[1]!.toLowerCase() === "task" ? { text: match[3] ?? "" } : {}) } : null;
+  const match = text?.trimStart().match(/^\/(task|ask|tasks|status|board|help)(?:@([a-z0-9_]{1,32}))?(?=\s|$)([\s\S]*)$/i);
+  return match ? { command: match[1]!.toLowerCase() as Command, ...(match[2] ? { bot: match[2].toLowerCase() } : {}), arguments: !!match[3]?.trim(), ...(["task", "ask"].includes(match[1]!.toLowerCase()) ? { text: match[3] ?? "" } : {}) } : null;
 }
 
 export interface TaskDraft { title: string; description: string; priority?: "high" }
@@ -17,6 +17,7 @@ export function parseTask(text: string, replyText?: string): TaskDraft | null {
   return split && split.valid && split.title.length <= TITLE_LIMIT ? split.draft : null;
 }
 export const TITLE_LIMIT = 200;
+export const ASK_LIMIT = 4000;
 function splitTask(text: string, replyText?: string): { draft: TaskDraft; title: string; valid: boolean } | null {
   if (text.length > 4000) return null;
   const [first, ...rest] = text.trim().split(/\r?\n/);
@@ -67,9 +68,12 @@ export function mappedProject(destinations: readonly CommandDestination[], chatI
 }
 
 const words = {
-  en: { empty: "No open tasks.", hidden: "Private task", unavailable: "Project state is unavailable. Try again later.", status: "Project status", lanes: "Running lanes", decisions: "Waiting decisions", agents: "Live agents", unknown: "unavailable", created: "Created in Inbox", tooLong: (n: number, max: number) => `Title is too long: ${n} characters, the limit is ${max} (${n - max} over). Put a short title on the first line and the rest on the next lines.`, usage: "Usage: /task [!high] <title>\nNext lines or the replied message become the description. Title: 1–200 characters; command text: at most 4000; description: at most 20000.", help: "/task [!high] <title> — create in Inbox (next lines or reply: description)\n/tasks — open tasks\n/status — lanes, decisions, agents\n/board — tasks by state and board image\n/help — commands\nOther commands take no arguments." },
-  uk: { empty: "Відкритих задач немає.", hidden: "Приватна задача", unavailable: "Стан проєкту недоступний. Спробуйте пізніше.", status: "Стан проєкту", lanes: "Активні лінії", decisions: "Очікують рішення", agents: "Активні агенти", unknown: "недоступно", created: "Створено у Вхідних", tooLong: (n: number, max: number) => `Назва задовга: ${n} символів, ліміт ${max} (на ${n - max} більше). Напишіть коротку назву в першому рядку, а решту з нового рядка.`, usage: "Вживання: /task [!high] <назва>\nНаступні рядки або повідомлення, на яке відповідаєте, стануть описом. Назва: 1–200 символів; текст команди: до 4000; опис: до 20000.", help: "/task [!high] <назва> — створити у Вхідних (наступні рядки або відповідь: опис)\n/tasks — відкриті задачі\n/status — лінії, рішення, агенти\n/board — задачі за станами і знімок дошки\n/help — команди\nІнші команди без аргументів." },
+  en: { empty: "No open tasks.", hidden: "Private task", unavailable: "Project state is unavailable. Try again later.", status: "Project status", lanes: "Running lanes", decisions: "Waiting decisions", agents: "Live agents", unknown: "unavailable", created: "Created in Inbox", askSent: "Sent to the project's orchestrator.", askNoSeat: "This project has no orchestrator seat to receive it. Nothing was sent.", askUnmapped: "This topic is not linked to a project. Nothing was sent.", askFailed: "Could not hand the text to the orchestrator. Try again later.", askUsage: `Usage: /ask <text>\nSends the text to the project's orchestrator as an operator directive. Text: 1–${ASK_LIMIT} characters.`, askTooLong: (n: number, max: number) => `Text is too long: ${n} characters, the limit is ${max} (${n - max} over). Nothing was sent.`, tooLong: (n: number, max: number) => `Title is too long: ${n} characters, the limit is ${max} (${n - max} over). Put a short title on the first line and the rest on the next lines.`, usage: "Usage: /task [!high] <title>\nNext lines or the replied message become the description. Title: 1–200 characters; command text: at most 4000; description: at most 20000.", help: "/task [!high] <title> — create in Inbox (next lines or reply: description)\n/ask <text> — message the project's orchestrator\n/tasks — open tasks\n/status — lanes, decisions, agents\n/board — tasks by state and board image\n/help — commands\nOther commands take no arguments." },
+  uk: { empty: "Відкритих задач немає.", hidden: "Приватна задача", unavailable: "Стан проєкту недоступний. Спробуйте пізніше.", status: "Стан проєкту", lanes: "Активні лінії", decisions: "Очікують рішення", agents: "Активні агенти", unknown: "недоступно", created: "Створено у Вхідних", askSent: "Передано оркестратору проєкту.", askNoSeat: "У проєкту немає оркестратора, який міг би це прийняти. Нічого не надіслано.", askUnmapped: "Ця тема не прив'язана до проєкту. Нічого не надіслано.", askFailed: "Не вдалося передати текст оркестратору. Спробуйте пізніше.", askUsage: `Вживання: /ask <текст>\nНадсилає текст оркестратору проєкту як вказівку оператора. Текст: 1–${ASK_LIMIT} символів.`, askTooLong: (n: number, max: number) => `Текст задовгий: ${n} символів, ліміт ${max} (на ${n - max} більше). Нічого не надіслано.`, tooLong: (n: number, max: number) => `Назва задовга: ${n} символів, ліміт ${max} (на ${n - max} більше). Напишіть коротку назву в першому рядку, а решту з нового рядка.`, usage: "Вживання: /task [!high] <назва>\nНаступні рядки або повідомлення, на яке відповідаєте, стануть описом. Назва: 1–200 символів; текст команди: до 4000; опис: до 20000.", help: "/task [!high] <назва> — створити у Вхідних (наступні рядки або відповідь: опис)\n/ask <текст> — написати оркестратору проєкту\n/tasks — відкриті задачі\n/status — лінії, рішення, агенти\n/board — задачі за станами і знімок дошки\n/help — команди\nІнші команди без аргументів." },
 } as const;
+
+/** The answer for `/ask` in a topic that maps to no project. */
+export function askUnmappedText(locale: Locale): string { return words[locale].askUnmapped; }
 
 export function safeTitle(text: string, locale: Locale, deny: PublicDenyList): string {
   // Inspect the complete title before truncation so a secret cannot straddle the limit.
@@ -96,6 +100,8 @@ export interface CommandPorts {
   locale: Locale;
   replyText?: string;
   createTask?(draft: TaskDraft): Promise<string>;
+  /** Hands the text to the project's orchestrator seat; "no-seat" when none is designated. */
+  ask?(text: string): Promise<"sent" | "no-seat">;
   authorized(): boolean;
   board(project: string): Promise<CommandBoard>;
   deny(): PublicDenyList;
@@ -128,6 +134,18 @@ export async function answerCommand(command: ParsedCommand, destination: Command
         if (!ports.authorized()) return;
         if (ports.acknowledge && await ports.acknowledge().catch(() => false)) return;
         text = `${w.created}: ${safeTitle(title, ports.locale, ports.deny())}`;
+      }
+    }
+    else if (command.command === "ask") {
+      const body = (command.text ?? "").trim();
+      if (!body) text = w.askUsage;
+      else if (body.length > ASK_LIMIT) text = w.askTooLong(body.length, ASK_LIMIT);
+      else {
+        if (!ports.ask) throw new Error("Ask unavailable");
+        let outcome: "sent" | "no-seat" | null = null;
+        try { outcome = await ports.ask(body); } catch { /* answered below, unless authority ended */ }
+        if (!ports.authorized()) return;
+        text = outcome === "sent" ? w.askSent : outcome === "no-seat" ? w.askNoSeat : w.askFailed;
       }
     }
     else if (command.command === "help" || command.arguments) text = w.help;

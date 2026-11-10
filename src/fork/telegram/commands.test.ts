@@ -255,3 +255,43 @@ test.each(["/tasks", "/status", "/board", "/help", "/tasks extra"])("content com
   await answerCommand(parseCommand(command)!, destination, f.ports);
   expect(acknowledged).toBe(0); expect(f.sent).toHaveLength(1);
 });
+
+test("parses /ask with its text and keeps the other commands free of text", () => {
+  expect(parseCommand("/ask@Fixture_bot  Please rebase\nnow")).toEqual({ command: "ask", bot: "fixture_bot", arguments: true, text: "  Please rebase\nnow" });
+  expect(parseCommand("/ask")).toEqual({ command: "ask", arguments: false, text: "" });
+  expect(parseCommand("/asking")).toBeNull();
+  expect(parseCommand("/tasks Please")).not.toHaveProperty("text");
+});
+test.each(["en", "uk"] as const)("%s /ask hands the trimmed text over once and confirms; /help lists it", async locale => {
+  const f = ports(); f.ports.locale = locale;
+  const asked: string[] = [];
+  f.ports.ask = async text => { asked.push(text); return "sent"; };
+  await answerCommand(parseCommand("/ask  Please rebase \n")!, destination, f.ports);
+  expect(asked).toEqual(["Please rebase"]);
+  expect(f.sent).toHaveLength(1); expect(f.sent[0]).not.toContain("Please rebase");
+  await answerCommand(parseCommand("/help")!, destination, f.ports);
+  expect(f.sent[1]).toContain("/ask");
+});
+test.each([["empty", "/ask", "Usage: /ask"], ["blank", "/ask  \n ", "Usage: /ask"], ["too long", "/ask " + "x".repeat(4001), "Text is too long: 4001 characters, the limit is 4000 (1 over)"]])(
+  "/ask with %s text delivers nothing and says why", async (_name, text, expected) => {
+    const f = ports(); let asked = 0;
+    f.ports.ask = async () => { asked++; return "sent"; };
+    await answerCommand(parseCommand(text)!, destination, f.ports);
+    expect(asked).toBe(0); expect(f.sent[0]).toStartWith(expected);
+  });
+test.each([["no seat", async () => "no-seat" as const, "no orchestrator seat"], ["delivery failure", async () => { throw new Error("private diagnostic"); }, "Could not hand the text"]])(
+  "/ask answers a clear reason for %s", async (_name, ask, expected) => {
+    const f = ports(); f.ports.ask = ask;
+    await answerCommand(parseCommand("/ask Please rebase")!, destination, f.ports);
+    expect(f.sent).toHaveLength(1); expect(f.sent[0]).toContain(expected); expect(f.sent[0]).not.toContain("private diagnostic");
+  });
+test("/ask stays silent when authority ends before or during delivery", async () => {
+  const before = ports(); before.ports.authorized = () => false;
+  let asked = 0; before.ports.ask = async () => { asked++; return "sent"; };
+  await answerCommand(parseCommand("/ask Please rebase")!, destination, before.ports);
+  expect(asked).toBe(0); expect(before.sent).toEqual([]);
+  const during = ports(); let allowed = true; during.ports.authorized = () => allowed;
+  during.ports.ask = async () => { allowed = false; return "sent"; };
+  await answerCommand(parseCommand("/ask Please rebase")!, destination, during.ports);
+  expect(during.sent).toEqual([]);
+});

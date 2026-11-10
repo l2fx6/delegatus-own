@@ -8,7 +8,7 @@ Delegatus behavior; there is no static core import of the fork. Disabling the
 module restores the existing report-reply and owner-relay handling.
 
 The existing Bot API poller and paired owner-relay intake answer `/tasks`,
-`/status`, `/board`, `/help` and `/task <text>` before any agent launch or seat delivery.
+`/status`, `/board`, `/help`, `/task <text>` and `/ask <text>` before any agent launch or seat delivery.
 Read commands accept no arguments. Telegram's `/command@bot` form is accepted only
 for the receiving bot (the configured report bot for paired relay requests).
 Supported commands addressed to another bot, unauthorized messages, ambiguous
@@ -46,6 +46,20 @@ from the numeric incoming chat and message id, independent of bot, relay,
 request id or topic mapping. Replayed updates and concurrent deliveries use
 that same task, including after a process restart or create-receipt eviction.
 Failure to send a confirmation never rolls back or duplicates the task.
+
+`/ask <text>` sends the text to the mapped project's designated orchestrator
+seat as an operator directive labelled as coming from Telegram, and the bot
+confirms in the topic without echoing the text. The bot-poller path records one
+durable row in the existing report-reply table (no report reference) and the
+existing drain delivers it, so a busy or rotating seat is held and the send keeps
+its frozen identity. The paired-relay path hands the same text straight to the
+durable structured-message queue. Both derive one identity from the chat and
+message id (not the bot, intake or update id), so replays, restarts and both
+intakes deliver once. Text is 1–4000 characters. A topic mapped to no project,
+a project with no designated seat, empty or oversized text, and a failed hand-off
+each get a plain reason and send nothing. The General topic stays silent. A
+sender who is not the verified owner is not consumed: `/ask` keeps its ordinary
+routing for them.
 
 Replies use the operator's `en`/`uk` preference. `/tasks` and `/board` answer
 with one message of open tasks grouped under Inbox, In Progress and Waiting
