@@ -24,7 +24,8 @@ export function readStartIdentity(pid: number, platform: NodeJS.Platform = proce
   const identity = statFields(pid)?.[19];
   if (identity) return identity;
   if (platform === "darwin") {
-    const result = run("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", timeout: 2_000 });
+    // `lstart` is a date in the reader's locale: read it the same way everywhere.
+    const result = run("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", timeout: 2_000, env: { ...process.env, LC_ALL: "C" } });
     return result.status === 0 && result.stdout.trim() ? `ps:${result.stdout.trim()}` : null;
   }
   return null;
@@ -51,13 +52,19 @@ export function primeStartIdentities(pids: Array<number | null | undefined>, pla
 /** `expected` is the identity a record names: a remembered identity that
     differs from it is read again, since the PID may have a new owner. */
 export function rememberedStartIdentity(pid: number, platform: NodeJS.Platform = process.platform,
-  run: typeof spawnSync = spawnSync, now = Date.now(), expected?: string): string | null {
+  run: typeof spawnSync = spawnSync, now = Date.now(), expected?: string, alive: (pid: number) => boolean = isAlive): string | null {
   if (!spawnsToRead(platform)) return readStartIdentity(pid, platform, run);
   const known = remembered.get(pid);
   if (known && known.at + IDENTITY_MEMORY_MS > now && (expected === undefined || known.identity === expected || known.at === now)) return known.identity;
   const identity = readStartIdentity(pid, platform, run);
-  if (identity) remembered.set(pid, { identity, at: now }); else remembered.delete(pid);
-  return identity;
+  if (identity) { remembered.set(pid, { identity, at: now }); return identity; }
+  /* A reader that did not answer in time (a `ps` behind a loaded machine) says
+     nothing about the process: while the PID is still alive, keep what was
+     read for it. Calling a live launcher gone turned Update into a managed
+     deployment the runtime host cannot take. */
+  if (known && alive(pid)) return known.identity;
+  remembered.delete(pid);
+  return null;
 }
 
 /** Tests only. */

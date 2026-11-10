@@ -62,6 +62,35 @@ test("an identity that was read is remembered for a short while", () => {
   expect(scripts).toHaveLength(4);
 });
 
+/* macOS reads identities with `ps`, which can take seconds behind a loaded
+   machine and answers a date in the reader's locale. */
+function ps(answers: Array<string | null>) {
+  const calls: Array<{ args: string[]; env?: NodeJS.ProcessEnv }> = [];
+  const run = ((_command: string, args: string[], options: { env?: NodeJS.ProcessEnv }) => {
+    calls.push({ args, env: options.env });
+    const answer = answers.shift() ?? null;
+    return answer === null ? { status: null, stdout: "", error: new Error("ETIMEDOUT") } : { status: 0, stdout: `${answer}\n` };
+  }) as never;
+  return { run, calls };
+}
+
+test("macOS reads a start time in the C locale, so the launcher and the Viewer agree", () => {
+  const { run, calls } = ps(["Mon Nov  9 17:48:06 2026"]);
+  expect(readStartIdentity(10, "darwin", run)).toBe("ps:Mon Nov  9 17:48:06 2026");
+  expect(calls[0]!.env?.LC_ALL).toBe("C");
+});
+
+test("a read that does not answer in time keeps the identity of a live PID, and forgets a gone one", () => {
+  const identity = "Mon Nov  9 17:48:06 2026";
+  const { run } = ps([identity, null, null, null]);
+  expect(rememberedStartIdentity(10, "darwin", run, 1_000)).toBe(`ps:${identity}`);
+  // Past the memory window the read times out while the process lives on.
+  expect(rememberedStartIdentity(10, "darwin", run, 1_000 + IDENTITY_MEMORY_MS, `ps:${identity}`, () => true)).toBe(`ps:${identity}`);
+  // A PID that is gone has no identity, and nothing is remembered for it after.
+  expect(rememberedStartIdentity(10, "darwin", run, 2_000 + IDENTITY_MEMORY_MS, `ps:${identity}`, () => false)).toBeNull();
+  expect(rememberedStartIdentity(10, "darwin", run, 3_000 + IDENTITY_MEMORY_MS, `ps:${identity}`, () => true)).toBeNull();
+});
+
 /* The real shell, where there is one: the list read answers what the single
    read answers, which is what the launcher wrote into its record. */
 if (process.platform === "win32") test("PowerShell answers a list of PIDs with what it answers for each", async () => {
