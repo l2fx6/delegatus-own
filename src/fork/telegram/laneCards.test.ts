@@ -11,6 +11,7 @@ import { TelegramBotService, productionTelegramBotDependencies } from "@/lib/tel
 import { TelegramBotStore, type TgUpdate } from "@/lib/telegram/bot/store";
 import { FakeBotTransport, fakeBotToken, ok, refused } from "@/lib/telegram/bot/fakeTransport";
 import { mobilePipelineActions } from "@/components/mobile/MobilePipelineScreen";
+import type { PipelineActionKind } from "@/components/kanban/stagesModel";
 import { interceptBotUpdates, type CommandRuntime } from "./commandHook";
 import { cardKey, handleCardPress, laneEpisode, laneOffers, mergeCardKey, MERGE_CONFIRM_TTL_MS, syncLaneCards, type CardCommands, type CardContext, type LaneCardRuntime } from "./laneCards";
 import { laneMergeOffer } from "./mergeOffer";
@@ -196,7 +197,7 @@ test("every state offers what the phone view offers for it, and a draft or close
   const cases: Pipeline[] = [parked(), inReview(), parked({ state: "paused" }), parked({ state: "running" }), parked({ state: "completed" }),
     parked({ state: "draft" }), parked({ state: "closed" })];
   for (const pipeline of cases) {
-    const own = laneOffers(pipeline, t, nameOf as never).map(offer => offer.action).filter(action => action === "pause" || action === "resume" || action === "close");
+    const own: PipelineActionKind[] = laneOffers(pipeline, t, nameOf as never).map(offer => offer.action).filter(action => action === "pause" || action === "resume" || action === "close");
     const phone = mobilePipelineActions(pipeline).map(spec => spec.action);
     expect(own).toEqual(phone);
     expect(laneOffers(pipeline, t, nameOf as never).some(offer => offer.action === "retry-merge" || offer.action === "dismiss" || offer.action === "continue-review")).toBe(false);

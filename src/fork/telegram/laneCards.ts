@@ -53,7 +53,7 @@ export interface LaneCardRuntime {
 }
 export interface CardService {
   sendCard(input: { chat: string; topicId: number; text: string; buttons: readonly (readonly CardButton[])[] }, authorize: () => void): Promise<CardResult<{ messageId: number }>>;
-  editCard(input: { chat: string; messageId: number; text: string; buttons: readonly (readonly CardButton[])[] }, authorize: () => void): Promise<CardResult<Record<string, never>>>;
+  editCard(input: { chat: string; messageId: number; text: string; buttons: readonly (readonly CardButton[])[] }, authorize: () => void): Promise<CardResult<Record<never, never>>>;
   answerCallback(id: string, text: string): Promise<boolean>;
 }
 export interface CardContext {
@@ -279,7 +279,7 @@ async function refreshCard(ctx: CardContext, commands: CardCommands, cards: Lane
   const version = db.edit(card.key, card.version, { view: next.view, note: card.note }, cards.now());
   if (version === null) return;
   const result = await ctx.service.editCard({ chat: card.chat, messageId: card.messageId, text: next.text, buttons: buttonsOf(card, next.offers, version) },
-    guard(ctx, commands, card.project, card.chat, card.topicId)).catch((error: unknown): CardResult<Record<string, never>> => { logCardFailure("merge card edit", error); return { ok: false, definite: false, code: "authority" }; });
+    guard(ctx, commands, card.project, card.chat, card.topicId)).catch((error: unknown): CardResult<Record<never, never>> => { logCardFailure("merge card edit", error); return { ok: false, definite: false, code: "authority" }; });
   if (result.ok) {
     db.shownAt(card.key, version);
     if (mode === "settled" || next.final) db.drop(card.key, cards.now());

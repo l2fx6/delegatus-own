@@ -1440,7 +1440,7 @@ export class TelegramBotService {
 
   /** Edits a card in place; an edit that changes nothing counts as done. */
   async editCard(input: { chat: string; messageId: number; text: string; buttons: readonly (readonly CardButton[])[] },
-    authorize: () => void): Promise<CardResult<Record<string, never>>> {
+    authorize: () => void): Promise<CardResult<Record<never, never>>> {
     authorize();
     const transport = this.transport();
     const chat = this.store().resolveChat(input.chat);
