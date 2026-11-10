@@ -49,6 +49,8 @@ export type TgMessage = {
   migrate_from_chat_id?: number;
   [field: string]: unknown;
 };
+/** A press on an inline button, as the Bot API delivers it. */
+export type TgCallbackQuery = { id: string; from: TgUser; message?: TgMessage; data?: string; inline_message_id?: string };
 export type TgChatMemberUpdated = { chat: TgChat; date: number; new_chat_member: { status: string; user?: TgUser } };
 export type TgUpdate = {
   update_id: number;
@@ -57,6 +59,7 @@ export type TgUpdate = {
   channel_post?: TgMessage;
   edited_channel_post?: TgMessage;
   my_chat_member?: TgChatMemberUpdated;
+  callback_query?: TgCallbackQuery;
 };
 
 /** Local correlation only: Telegram ids never enter replicated form metadata. */

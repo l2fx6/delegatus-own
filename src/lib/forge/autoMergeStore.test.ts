@@ -15,7 +15,9 @@ const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-auto-merge-store-"));
 const previousStateDir = process.env.LLV_STATE_DIR;
 process.env.LLV_STATE_DIR = sandbox;
 
-const { MERGE_POLL_MS, MERGE_SETTLE_MS, MERGE_WAIT_LIMIT_MS, MERGE_REASONS, productionAutoMergePorts, resetAutoMergeForTests, sweepAutoMerge, sweepTaskFinishes } = await import("./autoMerge");
+const { MERGE_POLL_MS, MERGE_SETTLE_MS, MERGE_WAIT_LIMIT_MS, MERGE_REASONS, productionAutoMergePorts: productionPortsWithGate, resetAutoMergeForTests, sweepAutoMerge, sweepTaskFinishes } = await import("./autoMerge");
+/** These tests are about the runner and its store, not the pre-merge gate; the gate has its own tests. */
+const productionAutoMergePorts: typeof productionPortsWithGate = overrides => productionPortsWithGate({ gate: undefined, ...overrides });
 const { refreshRequest, refreshReservation } = await import("./autoRefresh");
 const { defaultPipelinePorts, normalizeStages, patchPipeline } = await import("@/lib/pipelines/engine");
 const { pipelineRoleLookup } = await import("@/lib/pipelines/roles");
@@ -161,7 +163,7 @@ test.each(["OPEN", "MERGED", "CLOSED", "read-error"])("a real closed merge recor
     const { productionAutoMergePorts, sweepAutoMerge } = await import("./src/lib/forge/autoMerge.ts");
     const { loadPipelines } = await import("./src/lib/pipelines/store.ts");
     let reads = 0, writes = 0;
-    const ports = productionAutoMergePorts({ now: () => ${clock + MERGE_POLL_MS}, loadPipelines,
+    const ports = productionAutoMergePorts({ gate: undefined, now: () => ${clock + MERGE_POLL_MS}, loadPipelines,
       cachedState: () => null, log: () => undefined,
       run: async args => {
         if (args[0] === "api" && args[1]?.includes("/comments")) return "";
@@ -480,7 +482,7 @@ test("transient backoff yields to a healthy follower across fresh processes and 
     const recovering = process.env.FIXTURE_RECOVER === "yes";
     let merged = false, reads = 0, failedReads = 0, writes = 0;
     const head = "a".repeat(40);
-    const ports = productionAutoMergePorts({
+    const ports = productionAutoMergePorts({ gate: undefined,
       loadPipelines, now: () => clock,
       setting: () => ({ enabled: true, changedAt: "2026-09-25T08:00:00Z", changedBy: "operator" }),
       pullRequestOf: lane => ({ repository: "acme/widgets", number: lane.id === "read-recovery" ? 7 : 8 }),
@@ -555,7 +557,7 @@ test.each([[12, 1], [21, 2]])("%s due failures yield to a healthy follower with 
     const clock = Number(process.env.FIXTURE_CLOCK);
     let merged = false;
     const failures = [], writes = [];
-    const ports = productionAutoMergePorts({ loadPipelines, now: () => clock, refreshConcurrency: ${slots},
+    const ports = productionAutoMergePorts({ gate: undefined, loadPipelines, now: () => clock, refreshConcurrency: ${slots},
       setting: () => ({ enabled: true, changedAt: "2026-09-25T08:00:00Z", changedBy: "operator" }),
       pullRequestOf: lane => ({ repository: "acme/widgets", number: lane.id === "healthy-follower" ? 99 : Number(lane.id.slice(7)) + 1 }),
       cachedState: () => null, log: () => {},
@@ -1258,7 +1260,7 @@ describe("refresh retry recovery", () => {
         const script = `
           const { productionAutoMergePorts, sweepAutoMerge } = await import("./src/lib/forge/autoMerge.ts");
           const { loadPipelines } = await import("./src/lib/pipelines/store.ts");
-          await sweepAutoMerge(productionAutoMergePorts({ now: () => ${T0 + 3_000}, loadPipelines,
+          await sweepAutoMerge(productionAutoMergePorts({ gate: undefined, now: () => ${T0 + 3_000}, loadPipelines,
             cachedState: () => null, log: () => undefined,
             run: async () => { throw new Error("unexpected forge read"); } }));
           console.log(JSON.stringify(loadPipelines().find(row => row.id === "${waiting.id}").merge));
@@ -1333,7 +1335,7 @@ describe("refresh retry recovery", () => {
       const { stampAttentionRoutes } = await import("./src/lib/attention/routing.ts");
       const { seatAgendaAsks } = await import("./src/lib/attention/seatAgenda.ts");
       let clock = ${T0 + 60_000};
-      const ports = productionAutoMergePorts({ now: () => clock, loadPipelines, cachedState: () => null, log: () => undefined,
+      const ports = productionAutoMergePorts({ gate: undefined, now: () => clock, loadPipelines, cachedState: () => null, log: () => undefined,
         run: async () => { throw new Error("unexpected forge read"); } });
       for (let pass = 0; pass < 2; pass++) { await sweepAutoMerge(ports); clock += 60_000; }
       const rows = loadPipelines();
@@ -1391,7 +1393,7 @@ describe("refresh retry recovery", () => {
       const { loadPipelines, savePipelines } = await import("./src/lib/pipelines/store.ts");
       const starts = [];
       let clock = ${T0};
-      const ports = productionAutoMergePorts({
+      const ports = productionAutoMergePorts({ gate: undefined,
         now: () => clock, loadPipelines, cachedState: () => null,
         run: async args => {
           if (args[0] === "pr" && args[1] === "view") return JSON.stringify({ state: "OPEN", isDraft: false,
@@ -1495,7 +1497,7 @@ describe("refresh retry recovery", () => {
       const { productionAutoMergePorts, sweepAutoMerge } = await import("./src/lib/forge/autoMerge.ts");
       const { loadPipelines } = await import("./src/lib/pipelines/store.ts");
       const reads = [], starts = [];
-      const ports = productionAutoMergePorts({
+      const ports = productionAutoMergePorts({ gate: undefined,
         now: () => FIXTURE_CLOCK, loadPipelines, cachedState: () => null,
         run: async args => {
           if (args[0] === "pr" && args[1] === "view") {
@@ -1608,7 +1610,7 @@ test("a timed-out lane retries old duplicate green checks and merges after a rea
         const { loadPipelinesForList } = await import("./src/lib/pipelines/store");
         let merged = false;
         const logs = [], writes = [];
-        const ports = () => productionAutoMergePorts({
+        const ports = () => productionAutoMergePorts({ gate: undefined,
           now: () => ${clock + elapsed}, loadPipelines: loadPipelinesForList,
           cachedState: () => null, log: line => logs.push(line),
           write: async args => { writes.push(args); merged = true; return ""; },

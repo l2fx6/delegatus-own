@@ -8,7 +8,7 @@ Delegatus behavior; there is no static core import of the fork. Disabling the
 module restores the existing report-reply and owner-relay handling.
 
 The existing Bot API poller and paired owner-relay intake answer `/tasks`,
-`/status`, `/board`, `/help` and `/task <text>` before any agent launch or seat delivery.
+`/status`, `/board`, `/help`, `/task <text>` and `/ask <text>` before any agent launch or seat delivery.
 Read commands accept no arguments. Telegram's `/command@bot` form is accepted only
 for the receiving bot (the configured report bot for paired relay requests).
 Supported commands addressed to another bot, unauthorized messages, ambiguous
@@ -46,6 +46,20 @@ from the numeric incoming chat and message id, independent of bot, relay,
 request id or topic mapping. Replayed updates and concurrent deliveries use
 that same task, including after a process restart or create-receipt eviction.
 Failure to send a confirmation never rolls back or duplicates the task.
+
+`/ask <text>` sends the text to the mapped project's designated orchestrator
+seat as an operator directive labelled as coming from Telegram, and the bot
+confirms in the topic without echoing the text. The bot-poller path records one
+durable row in the existing report-reply table (no report reference) and the
+existing drain delivers it, so a busy or rotating seat is held and the send keeps
+its frozen identity. The paired-relay path hands the same text straight to the
+durable structured-message queue. Both derive one identity from the chat and
+message id (not the bot, intake or update id), so replays, restarts and both
+intakes deliver once. Text is 1–4000 characters. A topic mapped to no project,
+a project with no designated seat, empty or oversized text, and a failed hand-off
+each get a plain reason and send nothing. The General topic stays silent. A
+sender who is not the verified owner is not consumed: `/ask` keeps its ordinary
+routing for them.
 
 Replies use the operator's `en`/`uk` preference. `/tasks` and `/board` answer
 with one message of open tasks grouped under Inbox, In Progress and Waiting
@@ -85,4 +99,40 @@ rejects redirects before following them. Removing the optional artifacts keeps
 text report delivery available.
 
 Each eligible report currently attaches one board PNG. Video, before/after
-capture, free-text task triggers, decisions and task control remain deferred.
+capture and free-text task triggers remain deferred. Merging from Telegram is out of scope.
+
+## Lane decision cards
+
+When a lane parks (`needs_decision` or `needs_review`), the project's mapped
+topic gets one card: project, lane, task, stage and the reason the board shows.
+General never gets one. The receiving bot posts the card, because Telegram
+delivers a button press only to the bot that posted the message.
+
+The buttons are the ones the web phone view offers for that state: Skip and
+Retry for a decision, Accept as is for a stopped review, Pause or Resume, and
+Close lane. Merge is never offered, and neither is "one more round" (the
+review budget is fixed, as on the board). A press calls `patchPipeline`, the
+same call behind `PATCH /api/pipelines/:id`, with the board's guards: the
+expected stage and attempt for retry and skip, the revision read at press time
+and a request id fixed by the card for accept as is.
+
+`callback_data` is `lc:<card key>:<version>:<action>` (at most 64 bytes). Only
+the paired owner's press counts, from the card's own message and topic; anyone
+else gets a short refusal and nothing happens. State lives in
+`lane-cards.sqlite` under the state directory:
+
+- One row per parked state (lane, stage, attempt, reviewed head), written
+  before the send, so a restart or a second poll never posts a second card. A
+  send whose result is unknown is not repeated; that lane stays without a card.
+- One row per callback id. A repeated press replays its first answer; one whose
+  action's result was unknown answers "not confirmed" and never runs it again. A press
+  moves the card to a new version, so a second tap or a button of an older
+  version is refused as out of date.
+- When the state changes, the same message is edited: the result of a press,
+  a paused lane with Resume and Close, or a final line without buttons once the
+  lane no longer waits. A new stop gets a new card and settles the old one.
+
+Cards follow the poll, so a lane that parks shows its card within one poll
+cycle (up to about 50 seconds). A card is posted and edited only while its
+destination is still the project's mapped topic; `LLV_TELEGRAM_COMMANDS=0`
+disables cards and presses with the rest of the module. No setting is added.

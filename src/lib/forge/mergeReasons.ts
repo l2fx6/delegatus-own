@@ -35,6 +35,11 @@ export const MERGE_REASON_PATTERNS = {
   refusedMerge: /^GitHub refused the merge: (.+)$/,
   refusedRefresh: /^Delegatus could not start the refresh: (.+)$/,
   refusedUpdate: /^GitHub refused to update the branch: (.+)$/,
+  gate: /^the pre-merge gate refused this head: (.+)$/,
 } as const;
 
 export const checkFailedReason = (name: string): string => `check "${name}" failed`;
+
+/** The runner's own gate on the exact head it is about to merge; both strings travel as written. */
+export const gateRefusedReason = (detail: string): string => `the pre-merge gate refused this head: ${detail}`;
+export const gateRunningReason = (head: string): string => `running the pre-merge gate on head ${head.slice(0, 12)}`;

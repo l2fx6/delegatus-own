@@ -13,7 +13,7 @@ import { TelegramBotService, productionTelegramBotDependencies } from "@/lib/tel
 import * as botService from "@/lib/telegram/bot/service";
 import { TelegramBotStore } from "@/lib/telegram/bot/store";
 import { FakeBotTransport, fakeBotToken, ok, refused } from "@/lib/telegram/bot/fakeTransport";
-import { interceptBotUpdates, answerRelayCommand, createCommandTask, taskMessageKey, commandDestinations, commandBoard, commandBoardTasks, productionCommandRuntime, type CommandRuntime } from "./commandHook";
+import { interceptBotUpdates, answerRelayCommand, askMessageKey, createCommandTask, taskMessageKey, commandDestinations, commandBoard, commandBoardTasks, productionCommandRuntime, type CommandRuntime } from "./commandHook";
 import type { BoardTask } from "@/lib/tasks/types";
 import { taskText } from "./commands";
 
@@ -59,7 +59,8 @@ const productionReact = productionCommandRuntime.react;
 function runtime(): CommandRuntime {
   return { destinations: () => [{ project: "fixture", projectName: "Delegatus-own", chat: "-1000000000101", topicId: 2 }],
     board: async () => ({ tasks: [{ id: "a", text: "Implement commands", status: "inbox" }], runningLanes: 1, waitingDecisions: 0, agents: 2 }),
-    createTask: createCommandTask, deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false, react: productionReact };
+    createTask: createCommandTask, deny: () => EMPTY_DENY_LIST, locale: () => "en", screenshot: async () => false, react: productionReact,
+    seat: () => ({ conversationId: "conversation_fixture", path: null }), deliverAsk: async () => true };
 }
 test.each(["/tasks", "/status", "/board", "/help", "/task Fix delivery"])("paired relay %s answers without an agent", async command => {
   updateRelayStore(s => ({ ...s, relays: [relay] }));
@@ -110,7 +111,7 @@ async function fixture(directory: string, text = "/tasks", mode = "", release?: 
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect(exit, stderr).toBe(0);
-  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; screenshotBots?: (string | null)[]; sendsBeforeScreenshot?: number | null; tasks: Array<{ id: string; project: string; text: string; details?: string; priority?: string; status: string; note?: string }>; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
+  return JSON.parse(stdout.trim().split("\n").at(-1)!) as { hook: boolean; deliveries: number; pending: number; reportReplies?: string; selectionChecks?: number; refusal?: string; mediaCalls?: number; delivered?: Array<{ conversationId: string; clientMessageId: string; text: string; origin: { kind: string } }>; screenshotBots?: (string | null)[]; sendsBeforeScreenshot?: number | null; tasks: Array<{ id: string; project: string; text: string; details?: string; priority?: string; status: string; note?: string }>; replies: Array<{ text: string; message_thread_id: number; parse_mode?: string; chat_id: number }> };
 }
 for (const command of ["/tasks", "/status", "/board", "/help", "/task Fix delivery"]) {
   test.each(["solo-paired", "solo-empty-team", "team-owner"])(`${command} uses the production owner resolver for %s`, async mode => {
@@ -576,3 +577,100 @@ for (const intake of ["polling", "relay"] as const)
         expect(h.texts()).toEqual([]);
       } finally { factory.mockRestore(); await h.close(); }
     });
+
+const askText = "Please rebase the lane onto main";
+test("/ask reaches the seat once as an operator directive and is confirmed in the topic", async () => {
+  const result = await fixture(caseRoot, `/ask ${askText}`);
+  expect(result).toMatchObject({ deliveries: 1, pending: 0 });
+  expect(result.delivered![0]).toMatchObject({ conversationId: "conversation_fixture", origin: { kind: "operator" } });
+  expect(result.delivered![0]!.text).toContain(askText);
+  expect(result.delivered![0]!.text).not.toStartWith(askText);
+  expect(result.replies).toHaveLength(1);
+  expect(result.replies[0]).toMatchObject({ chat_id: -1000000000101, message_thread_id: 2 });
+  expect(result.replies[0]!.text).not.toContain(askText);
+});
+test("/ask replayed in one process and across a restart delivers and confirms once", async () => {
+  const first = await fixture(caseRoot, `/ask ${askText}`, "replay");
+  expect(first.deliveries).toBe(1); expect(first.replies).toHaveLength(1);
+  const second = await fixture(caseRoot, `/ask ${askText}`);
+  expect(second.deliveries).toBe(0); expect(second.pending).toBe(0); expect(second.replies).toHaveLength(0);
+});
+test("/ask delivers once even when the confirmation cannot be sent", async () => {
+  const first = await fixture(caseRoot, `/ask ${askText}`, "send-failure");
+  expect(first.deliveries).toBe(1);
+  expect((await fixture(caseRoot, `/ask ${askText}`)).deliveries).toBe(0);
+});
+test.each(["other-member", "forward"])("/ask from %s is not delivered and gets no answer", async mode => {
+  const result = await fixture(caseRoot, `/ask ${askText}`, mode);
+  expect(result).toMatchObject({ deliveries: 0, pending: 0, replies: [] });
+});
+test("/ask in the General topic stays silent", async () => {
+  expect(await fixture(caseRoot, `/ask ${askText}`, "general")).toMatchObject({ deliveries: 0, pending: 0, replies: [] });
+});
+test("/ask in a topic that maps to no project says so and delivers nothing", async () => {
+  const result = await fixture(caseRoot, `/ask ${askText}`, "other-topic");
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.replies).toHaveLength(1);
+  expect(result.replies[0]).toMatchObject({ chat_id: -1000000000101, message_thread_id: 4 });
+});
+test("/ask in another chat's topic says so and delivers nothing", async () => {
+  const result = await fixture(caseRoot, `/ask ${askText}`, "other-chat");
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+});
+test.each(["/ask", "/ask   "])("/ask with empty text answers with usage and delivers nothing", async text => {
+  const result = await fixture(caseRoot, text);
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.replies).toHaveLength(1); expect(result.replies[0]!.text).toStartWith("Usage: /ask");
+});
+test("/ask without a designated seat says so and queues nothing", async () => {
+  const result = await fixture(caseRoot, `/ask ${askText}`, "no-seat");
+  expect(result).toMatchObject({ deliveries: 0, pending: 0 });
+  expect(result.replies).toHaveLength(1);
+});
+test("relay /ask delivers once under one message identity across request ids and answers the owner", async () => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const ports = runtime(), sent: Array<{ text: string; key: string }> = [];
+  ports.deliverAsk = async (_seat, text, key) => { sent.push({ text, key }); return true; };
+  const request = relayRequest(`/ask ${askText}`);
+  const first = await answerRelayCommand(relay, target, request, ports);
+  expect(first).toMatchObject({ action: "reply", reply_to: "m1" });
+  request.request_id = "different-request";
+  expect(await answerRelayCommand(relay, target, request, ports)).toEqual(first);
+  expect(sent).toEqual([{ text: askText, key: askMessageKey("-1000000000101", 20) }, { text: askText, key: askMessageKey("-1000000000101", 20) }]);
+});
+test.each(["no-seat", "refused"])("relay /ask answers a reason and never reaches the owner agent when %s", async failure => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const ports = runtime();
+  if (failure === "no-seat") ports.seat = () => null; else ports.deliverAsk = async () => false;
+  const answer = await answerRelayCommand(relay, target, relayRequest(`/ask ${askText}`), ports);
+  expect(answer).toMatchObject({ action: "reply", reply_to: "m1" });
+  expect(answer!.text).not.toContain(askText);
+});
+test("relay /ask in an unmapped topic answers that it is unmapped and delivers nothing", async () => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const ports = runtime(); let delivered = 0;
+  ports.destinations = () => []; ports.deliverAsk = async () => { delivered++; return true; };
+  expect(await answerRelayCommand(relay, target, relayRequest(`/ask ${askText}`), ports)).toMatchObject({ action: "reply", reply_to: "m1" });
+  expect(delivered).toBe(0);
+});
+test.each(["member", "disabled-tier"])("relay /ask from a non-owner (%s) keeps ordinary handling", async threat => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const request = relayRequest(`/ask ${askText}`), ports = runtime(); let delivered = 0;
+  ports.deliverAsk = async () => { delivered++; return true; };
+  let selected = target;
+  if (threat === "member") request.input.requester!.is_owner = false; else selected = { ...target, ownerTier: false };
+  expect(await answerRelayCommand(relay, selected, request, ports)).toBeNull();
+  expect(delivered).toBe(0);
+});
+test.each(["paused", "revoked", "other-topic", "other-chat"])("relay /ask refuses %s without delivering", async threat => {
+  updateRelayStore(s => ({ ...s, relays: [relay] }));
+  const request = relayRequest(`/ask ${askText}`), ports = runtime(); let delivered = 0;
+  ports.deliverAsk = async () => { delivered++; return true; };
+  if (threat === "paused") updateRelayStore(s => ({ ...s, relays: [{ ...relay, paused: true }] }));
+  if (threat === "revoked") updateRelayStore(s => ({ ...s, relays: [] }));
+  if (threat === "other-topic") request.owner_delivery!.message_thread_id = 4;
+  if (threat === "other-chat") request.owner_delivery!.chat_id = -1000000000202;
+  const answer = await answerRelayCommand(relay, target, request, ports);
+  expect(delivered).toBe(0);
+  if (threat === "paused" || threat === "revoked") expect(answer).toEqual({ action: "ignore", text: "", reply_to: null });
+});

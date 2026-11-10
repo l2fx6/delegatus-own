@@ -3225,6 +3225,7 @@ export const uk: Record<keyof typeof en, Message> = {
   "pipelineBlock.mergeReason.check": "перевірка {name} провалилась",
   "pipelineBlock.mergeReason.refusedMerge": "GitHub відмовив у мерджі: {message}",
   "pipelineBlock.mergeReason.refusedUpdate": "GitHub відмовив в оновленні гілки: {message}",
+  "pipelineBlock.mergeReason.gateRefused": "Перевірка перед мерджем відхилила цей head: {message}",
   "pipelineBlock.foldPassed": { one: "{count} пройдений етап", few: "{count} пройдені етапи", many: "{count} пройдених етапів", other: "{count} пройденого етапу" },
   "pipelineBlock.foldMore": { one: "ще {count} етап", few: "ще {count} етапи", many: "ще {count} етапів", other: "ще {count} етапу" },
   "pipelineBlock.passedRow": { one: "{count} пройдено", few: "{count} пройдено", many: "{count} пройдено", other: "{count} пройдено" },

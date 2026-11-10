@@ -1,7 +1,7 @@
 /**
  * Merges a pull request only after the whole gate passed on its head.
  *
- *   bun scripts/merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run]
+ *   bun scripts/merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>] [--reclaim]
  *
  * Pushing a branch runs privacy alone (.githooks/pre-push). Types, lint and
  * touched tests run here, once, as `local-gate.ts pre-merge` on the exact head
@@ -9,11 +9,13 @@
  * `--match-head-commit`, so a push that lands after the checks is refused by
  * the forge instead of merged unchecked. Exit codes: 0 merged (or dry run
  * passed), the gate's own code when it refused (75 means no verdict: retry on
- * a quieter machine), 1 for anything else.
+ * a quieter machine), 1 for anything else. The gate's checkout is locked with
+ * the pid and start time of the run that made it; `--reclaim` clears a
+ * leftover checkout only when that run is gone, and refuses while it is alive.
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, symlinkSync } from "node:fs";
+import { existsSync, realpathSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
 export interface PullRequest {
@@ -25,7 +27,7 @@ export interface PullRequest {
   url?: string;
 }
 
-export interface Options { number: number; repo?: string; method: "squash" | "merge" | "rebase"; dryRun: boolean }
+export interface Options { number: number; repo?: string; method: "squash" | "merge" | "rebase"; dryRun: boolean; expectHead?: string; reclaim?: boolean }
 
 export interface Ports {
   /** Runs `gh` and returns its stdout; throws on a non-zero exit. */
@@ -35,7 +37,7 @@ export interface Ports {
   /** Runs the merge gate in `cwd` for `head`; returns its exit code. */
   gate(cwd: string, head: string): number;
   /** Prepares a detached checkout of `head` beside `root`; returns its path. */
-  checkout(root: string, head: string, number: number): string;
+  checkout(root: string, head: string, number: number, reclaim?: boolean): string;
   release(root: string, checkout: string): void;
   say(line: string): void;
 }
@@ -49,11 +51,16 @@ export function parseArgs(argv: readonly string[]): Options {
       const method = argv[++index];
       if (method !== "squash" && method !== "merge" && method !== "rebase") throw new Error("--method takes squash, merge or rebase");
       options.method = method;
+    } else if (arg === "--expect-head") {
+      const head = argv[++index];
+      if (!head || !/^[0-9a-f]{40}$/.test(head)) throw new Error("--expect-head takes a 40-character commit id");
+      options.expectHead = head;
     } else if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--reclaim") options.reclaim = true;
     else if (/^#?\d+$/.test(arg) && options.number === undefined) options.number = Number(arg.replace("#", ""));
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (options.number === undefined) throw new Error("usage: merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run]");
+  if (options.number === undefined) throw new Error("usage: merge-pr.ts <number> [--repo owner/name] [--method squash|merge|rebase] [--dry-run] [--expect-head <sha>] [--reclaim]");
   if (options.repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(options.repo)) throw new Error("--repo takes owner/name");
   return options as Options;
 }
@@ -73,9 +80,14 @@ export function mergePullRequest(root: string, options: Options, ports: Ports): 
   const refused = refusal(pr);
   if (refused) { ports.say(`merge-pr: ${refused}`); return 1; }
   const head = pr.headRefOid;
+  // A caller that reviewed one head must not gate or merge another.
+  if (options.expectHead && options.expectHead !== head) {
+    ports.say(`merge-pr: #${pr.number} head moved from ${options.expectHead.slice(0, 12)} to ${head.slice(0, 12)}; nothing was checked or merged`);
+    return 1;
+  }
   // The checkout already at the head, with nothing uncommitted, is the head.
   const here = ports.git(root, ["rev-parse", "HEAD"]).out === head && ports.git(root, ["status", "--porcelain", "--untracked-files=normal"]).out === "";
-  const dir = here ? root : ports.checkout(root, head, pr.number);
+  const dir = here ? root : ports.checkout(root, head, pr.number, options.reclaim);
   ports.say(`merge-pr: #${pr.number} head ${head.slice(0, 12)}: running the merge gate in ${here ? "this checkout" : dir}`);
   let code: number;
   try { code = ports.gate(dir, head); }
@@ -94,6 +106,43 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
   return spawnSync(command, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+function safeRealpathParent(target: string): string {
+  try { return realpathSync(path.dirname(target)); } catch { return path.dirname(path.resolve(target)); }
+}
+
+function safeRealpath(target: string): string {
+  try { return realpathSync(target); } catch { return path.join(safeRealpathParent(target), path.basename(target)); }
+}
+
+/** Worktrees of `root`, keyed by real path, with the lock reason git holds for each ("" when locked without one, null when unlocked). */
+function listedWorktrees(root: string): Map<string, string | null> {
+  const listed = new Map<string, string | null>();
+  const out = run("git", ["worktree", "list", "--porcelain"], root).stdout ?? "";
+  let current: string | null = null;
+  for (const line of out.split("\n")) {
+    if (line.startsWith("worktree ")) { current = safeRealpath(line.slice("worktree ".length)); listed.set(current, null); }
+    else if (current && (line === "locked" || line.startsWith("locked "))) listed.set(current, line.slice("locked".length).trim());
+  }
+  return listed;
+}
+
+/** The process that holds a gate's checkout; the checkout is locked with its pid and start time when it is made. */
+function checkoutOwner(root: string, dir: string): { pid: number; stamp: string } | null {
+  const reason = listedWorktrees(root).get(safeRealpath(dir));
+  const match = reason ? /^merge-pr pid (\d+)(?: start (.+))?$/.exec(reason) : null;
+  return match ? { pid: Number(match[1]), stamp: match[2] ?? "" } : null;
+}
+
+function processStamp(pid: number): string {
+  return (run("ps", ["-o", "lstart=", "-p", String(pid)], process.cwd()).stdout ?? "").trim();
+}
+
+function ownerIsAlive(owner: { pid: number; stamp: string }): boolean {
+  try { process.kill(owner.pid, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return false; }
+  // A reused pid has a different start time.
+  return !owner.stamp || processStamp(owner.pid) === owner.stamp;
+}
+
 export const systemPorts: Ports = {
   gh(args) {
     const result = run("gh", args, process.cwd());
@@ -109,14 +158,28 @@ export const systemPorts: Ports = {
     const result = spawnSync("bun", ["scripts/local-gate.ts", "pre-merge"], { cwd, env: { ...process.env, LLV_GATE_PUSH_HEAD: head }, stdio: "inherit" });
     return result.status ?? 1;
   },
-  checkout(root, head, number) {
+  checkout(root, head, number, reclaim) {
     const fetched = run("git", ["fetch", "--quiet", "origin", `refs/pull/${number}/head`], root);
     if (fetched.status !== 0 || run("git", ["cat-file", "-e", `${head}^{commit}`], root).status !== 0) {
       throw new Error(`cannot fetch the head of #${number}: ${(fetched.stderr ?? "").trim()}`);
     }
     const dir = path.join(path.dirname(root), `${path.basename(root)}-merge-${number}`);
+    // An unattended caller whose earlier run was killed mid-gate (its `finally` never ran) asks for the leftover checkout to be cleared, but only once the process that made it is gone.
+    if (reclaim) {
+      const owner = checkoutOwner(root, dir);
+      if (owner && ownerIsAlive(owner)) throw new Error(`another merge-pr run is gating #${number} (pid ${owner.pid}); not reclaiming its checkout`);
+      if (!owner && listedWorktrees(root).has(safeRealpath(dir))) throw new Error(`${dir} is a worktree of this repository with no recorded merge-pr owner; remove it`);
+      if (owner) {
+        // A locked record survives `worktree prune`, so a dead owner's lock goes first.
+        run("git", ["worktree", "unlock", dir], root);
+        if (existsSync(dir)) run("git", ["worktree", "remove", "--force", dir], root);
+      }
+      run("git", ["worktree", "prune"], root);
+      if (existsSync(dir)) throw new Error(`${dir} is left over from an earlier run and is not a worktree of this repository; remove it`);
+    }
     if (existsSync(dir)) throw new Error(`${dir} already exists; remove it or merge from that checkout`);
-    const added = run("git", ["worktree", "add", "--detach", dir, head], root);
+    const stamp = processStamp(process.pid);
+    const added = run("git", ["worktree", "add", "--detach", "--lock", "--reason", `merge-pr pid ${process.pid}${stamp ? ` start ${stamp}` : ""}`, dir, head], root);
     if (added.status !== 0) throw new Error(`git worktree add failed: ${(added.stderr ?? "").trim()}`);
     // Reuse this checkout's install when the head resolves the same graph.
     const same = run("git", ["diff", "--quiet", head, "--", "bun.lock", "package.json"], root).status === 0;
@@ -128,7 +191,7 @@ export const systemPorts: Ports = {
     return dir;
   },
   release(root, dir) {
-    run("git", ["worktree", "remove", "--force", dir], root);
+    run("git", ["worktree", "remove", "--force", "--force", dir], root);
   },
   say: line => console.error(line),
 };

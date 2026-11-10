@@ -20,6 +20,7 @@ fs.mkdirSync(root, { recursive: true });
 const store = new TelegramBotStore(path.join(root, "bot.sqlite"));
 const transport = new FakeBotTransport();
 let token: string | null = null, owner: string | null = ownerId, deliveries = 0;
+const delivered: { conversationId: string; clientMessageId: string; text: string; origin: unknown }[] = [];
 let selectionChecks = 0;
 const screenshotBots: (string | null)[] = [];
 let sendsBeforeScreenshot: number | null = null;
@@ -45,6 +46,7 @@ if (hook) Object.assign(hook.productionCommandRuntime, {
     if (mode === "solo-revoke-read") revokePairing();
     return { tasks: [{ id: "a", text: "Implement commands", status: "inbox" }], runningLanes: 1, waitingDecisions: 2, agents: 3 };
   },
+  seat: () => mode === "no-seat" ? null : { conversationId: "conversation_fixture", path: null },
   deny: () => EMPTY_DENY_LIST, locale: () => process.env.COMMAND_FIXTURE_LOCALE === "uk" ? "uk" : "en",
   screenshot: async (...args: unknown[]) => {
     screenshotBots.push(args.at(-1) as string | null);
@@ -75,7 +77,7 @@ const service = new TelegramBotService({ ...productionTelegramBotDependencies(),
       targetSeatConversationId: "conversation_fixture", origin: { kind: "manager", conversationId: "conversation_fixture", role: "orchestrator" },
       telegram: { chat: "fixture-reports", html: "Proceed?", state: "sent", messageIds: [10], attempts: 1, at: now.toISOString() } }],
     destination: () => ({ chat: "fixture-reports", topicId: 2 }), seat: () => ({ conversationId: "conversation_fixture", path: null }), ready: async () => true,
-    original: async () => ({ kind: "absent" }), deliver: async () => { deliveries++; return { ok: true, delivered: true }; }, withdraw: async () => "unknown" },
+    original: async () => ({ kind: "absent" }), deliver: async binding => { deliveries++; delivered.push({ conversationId: binding.conversationId, clientMessageId: binding.clientMessageId, text: binding.text!, origin: binding.origin }); return { ok: true, delivered: true }; }, withdraw: async () => "unknown" },
 });
 try {
   transport.script("getMe", ok({ id: Number(botId), is_bot: true, first_name: "Fixture Bot", username: "fixture_bot" }));
@@ -117,11 +119,17 @@ try {
   if (productionOwner) update.message!.from!.username = "fixture_owner";
   if (mode === "forward") update.message!.forward_origin = {};
   if (mode === "other-topic") update.message!.message_thread_id = 4;
+  if (mode === "general") { delete update.message!.message_thread_id; delete update.message!.is_topic_message; }
   if (mode === "other-chat") update.message!.chat = { ...chat, id: -1000000000202 };
   transport.script("getUpdates", ok([update]));
   transport.script("sendMessage", mode === "send-failure" ? unreachable() : ok({ message_id: 21, date }));
   await service.pollOnce(new AbortController().signal);
-  console.log(JSON.stringify({ hook: !!hook, deliveries, selectionChecks, screenshotBots, sendsBeforeScreenshot, reportReplies: service.status().reportReplies, pending: store.pendingReportReplies().length,
+  if (mode === "replay") {
+    transport.script("getUpdates", ok([update]));
+    transport.script("sendMessage", ok({ message_id: 22, date }));
+    await service.pollOnce(new AbortController().signal);
+  }
+  console.log(JSON.stringify({ hook: !!hook, deliveries, delivered, selectionChecks, screenshotBots, sendsBeforeScreenshot, reportReplies: service.status().reportReplies, pending: store.pendingReportReplies().length,
     tasks: loadTasksForList().map(t => ({ id: t.id, project: t.project, text: t.text, details: t.details, priority: t.priority, status: t.status, note: t.note?.text })),
     replies: transport.callsOf("sendMessage").slice(before).map(c => c.params) }));
   }

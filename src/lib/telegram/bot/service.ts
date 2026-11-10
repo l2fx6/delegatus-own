@@ -162,12 +162,17 @@ async function photoBlob(filename: string, index: number, roots: readonly string
     throw new TelegramBotError("photo_invalid", `photo ${index + 1} must be a decodable JPEG or PNG within Telegram's photo dimensions`);
   }
 }
-const ALLOWED_UPDATES = ["message", "edited_message", "channel_post", "edited_channel_post", "my_chat_member"];
+const ALLOWED_UPDATES = ["message", "edited_message", "channel_post", "edited_channel_post", "my_chat_member", "callback_query"];
 const ANOTHER_READER_DELAY_MS = 30_000;
 const NETWORK_BACKOFF_MIN_MS = 5_000;
 const NETWORK_BACKOFF_MAX_MS = 60_000;
 
 type TgMe = { id: number; is_bot: boolean; first_name: string; last_name?: string; username?: string; can_join_groups?: boolean; can_read_all_group_messages?: boolean };
+export type CardButton = { text: string; data: string };
+export type CardResult<T> = ({ ok: true } & T) | { ok: false; definite: boolean; code: string };
+const inlineKeyboard = (rows: readonly (readonly CardButton[])[]) =>
+  ({ inline_keyboard: rows.map(row => row.map(button => ({ text: button.text, callback_data: button.data }))) });
+
 type TgSent = { message_id: number; date: number; chat?: { id: number }; text?: string; caption?: string; message_thread_id?: number; reply_to_message?: { message_id: number } };
 
 function clampInt(value: unknown, bounds: { min: number; max: number; fallback: number }): number {
@@ -1402,6 +1407,57 @@ export class TelegramBotService {
       parts: sent.length,
       ...selection.fields(), alreadySent: false,
     };
+  }
+
+  /**
+   * One message with an inline keyboard, posted by the RECEIVING bot: a button
+   * press is delivered only to the bot that posted the message, and only the
+   * receiving bot polls. `definite` is true when nothing was posted (so the
+   * caller may try again) and false when Telegram may have posted it.
+   */
+  async sendCard(input: { chat: string; topicId: number; text: string; buttons: readonly (readonly CardButton[])[] },
+    authorize: () => void): Promise<CardResult<{ messageId: number }>> {
+    authorize();
+    const store = this.store();
+    const botId = this.storedBotId();
+    const transport = this.transport();
+    const chat = store.resolveChat(input.chat);
+    if (!botId || !transport) return { ok: false, definite: true, code: "bot_not_connected" };
+    if (!chat || postRefusal(chat)) return { ok: false, definite: true, code: "chat_not_allowed" };
+    if (!Number.isSafeInteger(input.topicId) || input.topicId <= 0) return { ok: false, definite: true, code: "bad_request" };
+    authorize();
+    const result = await transport.call<TgSent>("sendMessage", { chat_id: Number(chat.chatId), message_thread_id: input.topicId,
+      text: input.text, parse_mode: "HTML", reply_markup: inlineKeyboard(input.buttons) });
+    if (!result.ok) return { ok: false, definite: result.kind === "http" || result.kind === "unreachable", code: result.kind === "http" ? `http_${result.status ?? 0}` : result.kind };
+    const message = result.result;
+    if (!Number.isSafeInteger(message?.message_id) || message.message_id <= 0) return { ok: false, definite: false, code: "incomplete_receipt" };
+    try {
+      await this.publishConfirmed(botId, message, chat.chatId, input.topicId, telegramHtmlText(input.text),
+        this.publicationMetadata(null, "system", `card:${chat.chatId}:${message.message_id}`));
+    } catch { /* The card is posted; only its local log row is missing. */ }
+    return { ok: true, messageId: message.message_id };
+  }
+
+  /** Edits a card in place; an edit that changes nothing counts as done. */
+  async editCard(input: { chat: string; messageId: number; text: string; buttons: readonly (readonly CardButton[])[] },
+    authorize: () => void): Promise<CardResult<Record<never, never>>> {
+    authorize();
+    const transport = this.transport();
+    const chat = this.store().resolveChat(input.chat);
+    if (!transport || !chat) return { ok: false, definite: true, code: "chat_unknown" };
+    authorize();
+    const result = await transport.call("editMessageText", { chat_id: Number(chat.chatId), message_id: input.messageId, text: input.text,
+      parse_mode: "HTML", reply_markup: inlineKeyboard(input.buttons) });
+    if (result.ok || result.description?.includes("message is not modified")) return { ok: true };
+    return { ok: false, definite: result.kind === "http" || result.kind === "unreachable", code: result.kind === "http" ? `http_${result.status ?? 0}` : result.kind };
+  }
+
+  /** The toast on a pressed button; a failure only loses the toast. */
+  async answerCallback(id: string, text: string): Promise<boolean> {
+    const transport = this.transport();
+    if (!transport) return false;
+    const result = await transport.call("answerCallbackQuery", { callback_query_id: id, text: [...text].slice(0, 200).join("") });
+    return result.ok;
   }
 
   /** Forms follow reports, falling back to the paired owner only when unset.

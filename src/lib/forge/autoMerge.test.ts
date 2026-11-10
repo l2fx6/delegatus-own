@@ -17,10 +17,13 @@ const previousStateDir = process.env.LLV_STATE_DIR;
 process.env.LLV_STATE_DIR = sandbox;
 
 const {
-  MERGE_POLL_MS, MERGE_REASONS, MERGE_SETTLE_MS, MERGE_WAIT_LIMIT_MS, mergeAdmission, lanePullRequest, mergeEligible, productionAutoMergePorts, resetAutoMergeForTests, rollupChecks, scheduleAutoMerge, sweepAutoMerge, sweepTaskFinishes,
+  MERGE_POLL_MS, MERGE_REASONS, MERGE_SETTLE_MS, MERGE_WAIT_LIMIT_MS, mergeAdmission, lanePullRequest, mergeEligible, productionAutoMergePorts: productionPortsWithGate, resetAutoMergeForTests, rollupChecks, scheduleAutoMerge, sweepAutoMerge, sweepTaskFinishes,
 } = await import("./autoMerge");
+/** The runner tests below are not about the pre-merge gate; the gate has its own tests. */
+const productionAutoMergePorts: typeof productionPortsWithGate = overrides => productionPortsWithGate({ gate: undefined, ...overrides });
 const { ForgeAppTokenSource, ForgeAppWriteRefused, forgeAppWriter, forgeWriter } = await import("./appWrite");
 const { pipelineGraphError } = await import("../pipelines/store");
+const { GATE_PASS_TTL_MS } = await import("./mergeGate");
 
 afterAll(() => {
   if (previousStateDir === undefined) delete process.env.LLV_STATE_DIR;
@@ -2062,4 +2065,111 @@ test("a refresh cannot inherit an operator request whose parent disappeared at a
   expect(missing).toBe(true);
   expect(h.merge("child")).toBeUndefined();
   expect(h.writes).toEqual([]);
+});
+
+describe("the pre-merge gate on the exact head (operator decision 2026-11-10)", () => {
+  const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+  type Verdict = { ok: true; skipped?: true } | { ok: false; reason: string };
+  const deferredGate = () => {
+    const requests: Array<{ laneId: string; repoDir: string; repository: string; prNumber: number; head: string }> = [];
+    const waiting: Array<(verdict: Verdict) => void> = [];
+    const gate = (request: (typeof requests)[number]) => { requests.push(request); return new Promise<Verdict>(resolve => { waiting.push(resolve); }); };
+    return { gate, requests, answer: (verdict: Verdict) => waiting.shift()!(verdict) };
+  };
+  /** Sweeps once per poll interval, letting a finished gate land between sweeps. */
+  async function sweeps(h: ReturnType<typeof harness>, ports: Parameters<typeof sweepAutoMerge>[0], times: number, stop: () => boolean = () => false) {
+    for (let index = 0; index < times; index++) {
+      await sweepAutoMerge(ports);
+      await settle();
+      if (stop()) return;
+      h.advance(MERGE_POLL_MS);
+    }
+  }
+  const settled = MERGE_SETTLE_MS / MERGE_POLL_MS + 4;
+
+  test("a passing gate on the head just read is followed by the merge of that exact head; until then the record says the gate is running", async () => {
+    const g = deferredGate();
+    const h = harness({ lanes: [lane("G1")], prs: [openPr(11)] });
+    const ports = { ...h.ports, gate: g.gate };
+    await sweeps(h, ports, settled, () => g.requests.length > 0);
+    expect(g.requests).toEqual([{ laneId: "G1", repoDir: undefined as unknown as string, repository: REPO, prNumber: 11, head: HEAD_A }]);
+    await sweeps(h, ports, 3);
+    expect(g.requests).toHaveLength(1);
+    expect(h.merge("G1")).toMatchObject({ state: "checking", reason: `running the pre-merge gate on head ${HEAD_A.slice(0, 12)}` });
+    expect(h.merges()).toHaveLength(0);
+    g.answer({ ok: true });
+    await settle();
+    await sweeps(h, ports, 3, () => h.merges().length > 0);
+    expect(h.merges()).toHaveLength(1);
+    expect(h.merges()[0]).toContain("--match-head-commit");
+    expect(h.merges()[0]![h.merges()[0]!.indexOf("--match-head-commit") + 1]).toBe(HEAD_A);
+    expect(h.merge("G1")).toMatchObject({ state: "merged" });
+    expect(g.requests).toHaveLength(1);
+  });
+
+  test("a refusing gate blocks the merge with its reason and nothing retries it until an explicit retry", async () => {
+    const g = deferredGate();
+    const h = harness({ lanes: [lane("G2")], prs: [openPr(11)] });
+    const ports = { ...h.ports, gate: g.gate };
+    await sweeps(h, ports, settled, () => g.requests.length > 0);
+    g.answer({ ok: false, reason: "pre-merge: lint failed" });
+    await settle();
+    await sweeps(h, ports, 12);
+    expect(h.merge("G2")).toMatchObject({ state: "blocked", reason: "the pre-merge gate refused this head: pre-merge: lint failed" });
+    expect(h.merges()).toHaveLength(0);
+    expect(g.requests).toHaveLength(1);
+
+    // The operator's retry (attempts + 1, queued again) runs the gate again, and a pass merges.
+    const merge = h.pipeline("G2").merge!;
+    Object.assign(merge, { state: "queued", attempts: merge.attempts + 1, reason: null, blockedAt: null, readFailures: 0, nextReadAt: null, head: null, headSeenAt: null, lastChecks: null });
+    await sweeps(h, ports, settled, () => g.requests.length > 1);
+    expect(g.requests).toHaveLength(2);
+    expect(h.merges()).toHaveLength(0);
+    g.answer({ ok: true });
+    await settle();
+    await sweeps(h, ports, 3, () => h.merges().length > 0);
+    expect(h.merges()).toHaveLength(1);
+    expect(h.merge("G2")?.state).toBe("merged");
+  });
+
+  test("a gate that cannot run blocks the merge and merges nothing", async () => {
+    const h = harness({ lanes: [lane("G3")], prs: [openPr(11)] });
+    const ports = { ...h.ports, gate: async () => { throw Object.assign(new Error("spawn failed"), { code: "ENOENT" }); } };
+    await sweeps(h, ports, settled + 4, () => h.merge("G3")?.state === "blocked");
+    expect(h.merge("G3")).toMatchObject({ state: "blocked", reason: "the pre-merge gate refused this head: the merge gate could not run (ENOENT)" });
+    expect(h.merges()).toHaveLength(0);
+  });
+
+  test("a pass that arrives more than the pass lifetime after the gate started is merged on, with no second gate", async () => {
+    const g = deferredGate();
+    const h = harness({ lanes: [lane("G5")], prs: [openPr(11)] });
+    const ports = { ...h.ports, gate: g.gate };
+    await sweeps(h, ports, settled, () => g.requests.length > 0);
+    h.advance(GATE_PASS_TTL_MS + 60_000);
+    await sweepAutoMerge(ports);
+    expect(h.merge("G5")).toMatchObject({ state: "checking" });
+    g.answer({ ok: true });
+    await settle();
+    h.advance(MERGE_POLL_MS);
+    await sweeps(h, ports, 4, () => h.merges().length > 0);
+    expect(h.merges()).toHaveLength(1);
+    expect(g.requests).toHaveLength(1);
+    expect(h.merge("G5")).toMatchObject({ state: "merged" });
+  });
+
+  test("a gate that answers for an older head does not cover a newer one", async () => {
+    const g = deferredGate();
+    const h = harness({ lanes: [lane("G4")], prs: [openPr(11)] });
+    const ports = { ...h.ports, gate: g.gate };
+    await sweeps(h, ports, settled, () => g.requests.length > 0);
+    g.answer({ ok: true });
+    await settle();
+    // The pass is keyed by the head it ran on; a different head read next is gated afresh.
+    const merge = h.pipeline("G4").merge!;
+    Object.assign(merge, { chain: [HEAD_A, HEAD_B] });
+    h.prs.get(11)!.head = HEAD_B;
+    await sweeps(h, ports, settled, () => g.requests.length > 1 || h.merges().length > 0);
+    expect(h.merges().filter(args => args.includes(HEAD_B))).toHaveLength(0);
+    expect(g.requests.map(request => request.head)).toContain(HEAD_B);
+  });
 });

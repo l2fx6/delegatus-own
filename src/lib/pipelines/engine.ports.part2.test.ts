@@ -497,6 +497,7 @@ test("fallback verdict preserves the pre-output PR head through real settlement 
     let merged = false;
     const calls: string[][] = [];
     const ports = productionAutoMergePorts({
+      gate: undefined,
       now: () => clock,
       loadPipelines,
       setting: () => ({ enabled: true, changedAt: new Date(0).toISOString(), changedBy: "operator" }),
