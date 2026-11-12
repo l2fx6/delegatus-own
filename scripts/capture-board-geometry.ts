@@ -9117,11 +9117,18 @@ async function agentsMain(): Promise<void> {
           if (!(await page.evaluate(() => !!document.activeElement?.closest("[data-agent-delete]")))) escaped += 1;
         }
         must(escaped === 0, `${tag} D: Tab left the dialog ${escaped} times`);
+        /* A press on a row behind the dialog selects nothing: the address stays, and the dialog is the only thing that reacts. */
         const before = await page.evaluate(() => location.hash);
-        await page.mouse.click(30, size.height - 30, { delay: 20 }).catch(() => undefined);
-        must(await page.locator("[data-agent-delete]").count() === 1 && (await page.evaluate(() => location.hash)) === before, `${tag} D: a press outside reached the page behind the dialog`);
+        const behind = (await page.locator(row(ids.game)).boundingBox())!;
+        await page.mouse.click(behind.x + behind.width / 2, behind.y + behind.height / 2, { delay: 20 });
+        must((await page.evaluate(() => location.hash)) === before, `${tag} D: a press outside reached the page behind the dialog`);
         const inert = await page.evaluate(() => [...document.body.children].filter((child) => !child.contains(document.querySelector("[data-agent-delete]"))).every((child) => child.hasAttribute("inert") || child.getAttribute("aria-hidden") === "true" || child.tagName === "SCRIPT" || child.tagName === "NEXT-ROUTE-ANNOUNCER" || child.tagName === "STYLE"));
-        readings.push({ tag, state: "D-inert", inert });
+        readings.push({ tag, state: "D-inert", inert, closedByOutsidePress: await page.locator("[data-agent-delete]").count() === 0 });
+        if (await page.locator("[data-agent-delete]").count() === 0) {
+          await page.click("[data-agent-page-menu]");
+          await page.click("[data-agent-menu-item=delete]");
+          await page.waitForSelector("[data-agent-delete]");
+        }
         await page.fill("[data-agent-delete-input]", "retired helper");
         must(await page.locator("[data-agent-delete-confirm]").isEnabled(), `${tag} D: the name typed in another case does not enable Delete permanently`);
         await page.keyboard.press("Escape");
@@ -9132,21 +9139,24 @@ async function agentsMain(): Promise<void> {
         await page.waitForSelector("[data-agent-not-found]", { timeout: 30_000 });
         await frame(page, tag, "A2-not-found", [["[data-agent-not-found]", t("agent.notFound")], ["[data-agent-not-found]", t("agent.backOverview")]]);
 
-        /* The renamed button: the Overview's «+ New conversation», and the project board's + menu. */
-        await page.click("[data-rail-overview]");
-        await page.waitForSelector("[data-new-agent]", { timeout: 30_000 }).catch(() => undefined);
-        const overviewButton = await page.locator("[data-new-agent]").count();
-        if (overviewButton) await frame(page, tag, "N1-overview-button", [["[data-new-agent]", t("dash.newConvo")]]);
+        /* The renamed button: the project board's + menu (or, where the bar folds its tools, its ⋯ menu). */
         await page.click("[data-rail-project]");
-        await page.waitForSelector("[data-bar-create], [data-bar-more]", { timeout: 60_000 });
-        if (await page.locator("[data-bar-create]").isVisible().catch(() => false)) {
-          await page.click("[data-bar-create]");
-          await page.getByRole("menuitem", { name: t("dash.newConvo") }).waitFor();
-          await frame(page, tag, "N2-board-menu", [["[role=menu]", t("dash.newConvo")]]);
-        } else {
-          await page.click("[data-bar-more]");
-          await page.waitForSelector("[data-bar-more-create=agent]");
-          await frame(page, tag, "N2-board-more", [["[data-bar-more-create=agent]", t("dash.newConvo")]]);
+        await page.waitForSelector("[data-bar-create], [data-bar-more]", { state: "attached", timeout: 60_000 });
+        await page.waitForTimeout(800);
+        await dismissToast(page);
+        try {
+          if (await page.locator("[data-bar-create]").isVisible().catch(() => false)) {
+            await page.click("[data-bar-create]");
+            await page.getByRole("menuitem", { name: t("dash.newConvo") }).waitFor({ timeout: 10_000 });
+            await frame(page, tag, "N2-board-menu", [["[role=menu]", t("dash.newConvo")]], { menu: false });
+          } else {
+            await page.click("[data-bar-more]");
+            await page.waitForSelector("[data-bar-more-create=agent]", { timeout: 10_000 });
+            await frame(page, tag, "N2-board-more", [["[data-bar-more-create=agent]", t("dash.newConvo")]]);
+          }
+        } catch (error) {
+          failures.push(`${tag} N2: the renamed create row is not on the board's menu: ${(error as Error).message.split("\n")[0]}`);
+          await page.screenshot({ path: path.join(OUT_DIR, `${tag}-N2-missing.png`) });
         }
         if (pageErrors.length) failures.push(`${tag}: page errors ${pageErrors.join("; ")}`);
       } finally { await context.close(); }

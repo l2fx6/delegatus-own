@@ -187,6 +187,16 @@ test("an archived agent has no composer, shows its banner and the main chat read
   expect(q(host, "[data-agent-archived-banner]")).toBeNull();
 });
 
+test("an archive made elsewhere (the rail's row menu) shows on the open page once the list reports it", async () => {
+  const { host, target } = await renderPage();
+  expect(q(host, "[data-agent-archived-banner]")).toBeNull();
+  const { refreshAgents, archiveAgentCall } = await import("./agentsClient");
+  await act(async () => { await archiveAgentCall(target.id, fixture.agents().find((agent) => agent.id === target.id)!.revision); await refreshAgents(); });
+  await settle();
+  expect(q(host, "[data-agent-archived-banner]")?.textContent).toContain(t("agent.archived.banner"));
+  expect(q(host, "[data-agent-composer]")).toBeNull();
+});
+
 test("Activity lists this agent's root conversations only, newest first, and a row opens it in Chat", async () => {
   const { host } = await renderPage({
     seeds: [{ name: "Game Designer", main: "conv-new" }],

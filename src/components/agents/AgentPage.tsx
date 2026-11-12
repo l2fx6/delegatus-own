@@ -24,7 +24,7 @@ import { AgentMenu } from "./AgentMenu";
 import { AgentSettingsTab } from "./AgentSettingsTab";
 import { runAgentAction, type AgentTarget } from "./agentActions";
 import { agentMenuItems } from "./agentMenuItems";
-import { fetchAgent, refreshForSelection, type AgentView } from "./agentsClient";
+import { fetchAgent, refreshForSelection, useAgents, type AgentView } from "./agentsClient";
 
 export const AGENT_TABS = ["chat", "knowledge", "memory", "activity", "settings"] as const;
 export type AgentTab = typeof AGENT_TABS[number];
@@ -83,6 +83,14 @@ export function AgentPage({ agentId, files: allFiles, filesLoaded, now, focusReq
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of the record when the page opens
     void load();
   }, [load]);
+
+  /* A write made elsewhere (the rail's row menu, a duplicate) moves the list's revision past the record on screen: read the record again, once per revision. */
+  const listed = useAgents().agents?.find((row) => row.id === agentId)?.revision ?? null;
+  const shown = agent?.revision ?? null;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one re-read when the list reports a newer revision
+    if (listed !== null && shown !== null && listed > shown) void load();
+  }, [listed, shown, load]);
 
   /* A request naming one of this agent's conversations opens it in Chat. */
   const [seenFocus, setSeenFocus] = useState(focusRequest);
