@@ -856,7 +856,7 @@ export const uk: Record<keyof typeof en, Message> = {
   "reach.reconnectingShort": "перепідключення…",
   "dash.emptyTitle": "На схемі поки порожньо",
   "dash.emptyStartHere": "Почни звідси: Оркестратор — скажи йому, що треба зробити в {project}.",
-  "dash.emptyOneAgent": "Або запусти одного агента на одну задачу (Створити → Агент).",
+  "dash.emptyOneAgent": "Або запусти одного агента на одну задачу (Створити → Нова розмова).",
   "dash.emptyAgentCta": "Створити → Нова розмова",
   "dash.viewScheme": "схема",
   "dash.viewList": "Розмови",

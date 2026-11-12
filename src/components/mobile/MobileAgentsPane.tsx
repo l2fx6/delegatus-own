@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Crown, MoreHorizontal, Plus } from "lucide-react";
+import { Check, ChevronRight, Crown, MoreHorizontal, Plus, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/Badge";
@@ -81,7 +81,11 @@ export function MobileAgentsPane({ state, rows, summaries, crownedProjects, sele
             ) : summary?.smt ? (
               <span className={quiet ? "text-muted" : ""}>{t("mobile2.projects.quietSince", { age: fmtAge(summary.smt) })}</span>
             ) : null}
-            {summary?.attentionCount ? <Badge tone="warning">⏸ {summary.attentionCount}</Badge> : null}
+            {summary?.attentionCount ? (
+              <Badge tone="warning">
+                <TriangleAlert className="h-[11px] w-[11px]" aria-hidden /> {summary.attentionCount}
+              </Badge>
+            ) : null}
             {current ? <span className="w-[26px] shrink-0" aria-hidden /> : null}
           </>
         }

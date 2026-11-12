@@ -111,6 +111,20 @@ test("an agent's chat counts under the agent, never as a project row", async () 
   expect([...host.querySelectorAll("[data-mobile2-project]")].map((row) => row.getAttribute("data-mobile2-project")).sort()).toEqual(["__overview__", "shop-app", "voice-lab"]);
 });
 
+test("an agent whose chat needs the operator draws the project rows' warning icon and count, not a glyph", async () => {
+  fixture = agentsFixture({ seeds: WORKED_SEEDS });
+  const id = fixture.agents()[0]!.id;
+  const asking = {
+    ...base, project: id, path: "/sessions/asking.jsonl", name: "asking.jsonl", title: "chat", mtime: 1_900,
+    pendingQuestion: { kind: "question", toolUseId: "tu-1", transcriptPath: "/sessions/asking.jsonl", pid: 1, paneTarget: null, askedAt: "1970-01-01T00:30:00Z" },
+  } as unknown as FileEntry;
+  const host = await renderSheet({ seeds: WORKED_SEEDS, selected: id, files: [...projectFiles, asking] });
+  const badge = host.querySelector(`[data-mobile2-agent="${id}"] svg.lucide-triangle-alert`)?.parentElement;
+  expect(badge).not.toBeNull();
+  expect(badge!.textContent?.trim()).toBe("1");
+  expect(host.querySelector(`[data-mobile2-agent="${id}"]`)!.textContent).not.toContain("⏸");
+});
+
 test("the Archived agents fold opens to the archived rows", async () => {
   const host = await renderSheet();
   await click(host.querySelector("[data-mobile2-side=agents]"));

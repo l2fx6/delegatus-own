@@ -83,6 +83,11 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
     }
     setError({ text: t("agent.error.chatFailed", { detail: answer.error }), retry: true });
   };
+  const mainId = agent.mainConversationId;
+  const main = mainId ? currentConversationFile(files, mainId) : null;
+  /* C2 ends when the started conversation shows up in the list. */
+  const pendingFile = pending ? currentConversationFile(files, pending.conversationId) : null;
+  const starting = pending !== null && !pendingFile;
   const composer = useComposer({
     initialText: () => "",
     persistText: () => {},
@@ -90,11 +95,9 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
     disabled: pending !== null,
   });
 
-  const mainId = agent.mainConversationId;
-  const main = mainId ? currentConversationFile(files, mainId) : null;
-  /* C2 ends when the started conversation shows up in the list. */
-  const pendingFile = pending ? currentConversationFile(files, pending.conversationId) : null;
-  const starting = pending !== null && !pendingFile;
+  /* The lock ends with the start: once the started conversation is listed, or
+     when Start fresh begins a new one, the next message is free to go. */
+  if (pending && (pendingFile || fresh)) setPending(null);
 
   const composerBox = (placeholder: string, blocked?: string) => (
     <form

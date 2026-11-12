@@ -177,6 +177,35 @@ test("Start fresh sends fresh: true, and Cancel leaves the current chat alone", 
   expect(fixture.agents().find((agent) => agent.id === target.id)!.previousConversationIds).toEqual(["conv-1"]);
 });
 
+test("Start fresh still sends after the visit's first message, and again after a Start fresh", async () => {
+  const { host, target, rerender } = await renderPage();
+  const send = async (text: string) => {
+    await act(async () => { typeInto(dom, q(host, "[data-composer-stub]"), text); });
+    await act(async () => { submitForm(dom, q(host, "[data-agent-composer]")); });
+    await settle();
+  };
+  const startFresh = async () => {
+    await click(q(host, "[data-agent-page-menu]"));
+    await click(dom.document.querySelector("[data-agent-menu-item='fresh']"));
+    expect((q(host, "[data-composer-stub]") as unknown as HTMLTextAreaElement).disabled).toBe(false);
+  };
+  await send("First");
+  const first = fixture.agents().find((agent) => agent.id === target.id)!.mainConversationId!;
+  await rerender([fileFor(target.id, first)]);
+  expect(q(host, `[data-branch-pane="${first}"]`)).not.toBeNull();
+  await startFresh();
+  await send("Second");
+  expect(ask("/chat")).toHaveLength(2);
+  expect(ask("/chat")[1]!.body).toEqual({ clientAttemptId: expect.any(String), prompt: "Second", fresh: true });
+  const second = fixture.agents().find((agent) => agent.id === target.id)!.mainConversationId!;
+  expect(second).not.toBe(first);
+  await rerender([fileFor(target.id, first), fileFor(target.id, second)]);
+  await startFresh();
+  await send("Third");
+  expect(ask("/chat")).toHaveLength(3);
+  expect(ask("/chat")[2]!.body).toEqual({ clientAttemptId: expect.any(String), prompt: "Third", fresh: true });
+});
+
 test("an archived agent has no composer, shows its banner and the main chat read only", async () => {
   const { host } = await renderPage({ seeds: [{ name: "Retired Helper", archived: true, main: "conv-9" }], pick: "Retired Helper", files: (id) => [fileFor(id, "conv-9")] });
   expect(q(host, "[data-agent-archived-banner]")?.textContent).toContain(t("agent.archived.banner"));
