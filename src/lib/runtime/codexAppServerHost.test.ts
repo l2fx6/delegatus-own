@@ -97,6 +97,25 @@ test("an agent's block reaches fresh and resumed Codex after the learned rules, 
   }
 });
 
+test("an Answer-only agent run starts Codex read-only with its acting features off, fresh and resumed", async () => {
+  /* docs/design/agents-entity.md §7.2: the level's tools are rebuilt at every start. */
+  for (const resumed of [false, true]) {
+    const server = new FakeAppServer("agent-level-thread");
+    const captured: { args?: string[]; options?: SpawnOptionsWithoutStdio } = {};
+    const options = { cwd: "/repo", sandbox: "read-only", permissionProfile: undefined, permissionProfileConfig: undefined,
+      disabledFeatures: ["shell_tool", "unified_exec", "bad feature=true"],
+      eventStore: new MemoryEventStore(), spawnProcess: fakeSpawn(server, captured) };
+    const host = resumed ? await CodexAppServerHost.adopt("agent-level-thread", options) : await CodexAppServerHost.start(options);
+    try {
+      expect(captured.args).toEqual(expect.arrayContaining(["features.shell_tool=false", "features.unified_exec=false"]));
+      expect(captured.args!.some(arg => arg.includes("bad feature"))).toBe(false);
+      const params = server.requests.find(r => r.method === (resumed ? "thread/resume" : "thread/start"))!.params as { sandbox?: string; permissions?: string };
+      expect(params.sandbox).toBe("read-only");
+      expect(params.permissions).toBeUndefined();
+    } finally { await host.release(); }
+  }
+});
+
 let metadataState: string;
 let previousMetadataState: string | undefined;
 let restoreFeatures: () => void;

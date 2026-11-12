@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import { learnedRulesForLaunchProfile, memoryStartIdentity, roleMemoryProfileForIdentity } from "@/lib/memory/roleLaunch";
 import { agentBlockForConversation } from "@/lib/agents/block";
+import { agentEngineAccessForConversation, claudeAgentAccessOptions, codexAgentAccessOptions } from "@/lib/agents/engineAccess";
 import { stageGitEnvironment } from "@/lib/runtime/stageGitEnvironment";
 import { storedOperatorRoot } from "@/lib/memory/operatorMemory";
 import crypto from "node:crypto";
@@ -431,6 +432,7 @@ async function publishCodexSuccessorHost(input: StructuredHostPublicationInput):
       effort: input.profile.effort ?? undefined,
       serviceTier: launchServiceTier(input.profile),
       ...access.codex,
+      ...codexAgentAccessOptions(agentEngineAccessForConversation(input.registry, input.conversationId)),
       ...access.host,
       approvalPolicy,
       initialEventCursor: claimed.structuredHost?.eventCursor,
@@ -602,6 +604,7 @@ async function publishClaudeSuccessorHost(
       effort: input.profile.effort ?? undefined,
       readOnly: launchProfileEngineReadOnly(input.profile),
       restricted: input.profile.sandbox === "restricted",
+      ...claudeAgentAccessOptions(agentEngineAccessForConversation(input.registry, input.conversationId)),
       permissionMode: input.profile.permissionMode ?? undefined,
       initialEventCursor: claimed.structuredHost?.eventCursor,
       ...access.host,
