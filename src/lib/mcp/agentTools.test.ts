@@ -64,15 +64,15 @@ function service(attribution: Attribution) {
 
 test("from an orchestrator, list_agents and get_agent show the agents; archived ones only on request", async () => {
   const { call } = service(SEAT);
-  const listed = await call.callTool("list_agents", {}) as Record<string, unknown> & { agents: { id: string; name: string; description: string; level: string; busy: unknown }[] };
+  const listed = await call.callTool("list_agents", {}) as unknown as Record<string, unknown> & { agents: { id: string; name: string; description: string; level: string; busy: unknown }[] };
   expect(listed.ok).toBe(true);
   expect(listed.agents.map(agent => agent.name)).toEqual(["Game Designer", "Market Analyst"]);
   expect(listed.agents[0]).toMatchObject({ id: DESIGNER, description: "Designs puzzle mechanics.", level: "work", busy: { running: 0, queued: 0 } });
-  const everyone = await call.callTool("list_agents", { includeArchived: true }) as { agents: { id: string; state: string }[] };
+  const everyone = await call.callTool("list_agents", { includeArchived: true }) as unknown as { agents: { id: string; state: string }[] };
   expect(everyone.agents.find(agent => agent.id === RETIRED)?.state).toBe("archived");
-  const filtered = await call.callTool("list_agents", { query: "market" }) as { agents: { id: string }[] };
+  const filtered = await call.callTool("list_agents", { query: "market" }) as unknown as { agents: { id: string }[] };
   expect(filtered.agents.map(agent => agent.id)).toEqual([ANALYST]);
-  const read = await call.callTool("get_agent", { agent: "game designer" }) as { ok: boolean; agent: Record<string, unknown> };
+  const read = await call.callTool("get_agent", { agent: "game designer" }) as unknown as { ok: boolean; agent: Record<string, unknown> };
   expect(read).toMatchObject({ ok: true, agent: { id: DESIGNER, name: "Game Designer", definitionRevision: 1, knowledgeIndex: null } });
   expect(await call.callTool("get_agent", { agent: "Nobody" })).toMatchObject({ ok: false, code: "agent_not_found" });
 });
@@ -97,7 +97,7 @@ test("a replay answers from the caller's own receipt; another caller's same key 
   const seat = service(SEAT);
   const first = await seat.call.callTool("ask_agent", { clientRequestId: "shared-key-01", agent: DESIGNER, question: "Same question" });
   const again = await seat.call.callTool("ask_agent", { clientRequestId: "shared-key-01", agent: DESIGNER, question: "Same question" });
-  expect(again).toMatchObject({ ok: true, replayed: true, runId: (first as { runId: string }).runId });
+  expect(again).toMatchObject({ ok: true, replayed: true, runId: (first as unknown as { runId: string }).runId });
   expect(seat.posts).toHaveLength(1);
   const worker = service(WORKER);
   const theirs = await worker.call.callTool("ask_agent", { clientRequestId: "shared-key-01", agent: DESIGNER, question: "Same question" });

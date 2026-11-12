@@ -175,7 +175,7 @@ test("two asks at once run as two sessions within the cap; the third waits in th
   const responses = await Promise.all([seat, worker, seat].slice(0, free + 1).map((caller, index) => run.request({
     clientRequestId: `cap-request-${index}`, agent: AGENT, question: `Question ${index}`, level: "analyse", caller: { kind: index === 1 ? "agent" : "manager", conversationId: caller },
   })));
-  const bodies = await Promise.all(responses.map(async response => ({ status: response.status, ...(await response.json() as Record<string, unknown>) })));
+  const bodies = await Promise.all(responses.map(async (response): Promise<Record<string, unknown>> => ({ status: response.status, ...(await response.json() as Record<string, unknown>) })));
   expect(bodies.filter(body => body.state === "running")).toHaveLength(free);
   expect(bodies.filter(body => body.state === "queued")).toEqual([expect.objectContaining({ status: 202, queuePosition: 1, conversationId: null })]);
   expect(run.launched).toHaveLength(free);
