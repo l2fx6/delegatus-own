@@ -8977,7 +8977,8 @@ async function agentsMain(): Promise<void> {
       const { context, page, pageErrors } = await open(baseUrl, size, theme, lang);
       try {
         await page.waitForSelector(row(ids.market), { timeout: 60_000 });
-        await page.waitForFunction(() => document.querySelectorAll("[data-rail-agent-row] [data-rail-slot]").length >= 2, undefined, { timeout: 60_000 }).catch(() => undefined);
+        /* The marks come from the files list and the crown from the curation list; both reach a slow page after the rows do. */
+        await page.waitForFunction(({ market, game }) => !!document.querySelector(`[data-rail-agent-row='${market}'] [data-rail-slot=needs]`) && !!document.querySelector(`[data-rail-agent-row='${game}'] [data-rail-slot=live]`) && !!document.querySelector(`[data-rail-agent-row='${game}'] [data-rail-pinned-mark]`), { market: ids.market, game: ids.game }, { timeout: 90_000 });
         /* R2, R3, R5: the rows, the pin, the 40-character name. */
         const rows = await frame(page, tag, "R2-rows", [
           [row(ids.game), "Game Designer"], [row(ids.market), "Market Analyst"], [row(ids.copy), "Copy Editor"], [row(ids.long), AGENT_LONG_NAME],
@@ -9028,6 +9029,7 @@ async function agentsMain(): Promise<void> {
         await page.waitForSelector("[data-agent-header]");
         must(await page.locator(`${row(ids.market)}[aria-current=page]`).count() === 1, `${tag} R10: the selected row is not marked`);
         await page.waitForSelector("[data-agent-chat]", { timeout: 60_000 });
+        await page.waitForFunction(() => (document.querySelector("[data-agent-chat]")?.textContent ?? "").includes("Which monthly report should the retention plan start from?"), undefined, { timeout: 60_000 });
         await frame(page, tag, "C3-chat", [["[data-agent-header]", "Market Analyst"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-chat]", "Which monthly report should the retention plan start from?"]]);
         await page.click("[data-agent-tab=knowledge]");
         await page.waitForSelector("[data-agent-empty=knowledge]");
@@ -9055,7 +9057,7 @@ async function agentsMain(): Promise<void> {
         /* S4: a name another agent has. */
         await page.fill("[data-agent-field=name]", "Copy Editor");
         await page.click("[data-agent-save]");
-        await page.waitForSelector("[data-agent-form-error], [role=alert]");
+        await page.waitForFunction((text) => (document.querySelector("[data-agent-settings]")?.textContent ?? "").includes(text), t("agent.error.nameTaken"), { timeout: 30_000 });
         await frame(page, tag, "S4-name-taken", [["[data-agent-settings]", t("agent.error.nameTaken")]]);
         await page.click("[data-agent-discard]");
         /* S5: another writer saves first. */
