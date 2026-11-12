@@ -7,7 +7,7 @@ import { staticSensitiveClasses, type StaticFindingClass } from "@/lib/privacy/s
 
 import { KNOWLEDGE_FILE_TYPES, KNOWLEDGE_LIMITS } from "./knowledgeLimits";
 import {
-  errorClass,
+  discardPreparedContent,
   KnowledgeError,
   mintKnowledgeId,
   versionDirectory,
@@ -32,7 +32,8 @@ import {
  *   classes are kept on the version.
  *
  * Files are written straight to the version's own folder with 0700 folders
- * and 0600 files (§8); any refusal removes the folder again.
+ * and 0600 files (§8); any refusal removes the folder again, with the
+ * folders above it that it left empty.
  */
 
 export type ExtractionFailureReason = "timeout" | "too_large" | "invalid_utf8" | "binary" | "invalid_pdf" | "encrypted" | "no_text" | "worker_failed" | "unavailable";
@@ -73,11 +74,6 @@ function makeVersionDirectory(agentId: string, sourceId: string, versionId: stri
   return directory;
 }
 
-function removeDirectory(directory: string): void {
-  try { fs.rmSync(directory, { recursive: true, force: true }); }
-  catch (error) { console.warn(`[agents] refused knowledge upload's folder not removed (${errorClass(error)})`); }
-}
-
 function checkCredential(scan: StaticFindingClass[], allowCredential: boolean): void {
   if (scan.includes("credential") && !allowCredential) {
     throw new KnowledgeError("agent_knowledge_credential", "the text looks like it holds a credential; remove it, or dismiss this warning to add it anyway", { classes: scan });
@@ -109,7 +105,7 @@ export function prepareTextContent(agentId: string, input: TextIntake): Prepared
   try {
     writePrivate(path.join(directory, "text.md"), text);
   } catch (error) {
-    removeDirectory(directory);
+    discardPreparedContent(agentId, { sourceId, versionId });
     throw error;
   }
   return {
@@ -250,7 +246,7 @@ export async function prepareFileContent(agentId: string, input: FileIntake, run
       scan, fileDate,
     };
   } catch (error) {
-    removeDirectory(directory);
+    discardPreparedContent(agentId, { sourceId, versionId });
     throw error;
   }
 }
