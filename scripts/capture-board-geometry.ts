@@ -8832,6 +8832,9 @@ async function agentsMain(): Promise<void> {
 
   const open = async (baseUrl: string, size: { width: number; height: number }, theme: "light" | "dark", lang: "en" | "uk", hash = "") => {
     if (!browser!.isConnected()) browser = await launch();
+    /* A page adopts the language the server keeps, so each context writes its own first. */
+    const localeWrite = await fetch(`${baseUrl}/api/operator/settings`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ locale: lang, source: "chosen" }) });
+    if (!localeWrite.ok) throw new Error(`writing the ${lang} locale answered ${localeWrite.status}`);
     const context = await browser!.newContext({ viewport: size, colorScheme: theme, locale: lang === "uk" ? "uk-UA" : "en-GB", reducedMotion: "reduce" });
     await context.addInitScript(seedInit);
     await context.addInitScript((value: string) => localStorage.setItem("llv_lang", value), lang);
@@ -8942,31 +8945,17 @@ async function agentsMain(): Promise<void> {
       fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n") + "\n", "utf8");
       if (ending === "done") { const old = new Date(Date.now() - ageMs); fs.utimesSync(file, old, old); }
       else holders.push(spawn("/bin/sh", ["-c", 'exec 3>>"$0"; exec sleep 3600', file], { stdio: "ignore" }));
-      return id;
+      return file;
     };
-    writeChat(ids.game, 1, "Draft three pillars for the next game from the September report.", "working", 120_000);
-    writeChat(ids.market, 2, "Compare the three latest monthly market reports.", "asking", 600_000);
-    writeChat(ids.copy, 3, "Tighten the launch announcement.", "done", 3 * 86_400_000);
+    /* The registry names each chat by the conversation id it minted for the transcript, and the agent's main chat is that id: the run mints them the way a launch does, then records them on the agents. */
+    const { agentRegistry } = await import("@/lib/agent/registry");
+    const chatFiles: Record<string, string> = {
+      [ids.game]: writeChat(ids.game, 1, "Draft three pillars for the next game from the September report.", "working", 120_000),
+      [ids.market]: writeChat(ids.market, 2, "Compare the three latest monthly market reports.", "asking", 600_000),
+      [ids.copy]: writeChat(ids.copy, 3, "Tighten the launch announcement.", "done", 3 * 86_400_000),
+    };
+    for (const [agentId, file] of Object.entries(chatFiles)) store.recordAgentMainConversation(agentId, agentRegistry().ensureConversation("claude", file, null).id);
 
-    /* The files list names each chat by the id the Viewer minted for it, and the agent's main chat is that id: read them from a first server, record them, and start the server the matrix runs on. */
-    baseUrl = await startFresh();
-    const chatIds: Record<string, string> = {};
-    {
-      const deadline = Date.now() + 120_000;
-      while (Date.now() < deadline) {
-        const payload = await (await fetch(`${baseUrl}/api/files`)).json() as { files?: Array<{ project?: string; conversationId?: string }> };
-        for (const id of [ids.game, ids.market, ids.copy]) {
-          const file = (payload.files ?? []).find((entry) => entry.project === id);
-          if (file?.conversationId) chatIds[id] = file.conversationId;
-        }
-        if (Object.keys(chatIds).length === 3) break;
-        await Bun.sleep(2_000);
-      }
-      must(Object.keys(chatIds).length === 3, `the files list carries ${Object.keys(chatIds).length} of the 3 agent chats`);
-    }
-    await stop(server);
-    server = null;
-    for (const [id, conversationId] of Object.entries(chatIds)) store.recordAgentMainConversation(id, conversationId);
     baseUrl = await startFresh();
     must((await call(baseUrl, "POST", "/api/projects/crown", { project: ids.game, crowned: true })).status === 200, "the crown call for Game Designer was refused");
     {
@@ -9193,6 +9182,7 @@ async function agentsMain(): Promise<void> {
         await page.waitForSelector("[data-agent-archived-banner]", { timeout: 30_000 }).catch(() => undefined);
         await page.goto(`${baseUrl}/#a=${scratch?.id}`, { waitUntil: "domcontentloaded" });
         await page.waitForSelector("[data-agent-archived-banner]", { timeout: 30_000 });
+        await dismissToast(page);
         await page.click("[data-agent-banner-restore]");
         await page.waitForFunction(() => !document.querySelector("[data-agent-archived-banner]"), undefined, { timeout: 30_000 });
         must((await listed(baseUrl)).find((agent) => agent.id === scratch?.id)?.state === "active", `${tag}: Restore did not restore`);

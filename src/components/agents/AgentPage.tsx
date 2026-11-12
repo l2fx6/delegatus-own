@@ -166,10 +166,10 @@ export function AgentPage({ agentId, files: allFiles, filesLoaded, now, focusReq
     <>
       {isMobile ? null : (
         <header data-agent-header="" className="flex shrink-0 flex-col gap-1.5 px-4 pt-4">
-          <div className="flex items-start gap-3">
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
             <AgentAvatar name={name} avatar={definition.avatar} colour={definition.colour} size={40} />
-            <h1 data-agent-name="" className="min-w-0 flex-1 break-words text-[20px] font-bold leading-tight text-primary">{name}</h1>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <h1 data-agent-name="" className="min-w-[14rem] flex-1 break-words text-[20px] font-bold leading-tight text-primary">{name}</h1>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <button type="button" data-agent-edit="" onClick={edit} className={`inline-flex h-8 items-center rounded-control border border-border bg-card px-3 text-ui font-semibold hover:bg-sunken ${FOCUS}`}>{t("agent.edit")}</button>
               <button
                 ref={menuTrigger}
