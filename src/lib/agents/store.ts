@@ -83,7 +83,8 @@ type AgentRow = AgentRecord | AgentNameRow | AgentRequestRow;
 export const AGENT_HISTORY_LIMIT = 50;
 export const AGENT_PREVIOUS_CHATS_LIMIT = 200;
 export const AGENT_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-const COLLECTION = "agents";
+export const AGENTS_COLLECTION = "agents";
+const COLLECTION = AGENTS_COLLECTION;
 export const DELETED_AGENT_LABEL = "Deleted agent";
 
 export type AgentStoreErrorCode =
@@ -137,6 +138,7 @@ function agentCollection(create = false): SqliteStateCollection<AgentRow> | null
 /** Close every opened collection, so a test can remove its state directory. */
 export function closeAgentStoreForTests(): void {
   labelCache = null;
+  labelsUnreadable = false;
   for (const collection of collections.values()) collection.close();
   collections.clear();
 }
@@ -216,8 +218,13 @@ export function createAgent(input: CreateAgentInput): { agent: AgentRecord; crea
   const now = input.now ?? new Date().toISOString();
   const id = (input.mintId ?? mintAgentId)();
   if (!isAgentProjectKey(id)) throw new Error("minted agent id has the wrong shape");
-  const definition = applyAgentPatch(defaultAgentDefinition(id, name, input.runtime ?? null), fields);
-  if (!definition.ok) throw new AgentStoreError("agent_invalid", definition.error);
+  const patched = applyAgentPatch(defaultAgentDefinition(id, name, input.runtime ?? null), fields);
+  if (!patched.ok) throw new AgentStoreError("agent_invalid", patched.error);
+  /* §3.2: the avatar defaults to the role costume when a base role is named
+     and the operator chose none; a chosen avatar, a monogram included, stays. */
+  const definition = patched.value.baseRole && !("avatar" in (fields as Record<string, unknown>))
+    ? { ...patched, value: { ...patched.value, avatar: { kind: "costume" as const, role: patched.value.baseRole } } }
+    : patched;
   return agentCollection(true)!.boundedPatch(8, (tx) => {
     const prior = replayed(tx, clientRequestId, "create");
     if (prior) return { agent: structuredClone(prior), created: false };
@@ -492,21 +499,29 @@ const UNKNOWN_AGENT_LABEL = "Agent";
     with a long history costs nothing beyond one pass over the rows, and a
     projection that labels many files reads the collection once. */
 let labelCache: { signature: string; labels: ReadonlyMap<string, string> } | null = null;
+/** Set while the last read failed, so one outage logs once, not once per request. */
+let labelsUnreadable = false;
 
 export function agentLabels(): ReadonlyMap<string, string> {
   try {
     const held = agentCollection();
     if (!held) return new Map();
     const signature = held.signature();
-    if (labelCache?.signature === signature) return labelCache.labels;
+    if (labelCache?.signature === signature) { labelsUnreadable = false; return labelCache.labels; }
     const labels = new Map<string, string>();
     for (const row of held.loadReadonly()) {
       if (row.kind === "agent") labels.set(row.id, row.state === "deleted" ? DELETED_AGENT_LABEL : row.definition.name);
     }
     labelCache = { signature, labels };
+    labelsUnreadable = false;
     return labels;
-  } catch {
-    /* Grouping must not fail because the store is unreadable. */
+  } catch (error) {
+    /* Grouping must not fail because the store is unreadable, but every agent
+       conversation now reads "Agent": say why once, by cause class only. */
+    if (!labelsUnreadable) {
+      labelsUnreadable = true;
+      console.warn(`[agents] agent labels unavailable (${errorClass(error)}); conversations are labelled "${UNKNOWN_AGENT_LABEL}"`);
+    }
     return new Map();
   }
 }

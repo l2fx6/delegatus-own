@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 
 /* Every test writes a private state directory; nothing reaches the operator's state. */
@@ -320,4 +321,46 @@ test("labels come from one memoized read that follows renames, deletes and new a
   expect(agentLabels().get(first.id)).toBe("Deleted agent");
   expect(agentDisplayName(first.id, new Map([[first.id, "Shared"]]))).toBe("Shared");
   expect(agentDisplayName("agent-" + "f".repeat(32))).toBe("Agent");
+});
+
+test("a new agent that names a base role defaults to the role costume; a chosen avatar stays", () => {
+  expect(create("Plain").definition.avatar).toEqual({ kind: "monogram" });
+  expect(create("Probe Reviewer", { baseRole: "reviewer" }).definition.avatar).toEqual({ kind: "costume", role: "reviewer" });
+  expect(create("Chosen Monogram", { baseRole: "reviewer", avatar: { kind: "monogram" } }).definition.avatar).toEqual({ kind: "monogram" });
+  expect(create("Other Costume", { baseRole: "reviewer", avatar: { kind: "costume", role: "builder" } }).definition.avatar).toEqual({ kind: "costume", role: "builder" });
+  /* Naming a base role later is an edit: the avatar the agent already has stays. */
+  const plain = create("Edited Later");
+  expect(updateAgent(plain.id, 1, { baseRole: "reviewer" }, at(1)).definition.avatar).toEqual({ kind: "monogram" });
+});
+
+test("an unreadable agents store labels every agent \"Agent\" and says why once, by cause class only", () => {
+  const first = create("Private Persona");
+  expect(agentLabels().get(first.id)).toBe("Private Persona");
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    /* A malformed row: strict decoding refuses the whole collection. */
+    const database = new Database(path.join(process.env.LLV_STATE_DIR!, "state.sqlite"));
+    try {
+      database.query("INSERT INTO state_rows(collection, row_key, value_json, row_order, row_revision, controller_active) VALUES ('agents', 'a:broken', ?, 99, 1, 1)")
+        .run(JSON.stringify({ kind: "agent", id: "not-an-agent-key" }));
+      database.query("UPDATE state_collections SET revision = revision + 1 WHERE collection = 'agents'").run();
+    } finally { database.close(); }
+    for (let index = 0; index < 3; index += 1) expect(agentLabels().size).toBe(0);
+    expect(agentDisplayName(first.id)).toBe("Agent");
+    const messages = warn.mock.calls.map(call => String(call[0]));
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("agent labels unavailable");
+    expect(messages[0]).toContain('"Agent"');
+    expect(messages[0]).not.toContain("Private Persona");
+    expect(messages[0]).not.toContain(process.env.LLV_STATE_DIR!);
+
+    /* Recovered, then failed again: a new failure transition logs again. */
+    const repair = new Database(path.join(process.env.LLV_STATE_DIR!, "state.sqlite"));
+    try {
+      repair.query("DELETE FROM state_rows WHERE collection = 'agents' AND row_key = 'a:broken'").run();
+      repair.query("UPDATE state_collections SET revision = revision + 1 WHERE collection = 'agents'").run();
+    } finally { repair.close(); }
+    expect(agentLabels().get(first.id)).toBe("Private Persona");
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally { warn.mockRestore(); }
 });

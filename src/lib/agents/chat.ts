@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 
+import { waitForStateLock } from "@/lib/state/lockWait";
+
 import { AgentStoreError, ensureAgentHome, getAgent, recordAgentMainConversation, type AgentRecord } from "./store";
 
 /**
@@ -79,13 +81,21 @@ export async function startAgentChat(
     const code = typeof response.body.code === "string" ? response.body.code : "agent_chat_failed";
     return { ok: false, status: response.status >= 400 ? response.status : 502, code, error, spawn: response.body };
   }
-  let recorded: AgentRecord;
-  try {
-    recorded = recordAgentMainConversation(agent.id, conversationId, dependencies.now?.());
-  } catch (error) {
-    if (error instanceof AgentStoreError) return { ok: false, status: 409, code: error.code, error: error.message, conversationId };
-    throw error;
+  /* The conversation is launched; only its link to the agent is still to be
+     written, so a busy agents store is waited for under the state lock rather
+     than answered with a launched conversation that is not linked. The spawn
+     stays outside the wait: a retry of it would start a second chat. */
+  const outcome = await waitForStateLock("agents.chat-record", (): { value: AgentRecord } | { refusal: AgentStoreError } => {
+    try { return { value: recordAgentMainConversation(agent.id, conversationId, dependencies.now?.()) }; }
+    catch (error) {
+      if (error instanceof AgentStoreError) return { refusal: error };
+      throw error;
+    }
+  });
+  if ("refusal" in outcome) {
+    return { ok: false, status: 409, code: outcome.refusal.code, error: outcome.refusal.message, conversationId };
   }
+  const recorded = outcome.value;
   const started = replay !== conversationId;
   return { ok: true, status: started ? 201 : 200, started, conversationId, agent: recorded, spawn: response.body };
 }

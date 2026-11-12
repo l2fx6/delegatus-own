@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 
 /* A private state directory per test; nothing reaches the operator's state. */
@@ -126,4 +127,20 @@ test("refusals: no prompt, a bad attempt id, an archived or unknown agent, and a
   const refused = await startAgentChat(fresh.id, { clientAttemptId: "attempt-0013", prompt: "x" }, failing.dependencies);
   expect(refused).toMatchObject({ ok: false, status: 409, code: "project_account_refused" });
   expect(getAgent(fresh.id)!.mainConversationId).toBeNull();
+});
+
+test("a busy agents store delays the link to the launched chat instead of losing it", async () => {
+  agent();
+  const spawn = fakeSpawn();
+  const database = new Database(path.join(process.env.LLV_STATE_DIR!, "state.sqlite"));
+  try {
+    /* A concurrent agents write holds the collection's lease, then lets go. */
+    database.query("INSERT INTO state_leases(collection, owner_token, owner_pid, owner_start_identity, acquired_at) VALUES ('agents', 'concurrent-writer', ?, NULL, ?)")
+      .run(process.pid, Date.now());
+    setTimeout(() => database.query("DELETE FROM state_leases WHERE collection = 'agents'").run(), 150);
+    const result = await startAgentChat(ID, { clientAttemptId: "attempt-0020", prompt: "Plan a puzzle game." }, spawn.dependencies);
+    expect(result).toMatchObject({ ok: true, status: 201, started: true, conversationId: "conversation_1" });
+    expect(spawn.calls).toHaveLength(1);
+    expect(getAgent(ID)).toMatchObject({ mainConversationId: "conversation_1" });
+  } finally { database.close(); }
 });
