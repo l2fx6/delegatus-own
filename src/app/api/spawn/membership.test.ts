@@ -53,7 +53,9 @@ type SpawnRouteDependencies = NonNullable<Parameters<typeof POST.withDependencie
 async function launch(attempt: string, body: Record<string, unknown>, site = "same-origin"): Promise<{ status: number; reserved: SpawnRequest[] }> {
   const reserved: SpawnRequest[] = [];
   const registry = {
-    beginSpawnRequest(input: SpawnRequest): SpawnBeginResult {
+    /** The route resolves lineage under the registry's writer batch (`resolveSpawnLineageOffLoop`); run it inline. */
+    deliveryWriteBatchOrBusy: async <T>(_correlation: { label: string }, write: () => T): Promise<T> => write(),
+    async beginSpawnRequestAsync(input: SpawnRequest): Promise<SpawnBeginResult> {
       reserved.push(input);
       return { kind: "conflict", receipt: { launchId: "launch-1", conversationId: "conversation_atlas", clientAttemptId: input.clientAttemptId ?? null } } as unknown as SpawnBeginResult;
     },
