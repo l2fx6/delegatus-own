@@ -24,6 +24,7 @@ import { Viewer } from "@/components/Viewer";
 import { refreshTeamView } from "@/components/team/teamClient";
 import { TeamPage } from "@/components/team/TeamPage";
 import { WorkspacePage } from "@/components/team/WorkspacePage";
+import { agentsFixture, WORKED_SEEDS, type AgentsFixture } from "@/components/agents/agentsEvidence.fixture";
 import { FIXTURE_WORKSPACE_IDS, workspacesFixture } from "@/components/team/workspacesEvidence.fixture";
 import { WORKSPACE_STORAGE_KEY } from "@/components/team/workspacesClient";
 import { setVoiceCompanionAdapterForTests } from "@/components/voiceCompanion/VoiceCompanionHost";
@@ -1451,6 +1452,32 @@ if (WORKSPACES) {
   if (chosen) localStorage.setItem(WORKSPACE_STORAGE_KEY, chosen === "all" ? "all" : FIXTURE_WORKSPACE_IDS[chosen as keyof typeof FIXTURE_WORKSPACE_IDS] ?? chosen);
 }
 
+/* Agents (docs/design/agents-entity.md §9, lane 1b): `&scenario=agents` answers /api/agents* from the in-memory
+   fixture, with the worked agents (`&agents=none` starts with none), two of them holding a chat in the files
+   list: Market Analyst's waits on the operator, Copy Editor's is three days old. The driver reaches the fixture
+   as `window.__agents` to make the next save collide with another writer. */
+const AGENTS_SCENE = WORKSPACE_PARAMS.get("scenario") === "agents";
+const AGENT_CHATS: Record<string, string> = { "Market Analyst": "conversation_agent_market", "Copy Editor": "conversation_agent_copy" };
+const AGENTS: AgentsFixture | null = AGENTS_SCENE ? agentsFixture({
+  seeds: WORKSPACE_PARAMS.get("agents") === "none" ? [] : WORKED_SEEDS.map((seed) => ({ ...seed, main: AGENT_CHATS[seed.name] ?? null })),
+  accounts: [{ engine: "claude", accountId: "main", label: "main" }, { engine: "claude", accountId: "spare", label: "spare" }],
+}) : null;
+if (AGENTS) (window as unknown as { __agents: AgentsFixture }).__agents = AGENTS;
+const agentFiles = (): FileEntry[] => AGENTS ? AGENTS.agents().flatMap((agent) => {
+  const main = agent.mainConversationId;
+  if (!main) return [];
+  const asking = agent.definition.name === "Market Analyst";
+  const path = `/state/agents/${agent.id}/home/${main}.jsonl`;
+  return [conversation(path, "Chat with you", {
+    project: agent.id, projectName: agent.definition.name, conversationId: main, mtime: now - (asking ? 600 : 3 * 86_400),
+    ...(asking ? {
+      activity: "live", proc: "running", pid: 9_001,
+      pendingQuestion: { kind: "question", toolUseId: "toolu-agent-market", transcriptPath: path, pid: 9_001, paneTarget: null, askedAt: iso(600),
+        questions: [{ question: "Which monthly report should the retention plan start from?", header: "Report", multiSelect: false, options: [] }] },
+    } : {}),
+  })];
+}) : [];
+
 /* The one request that leaves the page: the evidence server draws task icons from lucide (#2102). */
 const serverFetch = window.fetch.bind(window);
 let agentEvidence: Promise<{ feed: string; provenance: unknown }> | null = null;
@@ -1470,6 +1497,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (WORKSPACES) {
     const answered = await WORKSPACES.answer(url, init);
     if (answered) return answered;
+  }
+  if (AGENTS) {
+    const answered = AGENTS.answer(url.pathname + url.search, { method, body: init?.body });
+    if (answered) return json(answered.body, answered.status);
   }
   /* The voice head's scenes: the companion on in the settings, and no session route at all. */
   if (VOICE_SCENE && url.pathname === "/api/voice-companion/settings") {
@@ -1741,7 +1772,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.pathname === "/api/files") {
     return json({
-      files, projectCatalog: [{ project: PROJECT, conversations: files.length, smt: now - 20 }], flows, pipelines,
+      files: AGENTS ? [...files, ...agentFiles()] : files, projectCatalog: [{ project: PROJECT, conversations: files.length, smt: now - 20 }], flows, pipelines,
       workflows: [], tasks, systemHealth: { tmux: { status: "healthy" }, ...(new URLSearchParams(location.search).has("state-disk-full") ? { storage: { incidents: [], writes: { state: "disk-full", freeBytes: 32 * 1024 * 1024, since: "2026-10-01T12:00:00Z" } } } : {}) },
       /* The durable route of the launch, as the server hands it, so the pane follows the conversation from `spawn:` to its transcript. */
       ...(FIRST_MESSAGE !== null ? { launchRoutes: { [`spawn:${FM_LAUNCH_ID}`]: FM_CONVERSATION_ID } } : {}),

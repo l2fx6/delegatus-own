@@ -14751,3 +14751,271 @@ describe("fork screen space: the shell by pointer and size", () => {
     } finally { await browser.close(); server.stop(); }
   }, 900_000);
 });
+
+/*
+ * Agents on the phone (docs/design/agents-entity.md §9.3, §9.5, lane 1b): the
+ * switcher's Projects | Agents switch with its rows, fold, create form and row
+ * actions, creating "Game Designer" by tapping, and the agent screen with its
+ * five tabs, Settings with a save that collides with another writer, the
+ * archived banner and the ⋯ sheet; the renamed «New conversation» row and a
+ * draft's bar title. 390 × 844, touch, en and uk, light and dark. Each state's
+ * words are measured from text ranges on the first screen. Frames go to
+ * `.artifacts/agents-ui/phone/`; the readings are committed to
+ * `evidence/agents-ui/phone.json`.
+ */
+describe("agents on the phone", () => {
+  browserTest("switcher, create, agent screen, tabs, conflict, archived banner and the New conversation rename at 390 px", async () => {
+    const { fixtureAgentId } = await import("@/components/agents/agentsEvidence.fixture");
+    const out = path.resolve(process.env.LLV_AGENTS_PHONE_OUT ?? ".artifacts/agents-ui/phone");
+    fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out, "src/components/mobile/issue1671Evidence.fixture.tsx");
+    const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN, args: ["--no-sandbox"] });
+    const failures: string[] = [];
+    const readings: Array<Record<string, unknown>> = [];
+    const words = (lang: "en" | "uk", key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
+    const ids = { market: fixtureAgentId(1), copy: fixtureAgentId(2), long: fixtureAgentId(3), retired: fixtureAgentId(4), game: fixtureAgentId(5) };
+    const LONG_NAME = "Marketing Insights and Retention Analyst";
+
+    const measure = (page: Page, selector: string, text: string) => page.evaluate(({ selector, text }) => {
+      const root = [...document.querySelectorAll<HTMLElement>(selector)].find((element) => element.getClientRects().length > 0
+        && (element.textContent ?? "").replace(/\s+/g, " ").includes(text));
+      if (!root) return { found: false, cut: false, boxes: [] as number[][] };
+      const boxes: number[][] = [];
+      let cut = false;
+      const words = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ");
+      let holder: Element = root;
+      for (let child = [...holder.children].find((candidate) => words(candidate).includes(text)); child; child = [...holder.children].find((candidate) => words(candidate).includes(text))) holder = child;
+      const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.textContent ?? "").trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) {
+          if (rect.width === 0) continue;
+          boxes.push([rect.left, rect.top, rect.right, rect.bottom].map(Math.round));
+          if (rect.top < -0.5 || rect.bottom > innerHeight + 0.5 || rect.left < -0.5 || rect.right > innerWidth + 0.5) cut = true;
+          for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+            const style = getComputedStyle(parent);
+            if (style.overflowY === "visible" && style.overflowX === "visible") continue;
+            const clip = parent.getBoundingClientRect();
+            if (rect.top < clip.top - 0.5 || rect.bottom > clip.bottom + 0.5) cut = true;
+          }
+        }
+      }
+      return { found: boxes.length > 0, cut, boxes: boxes.slice(0, 6) };
+    }, { selector, text });
+
+    async function frame(page: Page, tag: string, state: string, defining: Array<[selector: string, text: string]>) {
+      for (const [selector, text] of defining) {
+        const reading = await measure(page, selector, text);
+        if (!reading.found) failures.push(`${tag} ${state}: «${text}» is not on the first screen in ${selector}`);
+        else if (reading.cut) failures.push(`${tag} ${state}: «${text}» is cut ${JSON.stringify(reading.boxes)}`);
+      }
+      const page390 = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - innerWidth }));
+      if (page390.overflow > 1) failures.push(`${tag} ${state}: the page overflows sideways by ${page390.overflow}px`);
+      const file = `${tag}-${state}.png`;
+      await page.screenshot({ path: path.join(out, file) });
+      readings.push({ tag, state, defining: defining.map(([, text]) => text), file });
+    }
+    /** Every target in the selector is at least 44 px high. */
+    async function targets(page: Page, tag: string, state: string, selector: string) {
+      const heights = await page.locator(selector).evaluateAll((items) => items.filter((item) => item.getClientRects().length > 0).map((item) => Math.round(item.getBoundingClientRect().height)));
+      readings.push({ tag, state: `${state}-targets`, selector, heights });
+      if (!heights.length) failures.push(`${tag} ${state}: no target matches ${selector}`);
+      if (heights.some((height) => height < 44)) failures.push(`${tag} ${state}: a target in ${selector} is under 44 px ${JSON.stringify(heights)}`);
+    }
+    /** The monogram's own text against the disc it sits on: at least 4.5:1. */
+    async function contrast(page: Page, tag: string, state: string) {
+      const ratios = await page.evaluate(() => {
+        const channel = (value: number) => { const v = value / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        const luminance = (rgb: number[]) => 0.2126 * channel(rgb[0]!) + 0.7152 * channel(rgb[1]!) + 0.0722 * channel(rgb[2]!);
+        const canvas = document.createElement("canvas").getContext("2d")!;
+        const resolve = (css: string) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = "#000"; canvas.fillStyle = css; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+        return [...document.querySelectorAll<HTMLElement>("[data-agent-avatar]")].filter((element) => element.getClientRects().length > 0).map((element) => {
+          const style = getComputedStyle(element);
+          const bg = resolve(style.backgroundColor === "rgba(0, 0, 0, 0)" ? style.backgroundImage : style.backgroundColor), fg = resolve(style.color);
+          const [light, dark] = [luminance(bg), luminance(fg)].sort((a, b) => b - a);
+          return Math.round(((light! + 0.05) / (dark! + 0.05)) * 100) / 100;
+        });
+      });
+      readings.push({ tag, state: `${state}-monogram-contrast`, ratios });
+      if (ratios.some((ratio) => ratio < 4.5)) failures.push(`${tag} ${state}: a monogram's contrast is under 4.5:1 ${JSON.stringify(ratios)}`);
+    }
+
+    try {
+      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+        const tag = `${lang}-${theme}-390`;
+        const open = (query = "") => openFixture(browser, `${server.base.replace(/\/$/, "")}/?scenario=agents${query}`, { width: 390, height: 844 }, theme, lang, "reduce", true);
+        const t = (key: string, params?: Record<string, string | number>) => words(lang, key, params);
+        const sheet = "[data-mobile2-sheet='projects']";
+        const openSheet = async (page: Page) => { await page.locator('[data-mobile2-bar] [data-mobile2-open="projects"]').tap(); await page.locator(sheet).waitFor(); };
+        const agentsSide = async (page: Page) => { await openSheet(page); await page.locator("[data-mobile2-side=agents]").tap(); await page.locator("[data-mobile2-agent]").first().waitFor(); };
+
+        /* P1, P2, P5, P6, P7, P4 and the tap-created Game Designer. */
+        {
+          const { context, page, pageErrors } = await open();
+          try {
+            await page.locator('[data-mobile2-bar] [data-mobile2-open="projects"]').waitFor({ timeout: 30_000 });
+            await openSheet(page);
+            await page.locator("[data-mobile2-agents-switch]").waitFor();
+            await frame(page, tag, "P1-projects", [["[data-mobile2-agents-switch]", t("mobile2.agents.switchProjects", { count: 1 })], ["[data-mobile2-agents-switch]", t("mobile2.agents.switchAgents", { count: 3 })]]);
+            await targets(page, tag, "P1", "[data-mobile2-agents-switch] [role=radio]");
+            await page.locator("[data-mobile2-side=agents]").tap();
+            await page.locator(`[data-mobile2-agent='${ids.long}']`).waitFor();
+            const longName = await page.locator(`[data-mobile2-agent='${ids.long}'] [data-mobile2-agent-name]`).evaluate((element) => ({ text: element.textContent ?? "", clipped: element.scrollHeight > element.clientHeight + 1, lines: Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)) }));
+            readings.push({ tag, state: "P2-long-name", ...longName });
+            if (longName.text !== LONG_NAME || longName.clipped || longName.lines > 2) failures.push(`${tag} P2: the 40-character name reads ${JSON.stringify(longName)}`);
+            await frame(page, tag, "P2-agents", [[`[data-mobile2-agent='${ids.market}']`, "Market Analyst"], [`[data-mobile2-agent='${ids.copy}']`, "Copy Editor"], [`[data-mobile2-agent='${ids.long}']`, LONG_NAME], ["[data-mobile2-agents-archive]", t("rail.archivedAgents")]]);
+            await targets(page, tag, "P2", "[data-mobile2-agent] , [data-mobile2-agents-archive], [data-mobile2-agent-create]");
+            await contrast(page, tag, "P2");
+            await page.locator("[data-mobile2-agents-archive]").tap();
+            await page.locator(`[data-mobile2-agent='${ids.retired}']`).waitFor();
+            await frame(page, tag, "P5-archived-fold", [[`[data-mobile2-agent='${ids.retired}']`, "Retired Helper"]]);
+            /* P7: the archived row's actions, then the typed-name dialog. */
+            const held = (await page.locator(`[data-mobile2-longpress='${ids.retired}']`).boundingBox())!;
+            await page.mouse.move(held.x + held.width / 3, held.y + held.height / 2);
+            await page.mouse.down();
+            try { await page.locator("[data-mobile2-agent-action=delete]").waitFor(); } finally { await page.mouse.up(); }
+            await frame(page, tag, "P6-archived-actions", [["[data-mobile2-agent-action=restore]", t("agent.restore")], ["[data-mobile2-agent-action=delete]", t("agent.deletePermanently")]]);
+            await targets(page, tag, "P6", "[data-mobile2-agent-action]");
+            await page.locator("[data-mobile2-agent-action=delete]").tap();
+            await page.locator("[data-agent-delete]").waitFor();
+            await frame(page, tag, "P7-delete-dialog", [["[data-agent-delete]", t("agent.delete.title", { name: "Retired Helper" })], ["[data-agent-delete]", t("agent.delete.typeName", { name: "Retired Helper" })]]);
+            const inert = await page.evaluate(() => [...document.body.children].filter((child) => !child.querySelector("[data-agent-delete]") && !child.hasAttribute("data-agent-delete")).every((child) => child.hasAttribute("inert")));
+            if (!inert) failures.push(`${tag} P7: the page behind the dialog is not inert`);
+            await page.locator("[data-agent-delete-cancel]").tap();
+            await page.locator("[data-agent-delete]").waitFor({ state: "detached" });
+            /* An active row's actions. */
+            const rowHold = (await page.locator(`[data-mobile2-longpress='${ids.market}']`).boundingBox())!;
+            await page.mouse.move(rowHold.x + rowHold.width / 3, rowHold.y + rowHold.height / 2);
+            await page.mouse.down();
+            try { await page.locator("[data-mobile2-agent-action=archive]").waitFor(); } finally { await page.mouse.up(); }
+            await frame(page, tag, "P6-actions", [["[data-mobile2-agent-action=crown]", t("rail.crown")], ["[data-mobile2-agent-action=duplicate]", t("agent.duplicate")], ["[data-mobile2-agent-action=archive]", t("agent.archive")]]);
+            await page.locator(`${sheet} [data-mobile2-sheet-close], ${sheet} button[aria-label]`).first().tap().catch(() => {});
+            if (pageErrors.length) failures.push(`${tag} P1–P7: page errors ${pageErrors.join("; ")}`);
+          } finally { await context.close(); }
+        }
+        /* P4 and the create: a taken name, then Game Designer by tapping, landing on the empty Chat (Q2). */
+        {
+          const { context, page, pageErrors } = await open();
+          try {
+            await page.locator('[data-mobile2-bar] [data-mobile2-open="projects"]').waitFor({ timeout: 30_000 });
+            await agentsSide(page);
+            await page.locator("[data-mobile2-agent-create]").tap();
+            await page.locator("[data-agent-create-form]").waitFor();
+            await page.locator("[data-agent-create-input]").fill("Copy Editor");
+            await page.locator("[data-agent-create-form] button[type=submit]").tap();
+            await page.locator("[data-agent-create-error]").waitFor();
+            await frame(page, tag, "P4-name-taken", [["[data-agent-create-form]", t("agent.error.nameTaken")], ["[data-agent-create-form]", t("agent.create.name")]]);
+            await targets(page, tag, "P4", "[data-agent-create-form] button, [data-agent-create-input]");
+            await page.locator("[data-agent-create-input]").fill("Game Designer");
+            await page.locator("[data-agent-create-form] button[type=submit]").tap();
+            await page.locator("[data-agent-bar-name]").filter({ hasText: "Game Designer" }).waitFor({ timeout: 20_000 });
+            await page.locator("[data-agent-chat-empty]").waitFor();
+            const hash = await page.evaluate(() => location.hash);
+            if (hash !== `#a=${ids.game}`) failures.push(`${tag} create: the address is ${hash}`);
+            await frame(page, tag, "Q2-chat-empty", [["[data-mobile2-bar]", "Game Designer"], ["[data-agent-chat-empty]", t("agent.chat.empty", { name: "Game Designer" })], ["[data-agent-tabs]", t("agent.tab.chat")]]);
+            if (pageErrors.length) failures.push(`${tag} create: page errors ${pageErrors.join("; ")}`);
+          } finally { await context.close(); }
+        }
+        /* Q1, Q3–Q6, Q9 on Market Analyst; the bar holds the 40-character name. */
+        {
+          const { context, page, pageErrors } = await open(`#a=${ids.market}`);
+          try {
+            await page.locator("[data-agent-bar-name]").filter({ hasText: "Market Analyst" }).waitFor({ timeout: 30_000 });
+            await page.locator("[data-agent-tabs]").waitFor();
+            await frame(page, tag, "Q1-chat", [["[data-mobile2-bar]", "Market Analyst"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-tabs]", t("agent.tab.activity")]]);
+            const tabs = await page.locator("[data-agent-tab]").evaluateAll((items) => items.map((item) => { const box = item.getBoundingClientRect(); return { tab: item.getAttribute("data-agent-tab"), left: Math.round(box.left), right: Math.round(box.right), height: Math.round(box.height), clipped: item.scrollWidth > item.clientWidth + 1 }; }));
+            readings.push({ tag, state: "Q1-tabs", tabs });
+            if (tabs.length !== 5 || tabs.some((item) => item.left < 0 || item.right > 390.5 || item.height < 44 || item.clipped)) failures.push(`${tag} Q1: the five tabs do not sit whole within 390 px ${JSON.stringify(tabs)}`);
+            await page.locator("[data-agent-tab=knowledge]").tap();
+            await page.locator("[data-agent-empty=knowledge]").waitFor();
+            await frame(page, tag, "Q3-knowledge", [["[data-agent-empty=knowledge]", t("agent.knowledge.emptyTitle")], ["[data-agent-empty=knowledge]", t("agent.knowledge.emptyBody")]]);
+            await page.locator("[data-agent-tab=memory]").tap();
+            await page.locator("[data-agent-empty=memory]").waitFor();
+            await frame(page, tag, "Q4-memory", [["[data-agent-empty=memory]", t("agent.memory.emptyTitle")], ["[data-agent-empty=memory]", t("agent.memory.emptyBody")]]);
+            await page.locator("[data-agent-tab=activity]").tap();
+            await page.locator("[data-agent-activity]").waitFor();
+            await frame(page, tag, "Q5-activity", [["[data-agent-activity]", t("agent.activity.chat")], ["[data-agent-activity]", t("agent.activity.current")], ["[data-agent-activity]", t("agent.activity.waiting")]]);
+            await targets(page, tag, "Q5", "[data-agent-run]");
+            await page.locator("[data-agent-tab=settings]").tap();
+            await page.locator("[data-agent-settings]").waitFor();
+            await frame(page, tag, "Q6-settings", [["[data-agent-settings]", t("agent.settings.identity")], ["[data-agent-settings]", t("agent.settings.name")], ["[data-agent-savebar]", t("agent.settings.save")], ["[data-agent-savebar]", t("agent.settings.revision", { n: 1 })]]);
+            await targets(page, tag, "Q6", "[data-agent-field=name], [data-agent-field=description], [data-agent-save], [data-agent-discard]");
+            /* Q7: the save collides with another writer's. */
+            await page.evaluate(() => (window as unknown as { __agents: { conflictOnNextPatch: (fields: object) => void } }).__agents.conflictOnNextPatch({ description: "Changed elsewhere" }));
+            await page.locator("[data-agent-field=description]").fill("My words");
+            await page.locator("[data-agent-save]").tap();
+            await page.locator("[data-agent-conflict]").waitFor();
+            await page.locator("[data-agent-conflict]").scrollIntoViewIfNeeded();
+            await frame(page, tag, "Q7-conflict", [["[data-agent-conflict]", t("agent.conflict.body", { n: 2 })], ["[data-agent-conflict]", t("agent.conflict.keepMine")], ["[data-agent-conflict]", t("agent.conflict.loadLatest")]]);
+            await targets(page, tag, "Q7", "[data-agent-conflict] button");
+            await page.locator('[data-mobile2-bar] [data-mobile2-open="menu"]').tap();
+            await page.locator("[data-mobile2-agent-action]").first().waitFor();
+            await frame(page, tag, "Q9-actions", [["[data-mobile2-agent-action=edit]", t("agent.edit")], ["[data-mobile2-agent-action=duplicate]", t("agent.duplicate")], ["[data-mobile2-agent-action=fresh]", t("agent.startFresh")], ["[data-mobile2-agent-action=archive]", t("agent.archive")]]);
+            await targets(page, tag, "Q9", "[data-mobile2-agent-action]");
+            if (pageErrors.length) failures.push(`${tag} Q1–Q9: page errors ${pageErrors.join("; ")}`);
+          } finally { await context.close(); }
+        }
+        /* The 40-character name inside the 52 px bar, and the archived banner (Q8). */
+        {
+          const { context, page, pageErrors } = await open(`#a=${ids.long}`);
+          try {
+            await page.locator("[data-agent-bar-name]").filter({ hasText: LONG_NAME }).waitFor({ timeout: 30_000 });
+            const bar = await page.evaluate(() => {
+              const header = document.querySelector("[data-mobile2-bar]")!.getBoundingClientRect();
+              const name = document.querySelector<HTMLElement>("[data-agent-bar-name]")!;
+              const range = document.createRange(); range.selectNodeContents(name);
+              const rects = [...range.getClientRects()].filter((rect) => rect.width);
+              return { header: header.height, text: name.textContent, top: Math.min(...rects.map((rect) => rect.top)) - header.top, bottom: header.bottom - Math.max(...rects.map((rect) => rect.bottom)), lines: new Set(rects.map((rect) => Math.round(rect.top))).size, clipped: name.scrollHeight > name.clientHeight + 1 };
+            });
+            readings.push({ tag, state: "R5-bar", ...bar });
+            if (bar.header !== 52 || bar.text !== LONG_NAME || bar.top < -0.5 || bar.bottom < -0.5 || bar.lines > 2 || bar.clipped) failures.push(`${tag} bar: the 40-character name does not sit whole in the 52 px bar ${JSON.stringify(bar)}`);
+            await frame(page, tag, "R5-long-name", [["[data-mobile2-bar]", LONG_NAME]]);
+            if (pageErrors.length) failures.push(`${tag} long name: page errors ${pageErrors.join("; ")}`);
+          } finally { await context.close(); }
+        }
+        {
+          const { context, page, pageErrors } = await open(`#a=${ids.retired}`);
+          try {
+            await page.locator("[data-agent-archived-banner]").waitFor({ timeout: 30_000 });
+            await frame(page, tag, "Q8-archived", [["[data-agent-archived-banner]", t("agent.archived.banner")], ["[data-agent-archived-banner]", t("agent.restore")], ["[data-mobile2-bar]", "Retired Helper"]]);
+            await targets(page, tag, "Q8", "[data-agent-banner-restore]");
+            if (pageErrors.length) failures.push(`${tag} archived: page errors ${pageErrors.join("; ")}`);
+          } finally { await context.close(); }
+        }
+        /* P3: no agent at all. */
+        {
+          const { context, page } = await open("&agents=none");
+          try {
+            await page.locator('[data-mobile2-bar] [data-mobile2-open="projects"]').waitFor({ timeout: 30_000 });
+            await openSheet(page);
+            await page.locator("[data-mobile2-side=agents]").tap();
+            await page.locator("[data-mobile2-agents-empty]").waitFor();
+            await frame(page, tag, "P3-empty", [["[data-mobile2-agents-empty]", t("mobile2.agents.empty")], ["[data-mobile2-agent-create]", t("rail.createAgent")]]);
+          } finally { await context.close(); }
+        }
+        /* The renamed «New conversation»: the board's ⋯ row, and a draft's bar title. */
+        {
+          const { context, page, pageErrors } = await open();
+          try {
+            await page.locator('[data-mobile2-bar] [data-mobile2-open="menu"]').waitFor({ timeout: 30_000 });
+            await page.locator('[data-mobile2-bar] [data-mobile2-open="menu"]').tap();
+            await page.getByText(t("mobile2.menu.newAgent"), { exact: true }).waitFor();
+            await frame(page, tag, "N1-menu-row", [["[data-mobile2-sheet='menu']", t("mobile2.menu.newAgent")]]);
+            await page.getByText(t("mobile2.menu.newAgent"), { exact: true }).tap();
+            await page.locator("[data-mobile2-chat-title], [data-mobile2-title-text]").filter({ hasText: t("mobile2.chat.draft") }).first().waitFor();
+            await frame(page, tag, "N2-draft-title", [["[data-mobile2-bar]", t("mobile2.chat.draft")]]);
+            if (pageErrors.length) failures.push(`${tag} rename: page errors ${pageErrors.join("; ")}`);
+          } finally { await context.close(); }
+        }
+      }
+      fs.mkdirSync("evidence/agents-ui", { recursive: true });
+      fs.writeFileSync("evidence/agents-ui/phone.json", JSON.stringify({ driver: "src/components/mobile/issue1671Evidence.browser.test.tsx",
+        revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
+        command: "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
+        viewport: "390x844 touch, en and uk, light and dark", failures, readings }, null, 2) + "\n");
+      expect(failures).toEqual([]);
+    } finally { await browser.close(); server.stop(); }
+  }, 1_800_000);
+});
