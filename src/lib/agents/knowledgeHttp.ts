@@ -24,6 +24,9 @@ import {
   removeKnowledgeByAdder,
   restoreKnowledgeRemoval,
   updateKnowledgeSource,
+  validEffectiveDate,
+  validSummary,
+  validTitle,
   versionOriginalPath,
   versionTextPath,
   type KnowledgeAddResult,
@@ -366,6 +369,9 @@ export async function addKnowledgeResponse(req: NextRequest, id: string, sourceI
     }
     const pinned = optionalBoolean(fields.pinned, "pinned");
     const title = fields.title ?? parsed.defaultTitle;
+    /* Fields are checked before the worker runs; the store checks them again under the lock. */
+    if (!sourceId) { validTitle(title); validSummary(fields.summary); }
+    validEffectiveDate(fields.effectiveDate, "");
     content = await parsed.prepare(sourceId ?? undefined);
     const prepared = content;
     const result = sourceId
