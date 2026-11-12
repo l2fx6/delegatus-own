@@ -24,7 +24,7 @@ import { entryModels } from "@/lib/scanner/model";
 import { deriveOrchestratorPanelState } from "@/components/orchestrator/seatState";
 import { describe as describeTranscript, projectInfoFromCwd, projectRootForCwd } from "@/lib/scanner/describe";
 import { initializeStateCollections, injectStateWriteFaultForTests, SqliteStateCollection, readStateCollectionRevision, readStateCollectionRows } from "@/lib/state/sqliteStateStore";
-import { writeSessionTitle } from "@/lib/session/titleStore";
+import { loadSessionTitles, writeSessionTitle } from "@/lib/session/titleStore";
 import type { FileEntry, ProjectCatalogEntry } from "@/lib/types";
 import type { Pipeline } from "@/lib/pipelines/types";
 import { buildPipeline, savePipelines } from "@/lib/pipelines/store";
@@ -94,8 +94,12 @@ beforeEach(() => {
   // touches the real ~/.config/agent-log-viewer state.
   stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "llv-files-route-state-"));
   process.env.LLV_STATE_DIR = stateDir;
-  // Activation imports this collection before serving requests.
+  // Activation imports these collections before serving requests. The first
+  // read of the session titles activates their collection and writes the
+  // rollback mirror, which moves the projection key once, so a test that
+  // expects its second read to be a cache hit primes it here.
   readAttentionDismissals();
+  loadSessionTitles();
   setAgentRegistryForTests(withLegacySpawnFixtureTitles(new AgentRegistry(path.join(registryRoot, "registry.json"))));
   resetFilesRouteCacheForTests();
   resetFilesProjectionCacheForTests();
