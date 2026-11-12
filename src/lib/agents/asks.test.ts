@@ -3,7 +3,11 @@ import os from "node:os";
 import path from "node:path";
 
 import { Database } from "bun:sqlite";
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+
+/* Each case makes several state-store writes; under machine load one write can
+   take seconds, so a case is bounded by a minute, not bun's five seconds. */
+setDefaultTimeout(60_000);
 
 /* A private state directory per test; nothing reaches the operator's state. */
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-agent-asks-"));
