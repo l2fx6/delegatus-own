@@ -55,10 +55,12 @@ function harness() {
   const account = { engine: "claude" as const, accountId: "account-fixture", kind: "managed" as const,
     home: path.join(sandbox, "account"), transcriptRoot: path.join(sandbox, "projects"), env: { NODE_ENV: "test" as const } };
   const launched: { cwd: string; sandbox: string | null | undefined }[] = [];
+  const picks: (string | null | undefined)[] = [];
   const dependencies: Dependencies = {
     ...POST.productionDependencies,
     registry: () => store, assertStructuredRuntime: () => {}, engineReadiness: () => "connected",
-    resolveHealthySpawnAccount: async () => account, resolveSpawnAccount: () => account,
+    resolveHealthySpawnAccount: async (_engine, _requested, project) => { picks.push(project); return account; },
+    resolveSpawnAccount: () => account,
     runtimeHostClient: () => ({} as RuntimeHostClient), defer: work => { void work(); }, storeImages: () => [],
     preflightProtocol: async () => {},
     spawnStructuredConversation: async input => {
@@ -81,7 +83,7 @@ function harness() {
     async conversationForAttempt(attempt: string) { return store.spawnReceiptForClientAttempt(attempt)?.conversationId ?? null; },
     now: () => T0,
   };
-  return { store, launched, post, chat };
+  return { store, launched, picks, post, chat };
 }
 
 test("an agent's chat is recorded as the agent's run and starts from its definition", async () => {
@@ -118,4 +120,26 @@ test("an ordinary launch cannot borrow an agent's key or start in an agent's hom
   expect(launched).toEqual([]);
   expect(store.spawnReceiptForClientAttempt("agent-borrow-key")).toBeNull();
   expect(store.spawnReceiptForClientAttempt("agent-borrow-home")).toBeNull();
+});
+
+test("allowed accounts on the agent key fence the chat's account, through the projects' binding store", async () => {
+  const { bindAccountToProject, allowedAccountIdsForProject } = await import("@/lib/accounts/projectBindings");
+  const id = `agent-${"8".repeat(32)}`;
+  createAgent({ fields: { name: "Fenced", account: "account-other" }, now: T0, mintId: () => id });
+  expect(bindAccountToProject("claude", "account-allowed", id, () => T0)).toMatchObject({ ok: true });
+  expect(allowedAccountIdsForProject(id, "claude")).toEqual(["account-allowed"]);
+
+  const pinned = harness();
+  const refused = await startAgentChat(id, { clientAttemptId: "agent-fenced-0001", prompt: "Hello" }, pinned.chat);
+  expect(refused).toMatchObject({ ok: false, status: 409, code: "project_account_refused" });
+  expect(pinned.launched).toEqual([]);
+  expect(getAgent(id)?.mainConversationId).toBeNull();
+
+  /* "auto": the normal selection runs for the agent's key, which its bindings restrict. */
+  const { updateAgent } = await import("@/lib/agents/store");
+  updateAgent(id, 1, { account: "auto" }, T0);
+  const automatic = harness();
+  const started = await startAgentChat(id, { clientAttemptId: "agent-fenced-0002", prompt: "Hello" }, automatic.chat);
+  expect(started).toMatchObject({ ok: true, started: true });
+  expect(automatic.picks).toEqual([id]);
 });
