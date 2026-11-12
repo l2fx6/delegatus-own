@@ -9028,7 +9028,7 @@ async function agentsMain(): Promise<void> {
         await page.waitForSelector("[data-agent-header]");
         must(await page.locator(`${row(ids.market)}[aria-current=page]`).count() === 1, `${tag} R10: the selected row is not marked`);
         await page.waitForSelector("[data-agent-chat]", { timeout: 60_000 });
-        await frame(page, tag, "C3-chat", [["[data-agent-header]", "Market Analyst"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-chat]", "Compare the three latest monthly market reports."]]);
+        await frame(page, tag, "C3-chat", [["[data-agent-header]", "Market Analyst"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-chat]", "Which monthly report should the retention plan start from?"]]);
         await page.click("[data-agent-tab=knowledge]");
         await page.waitForSelector("[data-agent-empty=knowledge]");
         await frame(page, tag, "K0-knowledge", [["[data-agent-empty=knowledge]", t("agent.knowledge.emptyTitle")], ["[data-agent-empty=knowledge]", t("agent.knowledge.emptyBody")]]);

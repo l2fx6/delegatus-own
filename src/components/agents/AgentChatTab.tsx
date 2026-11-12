@@ -128,7 +128,7 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
     if (archived) {
       return (
         <>
-          {main ? <div className="flex min-h-0 flex-1"><BranchPane file={main} tasks={NO_TASKS} isRoot readOnly /></div> : <div className="flex-1" />}
+          {main ? <div className="flex min-h-0 flex-1 p-2 max-sm:p-0"><BranchPane file={main} tasks={NO_TASKS} isRoot readOnly /></div> : <div className="flex-1" />}
           <div data-agent-chat-archived="" className="flex shrink-0 items-center gap-3 border-t border-border px-3 py-2 text-ui text-secondary">
             <span className="min-w-0 flex-1 break-words">{t("agent.chat.archived", { name })}</span>
             <button type="button" data-agent-restore="" onClick={onRestore} className={`shrink-0 rounded-control border border-border bg-card px-3 py-1.5 text-ui font-semibold hover:bg-sunken max-sm:min-h-11 ${FOCUS}`}>{t("agent.restore")}</button>
@@ -145,7 +145,7 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
             <button type="button" data-agent-chat-back="" onClick={onBackToCurrent} className={`shrink-0 rounded-control px-2 py-1 font-semibold text-accent hover:bg-sunken max-sm:min-h-11 ${FOCUS}`}>{t("agent.chat.backToCurrent")}</button>
           </div>
           {earlier
-            ? <div className="flex min-h-0 flex-1"><BranchPane file={earlier} tasks={NO_TASKS} isRoot readOnly /></div>
+            ? <div className="flex min-h-0 flex-1 p-2 max-sm:p-0"><BranchPane file={earlier} tasks={NO_TASKS} isRoot readOnly /></div>
             : <p className="px-3 py-4 text-ui text-muted">{t("agent.chat.notInList")}{" "}<a className="font-semibold text-accent" href={`#c=${encodeURIComponent(earlierId)}`}>{t("agent.chat.open")}</a></p>}
         </>
       );
@@ -176,7 +176,7 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
     if (shown) {
       return (
         <>
-          <div className="flex min-h-0 flex-1"><BranchPane file={shown} tasks={NO_TASKS} isRoot /></div>
+          <div className="flex min-h-0 flex-1 p-2 max-sm:p-0"><BranchPane file={shown} tasks={NO_TASKS} isRoot /></div>
           {kept ? composerBox(t("agent.chat.placeholder", { name }), error?.text ?? t("agent.error.chatExists")) : null}
         </>
       );
