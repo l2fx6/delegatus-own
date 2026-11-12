@@ -25,7 +25,7 @@ import { loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/
 import { forgeCacheView } from "./cache";
 import { checkFailedReason, gateRefusedReason, gateRunningReason, MERGE_REASONS } from "./mergeReasons";
 import { mergeGateJobs, runRepositoryGate, type MergeGate } from "./mergeGate";
-import { lanePullRequest, pipelineRepository } from "./resolve";
+import { lanePullRequest, pipelineRepository, pipelineWorkLinks } from "./resolve";
 import { type PullRequestState } from "./workLinks";
 import { readBatchLanding } from "./batchLanding";
 import { githubReadBackoff, githubReadFailure } from "./githubReadFailure";
@@ -1743,17 +1743,22 @@ function hasPublishedPrototype(pipeline: Pipeline): boolean {
 
 /**
  * Whether a marked lane has finished its tasks (§5.2): it completed, and when
- * its project merges automatically, its pull request merged, by the runner
- * or by anyone. Unchanged lanes, read-only outputs and published prototypes
- * can finish without a PR. The setting is read now.
+ * it has a pull request, that PR merged, by the runner or by anyone, whatever
+ * the merge setting; a closed, unmerged PR never finishes it. Without a PR
+ * (no PR link at all), a lane in a project that does not merge automatically
+ * finishes on completion; with the setting on, only unchanged lanes, read-only outputs
+ * and published prototypes do. The setting is read now.
  */
 export function laneFinishedForTasks(pipeline: Pipeline, ports: Pick<AutoMergePorts, "setting" | "pullRequestOf" | "cachedState" | "hasPublishedPrototype">): boolean {
   if (pipeline.state !== "completed") return false;
-  if (!ports.setting(pipeline.project).enabled) return true;
   if (pipeline.merge?.state === "merged") return true;
   const pr = ports.pullRequestOf(pipeline)
     ?? (pipeline.merge?.prNumber ? { repository: pipeline.merge.repository, number: pipeline.merge.prNumber } : null);
-  if (!pr) return laneNeedsNoPr(pipeline, ports);
+  if (!pr) {
+    /* "No PR" means no PR link at all: a lane carrying several that none of the lookups picks out still waits. */
+    if (!ports.setting(pipeline.project).enabled) return !pipelineWorkLinks(pipeline).links.some((link) => link.kind === "pr");
+    return laneNeedsNoPr(pipeline, ports);
+  }
   return ports.cachedState(pr.repository, pr.number) === "merged";
 }
 

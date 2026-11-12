@@ -1,7 +1,7 @@
 "use client";
 
 import { Archive, Check, ChevronRight, Crown, Folder, FolderPlus, Hand, Layers, Loader2, MoreHorizontal, TriangleAlert, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { Badge } from "@/components/ui/Badge";
 import type { CreateProjectOutcome, CreateProjectRequestOptions } from "@/hooks/useProjectCuration";
@@ -16,13 +16,20 @@ import { createErrorText, FolderPreview, useCreateTarget, useDirectorySuggestion
 import { DirectoryPicker } from "../DirectoryPicker";
 import { ProjectActionsSheetBody } from "../projectActions/ProjectActionsSheet";
 import { projectRights, type ProjectRowActions } from "../projectActions/rights";
-import { buildProjectSummaries, OVERVIEW, partitionCrownedSummaries, projectKey, type ProjectSummary } from "../projectModel";
+import { buildProjectSummaries, OVERVIEW, partitionCrownedSummaries, projectKey, splitAgentSummaries, type ProjectSummary } from "../projectModel";
+import { AgentDeleteDialog } from "../agents/AgentDeleteDialog";
+import { matchAgents } from "../agents/AgentsRailSection";
+import { type AgentTarget } from "../agents/agentActions";
+import { noteUnknownAgentKeys, useAgents } from "../agents/agentsClient";
+import { isAgentKey } from "@/lib/navigation/agentFragment";
+import { AgentActionsSheetBody, AgentsSideSwitch, MobileAgentsPane } from "./MobileAgentsPane";
 import { MobileWorkspaceSwitch, WorkspaceDot, workspaceErrorText, type WorkspaceCounts, type WorkspaceRailState } from "../team/WorkspaceSwitch";
 import { groupAll, workspaceScope } from "../team/workspaceFilter";
 import { workingAgentCounts } from "../workingAgents";
 import { ResourcesFooter } from "../ResourcesFooter";
 import { BoardRowsSkeleton } from "../skeletons";
 import { fmtAge } from "../utils";
+import { LongPress } from "./LongPress";
 import { MobileSheet, MobileSheetDivider, MobileSheetRow, MobileSheetSection } from "./MobileSheet";
 
 /*
@@ -72,29 +79,6 @@ export interface MobileProjectSheetProps {
   projectCwds?: Readonly<Record<string, string>>;
 }
 
-/** A press held for half a second (or the browser's own long press, which arrives as contextmenu) opens a row's menu; the click it ends in does nothing else. */
-function LongPress({ onLong, children, project }: { onLong: () => void; children: ReactNode; project: string }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fired = useRef(false);
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  const fire = () => { if (fired.current) return; fired.current = true; clear(); onLong(); };
-  useEffect(() => clear, []);
-  return (
-    <div
-      data-mobile2-longpress={project}
-      className="select-none [-webkit-touch-callout:none]"
-      onPointerDown={(event) => { fired.current = false; start.current = { x: event.clientX, y: event.clientY }; clear(); timer.current = setTimeout(fire, 500); }}
-      onPointerMove={(event) => { if (start.current && Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 8) clear(); }}
-      onPointerUp={clear}
-      onPointerCancel={clear}
-      onContextMenu={(event) => { event.preventDefault(); fire(); }}
-    >
-      {children}
-    </div>
-  );
-}
-
 function hintSeen(): boolean {
   try { return window.localStorage.getItem(PROJECT_MENU_HINT_STORAGE_KEY) === "seen"; } catch { return true; }
 }
@@ -123,10 +107,25 @@ export function MobileProjectSheet({
   projectCwds,
 }: MobileProjectSheetProps) {
   const { t } = useLocale();
-  const summaries = useMemo(
+  const allSummaries = useMemo(
     () => buildProjectSummaries(files, now, workflows, projectCatalog, pipelines, projectDisplayNames, needsYouCounts, workingAgentCounts(files, now)),
     [files, now, workflows, projectCatalog, pipelines, projectDisplayNames, needsYouCounts],
   );
+  /* An agent is not a project: the Agents side of the switch lists it. */
+  const { projects: summaries, agents: agentSummaries } = useMemo(() => splitAgentSummaries(allSummaries), [allSummaries]);
+  const agentsState = useAgents();
+  const agentRows = useMemo(() => matchAgents(agentsState.agents, ""), [agentsState.agents]);
+  const agentKeys = useMemo(() => [...agentSummaries.keys()], [agentSummaries]);
+  useEffect(() => { noteUnknownAgentKeys(agentKeys); }, [agentKeys, agentsState.loaded, agentsState.agents]);
+  const [side, setSide] = useState<"projects" | "agents">(isAgentKey(selected) ? "agents" : "projects");
+  /* The row whose actions stand in the Agents list's place, and the agent the delete dialog asks about. */
+  const [agentMenuFor, setAgentMenuFor] = useState<string | null>(null);
+  const [agentError, setAgentError] = useState<string | null>(null);
+  const [deletingAgent, setDeletingAgent] = useState<AgentTarget | null>(null);
+  const agentTarget = (id: string): AgentTarget | null => {
+    const row = agentRows.find((entry) => entry.id === id);
+    return row ? { id: row.id, name: row.name, revision: row.revision, state: row.state } : null;
+  };
   /* A chosen workspace narrows the list before the crowned, rest and archive
      split, as the rail does. */
   const scope = useMemo(() => (workspace ? workspaceScope(workspace.view, workspace.chosen) : null), [workspace]);
@@ -198,7 +197,7 @@ export function MobileProjectSheet({
   /* A first run (the catalog answered with no project at all) opens the create
      form itself: the only reason to have opened this sheet is what that form
      does (the rail's own rule, issue #1162). */
-  const firstRun = loaded && catalogFailures === 0 && summaries.length === 0;
+  const firstRun = loaded && catalogFailures === 0 && allSummaries.length === 0;
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(firstRun && Boolean(onCreateProject));
 
@@ -292,16 +291,61 @@ export function MobileProjectSheet({
     );
   }
 
+  const agentMenuTarget = agentMenuFor ? agentTarget(agentMenuFor) : null;
+  if (agentMenuTarget) {
+    return (
+      <>
+        <MobileSheet name="projects" title={agentMenuTarget.name} onClose={() => setAgentMenuFor(null)}>
+          <AgentActionsSheetBody
+            key={agentMenuTarget.id}
+            target={agentMenuTarget}
+            crowned={crownedProjects.has(agentMenuTarget.id)}
+            onToggleCrown={onToggleCrown}
+            onDelete={() => setDeletingAgent(agentMenuTarget)}
+            onDone={(error) => { setAgentMenuFor(null); setAgentError(error ?? null); }}
+            onOpen={(id) => { setAgentMenuFor(null); onSelect(id); }}
+          />
+        </MobileSheet>
+        {deletingAgent ? (
+        <AgentDeleteDialog
+          agent={deletingAgent}
+          onDone={() => setDeletingAgent(null)}
+          onDeleted={(id) => { setDeletingAgent(null); setAgentMenuFor(null); if (currentSelection.current === id) onSelect(OVERVIEW); }}
+        />
+      ) : null}
+      </>
+    );
+  }
+
   return (
     /* The phone has no rail, so the rail's resources block rides at the foot of
        the sheet that stands in for it: memory pressure, the agent hosts and
        what Delegatus itself holds stay one tap away (#1817). */
+    <>
     <MobileSheet
       name="projects"
-      title={t("mobile2.projects.title")}
+      title={side === "agents" ? t("rail.agents") : t("mobile2.projects.title")}
       onClose={onClose}
       footer={<div className="-mx-4 min-w-0 flex-1"><ResourcesFooter /></div>}
     >
+      {agentsState.error === "forbidden" ? null : (
+        <AgentsSideSwitch side={side} projects={active.length} agents={agentRows.filter((row) => row.state === "active").length} onChange={setSide} />
+      )}
+      {side === "agents" && agentsState.error !== "forbidden" ? (
+        <>
+          {agentError ? <p role="alert" data-mobile2-agent-error="" className="px-4 pb-2 text-label font-semibold text-danger">{agentError}</p> : null}
+          <MobileAgentsPane
+            state={agentsState}
+            rows={agentRows}
+            summaries={agentSummaries}
+            crownedProjects={crownedProjects}
+            selected={selected}
+            onSelect={onSelect}
+            onMenu={(id) => { setAgentError(null); setAgentMenuFor(id); }}
+          />
+        </>
+      ) : (
+      <>
       {workspace && counts ? (
         <>
           <MobileWorkspaceSwitch
@@ -391,7 +435,17 @@ export function MobileProjectSheet({
           }}
         />
       ) : null}
+      </>
+      )}
     </MobileSheet>
+    {deletingAgent ? (
+        <AgentDeleteDialog
+          agent={deletingAgent}
+          onDone={() => setDeletingAgent(null)}
+          onDeleted={(id) => { setDeletingAgent(null); setAgentMenuFor(null); if (currentSelection.current === id) onSelect(OVERVIEW); }}
+        />
+      ) : null}
+    </>
   );
 }
 

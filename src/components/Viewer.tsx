@@ -107,6 +107,8 @@ import { StagingBadge } from "./StagingBadge";
 import { activityDot, cleanTitle } from "./utils";
 import { relayChatsCatalog, RelayChatsView, useRelayChats } from "./externalRelay/RelayChats";
 import { relayIdOfChatsProject } from "@/lib/externalRelay/relayChats";
+import { formatAgentFragment, isAgentKey } from "@/lib/navigation/agentFragment";
+import { AgentPage } from "./agents/AgentPage";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 const PROJECT_KEY = "llvProject";
@@ -180,6 +182,7 @@ export function reduceCatalogPin(state: CatalogPinState, event: CatalogPinEvent)
     for the overview. History semantics (push over a focused-card entry, replace
     otherwise) live in `recordProjectNavigation`. */
 function projectUrl(project: string): string {
+  if (isAgentKey(project)) return formatAgentFragment(project);
   return project !== OVERVIEW ? "#p=" + encodeURIComponent(project) : location.pathname;
 }
 
@@ -396,7 +399,7 @@ function ViewerApp() {
   phoneRef.current = { mobile: isMobile, project, files: allFiles };
   const phoneConfig = useMemo<MobileNavConfig>(() => ({
     project: () => phoneRef.current.project,
-    boardUrl: () => (phoneRef.current.project !== OVERVIEW ? "#p=" + encodeURIComponent(phoneRef.current.project) : location.pathname + location.search),
+    boardUrl: () => (isAgentKey(phoneRef.current.project) ? formatAgentFragment(phoneRef.current.project) : phoneRef.current.project !== OVERVIEW ? "#p=" + encodeURIComponent(phoneRef.current.project) : location.pathname + location.search),
     conversation: (id) => {
       const file = phoneRef.current.files.find((entry) => entry.path === id);
       if (!file) return null;
@@ -462,7 +465,7 @@ function ViewerApp() {
      most recently active first, with the folder each one's orchestrator would
      work in; archived ones are left out (#1876 slice 3, #2166 §3.2). */
   const guideProjects = useMemo(() => projectCatalog
-    .filter((entry) => !archivedProjects.has(entry.project))
+    .filter((entry) => !archivedProjects.has(entry.project) && !isAgentKey(entry.project))
     .sort((a, b) => b.smt - a.smt)
     .map((entry) => ({
       project: entry.project,
@@ -1889,7 +1892,7 @@ function ViewerApp() {
           the rest of the row instead of being covered. Desktop only — the phone
           reaches the same orchestrator through slice C (#979) — and never on
           the Overview, which is not a project and so has no seat. */}
-      {!isMobile && orchestratorOpen && !kanbanFace && project !== OVERVIEW && !relayIdOfChatsProject(project) ? (
+      {!isMobile && orchestratorOpen && !kanbanFace && project !== OVERVIEW && !isAgentKey(project) && !relayIdOfChatsProject(project) ? (
         <OrchestratorDock
           project={project}
           projectName={projectTitle(project, projectDisplayNames[project], cachedProjectName(project)) ?? (loaded ? t("dash.projectUnnamed") : "…")}
@@ -1967,6 +1970,19 @@ function ViewerApp() {
         }}>
         {relayIdOfChatsProject(project) && !liftedProject ? (
           <RelayChatsView relayId={relayIdOfChatsProject(project)!} payload={relayChats} mobileShell={mobileShell} />
+        ) : isAgentKey(dashboardProject) ? (
+          <AgentPage
+            key={dashboardProject}
+            agentId={dashboardProject}
+            files={files}
+            filesLoaded={loaded}
+            now={clock}
+            focusRequest={focusRequest}
+            crownedProjects={crownedProjects}
+            onToggleCrown={toggleCrown}
+            onSelectProject={selectProject}
+            mobileShell={mobileShell}
+          />
         ) : project === OVERVIEW && !liftedProject ? (
           <OverviewBoard
             files={files}
