@@ -49,6 +49,10 @@ import { applyCuration, type CurationApply } from "@/lib/memory/curation/apply";
 import { readCuration } from "@/lib/memory/curation/read";
 import { isMutatingMcpTool } from "./server";
 import { permitIssueReporterTool, permitMaintainerTool, permitCuratorTool } from "./toolAllowlist";
+import { agentRunFromMemberships, type AgentRunMembership } from "@/lib/agents/levels";
+import { permitAgentRunTool } from "@/lib/agents/toolPolicy";
+import { resolveAgentReference } from "@/lib/agents/reference";
+import { askAgentTool, askReceiptScope, getAgentTool, listAgentsTool } from "./agentTools";
 import { boardSelection } from "./boardSelection";
 import { budgetPage } from "./budgetPage";
 import { fleetAgents, fleetDetailRows, fleetLimitWaits, fleetPublicRow, fleetRuntimeFor, fleetSummary, type FleetScope, type FleetFilters } from "./agentFleet";
@@ -959,6 +963,10 @@ export interface ViewerMcpDomainDependencies {
       reports. Optional so partial test harnesses fall back to a label derived
       from {@link attentionAuthority} alone (manager reads as agent there). */
   callerAttribution?(): CallerAttribution;
+  /** One conversation's durable memberships, read by key (the agent tool
+      contract, src/lib/agents/toolPolicy.ts). Optional: harnesses fall back
+      to {@link registrySnapshot}. */
+  conversationMemberships?(conversationId: string): readonly { kind: string; containerId: string; role: string; slot: string }[];
   /** #873 restart replay: the durable record an earlier, interrupted run of
       the same MCP operation already raised. Optional so partial harnesses
       fall back to the shared attention file. */
@@ -1495,6 +1503,8 @@ export const productionDomainDependencies: ViewerMcpDomainDependencies = {
     return projectCatalog && files ? { projectCatalog, files } : null;
   },
   registrySnapshot: () => agentRegistry().readOnlySnapshot(),
+  conversationMemberships: (conversationId) => conversationId.startsWith("conversation_")
+    ? agentRegistry().conversationMemberships(conversationId as `conversation_${string}`) : [],
   curatorSnapshot: conversationId => agentRegistry().curatorConversationSnapshot(conversationId),
   curatorAdmission: async conversationId => {
     const { curatorRecoveryGuard } = await import("@/lib/memory/curation/admission");
@@ -7987,6 +7997,18 @@ export function viewerMcpToolPolicy(
   );
   return {
     permit: (tool, args) => {
+      /* An agent's own run holds a closed list (agents-entity.md §7.2), keyed
+         on its durable membership, for reads and writes alike. */
+      if (!hostHealthProbe) {
+        const run = agentRunCaller(domainDependencies);
+        if (run) {
+          const verdict = permitAgentRunTool(run, tool, args, {
+            agentIdFor: (reference) => resolveAgentReference(reference)?.id ?? null,
+            agentRunOf: (conversationId) => agentRunFromMemberships(conversationMembershipsOf(domainDependencies, conversationId)),
+          });
+          if (!verdict.allowed) return verdict;
+        }
+      }
       // An admitted agent's read surface is independent of role/seat identity.
       // Resolve authority only where the policy uses it. Bindings still verify
       // their own operation authority and recoverable receipts before dispatch.
@@ -8006,6 +8028,27 @@ export function viewerMcpToolPolicy(
       return policy.permit(tool, args);
     },
   };
+}
+
+/** A conversation's durable memberships: the keyed read where the
+    dependencies offer one, else the registry projection. */
+function conversationMembershipsOf(dependencies: ViewerMcpDomainDependencies, conversationId: string): readonly { kind: string; containerId: string; role: string; slot: string }[] {
+  if (dependencies.conversationMemberships) return dependencies.conversationMemberships(conversationId);
+  const snapshot = dependencies.registrySnapshot?.();
+  if (!snapshot) return [];
+  const id = readOnlyConversationLookupFromSnapshot(snapshot).canonicalConversationId(conversationId as `conversation_${string}`);
+  return snapshot.memberships[id] ?? [];
+}
+
+/** The agent run the caller is, from the server's attribution and the
+    caller's durable `agent` membership; null for every other caller. A
+    deputy is attributed to its seat, which is never an agent run. */
+function agentRunCaller(dependencies: ViewerMcpDomainDependencies): AgentRunMembership | null {
+  let conversationId: string | null;
+  try { conversationId = attributionOf(dependencies).conversationId; }
+  catch { return null; }
+  if (!conversationId?.startsWith("conversation_")) return null;
+  return agentRunFromMemberships(conversationMembershipsOf(dependencies, conversationId));
 }
 
 /* ── ORIGINAL-KEY RECOVERY (#1490) ──────────────────────────────────────── */
@@ -8806,6 +8849,11 @@ export function viewerMcpBindings(
       if (!caller.conversationId || caller.via || !["manager", "gateway"].includes(caller.kind)) throw new McpToolRefusal("Only a project's designated seat or the operator's own session asks to connect a repository.", { code: "not_permitted", status: 403, retryable: false });
     }, receiptScope: async () => `forge-connect:${attributionOf(domainDependencies).conversationId}` }),
     issue_report: (args, context) => issueReportTool(args, viewerControlForCall(controlDependencies, context), domainDependencies),
+    list_agents: async (args) => listAgentsTool(args),
+    get_agent: async (args) => getAgentTool(args),
+    ask_agent: Object.assign((args: McpToolArgs, context?: McpToolCallContext) => askAgentTool(
+      args, attributionOf(domainDependencies), dispatchControl(viewerControlForCall(controlDependencies, context)), internalServiceHeaders("mcp"),
+    ), { receiptScope: async () => askReceiptScope(attributionOf(domainDependencies)) }),
   });
 }
 
