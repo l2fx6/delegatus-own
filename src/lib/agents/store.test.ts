@@ -127,6 +127,30 @@ test("duplicate copies the definition under a new id and a free copy name, not t
   expect([...duplicateAgent(long.id, { mintId: nextId }).agent.definition.name]).toHaveLength(40);
 });
 
+test("duplicate carries the source key's account bindings, so a copy never widens the fence", async () => {
+  const { allowedAccountIdsForProject, bindAccountToProject, fallbackAccountIdsForProject } = await import("@/lib/accounts/projectBindings");
+  const bound = create("Fenced Designer");
+  const loose = create("Open Designer");
+  expect(bindAccountToProject("claude", "account-a", bound.id, () => T0)).toMatchObject({ ok: true });
+  expect(bindAccountToProject("claude", "account-b", bound.id, () => T0, true)).toMatchObject({ ok: true });
+  expect(bindAccountToProject("codex", "account-c", bound.id, () => T0)).toMatchObject({ ok: true });
+  expect(bindAccountToProject("claude", "account-z", loose.id, () => T0)).toMatchObject({ ok: true });
+
+  const copy = duplicateAgent(bound.id, { now: at(2), mintId: nextId, clientRequestId: "dup-fence-1" }).agent;
+  expect(allowedAccountIdsForProject(copy.id, "claude")).toEqual(["account-a", "account-b"]);
+  expect(allowedAccountIdsForProject(copy.id, "codex")).toEqual(["account-c"]);
+  expect(fallbackAccountIdsForProject(copy.id, "claude")).toEqual(["account-b"]);
+  /* The source is unchanged and another agent's bindings are not copied. */
+  expect(allowedAccountIdsForProject(bound.id, "claude")).toEqual(["account-a", "account-b"]);
+  expect(allowedAccountIdsForProject(duplicateAgent(loose.id, { mintId: nextId }).agent.id, "claude")).toEqual(["account-z"]);
+  /* An unbound source stays unrestricted on its copy. */
+  const plain = create("Plain Designer");
+  expect(allowedAccountIdsForProject(duplicateAgent(plain.id, { mintId: nextId }).agent.id, "claude")).toBeNull();
+  /* A replay answers the same copy and leaves its bindings as they are. */
+  expect(duplicateAgent(bound.id, { now: at(3), mintId: nextId, clientRequestId: "dup-fence-1" })).toMatchObject({ created: false });
+  expect(allowedAccountIdsForProject(copy.id, "claude")).toEqual(["account-a", "account-b"]);
+});
+
 test("archive and restore need the current revision and the right state", () => {
   const agent = create("Reviewer");
   expect(refusal(() => restoreAgent(agent.id, 1)).code).toBe("agent_not_archived");

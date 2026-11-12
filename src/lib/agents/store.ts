@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { accountProjectBindings, bindAccountToProject } from "@/lib/accounts/projectBindings";
 import { statePath } from "@/lib/configDir";
 import {
   initializeStateCollections,
@@ -325,7 +326,7 @@ export function duplicateAgent(id: string, input: { createdBy?: string | null; c
   const now = input.now ?? new Date().toISOString();
   const copyId = (input.mintId ?? mintAgentId)();
   if (!isAgentProjectKey(copyId)) throw new Error("minted agent id has the wrong shape");
-  return agentCollection(true)!.boundedPatch(1100, (tx) => {
+  const result = agentCollection(true)!.boundedPatch(1100, (tx) => {
     const prior = replayed(tx, clientRequestId, "duplicate");
     if (prior) return { agent: structuredClone(prior), created: false };
     const source = liveAgent(tx, id);
@@ -343,6 +344,29 @@ export function duplicateAgent(id: string, input: { createdBy?: string | null; c
     if (clientRequestId) tx.put({ kind: "request", clientRequestId, id: copyId, at: now });
     return { agent: structuredClone(agent), created: true };
   });
+  copyAccountBindings(result.agent, now);
+  return result;
+}
+
+/** An unbound key is unrestricted, so a copy of a fenced agent carries its
+    source's account bindings (engine, account, fallback) or it would widen the
+    fence. Idempotent, so a replayed duplicate repairs a copy whose first
+    attempt stopped before this ran. When the bindings cannot be copied the
+    copy is archived — an archived agent starts no chat — and the error
+    surfaces. */
+function copyAccountBindings(copy: AgentRecord, now: string): void {
+  if (!copy.duplicatedFrom) return;
+  try {
+    for (const binding of accountProjectBindings().filter((row) => row.project === copy.duplicatedFrom)) {
+      const bound = bindAccountToProject(binding.engine, binding.accountId, copy.id, () => now, binding.fallback === true);
+      if (!bound.ok) throw new Error(`the source's account binding could not be copied: ${bound.message}`);
+    }
+  } catch (error) {
+    if (copy.state === "active") {
+      try { archiveAgent(copy.id, copy.revision, now); } catch { /* A changed copy is no longer the one this call made. */ }
+    }
+    throw error;
+  }
 }
 
 /** `<state>/agents/<id>`: the agent's own folder. */

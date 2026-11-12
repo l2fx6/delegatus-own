@@ -131,16 +131,32 @@ test("refusals: no prompt, a bad attempt id, an archived or unknown agent, and a
 
 test("a busy agents store delays the link to the launched chat instead of losing it", async () => {
   agent();
-  const spawn = fakeSpawn();
+  const base = fakeSpawn();
   const database = new Database(path.join(process.env.LLV_STATE_DIR!, "state.sqlite"));
   try {
-    /* A concurrent agents write holds the collection's lease, then lets go. */
-    database.query("INSERT INTO state_leases(collection, owner_token, owner_pid, owner_start_identity, acquired_at) VALUES ('agents', 'concurrent-writer', ?, NULL, ?)")
-      .run(process.pid, Date.now());
-    setTimeout(() => database.query("DELETE FROM state_leases WHERE collection = 'agents'").run(), 150);
-    const result = await startAgentChat(ID, { clientAttemptId: "attempt-0020", prompt: "Plan a puzzle game." }, spawn.dependencies);
+    /* A concurrent agents write takes the collection's lease as the launch
+       finishes and lets go on the first deferred attempt of the link: the
+       release is the deferral itself, so no timing decides the outcome. */
+    let linkAttempts = 0;
+    const result = await startAgentChat(ID, { clientAttemptId: "attempt-0020", prompt: "Plan a puzzle game." }, {
+      ...base.dependencies,
+      async spawn(body: Record<string, unknown>, launch: Launch) {
+        const response = await base.dependencies.spawn(body, launch);
+        database.query("INSERT INTO state_leases(collection, owner_token, owner_pid, owner_start_identity, acquired_at) VALUES ('agents', 'concurrent-writer', ?, NULL, ?)")
+          .run(process.pid, Date.now());
+        return response;
+      },
+      /* Read once per link attempt, before the store is touched: every attempt
+         after the first is a retry of a deferred one. */
+      now: () => {
+        linkAttempts += 1;
+        if (linkAttempts > 1) database.query("DELETE FROM state_leases WHERE collection = 'agents'").run();
+        return T0;
+      },
+    });
     expect(result).toMatchObject({ ok: true, status: 201, started: true, conversationId: "conversation_1" });
-    expect(spawn.calls).toHaveLength(1);
+    expect(linkAttempts).toBeGreaterThanOrEqual(2);
+    expect(base.calls).toHaveLength(1);
     expect(getAgent(ID)).toMatchObject({ mainConversationId: "conversation_1" });
   } finally { database.close(); }
 });

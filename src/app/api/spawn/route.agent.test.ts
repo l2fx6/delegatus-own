@@ -172,3 +172,48 @@ test("an agent launch is refused when it names another project, carries a role, 
   expect(accepted.status).toBeLessThan(400);
   expect(launched).toEqual([{ cwd: homeOf(own), sandbox: "restricted" }]);
 });
+
+test("a duplicate of a fenced agent keeps the fence: its chat is refused on an excluded account", async () => {
+  const { bindAccountToProject, allowedAccountIdsForProject } = await import("@/lib/accounts/projectBindings");
+  const { duplicateAgent } = await import("@/lib/agents/store");
+  const id = `agent-${"b".repeat(32)}`;
+  const copyId = `agent-${"c".repeat(32)}`;
+  createAgent({ fields: { name: "Fenced Original", account: "account-other" }, now: T0, mintId: () => id });
+  expect(bindAccountToProject("claude", "account-allowed", id, () => T0)).toMatchObject({ ok: true });
+  const copy = duplicateAgent(id, { now: T0, mintId: () => copyId }).agent;
+  expect(copy.id).toBe(copyId);
+  expect(allowedAccountIdsForProject(copyId, "claude")).toEqual(["account-allowed"]);
+
+  const run = harness();
+  const refused = await startAgentChat(copyId, { clientAttemptId: "agent-dup-fenced-1", prompt: "Hello" }, run.chat);
+  expect(refused).toMatchObject({ ok: false, status: 409, code: "project_account_refused" });
+  expect(run.launched).toEqual([]);
+  expect(getAgent(copyId)?.mainConversationId).toBeNull();
+});
+
+test("an agent's chat on the tmux transport is refused: no tmux start, no receipt", async () => {
+  const id = `agent-${"d".repeat(32)}`;
+  createAgent({ fields: { name: "Tmux Refused" }, now: T0, mintId: () => id });
+  const run = harness();
+  const tmuxStarts: unknown[] = [];
+  const before = process.env.LLV_SPAWN_TRANSPORT;
+  process.env.LLV_SPAWN_TRANSPORT = "tmux";
+  try {
+    const refused = await startAgentChat(id, { clientAttemptId: "agent-tmux-0001", prompt: "Hello" }, {
+      ...run.chat,
+      async spawn(body, launch) {
+        const response = await run.post(body, { agentLaunch: () => launch, spawnTmuxAgent: (async (...args: unknown[]) => { tmuxStarts.push(args); throw new Error("tmux must not start"); }) as unknown as Dependencies["spawnTmuxAgent"] });
+        return { status: response.status, body: await response.json() as Record<string, unknown> };
+      },
+    });
+    expect(refused).toMatchObject({ ok: false, status: 409, code: "agent_needs_structured_transport" });
+    expect(refused.ok ? "" : refused.error).toContain("structured transport");
+  } finally {
+    if (before === undefined) delete process.env.LLV_SPAWN_TRANSPORT;
+    else process.env.LLV_SPAWN_TRANSPORT = before;
+  }
+  expect(tmuxStarts).toEqual([]);
+  expect(run.launched).toEqual([]);
+  expect(run.store.spawnReceiptForClientAttempt("agent-tmux-0001")).toBeNull();
+  expect(getAgent(id)?.mainConversationId).toBeNull();
+});

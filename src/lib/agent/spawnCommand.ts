@@ -601,6 +601,11 @@ async function executeParsedSpawnRequest(req: NextRequest, body: SpawnCommandBod
   if (agentLaunch && (explicitProject !== agentLaunch.agentId || !isAgentProjectKey(agentLaunch.agentId) || role.value || authenticatedCaller?.kind === "agent")) {
     return NextResponse.json({ error: "an agent run names its agent as the project and carries no role" }, { status: 400 });
   }
+  /* An agent's block (its instructions and shelf) is composed only on the
+     structured-host start paths; a tmux start would run the chat without it. */
+  if (agentLaunch && transport !== "structured") {
+    return NextResponse.json({ error: "an agent's chat needs the structured transport (a runtime host): the tmux transport would start it without the agent's instructions", code: "agent_needs_structured_transport" }, { status: 409 });
+  }
   if (!agentLaunch && explicitProject && isAgentProjectKey(explicitProject)) {
     /* An agent's key is never borrowed by an ordinary launch: only the agent's
        own launcher starts conversations under it. */
