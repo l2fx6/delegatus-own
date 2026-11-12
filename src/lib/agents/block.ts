@@ -1,5 +1,6 @@
 import type { ViewerConversationId } from "@/lib/accounts/migration/contracts";
-import type { AgentRegistry } from "@/lib/agent/registry";
+import type { AgentRegistry, AgentRegistryEntry } from "@/lib/agent/registry";
+import { endedEntry } from "@/lib/runtime/hostlessRegistryEvidence";
 import { FileTransactionBusyError } from "@/lib/state/fileTransaction";
 import { stateDatabaseBusy, stateLockDeferral } from "@/lib/state/lockWait";
 
@@ -137,16 +138,25 @@ function errorClass(error: unknown): string {
 type ConversationLivenessRegistry = Partial<Pick<AgentRegistry, "livenessConversationSnapshot">>;
 
 /**
- * Whether a conversation's engine may still be running, by the rule the
- * resource planner and the owner stop use: any host row not dead or unhosted,
- * a host or structured host still recorded, or a launch receipt not settled.
- * Unreadable or unknown means live, so the run keeps its copy of the shelf.
+ * Whether a conversation's engine may still be running, by the registry's own
+ * host-gone rule: a host row counts as ended only when hostless discovery
+ * (`endedEntry`) finds it so and its signal domain, if any, is retired, as the
+ * structured spawn recovery requires; any launch receipt not settled counts as
+ * running. A host that ended keeps a `structuredHost` record with its process
+ * cleared (the terminal checkpoint, a released sandboxed host), so the record
+ * alone is no evidence of a run. Unreadable or unknown means live, so the run
+ * keeps its copy of the shelf.
  */
 export function conversationMayBeRunning(registry: ConversationLivenessRegistry, conversationId: string): boolean {
   if (!registry.livenessConversationSnapshot) return true;
   const snapshot = registry.livenessConversationSnapshot(conversationId);
-  return Object.values(snapshot.entries).some(entry => !["dead", "unhosted"].includes(entry.status) || Boolean(entry.host || entry.structuredHost))
+  return Object.values(snapshot.entries).some(entry => !endedEntry(entry) || unretiredSignalDomain(entry))
     || Object.values(snapshot.receipts).some(receipt => !["completed", "failed", "conflicted"].includes(receipt.state));
+}
+
+function unretiredSignalDomain(entry: AgentRegistryEntry): boolean {
+  const domain = entry.structuredHost?.signalDomain;
+  return Boolean(domain && domain.retired !== true);
 }
 
 /** Which agent a conversation runs as, read from its durable `agent`

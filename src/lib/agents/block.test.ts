@@ -117,12 +117,19 @@ test("a busy state store defers the start instead of dropping the persona; any o
   expect(await agentBlockForConversation(rows, "conversation_chat")).toContain("Persona.");
 });
 
-test("a conversation may be running unless every host row is dead or unhosted and no launch is unsettled; unreadable means running", () => {
+test("a conversation may be running unless every host row passes the registry's host-gone rule and no launch is unsettled; unreadable means running", () => {
   const view = (entries: object[], receipts: object[] = []) => ({ livenessConversationSnapshot: () => ({ entries: Object.fromEntries(entries.map((row, index) => [`e${index}`, row])), receipts: Object.fromEntries(receipts.map((row, index) => [`r${index}`, row])) }) }) as never;
   expect(conversationMayBeRunning(view([]), "conversation_a")).toBeFalse();
   expect(conversationMayBeRunning(view([{ status: "dead" }, { status: "unhosted" }], [{ state: "completed" }, { state: "failed" }]), "conversation_a")).toBeFalse();
   for (const status of ["starting", "live", "idle", "handoff"]) expect(conversationMayBeRunning(view([{ status }]), "conversation_a")).toBeTrue();
-  expect(conversationMayBeRunning(view([{ status: "dead", structuredHost: { kind: "claude-broker" } }]), "conversation_a")).toBeTrue();
+  /* An ended host keeps its record with the process cleared: not running. */
+  expect(conversationMayBeRunning(view([{ status: "dead", structuredHost: { kind: "claude-broker", process: null } }]), "conversation_a")).toBeFalse();
+  expect(conversationMayBeRunning(view([{ status: "unhosted", structuredHost: { kind: "codex-app-server", endpoint: "stdio:released", process: null, signalDomain: { retired: true } } }]), "conversation_a")).toBeFalse();
+  /* Each part of the registry's host-gone rule keeps it running. */
+  for (const left of [{ host: { agent: { pid: 1 } } }, { structuredHost: { process: { pid: 1, startIdentity: "x" } } }, { claimOwner: "writer" }, { pendingAction: "resume" },
+    { structuredTerminationSurvivors: [{ pid: 1, startIdentity: "x" }] }, { structuredHost: { process: null, signalDomain: { native: { pid: 1 } } } }]) {
+    expect(conversationMayBeRunning(view([{ status: "dead", ...left }]), "conversation_a")).toBeTrue();
+  }
   expect(conversationMayBeRunning(view([], [{ state: "prompt-delivered" }]), "conversation_a")).toBeTrue();
   expect(conversationMayBeRunning({} as never, "conversation_a")).toBeTrue();
   expect(() => conversationMayBeRunning({ livenessConversationSnapshot: () => { throw new Error("x"); } } as never, "conversation_a")).toThrow();

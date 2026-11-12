@@ -185,8 +185,8 @@ export interface KnowledgeRun {
   starts: KnowledgeRunStart[];
 }
 
-/** `pendingRelease`: conversations whose snapshot folder is no longer kept but
-    not yet removed, because the caller found the run possibly still live. */
+/** `pendingRelease` is read only from rows an earlier build wrote; the run
+    folder listing at each start now finds every copy that is owed. */
 interface RunIndex { kind: "runs"; agentId: string; conversationIds: string[]; pendingRelease?: string[] }
 
 type KnowledgeRow = KnowledgeShelf | KnowledgeSource | KnowledgeRemoval | KnowledgeRun | RunIndex;
@@ -1218,17 +1218,15 @@ export function purgeExpiredKnowledge(agentId: string, now = new Date().toISOStr
 /**
  * Record one engine start: the first one is what the run started with. Run
  * records past the newest 200 are dropped. Returns the conversations whose
- * snapshot folder is no longer kept: the one this start moved out of the
- * newest 20, any whose record was dropped, and any an earlier start released
- * but the caller has not yet confirmed removed. The caller removes the folder
- * of each that is not live and reports those with `settleKnowledgeRelease`;
- * one that may still be running stays pending and is offered again at the
- * next start. A run that starts again later gets a fresh copy at that start.
+ * snapshot folder is kept: the newest 20, this one included. The caller lists
+ * the agent's run folders and releases the copy of every other run that is not
+ * live, so no folder depends on an id list to be released; one that may still
+ * be running stays and is offered again at the next start. A run that starts
+ * again later gets a fresh copy at that start.
  */
-export function recordKnowledgeRun(agentId: string, conversationId: string, start: KnowledgeRunStart): { run: KnowledgeRun; released: string[] } {
+export function recordKnowledgeRun(agentId: string, conversationId: string, start: KnowledgeRunStart): { run: KnowledgeRun; kept: string[] } {
   if (!RUN_CONVERSATION_ID.test(conversationId)) throw new Error("not a conversation id");
   return knowledgeCollection(true)!.boundedPatch(8, (tx) => {
-    const released: string[] = [];
     const held = tx.get(`r:${agentId}:${conversationId}`);
     const run: KnowledgeRun = held?.kind === "run"
       ? { ...held, starts: [...held.starts, start].slice(-STARTS_PER_RUN) }
@@ -1236,29 +1234,11 @@ export function recordKnowledgeRun(agentId: string, conversationId: string, star
     tx.put(run);
     const indexRow = tx.get(`x:${agentId}`);
     const ids = indexRow?.kind === "runs" ? indexRow.conversationIds.filter(id => id !== conversationId) : [];
-    const pending = indexRow?.kind === "runs" ? indexRow.pendingRelease ?? [] : [];
     ids.push(conversationId);
-    while (ids.length > RUNS_PER_AGENT) {
-      const old = ids.shift()!;
-      tx.delete(`r:${agentId}:${old}`);
-      released.push(old);
-    }
-    if (ids.length > SNAPSHOT_FOLDERS_PER_AGENT) released.push(ids[ids.length - SNAPSHOT_FOLDERS_PER_AGENT - 1]!);
-    const kept = new Set(ids.slice(-SNAPSHOT_FOLDERS_PER_AGENT));
-    const owed = [...new Set([...pending, ...released])].filter(id => !kept.has(id)).slice(-RUNS_PER_AGENT);
-    tx.put({ kind: "runs", agentId, conversationIds: ids, pendingRelease: owed });
-    return { run: structuredClone(run), released: owed };
-  });
-}
-
-/** The caller removed these conversations' snapshot folders: they are no longer owed. */
-export function settleKnowledgeRelease(agentId: string, conversationIds: readonly string[]): void {
-  if (!conversationIds.length || !isAgentProjectKey(agentId)) return;
-  knowledgeCollection(true)!.boundedPatch(2, (tx) => {
-    const indexRow = tx.get(`x:${agentId}`);
-    if (indexRow?.kind !== "runs" || !indexRow.pendingRelease?.length) return;
-    const done = new Set(conversationIds);
-    tx.put({ ...indexRow, pendingRelease: indexRow.pendingRelease.filter(id => !done.has(id)) });
+    while (ids.length > RUNS_PER_AGENT) tx.delete(`r:${agentId}:${ids.shift()!}`);
+    /* `pendingRelease` of an earlier build is dropped: the folder listing owes it. */
+    tx.put({ kind: "runs", agentId, conversationIds: ids });
+    return { run: structuredClone(run), kept: ids.slice(-SNAPSHOT_FOLDERS_PER_AGENT) };
   });
 }
 

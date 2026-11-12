@@ -4,6 +4,9 @@ import path from "node:path";
 
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 
+import type { HostState } from "@/lib/runtime/engineHost";
+import type { AgentSignalDomain } from "@/lib/runtime/agentSignalSandbox";
+
 import type { AddSourceInput, KnowledgeAdder } from "./knowledgeStore";
 
 /* A private state directory per test; every name and text is invented. */
@@ -29,7 +32,10 @@ const agents = await import("./store");
 const knowledge = await import("./knowledgeStore");
 const { prepareFileContent, prepareTextContent } = await import("./knowledgeIntake");
 const { prepareRunKnowledge, runScratchDirectory, setSnapshotProbeForTests } = await import("./knowledgeSnapshot");
-const { AGENT_BLOCK_MAX_BYTES, agentBlockForConversation, composeAgentBlock } = await import("./block");
+const { AGENT_BLOCK_MAX_BYTES, agentBlockForConversation, composeAgentBlock, conversationMayBeRunning } = await import("./block");
+const { AgentRegistry } = await import("@/lib/agent/registry");
+const { codexHostColumns } = await import("@/lib/runtime/registry");
+const { captureProcessIdentity, systemBootEpoch } = await import("@/lib/processIdentity");
 const { KNOWLEDGE_LIMITS } = await import("./knowledgeLimits");
 const { syntheticPdf } = await import("./knowledge.fixture");
 
@@ -148,6 +154,124 @@ test("a run that may still be running keeps its copy past the newest 20; the rel
   asked.length = 0;
   await prepareRunKnowledge(designer, conversation(31), { now: at(61), isLive });
   expect(asked).not.toContain(conversation(0));
+});
+
+/* A real registry in this test's own state directory, and one conversation
+   with a host row on it, as a launch leaves them. */
+function hostRegistry() {
+  const directory = path.join(process.env.LLV_STATE_DIR!, "registry-fixture");
+  fs.mkdirSync(directory, { recursive: true });
+  const registry = new AgentRegistry(path.join(directory, "agent-registry.json"), () => false, undefined, { sqliteMode: "off" });
+  const conversation = (name: string) => {
+    const opened = registry.ensureConversation("codex", path.join(directory, `${name}.jsonl`), null);
+    const key = { engine: "codex" as const, sessionId: opened.generations[0]!.id };
+    registry.upsert({ key, artifactPath: opened.generations[0]!.path, cwd: directory, accountId: null,
+      status: "dead", host: null, structuredHost: null, claimEpoch: 0, claimOwner: null, pendingAction: null });
+    return { id: opened.id as string, key };
+  };
+  return { registry, directory, conversation };
+}
+
+function hostState(process: { pid: number; startIdentity: string | null } | null, status: HostState["status"], signalDomain?: AgentSignalDomain): HostState {
+  return { status, sessionKey: "fixture", endpoint: process ? `stdio:${process.pid}` : "stdio:released", pid: process?.pid ?? null,
+    processStartIdentity: process?.startIdentity ?? null, eventCursor: 0, protocolVersion: "fixture", activeTurnRef: null,
+    pendingAttention: [], activeFlags: [], account: null, ...(signalDomain ? { signalDomain } : {}) } as HostState;
+}
+
+/* A sandboxed host's signal domain whose processes are all gone. */
+function deadSignalDomain(): AgentSignalDomain {
+  const identity = (pid: number) => ({ pid, startIdentity: `${pid}:fixture-gone`, bootEpoch: systemBootEpoch() });
+  return { policyVersion: 1, monitor: identity(61001), bubblewrap: identity(61004), init: identity(61002), native: identity(61003),
+    pidNamespace: "pid:[4026000001]", userNamespace: "user:[4026000002]", scope: "/isolated/agent.scope", directory: "/scratch/invocation" };
+}
+
+test("with a real registry, runs ended by the terminal checkpoint and by terminateStructuredHost read as not running and their copies go past the newest 20; a live process or an unsettled receipt keeps the copy", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const { registry, directory, conversation } = hostRegistry();
+  try {
+    const isLive = (id: string) => conversationMayBeRunning(registry, id);
+    const folder = (id: string) => path.join(runScratchDirectory(designer.id, id), "knowledge");
+    const self = captureProcessIdentity(process.pid);
+
+    /* A: a host that claims its row, runs as this test process, then writes its terminal checkpoint. */
+    const checkpointed = conversation("checkpointed");
+    const setupHost = codexHostColumns(hostState(null, "starting"), 0);
+    const claimed = registry.claimStructuredHost(checkpointed.key, self, { allowUnhosted: true, setupHost,
+      setupEntry: { artifactPath: path.join(directory, "checkpointed.jsonl"), cwd: directory, accountId: null } })!;
+    const owner = claimed.claimOwner!;
+    expect(registry.setStructuredHostClaimed(checkpointed.key, codexHostColumns(hostState(self, "idle"), claimed.claimEpoch), "idle", owner, claimed.claimEpoch)).not.toBeNull();
+
+    /* B: a sandboxed host whose processes are gone, still recorded until it is terminated. */
+    const sandboxed = conversation("sandboxed");
+    const domain = deadSignalDomain();
+    registry.setStructuredHost(sandboxed.key, { ...codexHostColumns(hostState(domain.native, "idle", domain), 0), signalDomain: domain }, "idle");
+
+    /* C: a host process that is alive (this test process). */
+    const running = conversation("running");
+    registry.setStructuredHost(running.key, codexHostColumns(hostState(self, "idle"), 0), "idle");
+
+    /* D: a launch whose receipt has not settled. */
+    const launching = registry.beginSpawn("codex", directory, { title: "Launch fixture" }).conversationId as string;
+
+    for (const id of [checkpointed.id, sandboxed.id, running.id, launching]) expect(isLive(id)).toBeTrue();
+    const filler = (index: number) => `conversation_fill${String(index).padStart(3, "0")}`;
+    let minute = 10;
+    for (const id of [checkpointed.id, sandboxed.id, running.id, launching]) await prepareRunKnowledge(designer, id, { now: at(minute++), isLive });
+    for (let index = 0; index < knowledge.SNAPSHOT_FOLDERS_PER_AGENT; index += 1) await prepareRunKnowledge(designer, filler(index), { now: at(minute++), isLive });
+    /* All four are past the newest 20, and all four may still be running: every copy stays. */
+    for (const id of [checkpointed.id, sandboxed.id, running.id, launching]) expect(fs.existsSync(path.join(folder(id), "INDEX.md"))).toBeTrue();
+
+    /* A ends: the terminal checkpoint clears the process and releases the claim, and keeps the host record. */
+    const unhosted = codexHostColumns(hostState(null, "unhosted"), claimed.claimEpoch);
+    const ended = registry.setStructuredHostClaimed(checkpointed.key, { ...unhosted, process: null }, "unhosted", owner, claimed.claimEpoch, true)!;
+    expect(ended.structuredHost).not.toBeNull();
+    expect(ended.claimOwner).toBeNull();
+    /* B ends: terminate keeps a released record with its signal domain retired. */
+    expect(registry.terminateStructuredHost(sandboxed.key)).toBeTrue();
+    expect(registry.readOnlySnapshot().entries[`codex:${sandboxed.key.sessionId}`]!.structuredHost).toMatchObject({ endpoint: "stdio:released", process: null, signalDomain: { retired: true } });
+
+    expect(isLive(checkpointed.id)).toBeFalse();
+    expect(isLive(sandboxed.id)).toBeFalse();
+    expect(isLive(running.id)).toBeTrue();
+    expect(isLive(launching)).toBeTrue();
+
+    await prepareRunKnowledge(designer, filler(knowledge.SNAPSHOT_FOLDERS_PER_AGENT), { now: at(minute++), isLive });
+    expect(fs.existsSync(folder(checkpointed.id))).toBeFalse();
+    expect(fs.existsSync(folder(sandboxed.id))).toBeFalse();
+    expect(fs.existsSync(path.join(folder(running.id), "INDEX.md"))).toBeTrue();
+    expect(fs.existsSync(path.join(folder(launching), "INDEX.md"))).toBeTrue();
+    /* The newest 20 keep theirs; the oldest filler went. */
+    expect(fs.existsSync(folder(filler(0)))).toBeFalse();
+    expect(fs.existsSync(path.join(folder(filler(1)), "INDEX.md"))).toBeTrue();
+  } finally { registry.close(); }
+}, 120_000);
+
+test("a copy no id list owes is still released: the run folders are listed at each start, and a live one stays", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const folder = (id: string) => path.join(runScratchDirectory(designer.id, id), "knowledge");
+  /* Copies whose run records are gone (dropped past the newest 200, or never recorded). */
+  for (const id of ["conversation_orphan01", "conversation_orphan02"]) {
+    fs.mkdirSync(folder(id), { recursive: true });
+    fs.writeFileSync(path.join(folder(id), "INDEX.md"), "old copy");
+  }
+  /* A folder that is not a run's and a planted file are left alone. */
+  fs.mkdirSync(path.join(runScratchDirectory(designer.id, "conversation_orphan01"), "..", "not-a-run", "knowledge"), { recursive: true });
+  fs.writeFileSync(path.join(runScratchDirectory(designer.id, "conversation_orphan01"), "..", "conversation_file"), "x");
+  const asked: string[] = [];
+  const isLive = (id: string) => { asked.push(id); return id === "conversation_orphan02"; };
+  await prepareRunKnowledge(designer, "conversation_new001", { now: at(10), isLive });
+  expect(asked).toEqual(["conversation_orphan01", "conversation_orphan02"]);
+  expect(fs.existsSync(folder("conversation_orphan01"))).toBeFalse();
+  expect(fs.readFileSync(path.join(folder("conversation_orphan02"), "INDEX.md"), "utf8")).toBe("old copy");
+  expect(fs.existsSync(path.join(runScratchDirectory(designer.id, "conversation_orphan01"), "..", "not-a-run", "knowledge"))).toBeTrue();
+  expect(fs.existsSync(path.join(folder("conversation_new001"), "INDEX.md"))).toBeTrue();
+  /* Once it ends, the next start releases it; a released folder is not asked about again. */
+  asked.length = 0;
+  await prepareRunKnowledge(designer, "conversation_new002", { now: at(11), isLive: id => { asked.push(id); return false; } });
+  expect(asked).toEqual(["conversation_orphan02"]);
+  expect(fs.existsSync(folder("conversation_orphan02"))).toBeFalse();
 });
 
 test("a liveness read that fails keeps the copy; a run that starts again leaves the pending release", async () => {

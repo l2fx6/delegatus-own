@@ -13,7 +13,6 @@ import {
   readKnowledgeShelf,
   recordKnowledgeRun,
   RUN_CONVERSATION_ID,
-  settleKnowledgeRelease,
   snapshotFileName,
   versionTextPath,
   type KnowledgeRun,
@@ -126,6 +125,40 @@ async function copyPrivate(from: string, root: string, name: string): Promise<vo
     belongs to its run for as long as the run may read it. */
 export type ConversationLiveness = (conversationId: string) => boolean | Promise<boolean>;
 
+/**
+ * Release the copy of every run outside the newest 20 that is not live. The
+ * agent's `runs/` folder is listed, so a copy is found by its folder, never by
+ * an id list that could drop it. A run that may still be running keeps its
+ * copy, and so does one whose liveness cannot be read; it is offered again at
+ * the next start. A link or file planted in `runs/` is skipped, never followed.
+ */
+async function releaseOlderCopies(agentId: string, kept: ReadonlySet<string>, isLive: ConversationLiveness): Promise<void> {
+  const runs = path.join(agentHomeDirectory(agentId), "runs");
+  let names: string[];
+  try {
+    if (!(await fsp.lstat(runs)).isDirectory()) return;
+    names = (await fsp.readdir(runs, { withFileTypes: true }))
+      .filter(entry => entry.isDirectory() && RUN_CONVERSATION_ID.test(entry.name) && !kept.has(entry.name))
+      .map(entry => entry.name).sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`[agents] the agent's run folders could not be listed (${errorClass(error)}); older copies stay until the next start`);
+    return;
+  }
+  for (const old of names) {
+    try {
+      /* A folder whose copy is already gone costs one lstat per start. */
+      if (!(await fsp.lstat(path.join(runs, old, "knowledge")).catch(() => null))) continue;
+      const directory = await trustedSnapshotDirectory(agentId, old, false);
+      if (!directory) continue;
+      /* A run that may still be running keeps its copy. */
+      if (await isLive(old)) continue;
+      await fsp.rm(directory, { recursive: true, force: true });
+    } catch (error) {
+      console.warn(`[agents] an older run's knowledge copy was kept (${errorClass(error)}); it is offered again at the next start`);
+    }
+  }
+}
+
 export interface RunKnowledge {
   run: KnowledgeRun;
   start: KnowledgeRunStart;
@@ -214,26 +247,7 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
       start.error = `${start.error ? `${start.error}; ` : ""}INDEX.md: ${errorClass(error)}`;
     }
   }
-  const { run, released } = recordKnowledgeRun(agent.id, conversationId, start);
-  const removed: string[] = [];
-  for (const old of released) {
-    try {
-      /* A run that may still be running keeps its copy, and so does one whose
-         liveness cannot be read; the release is offered again at the next start. */
-      if (await (options.isLive ?? (() => false))(old)) continue;
-    } catch (error) {
-      console.warn(`[agents] an older run's liveness could not be read (${errorClass(error)}); its knowledge copy is kept`);
-      continue;
-    }
-    try {
-      const directory = await trustedSnapshotDirectory(agent.id, old, false);
-      if (directory) await fsp.rm(directory, { recursive: true, force: true });
-      else console.warn("[agents] an older run's knowledge copy was not removed: its scratch path is absent or not a plain folder");
-      removed.push(old);
-    }
-    catch (error) { console.warn(`[agents] an older run's knowledge copy was not removed (${errorClass(error)})`); }
-  }
-  try { settleKnowledgeRelease(agent.id, removed); }
-  catch (error) { console.warn(`[agents] knowledge release bookkeeping deferred (${errorClass(error)})`); }
+  const { run, kept } = recordKnowledgeRun(agent.id, conversationId, start);
+  await releaseOlderCopies(agent.id, new Set(kept), options.isLive ?? (() => false));
   return { run, start, section };
 }
