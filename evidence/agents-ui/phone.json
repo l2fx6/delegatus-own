@@ -1,7 +1,7 @@
 {
   "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
-  "revision": "0be7d90a6caf94a9e95dc686bc6e2f717121b3dc",
-  "recordedAt": "2026-11-12T18:51:31.525Z",
+  "revision": "5568af9b590c1228b710e437a27532a913a55a4a",
+  "recordedAt": "2026-11-12T18:54:13.865Z",
   "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
   "viewport": "390x844 touch, en and uk, light and dark",
   "failures": [],
@@ -141,6 +141,7 @@
       "state": "Q1-chat",
       "defining": [
         "Market Analyst",
+        "Plan next month's retention work",
         "Claude",
         "Chat",
         "Activity"
@@ -154,13 +155,13 @@
         {
           "tab": "chat",
           "left": 0,
-          "right": 87,
+          "right": 65,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "knowledge",
-          "left": 87,
+          "left": 65,
           "right": 173,
           "height": 44,
           "clipped": false
@@ -168,13 +169,13 @@
         {
           "tab": "memory",
           "left": 173,
-          "right": 260,
+          "right": 261,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "activity",
-          "left": 260,
+          "left": 261,
           "right": 346,
           "height": 44,
           "clipped": false
@@ -484,6 +485,7 @@
       "state": "Q1-chat",
       "defining": [
         "Market Analyst",
+        "Plan next month's retention work",
         "Claude",
         "Chat",
         "Activity"
@@ -497,13 +499,13 @@
         {
           "tab": "chat",
           "left": 0,
-          "right": 87,
+          "right": 65,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "knowledge",
-          "left": 87,
+          "left": 65,
           "right": 173,
           "height": 44,
           "clipped": false
@@ -511,13 +513,13 @@
         {
           "tab": "memory",
           "left": 173,
-          "right": 260,
+          "right": 261,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "activity",
-          "left": 260,
+          "left": 261,
           "right": 346,
           "height": 44,
           "clipped": false
@@ -827,6 +829,7 @@
       "state": "Q1-chat",
       "defining": [
         "Market Analyst",
+        "Plan next month's retention work",
         "Claude",
         "Чат",
         "Активність"
@@ -840,27 +843,27 @@
         {
           "tab": "chat",
           "left": 0,
-          "right": 87,
+          "right": 61,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "knowledge",
-          "left": 87,
-          "right": 173,
+          "left": 61,
+          "right": 146,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "memory",
-          "left": 173,
-          "right": 260,
+          "left": 146,
+          "right": 236,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "activity",
-          "left": 260,
+          "left": 236,
           "right": 346,
           "height": 44,
           "clipped": false
@@ -1170,6 +1173,7 @@
       "state": "Q1-chat",
       "defining": [
         "Market Analyst",
+        "Plan next month's retention work",
         "Claude",
         "Чат",
         "Активність"
@@ -1183,27 +1187,27 @@
         {
           "tab": "chat",
           "left": 0,
-          "right": 87,
+          "right": 61,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "knowledge",
-          "left": 87,
-          "right": 173,
+          "left": 61,
+          "right": 146,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "memory",
-          "left": 173,
-          "right": 260,
+          "left": 146,
+          "right": 236,
           "height": 44,
           "clipped": false
         },
         {
           "tab": "activity",
-          "left": 260,
+          "left": 236,
           "right": 346,
           "height": 44,
           "clipped": false
