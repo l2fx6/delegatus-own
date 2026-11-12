@@ -22573,7 +22573,7 @@ describe("task motion and waiting reasons", () => {
           await page.waitForTimeout(600);
           for (const nth of [1, 2]) {
             await page.click(`[data-bar-control][aria-label="${locale === "uk" ? "Створити" : "Create"}"]`);
-            await page.getByRole("menuitem", { name: locale === "uk" ? "Нова розмова з агентом" : "New conversation with an agent" }).click();
+            await page.getByRole("menuitem", { name: translate(locale, "dash.newConvo") }).click();
             await page.waitForFunction((count) => document.querySelectorAll("[data-kanban-draft] textarea").length >= count, nth, { timeout: 10_000 });
             await page.waitForTimeout(800);
             const drafts = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-kanban-draft]")].map((draft) => {
@@ -22618,7 +22618,7 @@ describe("task motion and waiting reasons", () => {
           await page.waitForTimeout(600);
           const create = async () => {
             await page.click(`[data-bar-control][aria-label="${locale === "uk" ? "Створити" : "Create"}"]`);
-            await page.getByRole("menuitem", { name: locale === "uk" ? "Нова розмова з агентом" : "New conversation with an agent" }).click();
+            await page.getByRole("menuitem", { name: translate(locale, "dash.newConvo") }).click();
           };
           await create();
           const prompt = page.locator("[data-kanban-draft] textarea").first();
@@ -24126,7 +24126,7 @@ describe("launch layout shift rendered evidence", () => {
             if (await seat.count()) await seat.click();
             await page.waitForTimeout(600);
             await page.click('[data-bar-control][aria-label="Create"]');
-            await page.getByRole("menuitem", { name: "New conversation with an agent" }).click();
+            await page.getByRole("menuitem", { name: en["dash.newConvo"] }).click();
           }
           const prompt = page.locator('textarea[aria-label="First prompt text"]').first();
           await prompt.waitFor({ timeout: 10_000 });
@@ -24178,7 +24178,7 @@ describe("launch layout shift rendered evidence", () => {
             await page.keyboard.press("Escape");
             await page.waitForFunction(() => !document.querySelector("[data-agent-window]"), undefined, { timeout: 5_000 });
             await page.click('[data-bar-control][aria-label="Create"]');
-            await page.getByRole("menuitem", { name: "New conversation with an agent" }).click();
+            await page.getByRole("menuitem", { name: en["dash.newConvo"] }).click();
             await page.locator('[data-kanban-draft] textarea[aria-label="First prompt text"]').first().waitFor({ timeout: 10_000 });
             await page.waitForTimeout(800);
             secondDraft = { visibleShare: launched, pill: await page.evaluate(() => document.querySelector("[data-open-agents-pill] .pill-words")?.textContent ?? null) };
