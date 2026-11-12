@@ -45,8 +45,8 @@ test("the manager draft defaults to the Claude Opus alias on low effort through 
 
 /* Seats record the mandate version they were spawned on; `get_orchestrator` reports
    this constant as defaultPromptVersion, so an older seat reads as stale without a diff. */
-test("the default mandate is at version 64, and a v63 seat reads as stale", () => {
-  expect(ORCHESTRATOR_PROMPT_VERSION).toBe(64);
+test("the default mandate is at version 65, and a v64 seat reads as stale", () => {
+  expect(ORCHESTRATOR_PROMPT_VERSION).toBe(65);
   /* #1720, and again #1760 — a seat already running keeps the mandate it was
      delivered, so the version bump is the only thing that surfaces a changed
      section until its next spawn, adoption or rotation. #1749 is the change
@@ -129,7 +129,8 @@ test("the default mandate is at version 64, and a v63 seat reads as stale", () =
   expect(orchestratorMandateStale(61)).toBe(true);
   expect(orchestratorMandateStale(62)).toBe(true);
   expect(orchestratorMandateStale(63)).toBe(true);
-  expect(orchestratorMandateStale(64)).toBe(false);
+  expect(orchestratorMandateStale(64)).toBe(true);
+  expect(orchestratorMandateStale(65)).toBe(false);
 });
 
 /**
@@ -220,6 +221,8 @@ const PROMPT_FINGERPRINTS: Readonly<Record<number, string>> = {
   63: "e1c2645372dd85556af496aadbdcc4827259d3ce9619bb92b7a121e78146f539",
   // v64 adds progress estimates to the combined terminal-review mandate.
   64: "3149b6fc1101016b4a00dab1bdb0088a2b6ef56d342b087e1f95cea5096a9735",
+  // v65: a marked lane with a PR finishes its task when the PR merges, whatever the merge setting.
+  65: "97ecc1616eeb12f23ea0cbc1eb09cc8d475d6410d765db7badcc4dd0e42cb93c",
 };
 
 /* v30: a proactive seat keeps accepted work moving, so the greeting says what

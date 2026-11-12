@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { deepFreeze } from "@/lib/deepFreeze";
+import type { PullRequestState } from "@/lib/forge/workLinks";
 import type { Pipeline, PipelineMerge, PipelineState } from "@/lib/pipelines/types";
 import type { MergeOnReviewSetting } from "@/lib/projects/settings";
 import type { BoardTask } from "@/lib/tasks/types";
@@ -70,7 +71,7 @@ function harness(options: { lanes: Pipeline[]; setting?: boolean; pr?: boolean; 
     },
     setting: () => setting,
     pullRequestOf: () => (options.pr ? { repository: "acme/widgets", number: 7 } : null),
-    cachedState: () => options.cached ?? null,
+    cachedState: (): PullRequestState | null => options.cached ?? null,
     finishTask: (taskId: string, pipelineId: string) => {
       const status = tasks.get(taskId);
       if (status === undefined) return "missing" as const;
@@ -93,8 +94,13 @@ function harness(options: { lanes: Pipeline[]; setting?: boolean; pr?: boolean; 
 }
 
 describe("§5.2: when a marked lane finishes its task", () => {
-  test("setting off: the lane completing moves the task once, attributed to the pipeline, and its PR stays open", async () => {
+  test("setting off, a PR: the lane completing leaves the task open; the PR merging moves it once, attributed to the pipeline", async () => {
     const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK] })], setting: false, pr: true, cached: "open" });
+    await h.sweep();
+    expect(h.status()).toBe("assigned");
+    expect(h.moves).toHaveLength(0);
+    expect(h.pipeline("marked").taskFinishes).toBeUndefined();
+    h.ports.cachedState = () => "merged";
     await h.sweep();
     expect(h.status()).toBe("done");
     expect(h.moves).toEqual([{ taskId: TASK, pipelineId: "marked" }]);
@@ -103,6 +109,41 @@ describe("§5.2: when a marked lane finishes its task", () => {
     expect(events).toEqual([expect.objectContaining({ key: `pipeline:marked:finished-task:${TASK}`, pipelineId: "marked", summary: `task ${TASK} moved to Done by pipeline:marked` })]);
     await h.sweep();
     expect(h.moves).toHaveLength(1);
+  });
+
+  test("setting off: a closed, unmerged PR or one the cache has not read never finishes the task", async () => {
+    for (const cached of ["closed", null] as const) {
+      const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK] })], setting: false, pr: true });
+      h.ports.cachedState = () => cached;
+      await h.sweep();
+      expect(h.status()).toBe("assigned");
+      expect(h.pipeline("marked").taskFinishes).toBeUndefined();
+    }
+  });
+
+  test("setting off: a merge record's PR stands in when the lookup loses it, and a recorded merge finishes", async () => {
+    const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK], merge: { ...merged(), state: "cancelled", by: null } })], setting: false, pr: false, cached: "open" });
+    await h.sweep();
+    expect(h.status()).toBe("assigned");
+    h.set("marked", (pipeline) => { pipeline.merge = merged(); });
+    await h.sweep();
+    expect(h.status()).toBe("done");
+  });
+
+  test("setting off, no PR: a lane with commits and nothing to merge finishes on completion", async () => {
+    const h = harness({ lanes: [lane("unpublished", "completed", { finishesTaskIds: [TASK], baseRef: "b".repeat(40) })], setting: false, pr: false });
+    await h.sweep();
+    expect(h.status()).toBe("done");
+    expect(h.moves).toEqual([{ taskId: TASK, pipelineId: "unpublished" }]);
+  });
+
+  test("setting off: a lane carrying several PR links that none of the lookups picks out keeps its task open", async () => {
+    const workLinks = [7, 8].map((number) => ({ repository: "acme/widgets", number, kind: "pr" as const, addedAt: iso(T0 - 1_000), addedBy: "operator" as const }));
+    const h = harness({ lanes: [lane("two-prs", "completed", { finishesTaskIds: [TASK], baseRef: "b".repeat(40), workLinks })], setting: false, pr: false });
+    await h.sweep();
+    expect(h.status()).toBe("assigned");
+    expect(h.moves).toHaveLength(0);
+    expect(h.pipeline("two-prs").taskFinishes).toBeUndefined();
   });
 
   test("setting on, no PR: a completed lane with commits keeps the task open", async () => {
