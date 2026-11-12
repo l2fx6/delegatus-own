@@ -84,8 +84,9 @@ function withoutAgentSelector<P extends Pick<LaunchProfile, "learnedRules">>(pro
  * including a Work ask in a project checkout, which keeps its project's
  * selector (lane 1e adds the agent's scope with `agentRulesForWorkAsk`).
  *
- * A deleted or unreadable agent starts without agent memory, as its block
- * does; a busy store throws the deferral so the start retries.
+ * A deleted or unreadable agent, and an agent whose `memory` switch is off,
+ * starts without agent memory, as its block does; a busy store throws the
+ * deferral so the start retries.
  */
 export function withAgentMemorySelector<P extends Pick<LaunchProfile, "learnedRules" | "cwd">>(
   registry: MembershipRegistry | null | undefined,
@@ -110,6 +111,8 @@ export function withAgentMemorySelector<P extends Pick<LaunchProfile, "learnedRu
     return withoutAgentSelector(profile);
   }
   if (!agent || agent.state === "deleted") return withoutAgentSelector(profile);
+  /* The agent's own `memory` switch (§3.2 row 18): off reads nothing. */
+  if (!agent.definition.memory) return withoutAgentSelector(profile);
   return { ...profile, learnedRules: agentMemorySelector(agent) };
 }
 
@@ -118,10 +121,13 @@ export function withAgentMemorySelector<P extends Pick<LaunchProfile, "learnedRu
  * reads its project's rules through the project's selector (§6.5, "the lane
  * adds the agent's scope to that start, inside the same 120 000-byte
  * ceiling"). `maxBytes` is what the project's rules and the agent block leave;
- * rules past it leave lowest-ranked first. Undefined while role memory is off.
+ * rules past it leave lowest-ranked first. Undefined while role memory is off,
+ * and while the agent is deleted or its own `memory` switch is off.
  */
 export function agentRulesForWorkAsk(agentId: string, maxBytes: number): { block: string; ruleIds: string[] } | undefined {
   if (!isAgentProjectKey(agentId) || !roleMemoryEnabled()) return undefined;
+  const agent = getAgent(agentId);
+  if (!agent || agent.state === "deleted" || !agent.definition.memory) return undefined;
   const scope = agentMemoryScope(agentId);
   const rules = leavingOrder(activeRules(scope).filter(rule => rule.state === "active" && !rule.versionOf)).reverse();
   const rendered = renderAgentRulesSelection([{ scope, rules }], maxBytes, scope);
@@ -162,6 +168,7 @@ export function leaveLessonForAgent(run: AgentRunCaller | null, args: LessonAnsw
   const agent = getAgent(run.agentId);
   if (!agent || agent.state === "deleted") throw new RoleMemoryRefusal("LESSON_AGENT_NOT_FOUND", "this run's agent was deleted; its memory takes no new lessons");
   if (agent.state === "archived") throw new RoleMemoryRefusal("LESSON_AGENT_ARCHIVED", `${agent.definition.name} is archived; its memory takes new lessons again once it is restored`);
+  if (!agent.definition.memory) throw new RoleMemoryRefusal("LESSON_AGENT_MEMORY_OFF", `memory is switched off for ${agent.definition.name}; it takes no lessons until the switch is turned on`);
   if (!roleMemoryEnabled()) throw new RoleMemoryRefusal("LESSON_SWITCHED_OFF", "learned rules are switched off on this installation, and agent memory with them");
   const usage = lessonUsage(args);
   if (usage.applied?.length || usage.misled?.length) throw new RoleMemoryRefusal("RULE_NOT_DELIVERED", "usage measurement belongs to a stage attempt's delivered rules");
@@ -192,9 +199,11 @@ export function leaveLessonForAgent(run: AgentRunCaller | null, args: LessonAnsw
 export interface AgentMemoryView {
   agentId: string;
   scope: string;
-  /** False while learned rules are off on this installation: agent memory is off too. */
+  /** False while learned rules are off on this installation, or while this
+      agent's own `memory` switch is off: nothing is read or written for it. */
   enabled: boolean;
-  pausedBy?: "memorySource";
+  /** Why it is off: the installation-wide switch wins over the agent's own. */
+  pausedBy?: "memorySource" | "agentMemory";
   /** The scope revision every write names as `expectedRevision`; 0 before the first rule. */
   revision: number;
   chars: number;
@@ -217,8 +226,10 @@ export async function agentMemoryView(agentId: string): Promise<AgentMemoryView>
   const scope = agentMemoryScope(agentId);
   const project = await projectViewAsync(agentId);
   const held = project.scopes.find(entry => entry.scope === scope);
+  const agentOff = getAgent(agentId)?.definition.memory === false;
+  const pausedBy = project.pausedBy ?? (agentOff ? "agentMemory" as const : undefined);
   return {
-    agentId, scope, enabled: project.enabled, ...(project.pausedBy ? { pausedBy: project.pausedBy } : {}),
+    agentId, scope, enabled: project.enabled && !agentOff, ...(pausedBy ? { pausedBy } : {}),
     revision: held?.revision ?? 0, chars: held?.chars ?? 0, bound: held?.bound ?? 0,
     active: held?.active ?? [], left: held?.left ?? [],
   };

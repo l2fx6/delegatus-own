@@ -18,7 +18,7 @@ afterAll(() => {
 });
 const { viewerMcpBindings } = await import("./bindings");
 const { createMcpToolService, MemoryMcpReceiptStore } = await import("./server");
-const { archiveAgent, closeAgentStoreForTests, createAgent, deleteAgent, ensureAgentHome } = await import("@/lib/agents/store");
+const { archiveAgent, closeAgentStoreForTests, createAgent, deleteAgent, ensureAgentHome, updateAgent } = await import("@/lib/agents/store");
 const { agentRunOfConversation, withAgentMemorySelector } = await import("@/lib/agents/memory");
 const { learnedRulesForLaunchProfile } = await import("@/lib/memory/roleLaunch");
 const { emptyLaunchProfile } = await import("@/lib/accounts/migration/contracts");
@@ -114,6 +114,18 @@ test("an archived or deleted agent's run is refused at every level", async () =>
   deleteAgent(agent.id, archived.revision, "Sleeper", "2026-11-12T10:02:00.000Z");
   for (const scope of ["agent", "project"]) expect(await call(service("conversation_chat", rows, projects), lesson(scope))).toMatchObject({ ok: false, details: { code: "LESSON_AGENT_NOT_FOUND" } });
   expect(ruleRows()).toEqual([]);
+});
+
+test("an agent with memory switched off refuses leave_lesson at the agent and project levels and stores nothing; switched on, it writes again", async () => {
+  const agent = create("Off");
+  const rows: Record<string, Row[]> = { conversation_chat: [{ kind: "agent", containerId: agent.id }] };
+  const api = service("conversation_chat", rows, { conversation_chat: agent.id });
+  const off = updateAgent(agent.id, agent.revision, { memory: false }, "2026-11-12T10:01:00.000Z");
+  for (const scope of ["agent", "project"]) expect(await call(api, lesson(scope))).toMatchObject({ ok: false, details: { code: "LESSON_AGENT_MEMORY_OFF" } });
+  expect(ruleRows()).toEqual([]);
+  updateAgent(agent.id, off.revision, { memory: true }, "2026-11-12T10:02:00.000Z");
+  expect(await call(api, lesson("agent"))).toMatchObject({ ok: true, agentId: agent.id });
+  expect(activeRules(`project:${agent.id}`)).toHaveLength(1);
 });
 
 test("a home run's project level is its agent; its role and machine levels are refused", async () => {

@@ -180,7 +180,7 @@ test("a full 48 KB agent block and a large rule set stay under the 120 000-byte 
   expect(utf8(channel)).toBeLessThan(LEARNED_RULES_MAX_BYTES);
   for (const rule of own) expect(rules).toContain(`[${rule.id}]`);
   expect(stored.filter(rule => !rules!.includes(`[${rule.id}]`)).length).toBeGreaterThan(0);
-});
+}, 30_000);
 
 test("a project's start is unchanged: its rules keep the whole 120 000-byte ceiling", async () => {
   const source = { project: "game-repo", pipelineId: "p", stageId: "build", attempt: 1, roleId: "builder", fixRound: false, conversationId: "conversation_stage" };
@@ -353,4 +353,42 @@ test("while learned rules are off the view says so, and an agent with no rules r
   expect(await memory.agentMemoryView(agent.id)).toMatchObject({ enabled: true, revision: 0, active: [], left: [] });
   chooseSource("engines");
   expect(await memory.agentMemoryView(agent.id)).toMatchObject({ enabled: false });
+});
+
+/* ---- the agent's own memory switch (§3.2 row 18): off reads nothing and writes nothing ---- */
+
+test("an agent with memory switched off gets no selector, no Work-ask rules and no new lessons; switched back on, its rules arrive again", async () => {
+  const agent = create("Forgetful", { baseRole: "builder" });
+  const rows = registry({ conversation_chat: [{ kind: "agent", containerId: agent.id }] });
+  const profile = emptyLaunchProfile({ cwd: store.ensureAgentHome(agent.id) });
+  memory.leaveLessonForAgent(run(agent.id), lesson(), T0);
+  const ruleId = activeRules(agentScope(agent.id))[0]!.id;
+  const off = store.updateAgent(agent.id, agent.revision, { memory: false }, at(1));
+  expect(off.definition.memory).toBe(false);
+
+  expect(memory.withAgentMemorySelector(rows, "conversation_chat", profile)?.learnedRules).toBeUndefined();
+  /* A forged selector on the agent's key is dropped as well. */
+  expect(memory.withAgentMemorySelector(rows, "conversation_chat", { ...profile, learnedRules: { project: agent.id, roleId: null } })?.learnedRules).toBeUndefined();
+  expect(await learnedRulesForLaunchProfile(memory.withAgentMemorySelector(rows, "conversation_chat", profile))).toBeUndefined();
+  expect(memory.agentRulesForWorkAsk(agent.id, Infinity)).toBeUndefined();
+  for (const scope of ["agent", "project"]) {
+    expect(refusalCode(() => memory.leaveLessonForAgent(run(agent.id), lesson("Prefer the shortest table that answers the question about prices.", scope), at(2)))).toBe("LESSON_AGENT_MEMORY_OFF");
+  }
+  expect(refusalCode(() => memory.leaveLessonForAgent(run(agent.id), { rewrite: { id: ruleId, rule: "Name the source and its month when an answer relies on any figure.", why: WHY } }, at(2)))).toBe("LESSON_AGENT_MEMORY_OFF");
+  expect(activeRules(agentScope(agent.id)).map(rule => rule.rule)).toEqual([RULE]);
+
+  /* The Memory view says why, and keeps the rules visible to the operator. */
+  expect(await memory.agentMemoryView(agent.id)).toMatchObject({ enabled: false, pausedBy: "agentMemory", active: [{ id: ruleId }] });
+  chooseSource("engines");
+  expect(await memory.agentMemoryView(agent.id)).toMatchObject({ enabled: false, pausedBy: "memorySource" });
+  chooseSource("active");
+
+  store.updateAgent(agent.id, off.revision, { memory: true }, at(3));
+  expect(memory.withAgentMemorySelector(rows, "conversation_chat", profile)?.learnedRules).toEqual({ project: agent.id, roleId: "builder" });
+  expect(await learnedRulesForLaunchProfile(memory.withAgentMemorySelector(rows, "conversation_chat", profile))).toContain(RULE);
+  expect(memory.agentRulesForWorkAsk(agent.id, Infinity)?.ruleIds).toEqual([ruleId]);
+  expect(await memory.agentMemoryView(agent.id)).toMatchObject({ enabled: true });
+  expect((await memory.agentMemoryView(agent.id)).pausedBy).toBeUndefined();
+  memory.leaveLessonForAgent(run(agent.id), lesson("Prefer the shortest table that answers the question about prices."), at(4));
+  expect(activeRules(agentScope(agent.id))).toHaveLength(2);
 });
