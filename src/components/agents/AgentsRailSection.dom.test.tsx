@@ -8,7 +8,7 @@ import type { FileEntry } from "@/lib/types";
 import { installActEnv } from "@/test-helpers/actEnv";
 import { submitForm, typeInto } from "@/test-helpers/domForm";
 
-import { agentsFixture, fixtureFetch, WORKED_SEEDS, type AgentsFixture } from "./agentsEvidence.fixture";
+import { agentsFixture, fixtureFetch, WORKED_SEEDS, type AgentsFixture, type FixtureSeed } from "./agentsEvidence.fixture";
 import { resetAgentsClientForTests } from "./agentsClient";
 
 /*
@@ -58,7 +58,7 @@ const t = (key: string, values?: Record<string, string | number>) => translate("
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const click = async (element: unknown) => { await act(async () => { (element as Element).dispatchEvent(new dom.MouseEvent("click", { bubbles: true }) as unknown as Event); }); await settle(); };
 
-async function renderRail(options: { seeds?: Parameters<typeof agentsFixture>[0]["seeds"]; files?: FileEntry[]; crowned?: string[]; needs?: Map<string, number>; selected?: string; onSelect?: (key: string) => void } = {}): Promise<HTMLElement> {
+async function renderRail(options: { seeds?: FixtureSeed[]; files?: FileEntry[]; crowned?: string[]; needs?: Map<string, number>; selected?: string; onSelect?: (key: string) => void } = {}): Promise<HTMLElement> {
   fixture = agentsFixture({ seeds: options.seeds ?? WORKED_SEEDS });
   globalThis.fetch = fixtureFetch(fixture);
   const host = dom.document.createElement("div");
@@ -264,5 +264,5 @@ test("an unreachable list says so with Retry, and Retry reads again", async () =
   online = true;
   await click(host.querySelector("[data-rail-agents-retry]"));
   expect(host.querySelector("[data-rail-agents-unavailable]")).toBeNull();
-  expect(agentNames(host)).toHaveLength(3);
+  expect(agentNames(host as unknown as HTMLElement)).toHaveLength(3);
 });

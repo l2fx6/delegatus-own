@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { setLocale, translate } from "@/lib/i18n";
 import type { FileEntry } from "@/lib/types";
+import type { FixtureSeed } from "./agentsEvidence.fixture";
 import { installActEnv } from "@/test-helpers/actEnv";
 import { submitForm, typeInto } from "@/test-helpers/domForm";
 
@@ -65,7 +66,7 @@ const t = (key: string, values?: Record<string, string | number>) => translate("
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const click = async (element: unknown) => { await act(async () => { (element as Element).dispatchEvent(new dom.MouseEvent("click", { bubbles: true }) as unknown as Event); }); await settle(); };
 const key = async (element: unknown, name: string) => { await act(async () => { (element as Element).dispatchEvent(new dom.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }) as unknown as Event); }); };
-const q = (host: Element | Document, selector: string) => host.querySelector(selector);
+const q = (host: { querySelector(selector: string): Element | null }, selector: string) => host.querySelector(selector);
 const ask = (suffix: string, method = "POST") => fixture.requests.filter((request) => request.method === method && request.url.endsWith(suffix));
 
 const fileFor = (agentId: string, conversationId: string, over: Partial<FileEntry> = {}) => ({
@@ -74,7 +75,7 @@ const fileFor = (agentId: string, conversationId: string, over: Partial<FileEntr
   title: "chat", conversationId, ...over,
 }) as unknown as FileEntry;
 
-async function renderPage(options: { seeds?: Parameters<typeof agentsFixture>[0]["seeds"]; pick?: string; files?: (agentId: string) => FileEntry[]; selectProject?: (key: string) => void; focus?: { path: string } | null } = {}) {
+async function renderPage(options: { seeds?: FixtureSeed[]; pick?: string; files?: (agentId: string) => FileEntry[]; selectProject?: (key: string) => void; focus?: { path: string } | null } = {}) {
   fixture = agentsFixture({ seeds: options.seeds ?? [{ name: "Game Designer", definition: { description: "Design advice" } }, { name: "Retired Helper", archived: true }] });
   globalThis.fetch = fixtureFetch(fixture);
   const target = fixture.agents().find((agent) => agent.definition.name === (options.pick ?? "Game Designer"))!;
@@ -203,7 +204,7 @@ test("Activity lists this agent's root conversations only, newest first, and a r
     files: (id) => [
       fileFor(id, "conv-old", { mtime: 500 }),
       fileFor(id, "conv-new", { mtime: 1_500 }),
-      fileFor(id, "conv-child", { mtime: 1_900, durableLineage: { kind: "spawn", parentConversationId: "conv-new", memberships: [] } } as Partial<FileEntry>),
+      fileFor(id, "conv-child", { mtime: 1_900, durableLineage: { kind: "spawn", parentConversationId: "conv-new", memberships: [] } } as unknown as Partial<FileEntry>),
       fileFor("shop-app", "conv-other", { mtime: 1_800 }),
     ],
   });
@@ -342,7 +343,7 @@ test("Edit opens Settings with the Name field focused", async () => {
   const { host } = await renderPage();
   await click(q(host, "[data-agent-edit]"));
   expect(q(host, "[data-agent-tab=settings]")?.getAttribute("aria-selected")).toBe("true");
-  expect(dom.document.activeElement).toBe(q(host, "[data-agent-field=name]") as unknown as Element);
+  expect(dom.document.activeElement === (q(host, "[data-agent-field=name]") as unknown)).toBe(true);
 });
 
 test("Ukrainian shows the same page in Ukrainian words", async () => {

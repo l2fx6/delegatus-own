@@ -7,6 +7,7 @@ import { setLocale, translate } from "@/lib/i18n";
 import type { FileEntry } from "@/lib/types";
 import { installActEnv } from "@/test-helpers/actEnv";
 import { submitForm, typeInto } from "@/test-helpers/domForm";
+import type { FixtureSeed } from "../agents/agentsEvidence.fixture";
 
 /*
  * The phone's switcher with agents (docs/design/agents-entity.md §9.3): a
@@ -59,7 +60,7 @@ const base = {
 } as unknown as FileEntry;
 const projectFiles = ["shop-app", "voice-lab"].map((project, index) => ({ ...base, project, path: `/sessions/${project}.jsonl`, name: `${project}.jsonl`, title: project, mtime: 1_000 - index })) as FileEntry[];
 
-async function renderSheet(options: { seeds?: Parameters<typeof agentsFixture>[0]["seeds"]; selected?: string; onSelect?: (key: string) => void; crowned?: string[]; files?: FileEntry[] } = {}): Promise<HTMLElement> {
+async function renderSheet(options: { seeds?: FixtureSeed[]; selected?: string; onSelect?: (key: string) => void; crowned?: string[]; files?: FileEntry[] } = {}): Promise<HTMLElement> {
   fixture = agentsFixture({ seeds: options.seeds ?? WORKED_SEEDS });
   globalThis.fetch = fixtureFetch(fixture);
   const host = dom.document.createElement("div");
