@@ -4219,10 +4219,14 @@ export const TOOL_INPUT_SCHEMAS: Record<McpToolName, z.ZodObject> = {
     clientRequestId: clientRequestIdSchema.optional(),
     query: z.string().trim().max(200).optional().describe("Only agents whose name or description contains this text, ignoring case."),
     includeArchived: z.boolean().optional().describe("true adds archived agents; they refuse asks."),
+    full: z.unknown().optional(),
+    includeHints: z.boolean().optional(),
   }).strict(),
   get_agent: z.object({
     clientRequestId: clientRequestIdSchema.optional(),
     agent: z.string().trim().min(1).max(128).describe("The agent's id (agent-…) or its name, ignoring case."),
+    full: z.unknown().optional(),
+    includeHints: z.boolean().optional(),
   }).strict(),
   ask_agent: z.object({
     clientRequestId: clientRequestIdSchema,

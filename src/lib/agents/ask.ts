@@ -23,7 +23,7 @@ import { AskRunDirectoryError, ensureAskRunDirectory } from "./askRuns";
 import type { AgentDefinition } from "./definition";
 import { agentRunFromMemberships, askLevel, isAgentLevel } from "./levels";
 import { resolveAgentReference } from "./reference";
-import { getAgent, type AgentRecord } from "./store";
+import { getAgent } from "./store";
 
 /**
  * Asking an agent (docs/design/agents-entity.md §6.1–§6.4): a fresh session
@@ -192,7 +192,7 @@ export async function askAgent(input: AskInput, trusted: TrustedAskCaller, depen
     throw error;
   }
   let record = admission.record;
-  if (!admission.replayed && record.state === "starting") record = await launchAsk(record, agent, dependencies);
+  if (!admission.replayed && record.state === "starting") record = await launchAsk(record, dependencies);
   dependencies.wake?.();
   const view = askView(record, agent.definition.name, admission.queuePosition, admission.replayed);
   if (record.state === "failed") return { ok: false, status: 502, code: record.error?.code ?? "agent_ask_failed", error: record.error?.message ?? "the ask could not be started", ask: view };
@@ -208,9 +208,10 @@ function failLaunch(record: AgentAskRecord, code: string, message: string, now: 
  * spawn through the agent seam. The spawn attempt is derived from the run, so
  * a relaunch after a lost answer replays the same launch.
  */
-export async function launchAsk(record: AgentAskRecord, knownAgent: AgentRecord | null, dependencies: AskDependencies): Promise<AgentAskRecord> {
+export async function launchAsk(record: AgentAskRecord, dependencies: AskDependencies): Promise<AgentAskRecord> {
   const now = dependencies.now();
-  const agent = knownAgent && knownAgent.id === record.agentId ? getAgent(record.agentId) ?? knownAgent : getAgent(record.agentId);
+  /* Read now: the agent may have changed while the ask waited. */
+  const agent = getAgent(record.agentId);
   if (!agent || agent.state === "deleted") return failLaunch(record, "agent_not_found", "the agent was deleted before the ask started", now);
   if (agent.state === "archived") return failLaunch(record, "agent_archived", `${agent.definition.name} was archived before the ask started`, now);
   if (!agent.definition.askable) return failLaunch(record, "agent_not_askable", `${agent.definition.name} stopped taking asks before this one started`, now);
@@ -374,7 +375,7 @@ async function settleRunning(record: AgentAskRecord, dependencies: AskPumpDepend
   const now = new Date(nowMs).toISOString();
   if (verdict.kind === "wait") return false;
   if (verdict.kind === "recover") {
-    const next = await launchAsk(record, null, dependencies);
+    const next = await launchAsk(record, dependencies);
     return next.state !== "starting";
   }
   if (verdict.kind === "answered") {
@@ -444,7 +445,7 @@ export async function pumpAgentAsks(dependencies: AskPumpDependencies): Promise<
     for (;;) {
       const claimed = claimNextQueuedAsk(agentId, agent?.definition.concurrency ?? 1, dependencies.now());
       if (!claimed) break;
-      try { await launchAsk(claimed, agent, dependencies); }
+      try { await launchAsk(claimed, dependencies); }
       catch (error) {
         dependencies.log?.(`[agent asks] ask ${claimed.runId} could not be started`, error instanceof Error ? error.name : typeof error);
         break;
