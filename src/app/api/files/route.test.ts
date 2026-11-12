@@ -11,6 +11,7 @@ import { StateDiskFullError, noteStateDiskFull, noteStateCommit, setStateFreeByt
 import { emptyLaunchProfile } from "@/lib/accounts/migration/contracts";
 import { VIEWER_SPAWN_CAPABILITY_HEADER } from "@/lib/agent/spawnPolicy";
 import { withoutArchivedPredecessors } from "@/lib/accounts/identity";
+import { closeAgentStoreForTests, createAgent, archiveAgent, deleteAgent, updateAgent } from "@/lib/agents/store";
 import { agentRegistry, AgentRegistry, setAgentRegistryForTests } from "@/lib/agent/registry";
 import { seatIdentityResolver } from "@/lib/bridge/seatIdentity";
 import { recordBridgeDirectiveAnswer, recordManagerReport } from "@/lib/bridge/service";
@@ -145,6 +146,7 @@ async function stopTestWorker(): Promise<void> {
 }
 
 afterEach(async () => {
+  closeAgentStoreForTests();
   await stopTestWorker();
   injectStateWriteFaultForTests(null);
   setStateFreeBytesProbeForTests(null);
@@ -263,6 +265,21 @@ test.each([
   expect(state.rotation?.level ?? "none").toBe(advice);
   if (window === null) expect(state.rotation).toBeNull();
   if (advice === "strongly_recommend") expect(state.rotation?.contextPercent).toBe(percent);
+});
+
+test("an agent named like a repository keeps its own catalog group", () => {
+  /* docs/adr/0003: display-name convergence joins repository projects only;
+     an agent's runs never fold into a project that shares its name. */
+  const repositoryRoot = process.cwd();
+  const canonical = projectInfoFromCwd(repositoryRoot)!;
+  const agent = `agent-${"d".repeat(32)}`;
+  const result = consolidateProjectCatalogByRepository([
+    { project: canonical.project, displayName: canonical.displayName, smt: 20, conversations: 7, projectRoot: repositoryRoot, repository: "owner/repository" },
+    { project: agent, displayName: canonical.displayName, smt: 30, conversations: 2, repository: "owner/repository" },
+  ], { [agent]: canonical.project });
+  expect(result.projectCatalog.map(entry => entry.project).sort()).toEqual([agent, canonical.project].sort());
+  expect(result.projectRemap.get(agent)).toBe(agent);
+  expect(result.projectRemap.get(canonical.project)).toBe(canonical.project);
 });
 
 test("repository-backed catalog rows collapse to the current repository identity", () => {
@@ -661,6 +678,39 @@ test("a bridge report invalidates a warm files projection through the report col
   expect(readStateCollectionRevision(path.join(stateDir, "state.sqlite"), "bridge_reports")).toBe(revision! + 1);
   const refreshed = await GET(new Request("http://127.0.0.1/api/files"));
   expect(refreshed.headers.get("x-llv-files-projection-cache")).toBe("miss");
+});
+
+test("an agent's rename or delete reaches the served projection while the scan is unchanged", async () => {
+  const agentId = `agent-${"7".repeat(32)}`;
+  const label = async () => {
+    const response = await GET(new Request("http://127.0.0.1/api/files"));
+    const body = await response.json() as { files: FileEntry[]; projectCatalog: ProjectCatalogEntry[] };
+    return {
+      cache: response.headers.get("x-llv-files-projection-cache"),
+      file: body.files.find(row => row.project === agentId)?.projectName,
+      catalog: body.projectCatalog.find(row => row.project === agentId)?.displayName,
+    };
+  };
+  const created = createAgent({ fields: { name: "Game Designer" }, mintId: () => agentId }).agent;
+  scannedFiles = [{ ...file("/sessions/agent-chat.jsonl"), project: agentId, projectName: "Game Designer" }];
+  scannedProjectCatalog = [{ project: agentId, displayName: "Game Designer", smt: 1, conversations: 1 } as ProjectCatalogEntry];
+  /* The first reads build the projection; a later one is served from it. */
+  const warm = async () => {
+    let read = await label();
+    for (let index = 0; index < 4 && read.cache !== "hit"; index += 1) read = await label();
+    return read;
+  };
+  expect(await warm()).toEqual({ cache: "hit", file: "Game Designer", catalog: "Game Designer" });
+
+  /* The scan generation is unchanged: only the agents collection moved. */
+  const renamed = updateAgent(agentId, created.revision, { name: "Level Designer" });
+  const afterRename = await label();
+  expect(afterRename).toEqual({ cache: "miss", file: "Level Designer", catalog: "Level Designer" });
+  expect(await warm()).toEqual({ cache: "hit", file: "Level Designer", catalog: "Level Designer" });
+
+  deleteAgent(agentId, archiveAgent(agentId, renamed.revision).revision, "Level Designer");
+  expect(await label()).toEqual({ cache: "miss", file: "Deleted agent", catalog: "Deleted agent" });
+  expect(await warm()).toEqual({ cache: "hit", file: "Deleted agent", catalog: "Deleted agent" });
 });
 
 test("a cross-process SQLite pipeline commit invalidates a warm files projection", async () => {

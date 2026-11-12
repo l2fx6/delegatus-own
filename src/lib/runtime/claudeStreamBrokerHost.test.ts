@@ -86,6 +86,29 @@ test("fresh and resumed Claude carry learned rules once in the append channel", 
   }
 });
 
+test("an agent's block reaches fresh and resumed Claude after the learned rules, and survives clean memory", async () => {
+  /* docs/design/agents-entity.md §3.4: the agent block is not memory. A clean
+     launch drops learned rules but keeps who the agent is. */
+  clearTelegramConnection();
+  for (const resume of [false, true]) for (const cleanMemory of [false, true]) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "llv-claude-agent-block-"));
+    const captured: { args?: string[]; options?: SpawnOptionsWithoutStdio } = {};
+    const options = {
+      cwd: directory, appendSystemPrompt: "Synthetic learned rules.", agentBlock: "Synthetic agent block.",
+      cleanMemory, mcpServers: ["viewer"], eventStore: new MemoryEventStore(), readTranscript: () => [],
+      readAuthStatus: () => ({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" }),
+      spawnProcess: fakeSpawn(new FakeClaude(new RecordingDeliveryLedger()), captured),
+    };
+    const host = resume ? await ClaudeStreamBrokerHost.adopt(crypto.randomUUID(), options) : await ClaudeStreamBrokerHost.start(options);
+    try {
+      expect(captured.args!.filter(arg => arg === "--append-system-prompt")).toHaveLength(1);
+      expect(captured.args![captured.args!.indexOf("--append-system-prompt") + 1]).toBe(
+        cleanMemory ? "Synthetic agent block." : "Synthetic learned rules.\n\nSynthetic agent block.",
+      );
+    } finally { await host.release(); fs.rmSync(directory, { recursive: true, force: true }); }
+  }
+});
+
 test("memory source table reaches fresh and adopted Claude, including settings-free homes", async () => {
   const previousState = process.env.LLV_STATE_DIR;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-source-"));

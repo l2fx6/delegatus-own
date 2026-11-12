@@ -90,3 +90,20 @@ test("search folds a seated catalog worktree into its indexed parent known throu
   ] }) };
   expect(resolveProjectScope("Parent lane", new Set([parent, "worktree-child"]), sources).resolved).toBe(parent);
 });
+
+test("an agent's key and its home scope a search to the agent; its name never scopes to a project", () => {
+  /* agents-entity.md §8: an agent's chats stay under its key. Its name is not a
+     project name (docs/adr/0003), so it widens to every project instead. */
+  const state = path.join(sandbox, "agent-scope-state");
+  fs.mkdirSync(state, { recursive: true });
+  process.env.LLV_STATE_DIR = state;
+  try {
+    fs.writeFileSync(path.join(state, "project-aliases.json"), JSON.stringify({ schemaVersion: 1, aliases: {}, displayNames: { "project-orion": "Orion Console" } }));
+    const agent = `agent-${"f".repeat(32)}`;
+    const indexed = new Set(["project-orion", agent]);
+    const sources = { lastCompletedCatalog: () => ({ files: [{ project: agent, projectName: "Orion Console" }], projectCatalog: [] }) };
+    expect(resolveProjectScope(agent, indexed, sources).resolved).toBe(agent);
+    expect(resolveProjectScope(path.join(state, "agents", agent, "home"), indexed, sources).resolved).toBe(agent);
+    expect(resolveProjectScope("Orion Console", indexed, sources).resolved).toBe("project-orion");
+  } finally { process.env.LLV_STATE_DIR = sandbox; }
+});
