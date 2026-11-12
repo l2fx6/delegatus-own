@@ -121,6 +121,14 @@ test("acceptance: a PDF and a text, a second PDF version, the list with as-of an
   setSystemTime(new Date("2026-12-12T10:00:00.001Z"));
   const late = await read(await trashRoute.POST(jsonRequest("POST", `${base}/trash/${again.body.removal.id}`, {}), ctx({ id: designer.id, removalId: again.body.removal.id })));
   expect(late).toMatchObject({ status: 404, body: { code: "agent_knowledge_not_found" } });
+  expect((await list(designer.id)).trash).toEqual([]);
+  /* The next write purges it, with the version's files. */
+  const seatVersion = (await list(designer.id)).sources[1];
+  expect(fs.existsSync(knowledge.versionDirectory(designer.id, pillars.id, (knowledge.readKnowledgeShelf(designer.id).sources[1]!.versions[1]!).id))).toBe(true);
+  await shelfRoute.POST(jsonRequest("POST", base, { title: "Later", text: "later" }), ctx({ id: designer.id }));
+  expect(knowledge.readKnowledgeShelf(designer.id).removals).toEqual([]);
+  expect(knowledge.readKnowledgeShelf(designer.id).sources[1]!.versions.map(version => version.version)).toEqual([1]);
+  expect(seatVersion.current).toBe(1);
 });
 
 test("refusals carry a named reason: oversized, unsupported, credential-bearing, unreadable PDF, and a missing agent", async () => {

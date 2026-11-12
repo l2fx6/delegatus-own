@@ -4,7 +4,7 @@
  */
 
 /** A valid PDF whose pages each show one line of Helvetica text. */
-export function syntheticPdf(pages: readonly string[]): Uint8Array {
+export function syntheticPdf(pages: readonly string[]): Uint8Array<ArrayBuffer> {
   const objects: string[] = [];
   const pageIds = pages.map((_, index) => 4 + index * 2);
   objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
@@ -31,7 +31,7 @@ export function syntheticPdf(pages: readonly string[]): Uint8Array {
 }
 
 /** A PDF with one page and no text on it, as a scan without OCR reads. */
-export function textlessPdf(): Uint8Array {
+export function textlessPdf(): Uint8Array<ArrayBuffer> {
   return syntheticPdf([""]);
 }
 

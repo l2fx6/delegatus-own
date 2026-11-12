@@ -5,6 +5,8 @@ import path from "node:path";
 import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 
+import type { AddSourceInput, KnowledgeAddResult, KnowledgeAdder } from "./knowledgeStore";
+
 /* A private state directory per test; names, titles and texts are invented. */
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-agents-knowledge-"));
 let n = 0;
@@ -53,7 +55,7 @@ function text(agentId: string, body: string, sourceId?: string, allowCredential 
   return prepareTextContent(agentId, { text: body, sourceId, allowCredential });
 }
 
-function addText(agentId: string, title: string, body: string, adder: knowledge.KnowledgeAdder = OPERATOR, now = T0, extra: Partial<knowledge.AddSourceInput> = {}) {
+function addText(agentId: string, title: string, body: string, adder: KnowledgeAdder = OPERATOR, now = T0, extra: Partial<AddSourceInput> = {}) {
   return addKnowledgeSource(agentId, { title, content: text(agentId, body), adder, now, ...extra });
 }
 
@@ -244,7 +246,7 @@ test("the block's index line leaves out a title another adder wrote; the snapsho
 test("past 24 live versions the oldest goes to the trash as a retention entry", () => {
   const designer = agent();
   const notes = addText(designer.id, "Monthly", "m0", OPERATOR, at(0));
-  let last: knowledge.KnowledgeAddResult | null = null;
+  let last: KnowledgeAddResult | null = null;
   for (let index = 1; index <= 24; index += 1) last = addKnowledgeVersion(designer.id, notes.source.id, { content: text(designer.id, `m${index}`, notes.source.id), adder: OPERATOR, now: at(index) });
   expect(last!.retention).toMatchObject({ reason: "retention", by: null, items: [{ versions: [1], wholeSource: false }] });
   const source = readKnowledgeShelf(designer.id).sources[0]!;
@@ -305,6 +307,9 @@ test("duplicate copies live sources at their current versions with provenance, u
   expect(copied!.id).not.toBe(notes.source.id);
   expect(copied).toMatchObject({ title: "Notes", current: 1, revision: 1, versions: [{ version: 1, provenance: { kind: "orchestrator", addedAt: at(2) } }] });
   expect(fs.readFileSync(knowledge.versionTextPath(copy.id, copied!.id, copied!.versions[0]!), "utf8")).toBe("v2");
+  /* Versions never change after they are written, so the copy shares their files. */
+  const original = knowledge.versionTextPath(designer.id, notes.source.id, readKnowledgeShelf(designer.id).sources[0]!.versions[1]!);
+  expect(fs.statSync(knowledge.versionTextPath(copy.id, copied!.id, copied!.versions[0]!)).ino).toBe(fs.statSync(original).ino);
   /* A replayed copy changes nothing. */
   expect(knowledge.copyAgentKnowledge(designer.id, copy.id, at(6))).toBe(0);
 });

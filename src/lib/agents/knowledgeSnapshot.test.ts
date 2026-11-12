@@ -4,6 +4,8 @@ import path from "node:path";
 
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 
+import type { AddSourceInput, KnowledgeAdder } from "./knowledgeStore";
+
 /* A private state directory per test; every name and text is invented. */
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-agents-snapshot-"));
 let n = 0;
@@ -44,7 +46,7 @@ function agent(name = "Game Designer", instructions = "You design puzzle games."
   return agents.createAgent({ fields: { name, instructions }, now: T0, mintId: () => id }).agent;
 }
 
-function addText(agentId: string, title: string, body: string, adder: knowledge.KnowledgeAdder = OPERATOR, extra: Partial<knowledge.AddSourceInput> = {}) {
+function addText(agentId: string, title: string, body: string, adder: KnowledgeAdder = OPERATOR, extra: Partial<AddSourceInput> = {}) {
   return knowledge.addKnowledgeSource(agentId, { title, content: prepareTextContent(agentId, { text: body }), adder, now: at(1), ...extra });
 }
 
@@ -100,6 +102,22 @@ test("a later change to the shelf does not touch a running copy; the next start 
   expect(resumed.run.startedWith).toMatchObject({ at: at(2), definitionRevision: 1, knowledge: [{ sourceId: notes.source.id, version: 1 }] });
   expect(resumed.run.starts.map(start => [start.definitionRevision, start.knowledge.map(row => row.version)])).toEqual([[1, [1]], [5, [2]]]);
   expect(knowledge.listKnowledgeRuns(designer.id).map(run => run.conversationId)).toEqual(["conversation_run01"]);
+});
+
+test("only the newest 20 runs keep their snapshot folder; an older run that starts again gets a fresh copy", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const conversation = (index: number) => `conversation_run${String(index).padStart(3, "0")}`;
+  for (let index = 0; index <= knowledge.SNAPSHOT_FOLDERS_PER_AGENT; index += 1) await prepareRunKnowledge(designer, conversation(index), { now: at(10 + index) });
+  const folder = (index: number) => path.join(runScratchDirectory(designer.id, conversation(index)), "knowledge");
+  expect(fs.existsSync(folder(0))).toBe(false);
+  expect(fs.existsSync(folder(1))).toBe(true);
+  expect(fs.existsSync(folder(knowledge.SNAPSHOT_FOLDERS_PER_AGENT))).toBe(true);
+  /* The record stays: what run 0 started with is still answerable. */
+  expect(knowledge.readKnowledgeRun(designer.id, conversation(0))?.startedWith.knowledge).toHaveLength(1);
+  await prepareRunKnowledge(designer, conversation(0), { now: at(100) });
+  expect(fs.existsSync(folder(0))).toBe(true);
+  expect(fs.existsSync(folder(1))).toBe(false);
 });
 
 test("a work start leaves out sources kept out of project work; a chat start reads them", async () => {

@@ -12,11 +12,13 @@ import {
   addKnowledgeVersion,
   currentVersion,
   discardPreparedContent,
+  errorClass,
   KnowledgeError,
   knowledgeBudget,
   knowledgeUsage,
   listKnowledgeRuns,
   markKnowledgeSeen,
+  purgeExpiredKnowledge,
   readKnowledgeShelf,
   removeKnowledge,
   removeKnowledgeByAdder,
@@ -90,6 +92,13 @@ async function locked<T>(site: string, operation: () => T): Promise<T> {
   return outcome.value;
 }
 
+/** Trash past its 30 days goes at the next write, as at every run start;
+    housekeeping never fails the write that triggered it. */
+async function purgeTrash(id: string, now?: string): Promise<void> {
+  try { await waitForStateLock("agents.knowledge.purge", () => purgeExpiredKnowledge(id, now)); }
+  catch (error) { console.warn(`[agents] knowledge trash purge deferred to the next write (${errorClass(error)})`); }
+}
+
 function liveAgent(id: string): AgentRecord {
   const agent = getAgent(id);
   if (!agent || agent.state === "deleted") throw new KnowledgeError("agent_not_found", "agent not found");
@@ -141,7 +150,7 @@ function removalView(removal: KnowledgeRemoval) {
 
 /** The shelf as the Knowledge tab reads it: live sources with every version
     and its provenance, the trash, the budget meter, usage and the limits. */
-export function shelfView(agent: AgentRecord, view: KnowledgeShelfView) {
+export function shelfView(agent: AgentRecord, view: KnowledgeShelfView, now = new Date().toISOString()) {
   const live = view.sources.filter(source => !source.removed);
   const budget = knowledgeBudget(live);
   const inContext = new Set(budget.inContext);
@@ -164,7 +173,8 @@ export function shelfView(agent: AgentRecord, view: KnowledgeShelfView) {
     usage: knowledgeUsage(live),
     limits: { ...KNOWLEDGE_LIMITS, fileTypes: Object.keys(KNOWLEDGE_FILE_TYPES) },
     sources: live.map(source => sourceView(source, inContext)),
-    trash: view.removals.map(removalView),
+    /* An entry past its 30 days can no longer be restored; the next write purges it. */
+    trash: view.removals.filter(removal => Date.parse(removal.expiresAt) > Date.parse(now)).map(removalView),
   };
 }
 
@@ -366,6 +376,7 @@ export async function addKnowledgeResponse(req: NextRequest, id: string, sourceI
         title, summary: fields.summary, effectiveDate: fields.effectiveDate, content: prepared, adder: operator(gate.memberId), clientRequestId: fields.clientRequestId, pinned, now,
       }));
     content = null;
+    await purgeTrash(id, now);
     const view = await locked("agents.knowledge.read", () => readKnowledgeShelf(id));
     return json(addResultView(result, view), result.outcome === "added" ? 201 : 200);
   } catch (error) {
@@ -406,6 +417,7 @@ export async function removeKnowledgeResponse(req: NextRequest, id: string, sour
     if (body.version !== undefined && !(Number.isSafeInteger(body.version) && (body.version as number) >= 1)) throw new KnowledgeError("agent_knowledge_invalid", "version must be a version number");
     const version = body.version === undefined ? null : body.version as number;
     const result = await locked("agents.knowledge.remove", () => removeKnowledge(id, sourceId, version, body.expectedRevision, operator(gate.memberId), now));
+    await purgeTrash(id, now);
     return json({ shelfRevision: result.shelfRevision, removal: result.removal ? removalView(result.removal) : null });
   } catch (error) { return knowledgeFailure(error); }
 }
@@ -419,6 +431,7 @@ export async function removeByAdderResponse(req: NextRequest, id: string, now?: 
   if (body instanceof NextResponse) return body;
   try {
     const result = await locked("agents.knowledge.remove-by-adder", () => removeKnowledgeByAdder(id, body.adder, body.expectedShelfRevision, operator(gate.memberId), now));
+    await purgeTrash(id, now);
     return json({ shelfRevision: result.shelfRevision, removal: result.removal ? removalView(result.removal) : null });
   } catch (error) { return knowledgeFailure(error); }
 }

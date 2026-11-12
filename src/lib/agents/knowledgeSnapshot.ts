@@ -143,6 +143,10 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
       section.notes.push(`The snapshot's INDEX.md could not be written (${errorClass(error)}).`);
     }
   }
-  const run = recordKnowledgeRun(agent.id, conversationId, start, old => runScratchDirectory(agent.id, old));
+  const { run, released } = recordKnowledgeRun(agent.id, conversationId, start);
+  for (const old of released) {
+    try { await fsp.rm(path.join(runScratchDirectory(agent.id, old), "knowledge"), { recursive: true, force: true }); }
+    catch (error) { console.warn(`[agents] an older run's knowledge copy was not removed (${errorClass(error)})`); }
+  }
   return { run, start, section };
 }

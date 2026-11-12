@@ -205,6 +205,8 @@ export class KnowledgeError extends Error {
 export const KNOWLEDGE_COLLECTION = "agent_knowledge";
 export const KNOWLEDGE_DIRECTORY = "knowledge";
 const RUNS_PER_AGENT = 200;
+/** Runs whose snapshot folder is kept; an older run that starts again gets a fresh copy at that start. */
+export const SNAPSHOT_FOLDERS_PER_AGENT = 20;
 const STARTS_PER_RUN = 20;
 const EVENTS_PER_SOURCE = 50;
 const REQUESTS_PER_SHELF = 200;
@@ -1183,12 +1185,17 @@ export function purgeExpiredKnowledge(agentId: string, now = new Date().toISOStr
 
 /* ---------- run records (§3.4, §4.2) ---------- */
 
-/** Record one engine start: the first one is what the run started with. Older
-    runs past the per-agent bound lose their record and their snapshot folder. */
-export function recordKnowledgeRun(agentId: string, conversationId: string, start: KnowledgeRunStart, snapshotRoot: (conversationId: string) => string): KnowledgeRun {
+/**
+ * Record one engine start: the first one is what the run started with. Run
+ * records past the newest 200 are dropped. Returns the conversations whose
+ * snapshot folder is no longer kept: the one this start moved out of the
+ * newest 20, and any whose record was dropped. The caller removes those
+ * folders; a run that starts again later gets a fresh copy at that start.
+ */
+export function recordKnowledgeRun(agentId: string, conversationId: string, start: KnowledgeRunStart): { run: KnowledgeRun; released: string[] } {
   if (!RUN_CONVERSATION_ID.test(conversationId)) throw new Error("not a conversation id");
-  const dropped: string[] = [];
-  const result = knowledgeCollection(true)!.boundedPatch(8, (tx) => {
+  return knowledgeCollection(true)!.boundedPatch(8, (tx) => {
+    const released: string[] = [];
     const held = tx.get(`r:${agentId}:${conversationId}`);
     const run: KnowledgeRun = held?.kind === "run"
       ? { ...held, starts: [...held.starts, start].slice(-STARTS_PER_RUN) }
@@ -1200,13 +1207,12 @@ export function recordKnowledgeRun(agentId: string, conversationId: string, star
     while (ids.length > RUNS_PER_AGENT) {
       const old = ids.shift()!;
       tx.delete(`r:${agentId}:${old}`);
-      dropped.push(old);
+      released.push(old);
     }
+    if (ids.length > SNAPSHOT_FOLDERS_PER_AGENT) released.push(ids[ids.length - SNAPSHOT_FOLDERS_PER_AGENT - 1]!);
     tx.put({ kind: "runs", agentId, conversationIds: ids });
-    return structuredClone(run);
+    return { run: structuredClone(run), released };
   });
-  for (const old of dropped) removeQuietly(snapshotRoot(old));
-  return result;
 }
 
 export function readKnowledgeRun(agentId: string, conversationId: string): KnowledgeRun | null {
@@ -1250,6 +1256,18 @@ export function dropAgentKnowledge(agentId: string): number {
   return dropped;
 }
 
+/** A version's files never change after they are written, so the copy shares
+    them by hard link and costs no bytes; a filesystem that refuses a link
+    gets a byte copy. */
+function linkVersionFiles(from: string, to: string): void {
+  for (const name of fs.readdirSync(from)) {
+    const source = path.join(from, name);
+    const target = path.join(to, name);
+    try { fs.linkSync(source, target); }
+    catch { fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL); fs.chmodSync(target, 0o600); }
+  }
+}
+
 /** Duplicate (§5): the copy gets the source's live sources at their current
     versions, provenance kept, under new ids. Files are copied first, then one
     write records them; a copy that already holds a shelf is left alone, so a
@@ -1267,9 +1285,9 @@ export function copyAgentKnowledge(fromId: string, toId: string, now = new Date(
       const sourceId = mintKnowledgeId("ks");
       const versionId = mintKnowledgeId("kv");
       const target = versionDirectory(toId, sourceId, versionId);
-      fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+      fs.mkdirSync(target, { recursive: true, mode: 0o700 });
       written.push(path.dirname(target));
-      fs.cpSync(versionDirectory(fromId, source.id, current.id), target, { recursive: true, errorOnExist: true, force: false });
+      linkVersionFiles(versionDirectory(fromId, source.id, current.id), target);
       copies.push({
         ...structuredClone(source), agentId: toId, id: sourceId, revision: 1, createdAt: now, updatedAt: now,
         current: 1, nextVersion: 2, removed: null, events: [],
