@@ -273,7 +273,7 @@ test("an agent named like a repository keeps its own catalog group", () => {
   const agent = `agent-${"d".repeat(32)}`;
   const result = consolidateProjectCatalogByRepository([
     { project: canonical.project, displayName: canonical.displayName, smt: 20, conversations: 7, projectRoot: repositoryRoot, repository: "owner/repository" },
-    { project: agent, displayName: canonical.displayName, smt: 30, conversations: 2, projectRoot: null, repository: "owner/repository" },
+    { project: agent, displayName: canonical.displayName, smt: 30, conversations: 2, repository: "owner/repository" },
   ], { [agent]: canonical.project });
   expect(result.projectCatalog.map(entry => entry.project).sort()).toEqual([agent, canonical.project].sort());
   expect(result.projectRemap.get(agent)).toBe(agent);
