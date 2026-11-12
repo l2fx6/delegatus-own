@@ -475,11 +475,6 @@ function checkGuard(guard: ScopeRevisionGuard | undefined, scope: string, held: 
   if (revision !== guard.revision) throw new RoleMemoryRefusal("SCOPE_REVISION_CONFLICT", `the rules changed since they were read (revision ${revision}, expected ${guard.revision}); read them again`);
 }
 
-/** The scope revision a guarded write checks: 0 before the scope's first write. */
-export function scopeRevision(scope: string): number {
-  return scopeRow(scope)?.revision ?? 0;
-}
-
 /** The operator removes one rule from the injected list; it stays a record, archived as "deleted", and its scope's history says so. */
 export function deleteRule(ruleId: string, now = new Date().toISOString(), guard?: ScopeRevisionGuard): RoleMemoryRule {
   joinMovedScopes(now);
