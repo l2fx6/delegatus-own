@@ -137,6 +137,15 @@ describe("§5.2: when a marked lane finishes its task", () => {
     expect(h.moves).toEqual([{ taskId: TASK, pipelineId: "unpublished" }]);
   });
 
+  test("setting off: a lane carrying several PR links that none of the lookups picks out keeps its task open", async () => {
+    const workLinks = [7, 8].map((number) => ({ repository: "acme/widgets", number, kind: "pr" as const, addedAt: iso(T0 - 1_000), addedBy: "operator" as const }));
+    const h = harness({ lanes: [lane("two-prs", "completed", { finishesTaskIds: [TASK], baseRef: "b".repeat(40), workLinks })], setting: false, pr: false });
+    await h.sweep();
+    expect(h.status()).toBe("assigned");
+    expect(h.moves).toHaveLength(0);
+    expect(h.pipeline("two-prs").taskFinishes).toBeUndefined();
+  });
+
   test("setting on, no PR: a completed lane with commits keeps the task open", async () => {
     const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK], baseRef: "b".repeat(40) })], setting: true, pr: false });
     await h.sweep();

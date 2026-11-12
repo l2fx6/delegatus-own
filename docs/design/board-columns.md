@@ -151,9 +151,12 @@ launched drafts in In Progress (`KanbanBoard.tsx:3584-3585`).
     (no PR yet) counts too: it is "a completed lane awaiting merge".
   - `L.merge` is absent or `cancelled`, and the lane's one resolved PR
     (`FilesWorkLinks.pipelines[L.id]`, kind `pr`) is `open` or `draft`.
-- e. No operator status write is later than `L.closedAt`: `task.statusBy`
-  names `actor.kind = operator` and its `at` is later. If the operator moved
-  the task after the lane finished, the stored status decides its column. A
+- e. No operator status write is later than `L.closedAt`: the task's
+  `operatorStatusAt` (the instant of the operator's latest status write, kept
+  when an agent writes later; a row stored before it falls back to an operator
+  `statusBy`) is later. If the operator moved the task after the lane
+  finished, the stored status decides its column until a newer lane finishes,
+  whatever an agent writes afterwards. A
   status write by an agent (an orchestrator seat, a stage agent, any MCP
   caller) records `actor.kind = agent` and does not take the card out of
   Ready (operator decision, 2026-11-12).
@@ -319,7 +322,7 @@ already resolves, so a PR merged outside the runner (the seat's own
   yet. The task reads Done until that lane starts. A running lane makes the
   derivation return the stored status, so the card goes back to In Progress
   on its own. Nothing is written, so nothing needs undoing. An orchestrator
-  that writes a status sets `statusBy` after the lane's end, and that wins.
+  that writes a status after the lane's end does not move the card; only the operator's write wins.
 - `attentionQueue.ts` uses only `conversationFinishState`, which reads raw task
   status. It is unaffected.
 
@@ -573,7 +576,7 @@ keeps today's single write, which is the spot that lane will hook.
   - a closed PR → the derived status;
   - a pending form → In Progress;
   - a lane-merge need → Ready;
-  - `statusBy` after `closedAt` → the stored status;
+  - an operator status write after `closedAt` → the stored status;
   - several lanes → the newest is the subject;
   - an unlinked band and a launched draft keep their place;
   - every card lands in exactly one column, in both partitions.

@@ -117,6 +117,28 @@ describe("boardColumnOf", () => {
     expect(placed(byAgent.task)).toBe("ready");
   });
 
+  test("an operator's write after the finish keeps deciding the column whatever an agent writes later", () => {
+    const seat = { kind: "agent", role: "orchestrator", conversationId: "c-seat" } as const;
+    const operatorAt = "2026-11-07T13:00:00.000Z";
+    const agentAt = "2026-11-07T14:00:00.000Z";
+    const placed = (written: BoardTask) => boardColumnOf(card({ status: written.status as "inbox" | "assigned", task: written }), { pullRequest: prs({ l1: open }) }).column;
+    const byOperator = patchTask([{ ...task, status: "assigned" }], task.id, { status: "inbox" }, operatorAt, { statusActor: OPERATOR_PAUSE_RESUME_ACTOR });
+    if (!byOperator.ok) throw new Error("patch refused");
+    const byAgent = patchTask([byOperator.task], task.id, { status: "assigned" }, agentAt, { statusActor: seat });
+    if (!byAgent.ok) throw new Error("patch refused");
+    expect(byAgent.task.statusBy?.actor.kind).toBe("agent");
+    expect(placed(byOperator.task)).toBe("inbox");
+    expect(placed(byAgent.task)).toBe("assigned");
+    /* An agent write with no named writer clears statusBy too; the operator's decision stays. */
+    const unnamed = patchTask([byOperator.task], task.id, { status: "assigned" }, agentAt);
+    if (!unnamed.ok) throw new Error("patch refused");
+    expect(placed(unnamed.task)).toBe("assigned");
+    /* A newer lane finishing ends the operator's decision. */
+    const newer = lane("l2", { closedAt: "2026-11-07T15:00:00.000Z" });
+    const both = card({ status: "assigned", task: byAgent.task }, [lane("l1"), newer]);
+    expect(boardColumnOf(both, { pullRequest: prs({ l2: open }) }).column).toBe("ready");
+  });
+
   test("the newest completed lane is the subject and the others are named; a hidden lane is not one", () => {
     const older = lane("old", { closedAt: "2026-11-06T10:00:00.000Z" });
     const newer = lane("new", { closedAt: "2026-11-07T15:00:00.000Z" });

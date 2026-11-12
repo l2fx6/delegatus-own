@@ -87,6 +87,13 @@ const finishedMs = (lane: Pipeline): number => {
   return ends.length ? Math.max(...ends) : 0;
 };
 
+/** The instant of the operator's latest status write: the task's own record, which a later agent write leaves alone, or a current operator `statusBy` on a row stored before it. NaN when none. */
+function operatorDecidedMs(task: BoardTask): number {
+  const own = Date.parse(task.operatorStatusAt ?? "");
+  const by = task.statusBy?.actor.kind === "operator" ? Date.parse(task.statusBy.at) : NaN;
+  return Math.max(Number.isFinite(own) ? own : -Infinity, Number.isFinite(by) ? by : -Infinity);
+}
+
 function qualifying(lane: Pipeline, pullRequest: LanePullRequestLookup | undefined): LanePullRequest | null | false {
   const linked = pullRequest?.(lane.id) ?? null;
   const merge = lane.merge;
@@ -119,7 +126,7 @@ export function readySubject(card: ReadyInput, pullRequest?: LanePullRequestLook
   const pr = qualifying(subject, pullRequest);
   if (pr === false) return null;
   if (card.reasons.some((reason) => reason.key !== `pipeline:${subject.id}:merge`)) return null;
-  if (task.statusBy?.actor.kind === "operator" && Date.parse(task.statusBy.at) > finishedMs(subject)) return null;
+  if (operatorDecidedMs(task) > finishedMs(subject)) return null;
   const others = completed.slice(1).filter((lane) => qualifying(lane, pullRequest) !== false).map((lane) => lane.id);
   return { pipelineId: subject.id, pr, others };
 }
