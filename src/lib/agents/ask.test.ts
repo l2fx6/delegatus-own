@@ -289,3 +289,111 @@ test("the knowledge and memory seam: absent until a lane installs it, then calle
   expect(failed).toMatchObject({ ok: false, code: "agent_knowledge_unavailable" });
   expect(run.spawns.length).toBe(before);
 });
+
+test("a failed run-facts read leaves a healthy ask running and its queue untouched; a host seen dead still fails after the grace", async () => {
+  agent({ concurrency: 1 });
+  let readable = true;
+  let host = "hosted";
+  const run = world({ facts: () => {
+    if (!readable) throw new Error("runtime host socket reset");
+    return { runtime: { host, turn: host === "hosted" ? "running" : "unknown" }, answer: { text: null, error: null } };
+  } });
+  const first = await askAgent(ask(), seat, run.dependencies);
+  const second = await askAgent(ask(), seat, run.dependencies);
+  if (!first.ok || !second.ok) throw new Error("asks refused");
+  run.advance(ASK_HOST_GRACE_MS + 1_000);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(first.ask.runId)?.state).toBe("running");
+  /* The runtime host restarts: every read fails, past the grace. */
+  readable = false;
+  await pumpAgentAsks(run.dependencies);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(first.ask.runId)).toMatchObject({ state: "running", error: null });
+  expect(getAsk(second.ask.runId)?.state).toBe("queued");
+  expect(run.spawns).toHaveLength(1);
+  expect(run.deliveries).toEqual([]);
+  expect(run.logs.some(line => line.includes("run facts unavailable"))).toBe(true);
+  /* The read works again and the host is gone: now it counts. */
+  readable = true;
+  host = "dead";
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(first.ask.runId)).toMatchObject({ state: "failed", error: { code: "agent_run_ended" } });
+  expect(getAsk(second.ask.runId)?.state).toBe("running");
+});
+
+test("an unreadable run is still released at the slot bound, with the alarm", async () => {
+  agent({ concurrency: 1 });
+  const run = world({ facts: () => { throw new Error("runtime host socket reset"); } });
+  const first = await askAgent(ask(), seat, run.dependencies);
+  if (!first.ok) throw new Error("ask refused");
+  run.advance(ASK_RUN_SLOT_MAX_MS);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(first.ask.runId)).toMatchObject({ state: "expired", error: { code: "agent_ask_expired" } });
+  expect(run.logs.some(line => line.includes("alarm"))).toBe(true);
+});
+
+test("a queued ask that fails at launch tells its caller once, under one key, retried when the send is uncertain", async () => {
+  agent({ concurrency: 1 });
+  const answered = new Set<string>();
+  const run = world({ facts: id => ({ runtime: { host: "hosted", turn: answered.has(id) ? "idle" : "running" }, answer: { text: answered.has(id) ? "Done." : null, error: null } }) });
+  const first = await askAgent(ask({ notify: false }), seat, run.dependencies);
+  const waiting = await askAgent(ask(), { kind: "agent", conversationId: WORKER }, run.dependencies);
+  if (!first.ok || !waiting.ok) throw new Error("asks refused");
+  expect(waiting.ask.state).toBe("queued");
+  archiveAgent(AGENT, 1, T0);
+  answered.add(first.ask.conversationId!);
+  const keys: string[] = [];
+  run.setDeliver(async (request) => { keys.push(request.clientMessageId); run.deliveries.push(request); return { ok: false, error: "receipt pending", uncertain: true }; });
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(waiting.ask.runId)).toMatchObject({ state: "failed", error: { code: "agent_archived" }, answer: { state: "pending", attempts: 1 } });
+  run.setDeliver(async (request) => { keys.push(request.clientMessageId); run.deliveries.push(request); return { ok: true }; });
+  await pumpAgentAsks(run.dependencies);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(waiting.ask.runId)?.answer).toMatchObject({ state: "delivered", attempts: 2 });
+  expect(new Set(keys)).toEqual(new Set([`agentask_failed_${waiting.ask.runId.slice(4)}`]));
+  expect(keys).toHaveLength(2);
+  const last = run.deliveries.at(-1)!;
+  expect(last).toMatchObject({ conversationId: WORKER });
+  expect(last.text).toContain("agent_archived");
+  expect(last.text).toContain(waiting.ask.runId);
+  /* The caller that asked for no notice gets nothing, and the failed ask owes nothing more. */
+  expect(run.deliveries.every(request => request.conversationId === WORKER)).toBe(true);
+  expect(openAsks()).toEqual({ agents: [], deliveries: [] });
+});
+
+test("a run that ends on an engine error and an ask that expires each tell their caller once", async () => {
+  agent({ concurrency: 2 });
+  let broken = false;
+  const run = world({ facts: () => broken
+    ? { runtime: { host: "hosted", turn: "idle" }, answer: { text: null, error: "overloaded" } }
+    : { runtime: { host: "hosted", turn: "running" }, answer: { text: null, error: null } } });
+  const errored = await askAgent(ask(), seat, run.dependencies);
+  if (!errored.ok) throw new Error("ask refused");
+  broken = true;
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(errored.ask.runId)).toMatchObject({ state: "failed", error: { code: "agent_run_failed" }, answer: { state: "delivered" } });
+  expect(run.deliveries).toHaveLength(1);
+  expect(run.deliveries[0]).toMatchObject({ conversationId: SEAT, clientMessageId: `agentask_failed_${errored.ask.runId.slice(4)}` });
+  expect(run.deliveries[0]!.text).toContain("agent_run_failed");
+
+  broken = false;
+  const slow = await askAgent(ask(), seat, run.dependencies);
+  if (!slow.ok) throw new Error("ask refused");
+  run.advance(ASK_RUN_SLOT_MAX_MS);
+  await pumpAgentAsks(run.dependencies);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(slow.ask.runId)).toMatchObject({ state: "expired", answer: { state: "delivered" } });
+  expect(run.deliveries).toHaveLength(2);
+  expect(run.deliveries[1]).toMatchObject({ clientMessageId: `agentask_failed_${slow.ask.runId.slice(4)}` });
+  expect(run.deliveries[1]!.text).toContain("agent_ask_expired");
+});
+
+test("an ask refused or failed inline answers its own request and sends no notice", async () => {
+  agent({ concurrency: 1 });
+  const run = world();
+  run.dependencies.attachments = { knowledgeSnapshot: () => { throw new Error("shelf unreadable"); } };
+  expect(await askAgent(ask(), seat, run.dependencies)).toMatchObject({ ok: false, status: 502, code: "agent_knowledge_unavailable" });
+  await pumpAgentAsks(run.dependencies);
+  expect(run.deliveries).toEqual([]);
+  expect(openAsks()).toEqual({ agents: [], deliveries: [] });
+});

@@ -199,8 +199,9 @@ export async function askAgent(input: AskInput, trusted: TrustedAskCaller, depen
   return { ok: true, status: admission.replayed ? 200 : record.state === "queued" ? 202 : 201, ask: view };
 }
 
-function failLaunch(record: AgentAskRecord, code: string, message: string, now: string): AgentAskRecord {
-  return settleAsk(record.runId, { state: "failed", now, error: { code, message } }) ?? { ...record, state: "failed", error: { code, message } };
+/** A launch that fails under the caller's own request is answered to it directly (502); one the pump starts later has no waiting request, so its caller is told by message. */
+function failLaunch(record: AgentAskRecord, code: string, message: string, now: string, notify: boolean): AgentAskRecord {
+  return settleAsk(record.runId, { state: "failed", now, error: { code, message }, deliver: notify && deliversAnswer(record) }) ?? { ...record, state: "failed", error: { code, message } };
 }
 
 /**
@@ -208,30 +209,31 @@ function failLaunch(record: AgentAskRecord, code: string, message: string, now: 
  * spawn through the agent seam. The spawn attempt is derived from the run, so
  * a relaunch after a lost answer replays the same launch.
  */
-export async function launchAsk(record: AgentAskRecord, dependencies: AskDependencies): Promise<AgentAskRecord> {
+export async function launchAsk(record: AgentAskRecord, dependencies: AskDependencies, options: { notifyOnFailure?: boolean } = {}): Promise<AgentAskRecord> {
+  const notify = options.notifyOnFailure === true;
   const now = dependencies.now();
   /* Read now: the agent may have changed while the ask waited. */
   const agent = getAgent(record.agentId);
-  if (!agent || agent.state === "deleted") return failLaunch(record, "agent_not_found", "the agent was deleted before the ask started", now);
-  if (agent.state === "archived") return failLaunch(record, "agent_archived", `${agent.definition.name} was archived before the ask started`, now);
-  if (!agent.definition.askable) return failLaunch(record, "agent_not_askable", `${agent.definition.name} stopped taking asks before this one started`, now);
+  if (!agent || agent.state === "deleted") return failLaunch(record, "agent_not_found", "the agent was deleted before the ask started", now, notify);
+  if (agent.state === "archived") return failLaunch(record, "agent_archived", `${agent.definition.name} was archived before the ask started`, now, notify);
+  if (!agent.definition.askable) return failLaunch(record, "agent_not_askable", `${agent.definition.name} stopped taking asks before this one started`, now, notify);
   /* A level lowered in Settings while the ask waited applies; a raised one does not. */
   const level = askLevel(agent.definition.level, record.level) as AskLevel;
   const prior = record.conversationId ?? dependencies.conversationForAttempt(record.clientAttemptId);
   const question = record.question;
-  if (!prior && !question) return failLaunch(record, "agent_ask_lost", "the ask's question is no longer held, so it cannot be started again", now);
+  if (!prior && !question) return failLaunch(record, "agent_ask_lost", "the ask's question is no longer held, so it cannot be started again", now, notify);
 
   let runDirectory: string;
   try { runDirectory = ensureAskRunDirectory(agent.id, record.runId); }
   catch (error) {
-    if (error instanceof AskRunDirectoryError) return failLaunch(record, "agent_home_unsafe", error.message, now);
+    if (error instanceof AskRunDirectoryError) return failLaunch(record, "agent_home_unsafe", error.message, now, notify);
     throw error;
   }
   let attached;
   try {
     attached = await attachAskRun({ agentId: agent.id, runId: record.runId, runDirectory, level, definitionRevision: agent.definitionRevision }, dependencies.attachments);
   } catch (error) {
-    if (error instanceof AskAttachmentError) return failLaunch(record, error.code, error.message, now);
+    if (error instanceof AskAttachmentError) return failLaunch(record, error.code, error.message, now, notify);
     throw error;
   }
   let conversationId = prior;
@@ -254,7 +256,7 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
     if (response.status >= 400 || response.body.ok !== true || !conversationId) {
       const code = typeof response.body.code === "string" ? response.body.code : "agent_ask_launch_failed";
       const message = typeof response.body.error === "string" ? response.body.error.slice(0, 500) : "the ask's run could not be started";
-      return failLaunch(record, code, message, dependencies.now());
+      return failLaunch(record, code, message, dependencies.now(), notify);
     }
   }
   return recordAskLaunched(record.runId, {
@@ -305,7 +307,7 @@ export type AskRunVerdict =
   | { kind: "expired" };
 
 /** Pure: what one open ask's facts say should happen to it now. */
-export function askRunVerdict(record: Pick<AgentAskRecord, "state" | "conversationId" | "startedAt" | "launchedAt">, facts: AskRunFacts | null, nowMs: number): AskRunVerdict {
+export function askRunVerdict(record: Pick<AgentAskRecord, "state" | "conversationId" | "startedAt" | "launchedAt">, facts: AskRunFacts | null, nowMs: number, readable = true): AskRunVerdict {
   if (record.state === "starting") {
     const started = Date.parse(record.startedAt ?? "");
     return Number.isFinite(started) && nowMs - started >= ASK_STARTING_STALE_MS ? { kind: "recover" } : { kind: "wait" };
@@ -321,7 +323,8 @@ export function askRunVerdict(record: Pick<AgentAskRecord, "state" | "conversati
   if (answered && (idle || gone)) return { kind: "answered" };
   if (idle && facts?.answer.error) return { kind: "failed", code: "agent_run_failed", message: "the agent's run ended on an engine error before it answered" };
   if (age >= ASK_RUN_SLOT_MAX_MS) return { kind: "expired" };
-  if ((gone || !facts?.runtime) && age >= ASK_HOST_GRACE_MS) {
+  /* Only a host observed gone counts toward the grace; a read that failed says nothing about the run. */
+  if (readable && (gone || !facts?.runtime) && age >= ASK_HOST_GRACE_MS) {
     return { kind: "failed", code: "agent_run_ended", message: "the agent's run ended without an answer" };
   }
   return { kind: "wait" };
@@ -340,7 +343,8 @@ export type AskDeliveryAnswer = { ok: true } | { ok: false; error: string; uncer
 export interface AskPumpDependencies extends AskDependencies {
   facts(conversationId: string): Promise<AskRunFacts>;
   recipient(conversationId: string): { kind: "deliver"; conversationId: string; path: string } | { kind: "skip"; reason: string };
-  origin(childConversationId: string): MessageOrigin;
+  /** Authorship of a message from the run; null when the ask never got a run. */
+  origin(childConversationId: string | null): MessageOrigin;
   deliver(request: AskDeliveryRequest): Promise<AskDeliveryAnswer>;
   log?(message: string, detail?: unknown): void;
 }
@@ -367,15 +371,21 @@ export function askAnswerMessage(record: AgentAskRecord, agentName: string, answ
 
 async function settleRunning(record: AgentAskRecord, dependencies: AskPumpDependencies, nowMs: number, answers: Map<string, string>): Promise<boolean> {
   let facts: AskRunFacts | null = null;
+  let readable = true;
   if (record.conversationId) {
     try { facts = await dependencies.facts(record.conversationId); }
-    catch (error) { dependencies.log?.("[agent asks] run facts unavailable", error instanceof Error ? error.name : typeof error); facts = null; }
+    catch (error) {
+      /* The runtime host cannot be read (a restart, a socket error): the run may be healthy, so wait. */
+      dependencies.log?.("[agent asks] run facts unavailable", error instanceof Error ? error.name : typeof error);
+      facts = null;
+      readable = false;
+    }
   }
-  const verdict = askRunVerdict(record, facts, nowMs);
+  const verdict = askRunVerdict(record, facts, nowMs, readable);
   const now = new Date(nowMs).toISOString();
   if (verdict.kind === "wait") return false;
   if (verdict.kind === "recover") {
-    const next = await launchAsk(record, dependencies);
+    const next = await launchAsk(record, dependencies, { notifyOnFailure: true });
     return next.state !== "starting";
   }
   if (verdict.kind === "answered") {
@@ -385,10 +395,10 @@ async function settleRunning(record: AgentAskRecord, dependencies: AskPumpDepend
   }
   if (verdict.kind === "expired") {
     dependencies.log?.(`[agent asks] alarm: ask ${record.runId} of ${record.agentId} held its slot for ${ASK_RUN_SLOT_MAX_MS / 60_000} minutes without an answer; its slot is released`);
-    settleAsk(record.runId, { state: "expired", now, error: { code: "agent_ask_expired", message: "the run did not answer within an hour; its slot was released" } });
+    settleAsk(record.runId, { state: "expired", now, error: { code: "agent_ask_expired", message: "the run did not answer within an hour; its slot was released" }, deliver: deliversAnswer(record) });
     return true;
   }
-  settleAsk(record.runId, { state: "failed", now, error: { code: verdict.code, message: verdict.message } });
+  settleAsk(record.runId, { state: "failed", now, error: { code: verdict.code, message: verdict.message }, deliver: deliversAnswer(record) });
   return true;
 }
 
@@ -396,7 +406,8 @@ async function deliverAnswer(record: AgentAskRecord, dependencies: AskPumpDepend
   const now = dependencies.now();
   const attempts = (record.answer?.attempts ?? 0) + 1;
   const target = askAnswerRecipient(record);
-  if (!target || !record.conversationId) {
+  const failed = record.state !== "answered";
+  if (!target || (!record.conversationId && !failed)) {
     recordAskDelivery(record.runId, { state: "skipped", attempts, at: now, reason: "no-caller" });
     return;
   }
@@ -405,9 +416,19 @@ async function deliverAnswer(record: AgentAskRecord, dependencies: AskPumpDepend
     recordAskDelivery(record.runId, { state: "skipped", attempts, at: now, reason: recipient.reason });
     return;
   }
+  const agentName = getAgent(record.agentId)?.definition.name ?? "agent";
+  if (failed) {
+    /* One short notice naming the code, under a key of its own: a retry after an uncertain send replays the same message. */
+    const outcome = await dependencies.deliver({
+      conversationId: recipient.conversationId, path: recipient.path, clientMessageId: `agentask_failed_${record.runId.slice(4)}`,
+      text: askFailureMessage(record, agentName), origin: dependencies.origin(record.conversationId),
+    });
+    recordDeliveryOutcome(record, outcome, attempts, now);
+    return;
+  }
   let text = answerText;
   if (!text) {
-    try { text = (await dependencies.facts(record.conversationId)).answer.text; } catch { text = null; }
+    try { text = (await dependencies.facts(record.conversationId!)).answer.text; } catch { text = null; }
   }
   if (!text) {
     recordAskDelivery(record.runId, attempts >= ASK_DELIVERY_MAX_ATTEMPTS
@@ -415,14 +436,29 @@ async function deliverAnswer(record: AgentAskRecord, dependencies: AskPumpDepend
       : { state: "pending", attempts, at: now, reason: "answer-unreadable" });
     return;
   }
-  const agentName = getAgent(record.agentId)?.definition.name ?? "agent";
   const outcome = await dependencies.deliver({
     conversationId: recipient.conversationId, path: recipient.path, clientMessageId: `agentask_answer_${record.runId.slice(4)}`,
     text: askAnswerMessage(record, agentName, text), origin: dependencies.origin(record.conversationId),
   });
+  recordDeliveryOutcome(record, outcome, attempts, now);
+}
+
+function recordDeliveryOutcome(record: AgentAskRecord, outcome: AskDeliveryAnswer, attempts: number, now: string): void {
   if (outcome.ok) recordAskDelivery(record.runId, { state: "delivered", attempts, at: now, reason: null });
   else if (outcome.uncertain && attempts < ASK_DELIVERY_MAX_ATTEMPTS) recordAskDelivery(record.runId, { state: "pending", attempts, at: now, reason: outcome.error.slice(0, 200) });
   else recordAskDelivery(record.runId, { state: "failed", attempts, at: now, reason: outcome.error.slice(0, 200) });
+}
+
+/** The notice that tells a caller its ask ended without an answer. */
+export function askFailureMessage(record: Pick<AgentAskRecord, "runId" | "agentId" | "level" | "state" | "error" | "conversationId">, agentName: string): string {
+  const code = record.error?.code ?? (record.state === "expired" ? "agent_ask_expired" : "agent_ask_failed");
+  return [
+    `Agent "${agentName}" (${record.agentId}) ${record.state === "expired" ? "did not answer" : "could not answer"} your ask ${record.runId}, level ${record.level}: ${code}.`,
+    "",
+    record.error?.message ?? "the ask ended without an answer",
+    "",
+    "Nothing more will arrive for this ask; ask again when it is worth retrying.",
+  ].join("\n");
 }
 
 /**
@@ -445,7 +481,7 @@ export async function pumpAgentAsks(dependencies: AskPumpDependencies): Promise<
     for (;;) {
       const claimed = claimNextQueuedAsk(agentId, agent?.definition.concurrency ?? 1, dependencies.now());
       if (!claimed) break;
-      try { await launchAsk(claimed, dependencies); }
+      try { await launchAsk(claimed, dependencies, { notifyOnFailure: true }); }
       catch (error) {
         dependencies.log?.(`[agent asks] ask ${claimed.runId} could not be started`, error instanceof Error ? error.name : typeof error);
         break;
@@ -518,7 +554,7 @@ export async function productionAskDependencies(): Promise<AskPumpDependencies> 
       return { runtime: session ? { host: session.host, turn: session.turn } : null, answer: notice.spawnNoticeFinalMessage(conversationId) };
     },
     recipient: conversationId => notice.spawnNoticeRecipient(conversationId),
-    origin: child => agentMessageOrigin(agentRegistry().conversationDeliverySnapshot({ conversationId: child }), child),
+    origin: child => child ? agentMessageOrigin(agentRegistry().conversationDeliverySnapshot({ conversationId: child }), child) : agentMessageOrigin(agentRegistry().readOnlySnapshot(), null),
     async deliver(request) {
       const original = lookupOriginalSend(agentRegistry().readOnlySnapshot(), { conversationId: request.conversationId, clientMessageId: request.clientMessageId });
       if (original.kind === "found") {

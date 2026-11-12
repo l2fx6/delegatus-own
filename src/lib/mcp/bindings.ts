@@ -50,7 +50,7 @@ import { readCuration } from "@/lib/memory/curation/read";
 import { isMutatingMcpTool } from "./server";
 import { permitIssueReporterTool, permitMaintainerTool, permitCuratorTool } from "./toolAllowlist";
 import { agentRunFromMemberships, type AgentRunMembership } from "@/lib/agents/levels";
-import { permitAgentRunTool } from "@/lib/agents/toolPolicy";
+import { agentRunUnreadableVerdict, permitAgentRunTool } from "@/lib/agents/toolPolicy";
 import { resolveAgentReference } from "@/lib/agents/reference";
 import { askAgentTool, askReceiptScope, getAgentTool, listAgentsTool } from "./agentTools";
 import { boardSelection } from "./boardSelection";
@@ -8001,6 +8001,7 @@ export function viewerMcpToolPolicy(
          on its durable membership, for reads and writes alike. */
       if (!hostHealthProbe) {
         const run = agentRunCaller(domainDependencies);
+        if (run === "unreadable") return agentRunUnreadableVerdict(tool);
         if (run) {
           const verdict = permitAgentRunTool(run, tool, args, {
             agentIdFor: (reference) => resolveAgentReference(reference)?.id ?? null,
@@ -8042,13 +8043,15 @@ function conversationMembershipsOf(dependencies: ViewerMcpDomainDependencies, co
 
 /** The agent run the caller is, from the server's attribution and the
     caller's durable `agent` membership; null for every other caller. A
-    deputy is attributed to its seat, which is never an agent run. */
-function agentRunCaller(dependencies: ViewerMcpDomainDependencies): AgentRunMembership | null {
-  let conversationId: string | null;
-  try { conversationId = attributionOf(dependencies).conversationId; }
-  catch { return null; }
-  if (!conversationId?.startsWith("conversation_")) return null;
-  return agentRunFromMemberships(conversationMembershipsOf(dependencies, conversationId));
+    deputy is attributed to its seat, which is never an agent run. When the
+    attribution or the membership cannot be read the answer is "unreadable",
+    which the policy treats as a possible agent run: the fence fails closed. */
+function agentRunCaller(dependencies: ViewerMcpDomainDependencies): AgentRunMembership | "unreadable" | null {
+  try {
+    const conversationId = attributionOf(dependencies).conversationId;
+    if (!conversationId?.startsWith("conversation_")) return null;
+    return agentRunFromMemberships(conversationMembershipsOf(dependencies, conversationId));
+  } catch { return "unreadable"; }
 }
 
 /* ── ORIGINAL-KEY RECOVERY (#1490) ──────────────────────────────────────── */

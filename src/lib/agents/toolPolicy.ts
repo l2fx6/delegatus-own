@@ -19,7 +19,7 @@ import type { AgentRunMembership } from "./levels";
 
 export type AgentToolVerdict =
   | { allowed: true }
-  | { allowed: false; code: "agent_tool_refused" | "agent_depth"; error: string };
+  | { allowed: false; code: "agent_tool_refused" | "agent_depth"; error: string; retryable?: true };
 
 export const AGENT_RUN_TOOLS: readonly string[] = ["leave_lesson", "get_agent", "feed_agent", "conversation_messages"];
 
@@ -34,6 +34,15 @@ const ALLOWED: AgentToolVerdict = { allowed: true };
 
 function refused(tool: string, why: string): AgentToolVerdict {
   return { allowed: false, code: "agent_tool_refused", error: `An agent's run reaches only leave_lesson, get_agent, feed_agent and conversation_messages, each for itself; ${tool} ${why}, so Delegatus refused it.` };
+}
+
+/**
+ * The verdict while Delegatus cannot read who is calling (an attribution or
+ * membership read failed): the caller may be an agent's own run, so the fence
+ * stays up for every tool and the call can be repeated once the read works.
+ */
+export function agentRunUnreadableVerdict(tool: string): AgentToolVerdict {
+  return { allowed: false, code: "agent_tool_refused", retryable: true, error: `Delegatus could not read which conversation is calling, so ${tool} was refused; an agent's own run reaches only a short list of tools. Repeat the call shortly.` };
 }
 
 export function permitAgentRunTool(run: Pick<AgentRunMembership, "agentId">, tool: string, args: Record<string, unknown>, lookups: AgentToolLookups): AgentToolVerdict {

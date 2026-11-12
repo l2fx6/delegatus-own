@@ -346,10 +346,12 @@ export function settleAsk(runId: string, outcome: { state: "answered" | "failed"
     const record = askRow(tx, runId);
     if (!record) return null;
     if (record.state === "answered" || record.state === "failed" || record.state === "expired") return structuredClone(record);
-    const deliver = outcome.state === "answered" && outcome.deliver === true;
+    const deliver = outcome.deliver === true;
     const next: AgentAskRecord = {
       ...record, state: outcome.state, question: null, endedAt: outcome.now, error: outcome.error ?? null,
-      answer: outcome.state === "answered" ? { state: deliver ? "pending" : "skipped", attempts: 0, at: null, reason: deliver ? null : "no-notice" } : null,
+      /* A failed or expired ask carries a delivery only when its caller is owed a notice. */
+      answer: outcome.state === "answered" ? { state: deliver ? "pending" : "skipped", attempts: 0, at: null, reason: deliver ? null : "no-notice" }
+        : deliver ? { state: "pending", attempts: 0, at: null, reason: null } : null,
     };
     tx.put(next);
     const queue = queueRow(tx, record.agentId);

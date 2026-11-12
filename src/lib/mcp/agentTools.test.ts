@@ -45,15 +45,18 @@ const memberships: Record<string, { kind: string; containerId: string; role: str
   "conversation_analyst-run": [{ kind: "agent", containerId: ANALYST, role: "ask", slot: "ask:answer:ask_000000000000000000000002" }],
 };
 
-function service(attribution: Attribution) {
+function service(attribution: Attribution | (() => Attribution)) {
   const posts: { pathname: string; body: Record<string, unknown>; headers: Record<string, string> }[] = [];
   const answer = async (pathname: string, body: Record<string, unknown>, headers: Record<string, string>) => {
     posts.push({ pathname, body, headers });
     return { ok: true, runId: `ask_${String(posts.length).padStart(24, "0")}`, state: "running", queuePosition: 0 };
   };
   const domain = {
-    callerAttribution: () => attribution,
-    attentionAuthority: () => ({ kind: "worker", conversationId: attribution.conversationId!, role: attribution.role }),
+    callerAttribution: typeof attribution === "function" ? attribution : () => attribution,
+    attentionAuthority: () => {
+      const caller = typeof attribution === "function" ? DESIGNER_RUN : attribution;
+      return { kind: "worker", conversationId: caller.conversationId!, role: caller.role };
+    },
     conversationMemberships: (id: string) => memberships[id] ?? [],
     registrySnapshot: () => emptyRegistry.readOnlySnapshot(),
     authorizedSeats: () => [],
@@ -117,4 +120,29 @@ test("an agent's own run reaches only its closed list: everything else is refuse
   expect(await call.callTool("create_task", { clientRequestId: "loop-task-01", text: "t" })).toMatchObject({ ok: false, code: "agent_tool_refused" });
   expect(await call.callTool("conversation_messages", { conversationId: "conversation_puzzle-seat" })).toMatchObject({ ok: false, code: "agent_tool_refused" });
   expect(posts).toEqual([]);
+});
+
+test("while the caller cannot be read, an agent's run is held to the closed list: other agents, listings and writes are refused retryably and nothing is sent", async () => {
+  /* The attribution read fails on every call, as it does while the registry is busy. */
+  const { call, posts } = service(() => { throw new Error("registry busy"); });
+  for (const [tool, args] of [
+    ["get_agent", { agent: ANALYST }],
+    ["list_agents", {}],
+    ["spawn_agent", { clientRequestId: "fault-spawn-1", engine: "claude", cwd: sandbox, prompt: "p" }],
+    ["create_task", { clientRequestId: "fault-task-01", text: "t" }],
+    ["ask_agent", { clientRequestId: "fault-ask-001", agent: ANALYST, question: "q" }],
+  ] as const) {
+    expect(await call.callTool(tool, args as never)).toMatchObject({ ok: false, code: "agent_tool_refused", retryable: true });
+  }
+  expect(posts).toEqual([]);
+});
+
+test("a refusal made while the caller was unreadable does not burn the key: the same call runs once the read works", async () => {
+  let failing = true;
+  const { call, posts } = service(() => { if (failing) throw new Error("registry busy"); return SEAT; });
+  const args = { clientRequestId: "fault-retry-01", agent: DESIGNER, question: "Which mechanic?" };
+  expect(await call.callTool("ask_agent", args)).toMatchObject({ ok: false, code: "agent_tool_refused", retryable: true });
+  failing = false;
+  expect(await call.callTool("ask_agent", args)).toMatchObject({ ok: true, replayed: false });
+  expect(posts).toHaveLength(1);
 });

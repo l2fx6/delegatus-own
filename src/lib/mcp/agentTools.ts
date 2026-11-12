@@ -3,7 +3,7 @@ import { foldAgentName } from "@/lib/agents/definition";
 import { resolveAgentReference } from "@/lib/agents/reference";
 import { listAgents, type AgentRecord } from "@/lib/agents/store";
 
-import { McpToolRefusal, type McpToolArgs, type McpToolPayload } from "./server";
+import { McpDispatchVerdictError, McpToolRefusal, McpUnadmittedRefusal, type McpToolArgs, type McpToolPayload } from "./server";
 
 /**
  * `list_agents`, `get_agent` and `ask_agent` (docs/design/agents-entity.md
@@ -96,13 +96,35 @@ export function askReceiptScope(caller: AgentToolCaller): string {
   return `agent-ask:${caller.kind}:${caller.conversationId ?? "operator"}`;
 }
 
+/**
+ * The refusals the Viewer makes before it admits an ask, and whether the same
+ * call can succeed later. None of them starts a run or holds a slot, so none
+ * burns the caller's `clientRequestId`: the claim is released and a repeat under
+ * the same key asks again (an archived agent restored, a full queue drained).
+ */
+const PRE_ADMISSION_REFUSALS: Record<string, boolean> = {
+  agent_invalid: false, agent_not_found: false, agent_archived: false, agent_not_askable: false,
+  agent_level_unavailable: false, agent_scope_refused: false, agent_depth: false, agent_ask_request_conflict: false,
+  agent_caller_unidentified: true, agent_caller_unknown: true, agent_busy: true, agent_ask_quota: true,
+};
+
 export async function askAgentTool(
   args: McpToolArgs,
   caller: AgentToolCaller,
   dispatch: (pathname: string, body: Record<string, unknown>, headers: Record<string, string>) => Promise<Record<string, unknown>>,
   headers: Record<string, string>,
 ): Promise<McpToolPayload> {
-  const answer = await dispatch("/api/agents/ask", askDispatchBody(args, caller), headers);
+  let answer: Record<string, unknown>;
+  try { answer = await dispatch("/api/agents/ask", askDispatchBody(args, caller), headers); }
+  catch (error) {
+    const code = error instanceof McpDispatchVerdictError ? error.details.code : undefined;
+    const status = error instanceof McpDispatchVerdictError ? error.details.status : undefined;
+    /* A 4xx with a pre-admission code is a refusal; a 502 carries an admitted ask and stays receipted. */
+    if (error instanceof McpDispatchVerdictError && typeof code === "string" && typeof status === "number" && status >= 400 && status < 500 && Object.hasOwn(PRE_ADMISSION_REFUSALS, code)) {
+      throw new McpUnadmittedRefusal(error.message, { code, retryable: PRE_ADMISSION_REFUSALS[code] });
+    }
+    throw error;
+  }
   const { ok, ...ask } = answer;
   void ok;
   return ask;
