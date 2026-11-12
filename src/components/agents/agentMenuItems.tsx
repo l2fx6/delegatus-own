@@ -1,10 +1,12 @@
 import { Archive, ArchiveRestore, Copy, Crown, Trash2 } from "@/components/icons";
 import { Eraser } from "lucide-react";
 
+import type { TFunction } from "@/lib/i18n";
+
 import type { AgentMenuItem } from "./AgentMenu";
 import type { AgentTarget } from "./agentActions";
 
-type Translate = (key: string, values?: Record<string, string | number>) => string;
+type Translate = TFunction;
 
 const ICON = "h-3.5 w-3.5";
 

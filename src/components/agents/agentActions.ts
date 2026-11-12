@@ -1,6 +1,7 @@
+import type { TFunction } from "@/lib/i18n";
 import { agentErrorText, archiveAgentCall, duplicateAgentCall, mintClientId, refreshAgents, restoreAgentCall, type AgentView } from "./agentsClient";
 
-type Translate = (key: string, values?: Record<string, string | number>) => string;
+type Translate = TFunction;
 
 /** What an action on one agent needs to know about it. */
 export interface AgentTarget {

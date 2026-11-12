@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { AgentAvatar, AgentColour, AgentDefinition } from "@/lib/agents/definition";
+import type { TFunction } from "@/lib/i18n";
 import type { RoleId } from "@/lib/roles/types";
 
 /*
@@ -216,7 +217,7 @@ export function mintClientId(prefix: string): string {
   return `${prefix}-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
-type Translate = (key: string, values?: Record<string, string | number>) => string;
+type Translate = TFunction;
 
 /** The words for a refusal. The server's own text is English: it follows a
     localized lead only as detail. */
