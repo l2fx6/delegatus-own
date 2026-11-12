@@ -1158,6 +1158,8 @@ test("deleted agent home still groups under its agent, never under a project or 
   expect(projectInfoFromCwd(scratch, "agent-home-deleted")?.project).toBe(id);
   expect(projectForCwd(home)).toBe(id);
   expect(describe("claude-projects", root, withCwd, fs.statSync(withCwd)).project).toBe(id);
+  /* The engine-memory fallback reads only the folder name. */
+  expect(projectFromSlug(slug)).toBe(id);
 
   /* A state directory inside a repository: the repository never claims the home. */
   const repository = path.join(SANDBOX, "agent-home-repository");

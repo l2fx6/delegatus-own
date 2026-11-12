@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 
 /* Every test writes a private state directory; nothing reaches the operator's state. */
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-agents-store-"));
@@ -12,7 +12,10 @@ beforeEach(() => {
   process.env.LLV_STATE_DIR = path.join(sandbox, `state-${n}`);
   fs.mkdirSync(process.env.LLV_STATE_DIR, { recursive: true });
 });
-afterAll(() => fs.rmSync(sandbox, { recursive: true, force: true }));
+afterAll(() => {
+  store.closeAgentStoreForTests();
+  fs.rmSync(sandbox, { recursive: true, force: true });
+});
 
 const store = await import("./store");
 const { AgentStoreError, archiveAgent, createAgent, deleteAgent, duplicateAgent, ensureAgentHome, getAgent, listAgents,
@@ -170,15 +173,15 @@ test("a delete whose record cannot be written moves the files back", () => {
   ensureAgentHome(agent.id);
   archiveAgent(agent.id, 1, at(1));
   /* Another writer moves the revision between the folder move and the record write. */
-  const original = fs.renameSync;
+  const original = fs.renameSync.bind(fs);
   let raced = false;
-  fs.renameSync = ((from: fs.PathLike, to: fs.PathLike) => {
+  const rename = spyOn(fs, "renameSync").mockImplementation((from, to) => {
     original(from, to);
     if (!raced) { raced = true; updateAgent(agent.id, 2, { description: "changed meanwhile" }, at(2)); }
-  }) as typeof fs.renameSync;
+  });
   try {
     expect(refusal(() => deleteAgent(agent.id, 2, "Fragile", at(3))).code).toBe("agent_revision_conflict");
-  } finally { fs.renameSync = original; }
+  } finally { rename.mockRestore(); }
   expect(fs.existsSync(agentDirectory(agent.id))).toBeTrue();
   expect(getAgent(agent.id)?.state).toBe("archived");
 });
@@ -192,12 +195,30 @@ test("Start fresh keeps every replaced main chat linked, oldest first", () => {
   expect(latest).toMatchObject({ mainConversationId: "conversation_c", previousConversationIds: ["conversation_a", "conversation_b"], revision: 4 });
 });
 
-test("the record survives a restart of the process that wrote it", async () => {
-  const agent = create("Durable");
-  updateAgent(agent.id, 1, { description: "kept" }, at(1));
-  const script = `const { getAgent } = await import(${JSON.stringify(path.join(import.meta.dir, "store.ts"))}); console.log(JSON.stringify(getAgent(${JSON.stringify(agent.id)})));`;
+test("a fresh process reads back what every writer stored", async () => {
+  /* Each writer's real output through the reader: create, edit, restore,
+     main chat and Start fresh, archive, duplicate, and delete with its trash. */
+  const edited = create("Durable");
+  updateAgent(edited.id, 1, { description: "kept" }, at(1));
+  restoreAgentRevision(edited.id, 2, 1, at(2));
+  recordAgentMainConversation(edited.id, "conversation_a", at(3));
+  recordAgentMainConversation(edited.id, "conversation_b", at(4));
+  const archived = create("Shelved");
+  archiveAgent(archived.id, 1, at(1));
+  const copy = duplicateAgent(edited.id, { now: at(5), mintId: nextId, clientRequestId: "dup-restart-1" }).agent;
+  const gone = create("Gone");
+  ensureAgentHome(gone.id);
+  archiveAgent(gone.id, 1, at(1));
+  deleteAgent(gone.id, 2, "Gone", at(2));
+  const ids = [edited.id, archived.id, copy.id, gone.id];
+  const expected = ids.map(id => getAgent(id));
+  const script = `const { getAgent, listAgents } = await import(${JSON.stringify(path.join(import.meta.dir, "store.ts"))});
+    console.log(JSON.stringify({ rows: ${JSON.stringify(ids)}.map(id => getAgent(id)), listed: listAgents({ includeArchived: true }).map(row => row.id) }));`;
   const child = Bun.spawn([process.execPath, "-e", script], { env: process.env, stdout: "pipe", stderr: "pipe" });
-  const [code, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
-  expect(code).toBe(0);
-  expect(JSON.parse(stdout.trim())).toMatchObject({ id: agent.id, revision: 2, definition: { description: "kept" } });
+  const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+  const read = JSON.parse(stdout.trim()) as { rows: unknown[]; listed: string[] };
+  expect(read.rows).toEqual(expected);
+  expect(read.listed.sort()).toEqual([edited.id, archived.id, copy.id].sort());
+  expect(expected.map(row => row?.state)).toEqual(["active", "archived", "active", "deleted"]);
 });

@@ -197,7 +197,9 @@ function readSearchHead(pathname: string, size: number): { text: string; read: n
 const skipTitlePrefixes = ["<", "#", "Caveat:", "{", "[", "This session is being continued"];
 
 export function projectFromSlug(slug: string): string {
-  return canonicalProject(slug);
+  /* An agent home's encoded cwd names its agent even when nothing else does
+     (a deleted home's engine-memory folder, a transcript with no cwd yet). */
+  return agentIdFromEncodedCwd(slug) ?? canonicalProject(slug);
 }
 
 /** Memory resolves lossy directory encodings asynchronously, outside synchronous recall. */
