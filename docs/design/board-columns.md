@@ -75,8 +75,9 @@ replace the board columns". The relevant decisions are in the repository:
   derived from lane and PR state, and Done also includes merged work. The
   objection still holds in a narrower form, so this design keeps its intent.
   A card moves only on a lane event: the lane completes, or its PR merges or
-  closes. Nothing that changes on every agent turn moves it. A person's or an
-  agent's status write after that event decides the column (§3.2, rule e).
+  closes. Nothing that changes on every agent turn moves it. The operator's
+  own status write after that event decides the column (§3.2, rule e); an
+  agent's does not (operator decision, 2026-11-12).
   The other two columns, Inbox and In Progress, still follow the stored status.
 - **#2187 merge policy, §4.7 D1-A:** with the setting off, nothing merges on its
   own and "the seat ... merges when the operator asks". The Merge button is the
@@ -150,9 +151,12 @@ launched drafts in In Progress (`KanbanBoard.tsx:3584-3585`).
     (no PR yet) counts too: it is "a completed lane awaiting merge".
   - `L.merge` is absent or `cancelled`, and the lane's one resolved PR
     (`FilesWorkLinks.pipelines[L.id]`, kind `pr`) is `open` or `draft`.
-- e. `task.statusBy?.at` is not later than `L.closedAt`. If someone moved the
-  task after the lane finished, the stored status decides its column. This is
-  the same guard `deriveTaskStatus` already applies.
+- e. No operator status write is later than `L.closedAt`: `task.statusBy`
+  names `actor.kind = operator` and its `at` is later. If the operator moved
+  the task after the lane finished, the stored status decides its column. A
+  status write by an agent (an orchestrator seat, a stage agent, any MCP
+  caller) records `actor.kind = agent` and does not take the card out of
+  Ready (operator decision, 2026-11-12).
 
 When the card has several lanes that qualify, the newest one is the review
 subject (§6). The screen names the others in one line.

@@ -101,8 +101,9 @@ function qualifying(lane: Pipeline, pullRequest: LanePullRequestLookup | undefin
 
 /**
  * §3.2 `ready(card)`: no declared wait, nothing running, nothing owed but the
- * merge, and the newest completed lane awaits a merge or has an open PR. A
- * status write after that lane ended decides the column instead.
+ * merge, and the newest completed lane awaits a merge or has an open PR. The
+ * operator's own status write after that lane ended decides the column
+ * instead; an agent's write does not.
  */
 export function readySubject(card: ReadyInput, pullRequest?: LanePullRequestLookup): ReadySubject | null {
   const task = card.task;
@@ -118,7 +119,7 @@ export function readySubject(card: ReadyInput, pullRequest?: LanePullRequestLook
   const pr = qualifying(subject, pullRequest);
   if (pr === false) return null;
   if (card.reasons.some((reason) => reason.key !== `pipeline:${subject.id}:merge`)) return null;
-  if (Date.parse(task.statusBy?.at ?? "") > finishedMs(subject)) return null;
+  if (task.statusBy?.actor.kind === "operator" && Date.parse(task.statusBy.at) > finishedMs(subject)) return null;
   const others = completed.slice(1).filter((lane) => qualifying(lane, pullRequest) !== false).map((lane) => lane.id);
   return { pipelineId: subject.id, pr, others };
 }

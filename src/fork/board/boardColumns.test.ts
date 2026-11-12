@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { OPERATOR_PAUSE_RESUME_ACTOR } from "@/lib/pauseResumeActor";
 import type { Pipeline } from "@/lib/pipelines/types";
+import { patchTask } from "@/lib/tasks/commands";
 import type { BoardTask, TaskStatus } from "@/lib/tasks/types";
 
 import { boardColumnOf, columnOfStatus, lanePullRequestOf, readySubject, shiftTarget, type LanePullRequest, type ReadyInput } from "./boardColumns";
@@ -85,11 +87,34 @@ describe("boardColumnOf", () => {
     expect(boardColumnOf(card({ reasons: [{ subject: "pipeline", key: "pipeline:l9" }] }, [lane("l1", { merge: merge("blocked") })])).column).toBe("inbox");
   });
 
-  test("a status write after the lane ended decides the column", () => {
+  test("an operator status write after the lane ended decides the column", () => {
     const later = { ...task, statusBy: { actor: { kind: "operator" }, from: "inbox", at: "2026-11-07T13:00:00.000Z" } } as BoardTask;
     expect(boardColumnOf(card({ status: "assigned", task: later }), { pullRequest: prs({ l1: open }) }).column).toBe("assigned");
+    expect(boardColumnOf(card({ status: "inbox", task: { ...later, status: "inbox" } }), { pullRequest: prs({ l1: open }) }).column).toBe("inbox");
     const earlier = { ...task, statusBy: { actor: { kind: "operator" }, from: "inbox", at: "2026-11-07T11:00:00.000Z" } } as BoardTask;
     expect(boardColumnOf(card({ status: "assigned", task: earlier }), { pullRequest: prs({ l1: open }) }).column).toBe("ready");
+  });
+
+  test("an agent status write after the lane ended leaves a qualifying card Ready", () => {
+    /* DLG-5: an orchestrator reopened the task (done -> assigned) after its lane finished with an open PR. */
+    const seat = { kind: "agent", role: "orchestrator", conversationId: "c-seat" };
+    const reopened = { ...task, statusBy: { actor: seat, from: "done", at: "2026-11-07T13:00:00.000Z" } } as BoardTask;
+    expect(boardColumnOf(card({ status: "assigned", task: reopened }), { pullRequest: prs({ l1: open }) })).toEqual({ column: "ready", ready: { pipelineId: "l1", pr: open, others: [] } });
+    const stage = { ...task, status: "inbox", statusBy: { actor: { kind: "agent", role: "builder", conversationId: null }, from: "assigned", at: "2026-11-07T13:00:00.000Z" } } as BoardTask;
+    expect(boardColumnOf(card({ status: "inbox", task: stage }), { pullRequest: prs({ l1: { ...open, state: "draft" } }) }).column).toBe("ready");
+    /* It qualifies only through the other rules: an agent's write does not make a closed PR Ready. */
+    expect(boardColumnOf(card({ status: "assigned", task: reopened }), { pullRequest: prs({ l1: { ...open, state: "closed" } }) }).column).toBe("assigned");
+  });
+
+  test("the writers' own statusBy records: the operator's move decides, an agent's does not", () => {
+    const stored: BoardTask = { ...task, status: "done" };
+    const after = "2026-11-07T13:00:00.000Z";
+    const byOperator = patchTask([stored], task.id, { status: "assigned" }, after, { statusActor: OPERATOR_PAUSE_RESUME_ACTOR });
+    const byAgent = patchTask([stored], task.id, { status: "assigned" }, after, { statusActor: { kind: "agent", role: "orchestrator", conversationId: "c-seat" } });
+    if (!byOperator.ok || !byAgent.ok) throw new Error("patch refused");
+    const placed = (written: BoardTask) => boardColumnOf(card({ status: "assigned", task: written }), { pullRequest: prs({ l1: open }) }).column;
+    expect(placed(byOperator.task)).toBe("assigned");
+    expect(placed(byAgent.task)).toBe("ready");
   });
 
   test("the newest completed lane is the subject and the others are named; a hidden lane is not one", () => {

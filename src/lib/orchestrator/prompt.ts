@@ -112,8 +112,8 @@ export const ORCHESTRATOR_SPAWN_CONFIG = {
     which is how v20's rewrite never left the source (#2030), so
     `prompt.test.ts` pins the text's fingerprint per version and fails until
     the bump and a new fingerprint land together. */
-// v64 combines task progress estimates with terminal review, due dates and report handling.
-export const ORCHESTRATOR_PROMPT_VERSION = 64;
+// v65: a marked lane with a PR finishes its task when the PR merges, whatever the merge setting.
+export const ORCHESTRATOR_PROMPT_VERSION = 65;
 
 /** Whether a seat's recorded mandate version is behind the current default —
     the one question rotation, the seat card and `rotate_orchestrator` ask
@@ -567,6 +567,10 @@ const SHIPPED_TASK_CURRENT_BULLETS = [
 ] as const;
 const ORCHESTRATOR_TASK_CURRENT_BULLET = "- Keep each task current: on change, a brief update_task note and progress (0-100) in plain operator language. Give every promise a dueAt: a task due then, or an open task step due no later.";
 
+/** When a marked lane finishes its task; the shipped v64 wording upgrades by exact match. */
+const SHIPPED_TASK_FINISH_RULE = "With the merge setting on, a marked lane's task moves to Done when its PR merges; with it off, when the lane completes.";
+const ORCHESTRATOR_TASK_FINISH_RULE = "A marked lane's task moves to Done when its PR merges, or when the lane completes if it has no PR and the merge setting is off.";
+
 /** Review and merge policy shared by fresh mandates and exact shipped-text
     upgrades. A terminal advance gate owes the last fixed head one check. */
 const ORCHESTRATOR_REVIEW_POLICY = `Review: read-only reviewer, onFail:{to:"<fix stage id>",maxRounds}; fix next: review. advance (default): up to N reviews and fixes. Terminal (next:null): re-check last fix once; pass completes, fail parks with budget-spent findings. Nonterminal: pass edge with findings after fixing. No follow-up task. continue-review adds no rounds; traversed budgets cannot grow. Another gate's fail loop allows fresh handoff; rounds stay cumulative. stop-after-fix: needs_review after fix; use only when asked to look before merge. park stops before fix.`;
@@ -623,7 +627,7 @@ ${ORCHESTRATOR_REVIEW_POLICY}
 Choose review rounds from risk = consequences × probability: low risk 1; normal risk 2; high risk (data loss, security, production, the project's critical runtime, migrations) 3. The default is 3. More than 3 only when the operator asks; state the reason in the brief.
 The kind "review-loop" is a legacy form kept for stored lanes; do not compose it.
 src is your transcript path; a draft that pins baseBranch must also pass baseRef, a SHA you resolve.
-Finishing a task: set finishesTask: true on create_pipeline (or pipeline_action link-task with finishes: true) when this lane's PR delivers the whole task. For a task split into slices, mark only the lane of the last slice, or mark none and move the task yourself. With the merge setting on, a marked lane's task moves to Done when its PR merges; with it off, when the lane completes. Either way it waits for every other started lane on the task to end, and a task the operator reopens stays open.
+Finishing a task: set finishesTask: true on create_pipeline (or pipeline_action link-task with finishes: true) when this lane's PR delivers the whole task. For a task split into slices, mark only the lane of the last slice, or mark none and move the task yourself. ${ORCHESTRATOR_TASK_FINISH_RULE} Either way it waits for every other started lane on the task to end, and a task the operator reopens stays open.
 
 ${ORCHESTRATOR_REPORTS_AND_PROJECTS_DIRECTIVE}
 
@@ -782,6 +786,7 @@ export function orchestratorMandateUpgraded(mandate: string): string {
   mandate = mandate.split(SHIPPED_PREPARATION_CONSENT_RULE).join(ORCHESTRATOR_BUG_REPORT_RULE);
   mandate = mandate.split(SHIPPED_WORKING_RULE_16).join(WORKING_RULE_16);
   for (const previous of SHIPPED_TASK_CURRENT_BULLETS) mandate = mandate.split(previous).join(ORCHESTRATOR_TASK_CURRENT_BULLET);
+  mandate = mandate.split(SHIPPED_TASK_FINISH_RULE).join(ORCHESTRATOR_TASK_FINISH_RULE);
   if (!mandate.includes(ORCHESTRATOR_MAINTENANCE_PRACTICE)) mandate = mandate.replace(ORCHESTRATOR_OUTPUTS_BULLET, `${ORCHESTRATOR_OUTPUTS_BULLET}\n${ORCHESTRATOR_MAINTENANCE_PRACTICE}`);
   return mandate.includes(OPERATOR_CORRECTION_RULE) ? mandate : `${mandate}\n\n${OPERATOR_CORRECTION_RULE}`;
 }

@@ -93,8 +93,13 @@ function harness(options: { lanes: Pipeline[]; setting?: boolean; pr?: boolean; 
 }
 
 describe("§5.2: when a marked lane finishes its task", () => {
-  test("setting off: the lane completing moves the task once, attributed to the pipeline, and its PR stays open", async () => {
+  test("setting off, a PR: the lane completing leaves the task open; the PR merging moves it once, attributed to the pipeline", async () => {
     const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK] })], setting: false, pr: true, cached: "open" });
+    await h.sweep();
+    expect(h.status()).toBe("assigned");
+    expect(h.moves).toHaveLength(0);
+    expect(h.pipeline("marked").taskFinishes).toBeUndefined();
+    h.ports.cachedState = () => "merged";
     await h.sweep();
     expect(h.status()).toBe("done");
     expect(h.moves).toEqual([{ taskId: TASK, pipelineId: "marked" }]);
@@ -103,6 +108,32 @@ describe("§5.2: when a marked lane finishes its task", () => {
     expect(events).toEqual([expect.objectContaining({ key: `pipeline:marked:finished-task:${TASK}`, pipelineId: "marked", summary: `task ${TASK} moved to Done by pipeline:marked` })]);
     await h.sweep();
     expect(h.moves).toHaveLength(1);
+  });
+
+  test("setting off: a closed, unmerged PR or one the cache has not read never finishes the task", async () => {
+    for (const cached of ["closed", null] as const) {
+      const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK] })], setting: false, pr: true });
+      h.ports.cachedState = () => cached;
+      await h.sweep();
+      expect(h.status()).toBe("assigned");
+      expect(h.pipeline("marked").taskFinishes).toBeUndefined();
+    }
+  });
+
+  test("setting off: a merge record's PR stands in when the lookup loses it, and a recorded merge finishes", async () => {
+    const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK], merge: { ...merged(), state: "cancelled", by: null } })], setting: false, pr: false, cached: "open" });
+    await h.sweep();
+    expect(h.status()).toBe("assigned");
+    h.set("marked", (pipeline) => { pipeline.merge = merged(); });
+    await h.sweep();
+    expect(h.status()).toBe("done");
+  });
+
+  test("setting off, no PR: a lane with commits and nothing to merge finishes on completion", async () => {
+    const h = harness({ lanes: [lane("unpublished", "completed", { finishesTaskIds: [TASK], baseRef: "b".repeat(40) })], setting: false, pr: false });
+    await h.sweep();
+    expect(h.status()).toBe("done");
+    expect(h.moves).toEqual([{ taskId: TASK, pipelineId: "unpublished" }]);
   });
 
   test("setting on, no PR: a completed lane with commits keeps the task open", async () => {

@@ -1743,17 +1743,18 @@ function hasPublishedPrototype(pipeline: Pipeline): boolean {
 
 /**
  * Whether a marked lane has finished its tasks (§5.2): it completed, and when
- * its project merges automatically, its pull request merged, by the runner
- * or by anyone. Unchanged lanes, read-only outputs and published prototypes
- * can finish without a PR. The setting is read now.
+ * it has a pull request, that PR merged, by the runner or by anyone, whatever
+ * the merge setting; a closed, unmerged PR never finishes it. Without a PR,
+ * a lane in a project that does not merge automatically finishes on
+ * completion; with the setting on, only unchanged lanes, read-only outputs
+ * and published prototypes do. The setting is read now.
  */
 export function laneFinishedForTasks(pipeline: Pipeline, ports: Pick<AutoMergePorts, "setting" | "pullRequestOf" | "cachedState" | "hasPublishedPrototype">): boolean {
   if (pipeline.state !== "completed") return false;
-  if (!ports.setting(pipeline.project).enabled) return true;
   if (pipeline.merge?.state === "merged") return true;
   const pr = ports.pullRequestOf(pipeline)
     ?? (pipeline.merge?.prNumber ? { repository: pipeline.merge.repository, number: pipeline.merge.prNumber } : null);
-  if (!pr) return laneNeedsNoPr(pipeline, ports);
+  if (!pr) return !ports.setting(pipeline.project).enabled || laneNeedsNoPr(pipeline, ports);
   return ports.cachedState(pr.repository, pr.number) === "merged";
 }
 
