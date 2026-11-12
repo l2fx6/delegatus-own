@@ -196,7 +196,7 @@ test("with a real registry, runs ended by the terminal checkpoint and by termina
 
     /* A: a host that claims its row, runs as this test process, then writes its terminal checkpoint. */
     const checkpointed = conversation("checkpointed");
-    const setupHost = codexHostColumns(hostState(null, "starting"), 0);
+    const setupHost = codexHostColumns(hostState(null, "unhosted"), 0);
     const claimed = registry.claimStructuredHost(checkpointed.key, self, { allowUnhosted: true, setupHost,
       setupEntry: { artifactPath: path.join(directory, "checkpointed.jsonl"), cwd: directory, accountId: null } })!;
     const owner = claimed.claimOwner!;
