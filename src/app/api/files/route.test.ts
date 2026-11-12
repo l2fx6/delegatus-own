@@ -265,6 +265,21 @@ test.each([
   if (advice === "strongly_recommend") expect(state.rotation?.contextPercent).toBe(percent);
 });
 
+test("an agent named like a repository keeps its own catalog group", () => {
+  /* docs/adr/0003: display-name convergence joins repository projects only;
+     an agent's runs never fold into a project that shares its name. */
+  const repositoryRoot = process.cwd();
+  const canonical = projectInfoFromCwd(repositoryRoot)!;
+  const agent = `agent-${"d".repeat(32)}`;
+  const result = consolidateProjectCatalogByRepository([
+    { project: canonical.project, displayName: canonical.displayName, smt: 20, conversations: 7, projectRoot: repositoryRoot, repository: "owner/repository" },
+    { project: agent, displayName: canonical.displayName, smt: 30, conversations: 2, projectRoot: null, repository: "owner/repository" },
+  ], { [agent]: canonical.project });
+  expect(result.projectCatalog.map(entry => entry.project).sort()).toEqual([agent, canonical.project].sort());
+  expect(result.projectRemap.get(agent)).toBe(agent);
+  expect(result.projectRemap.get(canonical.project)).toBe(canonical.project);
+});
+
 test("repository-backed catalog rows collapse to the current repository identity", () => {
   const repositoryRoot = process.cwd();
   const canonical = projectInfoFromCwd(repositoryRoot)!;

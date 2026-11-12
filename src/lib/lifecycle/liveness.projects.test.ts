@@ -434,3 +434,19 @@ test.each([false, true])("fresh processes bound 300 unknown labels over 1,000 pr
     expect(result.elapsedMs).toBeLessThan(1200); // 800 ms answer + 400 ms parent/IPC overhead.
   }
 }, 30_000);
+
+test("an agent's run is a resolved identity under its key, never an unresolved row", async () => {
+  /* docs/adr/0003: an agent key is durable as written, so a filter by another
+     project neither matches it nor counts it as unresolved, even when the
+     answer budget is spent, and the agent's own key lists it. */
+  const AGENT = `agent-${"b".repeat(32)}`;
+  const { sources, row, transcript } = fixture(AGENT, true, "generation", { seed: false, projectName: "Game Designer" });
+  replaceConversationCatalog([row as unknown as Parameters<typeof replaceConversationCatalog>[0][number]]);
+  const own = await agentLivenessSnapshot({ project: AGENT, liveOnly: true }, sources);
+  expect(own.conversations.map(entry => entry.transcriptPath)).toEqual([transcript]);
+  for (const answerBudgetMs of [0, 800]) {
+    const other = await agentLivenessSnapshot({ project: OTHER, liveOnly: true, answerBudgetMs }, sources);
+    expect(other.count).toBe(0);
+    expect(other.unresolvedProjectCount ?? 0).toBe(0);
+  }
+});

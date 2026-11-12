@@ -41,7 +41,7 @@ import { overlayPromptDisplayTitles, projectDisplayName } from "@/lib/displayNam
 import { presentationName, projectPresentationSnapshot } from "@/lib/projects/presentation";
 import { projectAliasSnapshot } from "@/lib/projects/aliases";
 import { projectCurationSnapshot } from "@/lib/projects/curation";
-import { isCanonicalProjectId, isRepositoryProjectId, projectIdentityFromRepositoryRoot, UNRESOLVED_PROJECT, UNRESOLVED_PROJECT_NAME } from "@/lib/projects/identity";
+import { isAgentProjectKey, isCanonicalProjectId, isRepositoryProjectId, projectIdentityFromRepositoryRoot, UNRESOLVED_PROJECT, UNRESOLVED_PROJECT_NAME } from "@/lib/projects/identity";
 import { projectRestoredFlows } from "@/lib/reviewHistory/visibility";
 import { reconcileEmbeddedReviewFlows } from "@/lib/pipelines/engine";
 import type { Pipeline } from "@/lib/pipelines/types";
@@ -110,6 +110,7 @@ function resolveCatalogAlias(
   project: string,
   aliases: Readonly<Record<string, string>>,
 ): string {
+  if (isAgentProjectKey(project)) return project;
   let current = project;
   if (!aliases[current] && !current.startsWith("-") && aliases[`-${current}`]) {
     current = `-${current}`;
@@ -134,8 +135,10 @@ export function consolidateProjectCatalogByRepository(
   const repositoryProjects = new Map<string, string>();
   const repositoryProjectsByDisplayName = new Map<string, Set<string>>();
   for (const entry of entries) {
-    const identity = entry.projectRoot ? projectIdentityFromRepositoryRoot(entry.projectRoot) : null;
     const aliasedProject = resolveCatalogAlias(entry.project, aliases);
+    /* An agent's runs are no repository's evidence (docs/adr/0003). */
+    if (isAgentProjectKey(aliasedProject)) continue;
+    const identity = entry.projectRoot ? projectIdentityFromRepositoryRoot(entry.projectRoot) : null;
     /* Only repository-shaped identities participate in binding/display-name
        convergence — a directory group must never absorb (or be absorbed by)
        a repository project through a shared binding. */
@@ -183,7 +186,9 @@ export function consolidateProjectCatalogByRepository(
        home-directory history once vanished into the repo it was administering
        this way. Directory groups therefore always keep their own key; only
        repository-shaped identities converge through bindings. */
-    const key = aliasedProject.startsWith("dir-")
+    /* An agent group, like a directory group, always keeps its own key: an
+       agent named like a repository must never be folded into it. */
+    const key = aliasedProject.startsWith("dir-") || isAgentProjectKey(aliasedProject)
       ? `project:${aliasedProject}`
       : repositoryProject || displayNameProject
         ? `project:${repositoryProject ?? displayNameProject}`
@@ -203,7 +208,7 @@ export function consolidateProjectCatalogByRepository(
        letting that root's identity name the group re-absorbs the folder
        into the repository project past the grouping-key guard above. */
     const directoryProject = group
-      .find(({ aliasedProject }) => aliasedProject.startsWith("dir-") && isCanonicalProjectId(aliasedProject))
+      .find(({ aliasedProject }) => (aliasedProject.startsWith("dir-") && isCanonicalProjectId(aliasedProject)) || isAgentProjectKey(aliasedProject))
       ?.aliasedProject;
     const repositoryIdentity = directoryProject ? null : group
       .map(({ entry }) => entry.projectRoot ? projectIdentityFromRepositoryRoot(entry.projectRoot) : null)

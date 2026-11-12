@@ -124,6 +124,12 @@ function agentCollection(create = false): SqliteStateCollection<AgentRow> | null
   return opened;
 }
 
+/** Close every opened collection, so a test can remove its state directory. */
+export function closeAgentStoreForTests(): void {
+  for (const collection of collections.values()) collection.close();
+  collections.clear();
+}
+
 function agentRow(tx: StateBoundedTransaction<AgentRow>, id: string): AgentRecord | null {
   const row = tx.get(`a:${id}`);
   return row?.kind === "agent" ? row : null;
