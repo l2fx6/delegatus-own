@@ -201,7 +201,7 @@ export function AgentPage({ agentId, files: allFiles, filesLoaded, now, focusReq
         </div>
       ) : null}
       {actionError ? <p role="alert" data-agent-action-error="" className="mx-4 mt-2 shrink-0 text-ui font-semibold text-danger max-sm:mx-3">{actionError}</p> : null}
-      <div role="tablist" aria-label={t("agent.tabs.aria")} data-agent-tabs="" className="mt-3 flex shrink-0 gap-1 border-b border-border px-4 max-sm:mt-0 max-sm:gap-0 max-sm:px-0">
+      <div role="tablist" aria-label={t("agent.tabs.aria")} data-agent-tabs="" className="mt-3 flex shrink-0 gap-1 border-b border-border px-4 max-sm:mt-0 max-sm:gap-0 max-sm:overflow-x-auto max-sm:px-0">
         {AGENT_TABS.map((key) => {
           const iconOnly = isMobile && key === "settings";
           return (
@@ -218,9 +218,9 @@ export function AgentPage({ agentId, files: allFiles, filesLoaded, now, focusReq
               data-agent-tab={key}
               onClick={() => setTab(key)}
               onKeyDown={(event) => onTabKey(event, key)}
-              className={`-mb-px min-h-9 border-b-2 px-3 text-ui font-semibold ${FOCUS} max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:justify-center max-sm:px-2 ${iconOnly ? "max-sm:w-11 max-sm:shrink-0" : "max-sm:min-w-0 max-sm:flex-1"} ${tab === key ? "border-accent text-primary" : "border-transparent text-muted hover:text-primary"}`}
+              className={`-mb-px min-h-9 border-b-2 px-3 text-ui font-semibold ${FOCUS} max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:justify-center max-sm:px-2 ${iconOnly ? "max-sm:w-11 max-sm:shrink-0" : "max-sm:flex-auto max-sm:shrink-0 max-sm:whitespace-nowrap"} ${tab === key ? "border-accent text-primary" : "border-transparent text-muted hover:text-primary"}`}
             >
-              {iconOnly ? <Settings className="h-[18px] w-[18px]" aria-hidden /> : <span className="min-w-0 truncate">{t(`agent.tab.${key}`)}</span>}
+              {iconOnly ? <Settings className="h-[18px] w-[18px]" aria-hidden /> : <span data-agent-tab-label="">{t(`agent.tab.${key}`)}</span>}
             </button>
           );
         })}

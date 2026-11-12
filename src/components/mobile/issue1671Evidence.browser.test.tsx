@@ -14927,8 +14927,9 @@ describe("agents on the phone", () => {
           try {
             await page.locator("[data-agent-bar-name]").filter({ hasText: "Market Analyst" }).waitFor({ timeout: 30_000 });
             await page.locator("[data-agent-tabs]").waitFor();
-            await frame(page, tag, "Q1-chat", [["[data-mobile2-bar]", "Market Analyst"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-tabs]", t("agent.tab.activity")]]);
-            const tabs = await page.locator("[data-agent-tab]").evaluateAll((items) => items.map((item) => { const box = item.getBoundingClientRect(); return { tab: item.getAttribute("data-agent-tab"), left: Math.round(box.left), right: Math.round(box.right), height: Math.round(box.height), clipped: item.scrollWidth > item.clientWidth + 1 }; }));
+            await page.getByText("Plan next month's retention work", { exact: false }).first().waitFor({ timeout: 30_000 });
+            await frame(page, tag, "Q1-chat", [["[data-mobile2-bar]", "Market Analyst"], ["[data-agent-panel=chat]", "Plan next month's retention work"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-tabs]", t("agent.tab.activity")]]);
+            const tabs = await page.locator("[data-agent-tab]").evaluateAll((items) => items.map((item) => { const box = item.getBoundingClientRect(); return { tab: item.getAttribute("data-agent-tab"), left: Math.round(box.left), right: Math.round(box.right), height: Math.round(box.height), clipped: item.scrollWidth > item.clientWidth + 1 || (() => { const label = item.querySelector("[data-agent-tab-label]"); if (!label) return false; const range = document.createRange(); range.selectNodeContents(label); const text = range.getBoundingClientRect(); return text.left < box.left - 0.5 || text.right > box.right + 0.5 || label.scrollWidth > label.clientWidth + 1; })() }; }));
             readings.push({ tag, state: "Q1-tabs", tabs });
             if (tabs.length !== 5 || tabs.some((item) => item.left < 0 || item.right > 390.5 || item.height < 44 || item.clipped)) failures.push(`${tag} Q1: the five tabs do not sit whole within 390 px ${JSON.stringify(tabs)}`);
             await page.locator("[data-agent-tab=knowledge]").tap();

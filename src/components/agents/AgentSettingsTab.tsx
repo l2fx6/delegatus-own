@@ -220,6 +220,7 @@ export function AgentSettingsTab({ agent, onSaved, onLoadLatest, nameRef, footer
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-label font-semibold text-secondary">{t("agent.settings.avatar")}</legend>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <Avatar name={draft.name} avatar={draft.avatar} colour={draft.colour} size={28} />
               <label className={radioRow}>
                 <input type="radio" name="agent-avatar" data-agent-avatar-kind="monogram" checked={draft.avatar.kind === "monogram"} onChange={() => set("avatar", { kind: "monogram" } as AgentAvatar)} />
                 <span>{t("agent.settings.monogram")}</span>
@@ -228,10 +229,11 @@ export function AgentSettingsTab({ agent, onSaved, onLoadLatest, nameRef, footer
                 <input type="radio" name="agent-avatar" data-agent-avatar-kind="costume" disabled={!draft.baseRole} checked={draft.avatar.kind === "costume"} onChange={() => draft.baseRole && set("avatar", { kind: "costume", role: draft.baseRole })} />
                 <span>{t("agent.settings.costume")}</span>
               </label>
-              <Avatar name={draft.name} avatar={draft.avatar} colour={draft.colour} size={28} />
             </div>
           </fieldset>
-          <div role="radiogroup" aria-label={t("agent.settings.colour")} className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-1">
+          <span aria-hidden className="text-label font-semibold text-secondary">{t("agent.settings.colour")}</span>
+          <div role="radiogroup" aria-label={t("agent.settings.colour")} className="flex flex-wrap gap-2 max-sm:gap-0">
             {AGENT_COLOURS.map((colour, index) => (
               <button
                 key={colour}
@@ -241,11 +243,12 @@ export function AgentSettingsTab({ agent, onSaved, onLoadLatest, nameRef, footer
                 aria-label={t("agent.settings.colourN", { n: index + 1 })}
                 data-agent-colour={colour}
                 onClick={() => set("colour", colour as AgentColour)}
-                className={`flex h-8 w-8 items-center justify-center rounded-full max-sm:h-11 max-sm:w-11 ${FOCUS} ${draft.colour === colour ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : ""}`}
+                className={`flex h-8 w-8 items-center justify-center rounded-full max-sm:h-11 max-sm:w-11 ${FOCUS}`}
               >
-                <span className="h-5 w-5 rounded-full" style={{ background: `var(--mark-${colour})` }} aria-hidden />
+                <span className={`h-5 w-5 rounded-full ${draft.colour === colour ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : ""}`} style={{ background: `var(--mark-${colour})` }} aria-hidden />
               </button>
             ))}
+          </div>
           </div>
         </Group>
 

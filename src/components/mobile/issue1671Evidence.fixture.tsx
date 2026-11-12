@@ -1457,6 +1457,13 @@ if (WORKSPACES) {
    list: Market Analyst's waits on the operator, Copy Editor's is three days old. The driver reaches the fixture
    as `window.__agents` to make the next save collide with another writer. */
 const AGENTS_SCENE = WORKSPACE_PARAMS.get("scenario") === "agents";
+/* What the worked agents' chats read: the operator's request and the agent's answer, so the chat pane holds text. */
+const AGENT_CHAT_FEED = `${[
+  { type: "user", text: "Plan next month's retention work from the latest marketing insights." },
+  { type: "assistant", text: "The insights show players leave after the third level. I would start with the onboarding changes and ask which monthly report to use as the baseline." },
+].map((row, i) => JSON.stringify(row.type === "user"
+  ? { type: "user", uuid: `agent-u-${i}`, timestamp: iso(1_800 - i * 120), sessionId: "agent-chat", message: { role: "user", content: row.text } }
+  : { type: "assistant", uuid: `agent-a-${i}`, timestamp: iso(1_800 - i * 120), sessionId: "agent-chat", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: row.text }] } })).join("\n")}\n`;
 const AGENT_CHATS: Record<string, string> = { "Market Analyst": "conversation_agent_market", "Copy Editor": "conversation_agent_copy" };
 const AGENTS: AgentsFixture | null = AGENTS_SCENE ? agentsFixture({
   seeds: WORKSPACE_PARAMS.get("agents") === "none" ? [] : WORKED_SEEDS.map((seed) => ({ ...seed, main: AGENT_CHATS[seed.name] ?? null })),
@@ -1945,7 +1952,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const asked = JSON.parse(String(init?.body ?? "{}")) as { reqs?: Array<{ id: string; path: string; offset: number }> };
     const chunks: Record<string, { offset: number; start: number; size: number; data: string }> = {};
     (asked.reqs ?? []).forEach((request, index) => {
-      const body = request.path.startsWith(RELAY_CHAT_ROOT) ? RELAY_CHAT_FEED : FAST_TTS ? FAST_TTS_FEED : FIRST_MESSAGE !== null ? (fmTarget && request.path === (fmTarget as { path: string }).path && !request.path.startsWith("spawn:") ? fmTranscript() : "") : SEAT_NOISE !== null ? (request.path === files[0]!.path && !files[0]!.spawn ? (files[0]!.engine === "codex" ? SEAT_CODEX_FEED : voiceFeed(SEAT_FEED)) : "") : request.path === RUNNING_PATH ? evidenceFeed : "";
+      const body = request.path.startsWith("/state/agents/") ? AGENT_CHAT_FEED : request.path.startsWith(RELAY_CHAT_ROOT) ? RELAY_CHAT_FEED : FAST_TTS ? FAST_TTS_FEED : FIRST_MESSAGE !== null ? (fmTarget && request.path === (fmTarget as { path: string }).path && !request.path.startsWith("spawn:") ? fmTranscript() : "") : SEAT_NOISE !== null ? (request.path === files[0]!.path && !files[0]!.spawn ? (files[0]!.engine === "codex" ? SEAT_CODEX_FEED : voiceFeed(SEAT_FEED)) : "") : request.path === RUNNING_PATH ? evidenceFeed : "";
       const from = Math.min(Math.max(request.offset, 0), body.length);
       chunks[String(index)] = { offset: body.length, start: from, size: body.length, data: body.slice(from) };
     });

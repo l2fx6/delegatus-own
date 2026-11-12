@@ -1,0 +1,1382 @@
+{
+  "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
+  "revision": "0be7d90a6caf94a9e95dc686bc6e2f717121b3dc",
+  "recordedAt": "2026-11-12T18:51:31.525Z",
+  "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
+  "viewport": "390x844 touch, en and uk, light and dark",
+  "failures": [],
+  "readings": [
+    {
+      "tag": "en-light-390",
+      "state": "P1-projects",
+      "defining": [
+        "Projects 1",
+        "Agents 3"
+      ],
+      "file": "en-light-390-P1-projects.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P1-targets",
+      "selector": "[data-mobile2-agents-switch] [role=radio]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P2-long-name",
+      "text": "Marketing Insights and Retention Analyst",
+      "clipped": false,
+      "lines": 1
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P2-agents",
+      "defining": [
+        "Market Analyst",
+        "Copy Editor",
+        "Marketing Insights and Retention Analyst",
+        "Archived agents"
+      ],
+      "file": "en-light-390-P2-agents.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P2-targets",
+      "selector": "[data-mobile2-agent] , [data-mobile2-agents-archive], [data-mobile2-agent-create]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P2-monogram-contrast",
+      "ratios": [
+        12.79,
+        13.95
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P5-archived-fold",
+      "defining": [
+        "Retired Helper"
+      ],
+      "file": "en-light-390-P5-archived-fold.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P6-archived-actions",
+      "defining": [
+        "Restore",
+        "Delete permanently"
+      ],
+      "file": "en-light-390-P6-archived-actions.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P6-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P7-delete-dialog",
+      "defining": [
+        "Delete Retired Helper permanently?",
+        "Type Retired Helper to confirm"
+      ],
+      "file": "en-light-390-P7-delete-dialog.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P6-actions",
+      "defining": [
+        "Crown — pin to top",
+        "Duplicate",
+        "Archive"
+      ],
+      "file": "en-light-390-P6-actions.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P4-name-taken",
+      "defining": [
+        "Another agent already has this name",
+        "Agent name"
+      ],
+      "file": "en-light-390-P4-name-taken.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P4-targets",
+      "selector": "[data-agent-create-form] button, [data-agent-create-input]",
+      "heights": [
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q2-chat-empty",
+      "defining": [
+        "Game Designer",
+        "Start a conversation with Game Designer. Your first message starts its chat.",
+        "Chat"
+      ],
+      "file": "en-light-390-Q2-chat-empty.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q1-chat",
+      "defining": [
+        "Market Analyst",
+        "Claude",
+        "Chat",
+        "Activity"
+      ],
+      "file": "en-light-390-Q1-chat.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q1-tabs",
+      "tabs": [
+        {
+          "tab": "chat",
+          "left": 0,
+          "right": 87,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "knowledge",
+          "left": 87,
+          "right": 173,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "memory",
+          "left": 173,
+          "right": 260,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "activity",
+          "left": 260,
+          "right": 346,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "settings",
+          "left": 346,
+          "right": 390,
+          "height": 44,
+          "clipped": false
+        }
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q3-knowledge",
+      "defining": [
+        "Nothing on the shelf yet",
+        "Files and notes this agent learns from will appear here, each with who added it and when."
+      ],
+      "file": "en-light-390-Q3-knowledge.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q4-memory",
+      "defining": [
+        "No learned rules yet",
+        "Rules this agent learns from its runs will appear here, and you can remove each one."
+      ],
+      "file": "en-light-390-Q4-memory.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q5-activity",
+      "defining": [
+        "Chat with you",
+        "Current chat",
+        "Waiting for you"
+      ],
+      "file": "en-light-390-Q5-activity.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q5-targets",
+      "selector": "[data-agent-run]",
+      "heights": [
+        53
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q6-settings",
+      "defining": [
+        "Identity",
+        "Name",
+        "Save changes",
+        "Revision 1"
+      ],
+      "file": "en-light-390-Q6-settings.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q6-targets",
+      "selector": "[data-agent-field=name], [data-agent-field=description], [data-agent-save], [data-agent-discard]",
+      "heights": [
+        48,
+        48,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q7-conflict",
+      "defining": [
+        "This agent changed while you were editing (now revision 2). Your edits are still here.",
+        "Save mine over it",
+        "Load latest"
+      ],
+      "file": "en-light-390-Q7-conflict.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q7-targets",
+      "selector": "[data-agent-conflict] button",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q9-actions",
+      "defining": [
+        "Edit",
+        "Duplicate",
+        "Start fresh",
+        "Archive"
+      ],
+      "file": "en-light-390-Q9-actions.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q9-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "R5-bar",
+      "header": 52,
+      "text": "Marketing Insights and Retention Analyst",
+      "top": 6.75,
+      "bottom": 8.5,
+      "lines": 2,
+      "clipped": false
+    },
+    {
+      "tag": "en-light-390",
+      "state": "R5-long-name",
+      "defining": [
+        "Marketing Insights and Retention Analyst"
+      ],
+      "file": "en-light-390-R5-long-name.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q8-archived",
+      "defining": [
+        "Archived. No new runs until you restore it.",
+        "Restore",
+        "Retired Helper"
+      ],
+      "file": "en-light-390-Q8-archived.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "Q8-targets",
+      "selector": "[data-agent-banner-restore]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "P3-empty",
+      "defining": [
+        "No agents yet",
+        "Create agent"
+      ],
+      "file": "en-light-390-P3-empty.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "N1-menu-row",
+      "defining": [
+        "New conversation"
+      ],
+      "file": "en-light-390-N1-menu-row.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "N2-draft-title",
+      "defining": [
+        "New conversation"
+      ],
+      "file": "en-light-390-N2-draft-title.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P1-projects",
+      "defining": [
+        "Projects 1",
+        "Agents 3"
+      ],
+      "file": "en-dark-390-P1-projects.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P1-targets",
+      "selector": "[data-mobile2-agents-switch] [role=radio]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P2-long-name",
+      "text": "Marketing Insights and Retention Analyst",
+      "clipped": false,
+      "lines": 1
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P2-agents",
+      "defining": [
+        "Market Analyst",
+        "Copy Editor",
+        "Marketing Insights and Retention Analyst",
+        "Archived agents"
+      ],
+      "file": "en-dark-390-P2-agents.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P2-targets",
+      "selector": "[data-mobile2-agent] , [data-mobile2-agents-archive], [data-mobile2-agent-create]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P2-monogram-contrast",
+      "ratios": [
+        10.58,
+        9.84
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P5-archived-fold",
+      "defining": [
+        "Retired Helper"
+      ],
+      "file": "en-dark-390-P5-archived-fold.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P6-archived-actions",
+      "defining": [
+        "Restore",
+        "Delete permanently"
+      ],
+      "file": "en-dark-390-P6-archived-actions.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P6-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P7-delete-dialog",
+      "defining": [
+        "Delete Retired Helper permanently?",
+        "Type Retired Helper to confirm"
+      ],
+      "file": "en-dark-390-P7-delete-dialog.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P6-actions",
+      "defining": [
+        "Crown — pin to top",
+        "Duplicate",
+        "Archive"
+      ],
+      "file": "en-dark-390-P6-actions.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P4-name-taken",
+      "defining": [
+        "Another agent already has this name",
+        "Agent name"
+      ],
+      "file": "en-dark-390-P4-name-taken.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P4-targets",
+      "selector": "[data-agent-create-form] button, [data-agent-create-input]",
+      "heights": [
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q2-chat-empty",
+      "defining": [
+        "Game Designer",
+        "Start a conversation with Game Designer. Your first message starts its chat.",
+        "Chat"
+      ],
+      "file": "en-dark-390-Q2-chat-empty.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q1-chat",
+      "defining": [
+        "Market Analyst",
+        "Claude",
+        "Chat",
+        "Activity"
+      ],
+      "file": "en-dark-390-Q1-chat.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q1-tabs",
+      "tabs": [
+        {
+          "tab": "chat",
+          "left": 0,
+          "right": 87,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "knowledge",
+          "left": 87,
+          "right": 173,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "memory",
+          "left": 173,
+          "right": 260,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "activity",
+          "left": 260,
+          "right": 346,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "settings",
+          "left": 346,
+          "right": 390,
+          "height": 44,
+          "clipped": false
+        }
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q3-knowledge",
+      "defining": [
+        "Nothing on the shelf yet",
+        "Files and notes this agent learns from will appear here, each with who added it and when."
+      ],
+      "file": "en-dark-390-Q3-knowledge.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q4-memory",
+      "defining": [
+        "No learned rules yet",
+        "Rules this agent learns from its runs will appear here, and you can remove each one."
+      ],
+      "file": "en-dark-390-Q4-memory.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q5-activity",
+      "defining": [
+        "Chat with you",
+        "Current chat",
+        "Waiting for you"
+      ],
+      "file": "en-dark-390-Q5-activity.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q5-targets",
+      "selector": "[data-agent-run]",
+      "heights": [
+        53
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q6-settings",
+      "defining": [
+        "Identity",
+        "Name",
+        "Save changes",
+        "Revision 1"
+      ],
+      "file": "en-dark-390-Q6-settings.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q6-targets",
+      "selector": "[data-agent-field=name], [data-agent-field=description], [data-agent-save], [data-agent-discard]",
+      "heights": [
+        48,
+        48,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q7-conflict",
+      "defining": [
+        "This agent changed while you were editing (now revision 2). Your edits are still here.",
+        "Save mine over it",
+        "Load latest"
+      ],
+      "file": "en-dark-390-Q7-conflict.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q7-targets",
+      "selector": "[data-agent-conflict] button",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q9-actions",
+      "defining": [
+        "Edit",
+        "Duplicate",
+        "Start fresh",
+        "Archive"
+      ],
+      "file": "en-dark-390-Q9-actions.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q9-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "R5-bar",
+      "header": 52,
+      "text": "Marketing Insights and Retention Analyst",
+      "top": 6.75,
+      "bottom": 8.5,
+      "lines": 2,
+      "clipped": false
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "R5-long-name",
+      "defining": [
+        "Marketing Insights and Retention Analyst"
+      ],
+      "file": "en-dark-390-R5-long-name.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q8-archived",
+      "defining": [
+        "Archived. No new runs until you restore it.",
+        "Restore",
+        "Retired Helper"
+      ],
+      "file": "en-dark-390-Q8-archived.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "Q8-targets",
+      "selector": "[data-agent-banner-restore]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "P3-empty",
+      "defining": [
+        "No agents yet",
+        "Create agent"
+      ],
+      "file": "en-dark-390-P3-empty.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "N1-menu-row",
+      "defining": [
+        "New conversation"
+      ],
+      "file": "en-dark-390-N1-menu-row.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "N2-draft-title",
+      "defining": [
+        "New conversation"
+      ],
+      "file": "en-dark-390-N2-draft-title.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P1-projects",
+      "defining": [
+        "Проєкти 1",
+        "Агенти 3"
+      ],
+      "file": "uk-light-390-P1-projects.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P1-targets",
+      "selector": "[data-mobile2-agents-switch] [role=radio]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P2-long-name",
+      "text": "Marketing Insights and Retention Analyst",
+      "clipped": false,
+      "lines": 1
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P2-agents",
+      "defining": [
+        "Market Analyst",
+        "Copy Editor",
+        "Marketing Insights and Retention Analyst",
+        "Архівні агенти"
+      ],
+      "file": "uk-light-390-P2-agents.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P2-targets",
+      "selector": "[data-mobile2-agent] , [data-mobile2-agents-archive], [data-mobile2-agent-create]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P2-monogram-contrast",
+      "ratios": [
+        12.79,
+        13.95
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P5-archived-fold",
+      "defining": [
+        "Retired Helper"
+      ],
+      "file": "uk-light-390-P5-archived-fold.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P6-archived-actions",
+      "defining": [
+        "Відновити",
+        "Видалити назавжди"
+      ],
+      "file": "uk-light-390-P6-archived-actions.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P6-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P7-delete-dialog",
+      "defining": [
+        "Видалити Retired Helper назавжди?",
+        "Введіть Retired Helper для підтвердження"
+      ],
+      "file": "uk-light-390-P7-delete-dialog.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P6-actions",
+      "defining": [
+        "Коронувати — закріпити зверху",
+        "Дублювати",
+        "Архівувати"
+      ],
+      "file": "uk-light-390-P6-actions.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P4-name-taken",
+      "defining": [
+        "Інший агент уже має це ім'я",
+        "Ім'я агента"
+      ],
+      "file": "uk-light-390-P4-name-taken.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P4-targets",
+      "selector": "[data-agent-create-form] button, [data-agent-create-input]",
+      "heights": [
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q2-chat-empty",
+      "defining": [
+        "Game Designer",
+        "Почніть розмову з Game Designer. Ваше перше повідомлення розпочне чат.",
+        "Чат"
+      ],
+      "file": "uk-light-390-Q2-chat-empty.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q1-chat",
+      "defining": [
+        "Market Analyst",
+        "Claude",
+        "Чат",
+        "Активність"
+      ],
+      "file": "uk-light-390-Q1-chat.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q1-tabs",
+      "tabs": [
+        {
+          "tab": "chat",
+          "left": 0,
+          "right": 87,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "knowledge",
+          "left": 87,
+          "right": 173,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "memory",
+          "left": 173,
+          "right": 260,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "activity",
+          "left": 260,
+          "right": 346,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "settings",
+          "left": 346,
+          "right": 390,
+          "height": 44,
+          "clipped": false
+        }
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q3-knowledge",
+      "defining": [
+        "Полиця поки порожня",
+        "Тут з'являться файли й нотатки, з яких вчиться агент, — з тим, хто й коли їх додав."
+      ],
+      "file": "uk-light-390-Q3-knowledge.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q4-memory",
+      "defining": [
+        "Вивчених правил поки немає",
+        "Тут з'являться правила, яких агент навчиться у своїх запусках, і кожне можна буде вилучити."
+      ],
+      "file": "uk-light-390-Q4-memory.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q5-activity",
+      "defining": [
+        "Чат з вами",
+        "Поточний чат",
+        "Чекає на вас"
+      ],
+      "file": "uk-light-390-Q5-activity.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q5-targets",
+      "selector": "[data-agent-run]",
+      "heights": [
+        53
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q6-settings",
+      "defining": [
+        "Особистість",
+        "Ім'я",
+        "Зберегти зміни",
+        "Редакція 1"
+      ],
+      "file": "uk-light-390-Q6-settings.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q6-targets",
+      "selector": "[data-agent-field=name], [data-agent-field=description], [data-agent-save], [data-agent-discard]",
+      "heights": [
+        48,
+        48,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q7-conflict",
+      "defining": [
+        "Агента змінено, поки ви редагували (тепер редакція 2). Ваші зміни на місці.",
+        "Зберегти мої поверх",
+        "Завантажити новіше"
+      ],
+      "file": "uk-light-390-Q7-conflict.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q7-targets",
+      "selector": "[data-agent-conflict] button",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q9-actions",
+      "defining": [
+        "Редагувати",
+        "Дублювати",
+        "Почати заново",
+        "Архівувати"
+      ],
+      "file": "uk-light-390-Q9-actions.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q9-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "R5-bar",
+      "header": 52,
+      "text": "Marketing Insights and Retention Analyst",
+      "top": 6.75,
+      "bottom": 8.5,
+      "lines": 2,
+      "clipped": false
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "R5-long-name",
+      "defining": [
+        "Marketing Insights and Retention Analyst"
+      ],
+      "file": "uk-light-390-R5-long-name.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q8-archived",
+      "defining": [
+        "В архіві. Нових запусків не буде, доки не відновите.",
+        "Відновити",
+        "Retired Helper"
+      ],
+      "file": "uk-light-390-Q8-archived.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "Q8-targets",
+      "selector": "[data-agent-banner-restore]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "P3-empty",
+      "defining": [
+        "Агентів поки немає",
+        "Створити агента"
+      ],
+      "file": "uk-light-390-P3-empty.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "N1-menu-row",
+      "defining": [
+        "Нова розмова"
+      ],
+      "file": "uk-light-390-N1-menu-row.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "N2-draft-title",
+      "defining": [
+        "Нова розмова"
+      ],
+      "file": "uk-light-390-N2-draft-title.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P1-projects",
+      "defining": [
+        "Проєкти 1",
+        "Агенти 3"
+      ],
+      "file": "uk-dark-390-P1-projects.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P1-targets",
+      "selector": "[data-mobile2-agents-switch] [role=radio]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P2-long-name",
+      "text": "Marketing Insights and Retention Analyst",
+      "clipped": false,
+      "lines": 1
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P2-agents",
+      "defining": [
+        "Market Analyst",
+        "Copy Editor",
+        "Marketing Insights and Retention Analyst",
+        "Архівні агенти"
+      ],
+      "file": "uk-dark-390-P2-agents.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P2-targets",
+      "selector": "[data-mobile2-agent] , [data-mobile2-agents-archive], [data-mobile2-agent-create]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P2-monogram-contrast",
+      "ratios": [
+        10.58,
+        9.84
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P5-archived-fold",
+      "defining": [
+        "Retired Helper"
+      ],
+      "file": "uk-dark-390-P5-archived-fold.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P6-archived-actions",
+      "defining": [
+        "Відновити",
+        "Видалити назавжди"
+      ],
+      "file": "uk-dark-390-P6-archived-actions.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P6-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P7-delete-dialog",
+      "defining": [
+        "Видалити Retired Helper назавжди?",
+        "Введіть Retired Helper для підтвердження"
+      ],
+      "file": "uk-dark-390-P7-delete-dialog.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P6-actions",
+      "defining": [
+        "Коронувати — закріпити зверху",
+        "Дублювати",
+        "Архівувати"
+      ],
+      "file": "uk-dark-390-P6-actions.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P4-name-taken",
+      "defining": [
+        "Інший агент уже має це ім'я",
+        "Ім'я агента"
+      ],
+      "file": "uk-dark-390-P4-name-taken.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P4-targets",
+      "selector": "[data-agent-create-form] button, [data-agent-create-input]",
+      "heights": [
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q2-chat-empty",
+      "defining": [
+        "Game Designer",
+        "Почніть розмову з Game Designer. Ваше перше повідомлення розпочне чат.",
+        "Чат"
+      ],
+      "file": "uk-dark-390-Q2-chat-empty.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q1-chat",
+      "defining": [
+        "Market Analyst",
+        "Claude",
+        "Чат",
+        "Активність"
+      ],
+      "file": "uk-dark-390-Q1-chat.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q1-tabs",
+      "tabs": [
+        {
+          "tab": "chat",
+          "left": 0,
+          "right": 87,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "knowledge",
+          "left": 87,
+          "right": 173,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "memory",
+          "left": 173,
+          "right": 260,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "activity",
+          "left": 260,
+          "right": 346,
+          "height": 44,
+          "clipped": false
+        },
+        {
+          "tab": "settings",
+          "left": 346,
+          "right": 390,
+          "height": 44,
+          "clipped": false
+        }
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q3-knowledge",
+      "defining": [
+        "Полиця поки порожня",
+        "Тут з'являться файли й нотатки, з яких вчиться агент, — з тим, хто й коли їх додав."
+      ],
+      "file": "uk-dark-390-Q3-knowledge.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q4-memory",
+      "defining": [
+        "Вивчених правил поки немає",
+        "Тут з'являться правила, яких агент навчиться у своїх запусках, і кожне можна буде вилучити."
+      ],
+      "file": "uk-dark-390-Q4-memory.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q5-activity",
+      "defining": [
+        "Чат з вами",
+        "Поточний чат",
+        "Чекає на вас"
+      ],
+      "file": "uk-dark-390-Q5-activity.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q5-targets",
+      "selector": "[data-agent-run]",
+      "heights": [
+        53
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q6-settings",
+      "defining": [
+        "Особистість",
+        "Ім'я",
+        "Зберегти зміни",
+        "Редакція 1"
+      ],
+      "file": "uk-dark-390-Q6-settings.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q6-targets",
+      "selector": "[data-agent-field=name], [data-agent-field=description], [data-agent-save], [data-agent-discard]",
+      "heights": [
+        48,
+        48,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q7-conflict",
+      "defining": [
+        "Агента змінено, поки ви редагували (тепер редакція 2). Ваші зміни на місці.",
+        "Зберегти мої поверх",
+        "Завантажити новіше"
+      ],
+      "file": "uk-dark-390-Q7-conflict.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q7-targets",
+      "selector": "[data-agent-conflict] button",
+      "heights": [
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q9-actions",
+      "defining": [
+        "Редагувати",
+        "Дублювати",
+        "Почати заново",
+        "Архівувати"
+      ],
+      "file": "uk-dark-390-Q9-actions.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q9-targets",
+      "selector": "[data-mobile2-agent-action]",
+      "heights": [
+        44,
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "R5-bar",
+      "header": 52,
+      "text": "Marketing Insights and Retention Analyst",
+      "top": 6.75,
+      "bottom": 8.5,
+      "lines": 2,
+      "clipped": false
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "R5-long-name",
+      "defining": [
+        "Marketing Insights and Retention Analyst"
+      ],
+      "file": "uk-dark-390-R5-long-name.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q8-archived",
+      "defining": [
+        "В архіві. Нових запусків не буде, доки не відновите.",
+        "Відновити",
+        "Retired Helper"
+      ],
+      "file": "uk-dark-390-Q8-archived.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "Q8-targets",
+      "selector": "[data-agent-banner-restore]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "P3-empty",
+      "defining": [
+        "Агентів поки немає",
+        "Створити агента"
+      ],
+      "file": "uk-dark-390-P3-empty.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "N1-menu-row",
+      "defining": [
+        "Нова розмова"
+      ],
+      "file": "uk-dark-390-N1-menu-row.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "N2-draft-title",
+      "defining": [
+        "Нова розмова"
+      ],
+      "file": "uk-dark-390-N2-draft-title.png"
+    }
+  ]
+}
