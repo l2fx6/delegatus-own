@@ -319,6 +319,28 @@ export function claimNextQueuedAsk(agentId: string, concurrency: number, now: st
   });
 }
 
+/**
+ * Give a claimed ask's slot back before any run exists (the automatic-update
+ * drain holds new launches): it returns to the head of its agent's queue, so
+ * the next pass that may launch starts it first. Null when it is not a
+ * `starting` ask without a run.
+ */
+export function requeueStartingAsk(runId: string): AgentAskRecord | null {
+  const collection = askCollection();
+  if (!collection) return null;
+  return collection.boundedPatch(12, (tx) => {
+    const record = askRow(tx, runId);
+    if (!record || record.state !== "starting" || record.conversationId) return null;
+    const queue = queueRow(tx, record.agentId);
+    queue.running = queue.running.filter(id => id !== runId);
+    queue.queued = [runId, ...queue.queued.filter(id => id !== runId)];
+    const next: AgentAskRecord = { ...record, state: "queued", startedAt: null };
+    tx.put(next);
+    putQueue(tx, queue);
+    return structuredClone(next);
+  });
+}
+
 /** The run started: it holds its slot until it settles, and the question leaves the record. */
 export function recordAskLaunched(runId: string, update: { conversationId: string; definitionRevision: number; knowledge: AskAttachmentRecord; memory: AskAttachmentRecord; now: string }): AgentAskRecord {
   return askCollection(true)!.boundedPatch(4, (tx) => {

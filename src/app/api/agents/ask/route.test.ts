@@ -33,7 +33,8 @@ const { createAgent, closeAgentStoreForTests } = await import("@/lib/agents/stor
 const { closeAskStoreForTests, getAsk, agentAskQueue } = await import("@/lib/agents/asks");
 const { agentEngineAccessForConversation } = await import("@/lib/agents/engineAccess");
 const { askAgentResponse } = await import("@/lib/agents/askHttp");
-const { askCallerFromSnapshot } = await import("@/lib/agents/ask");
+const { askCallerFromSnapshot, askSpawnSeams, drainHeld, pumpAgentAsks } = await import("@/lib/agents/ask");
+const { drainFile, releaseDrain, writeDrain } = await import("@/lib/selfUpdate/drain");
 const { projectInfoFromCwd } = await import("@/lib/scanner/describe");
 const { POST: spawnPost } = await import("../../spawn/route");
 type SpawnDependencies = NonNullable<Parameters<typeof spawnPost.withDependencies>[1]>;
@@ -86,7 +87,8 @@ function harness() {
     now: () => T0,
     mintRunId: () => `ask_${(++mint).toString(16).padStart(24, "0")}`,
     callerConversation: id => askCallerFromSnapshot(store.curatorConversationSnapshot(id), id, conversationProjectKey),
-    spawn: (body, launch) => post(body, { agentLaunch: () => launch }),
+    drainHeld,
+    spawn: (body, launch) => post(body, askSpawnSeams(launch)),
     conversationForAttempt: attempt => store.spawnReceiptForClientAttempt(attempt)?.conversationId ?? null,
   };
   const request = (body: unknown, headers: Record<string, string> = internalServiceHeaders("mcp")) => askAgentResponse(new NextRequest("http://127.0.0.1/api/agents/ask", {
@@ -94,7 +96,7 @@ function harness() {
     headers: { origin: "http://127.0.0.1", host: "127.0.0.1", "content-type": "application/json", "sec-fetch-site": "same-origin", ...headers },
     body: JSON.stringify(body),
   }), async () => ask);
-  return { store, launched, post, request };
+  return { store, launched, post, request, ask };
 }
 
 let created = false;
@@ -181,3 +183,49 @@ test("two asks at once run as two sessions within the cap; the third waits in th
   expect(run.launched).toHaveLength(free);
   expect(new Set(run.launched.map(launch => launch.conversationId)).size).toBe(free);
 });
+
+test("during an automatic-update drain the real spawn command holds an ask: admitted, nothing launched, no failure; after the drain lifts the next pump launches it once", async () => {
+  /* An agent of its own, so no earlier test's run holds one of its slots. */
+  const drained = `agent-${"6".repeat(32)}`;
+  createAgent({ fields: { name: "Drain Designer", level: "analyse", concurrency: 2 }, now: T0, mintId: () => drained });
+  const run = harness();
+  const seat = await seatConversation(run, "seat-drain-0001");
+  run.launched.length = 0;
+  const lease = { id: "drain-fixture", target: "a".repeat(40), since: T0, until: 0, persistent: true };
+  const body = (index: number) => ({ clientRequestId: `drain-request-${index}`, agent: drained, question: `Question ${index}`, level: "answer", caller: { kind: "manager", conversationId: seat } });
+  const post = (payload: unknown, dependencies: () => Promise<AskDependencies>) => askAgentResponse(new NextRequest("http://127.0.0.1/api/agents/ask", {
+    method: "POST",
+    headers: { origin: "http://127.0.0.1", host: "127.0.0.1", "content-type": "application/json", "sec-fetch-site": "same-origin", ...internalServiceHeaders("mcp") },
+    body: JSON.stringify(payload),
+  }), dependencies);
+  writeDrain(drainFile(), lease);
+  try {
+    /* The Viewer's own check holds the first; the second gets past it, so the spawn command alone refuses it. */
+    const held = await run.request(body(1));
+    expect(held.status).toBe(202);
+    expect(await held.json()).toMatchObject({ ok: true, state: "queued", queuePosition: 1, conversationId: null });
+    const late = await post(body(2), async () => ({ ...run.ask, drainHeld: () => false }));
+    expect(late.status).toBe(202);
+    expect(await late.json()).toMatchObject({ ok: true, state: "queued", error: null });
+    expect(run.launched).toEqual([]);
+    expect(agentAskQueue(drained).running).toEqual([]);
+    const queued = agentAskQueue(drained).queued;
+    expect(queued).toHaveLength(2);
+    for (const runId of queued) expect(getAsk(runId)).toMatchObject({ state: "queued", error: null, conversationId: null });
+    await pumpAgentAsks(pumpDependencies(run.ask));
+    expect(run.launched).toEqual([]);
+  } finally {
+    releaseDrain(drainFile(), lease.id);
+  }
+  await pumpAgentAsks(pumpDependencies(run.ask));
+  await pumpAgentAsks(pumpDependencies(run.ask));
+  expect(run.launched).toHaveLength(2);
+  expect(new Set(run.launched.map(launch => launch.conversationId)).size).toBe(2);
+  expect(agentAskQueue(drained)).toMatchObject({ queued: [] });
+  for (const runId of agentAskQueue(drained).running) expect(getAsk(runId)).toMatchObject({ state: "running", error: null });
+});
+
+function pumpDependencies(ask: AskDependencies) {
+  return { ...ask, facts: async () => ({ runtime: { host: "hosted", turn: "running" }, answer: { text: null, error: null } }),
+    recipient: () => ({ kind: "skip", reason: "test" }) as const, origin: () => ({ kind: "agent" }) as never, deliver: async () => ({ ok: true }) as const };
+}

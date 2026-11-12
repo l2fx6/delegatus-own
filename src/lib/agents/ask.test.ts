@@ -48,12 +48,17 @@ function world(options: { facts?: (conversationId: string) => AskRunFacts } = {}
     [WORKER]: { project: "repo-puzzle", memberships: [] },
     [AGENT_RUN]: { project: OTHER_AGENT, memberships: [{ kind: "agent", containerId: OTHER_AGENT, role: "ask", slot: "ask:answer:ask_000000000000000000000abc" }] },
   };
+  let drained = false;
+  let spawnOutcome: ((count: number) => { status: number; body: Record<string, unknown> } | null) | null = null;
   let deliver: AskPumpDependencies["deliver"] = async (request) => { deliveries.push(request); return { ok: true }; };
   const dependencies: AskPumpDependencies = {
     now: () => new Date(clock).toISOString(),
     mintRunId: () => `ask_${(++mint).toString(16).padStart(24, "0")}`,
     callerConversation: id => conversations[id] ?? null,
+    drainHeld: () => drained,
     async spawn(body, launch) {
+      const scripted = spawnOutcome?.(spawns.length + 1);
+      if (scripted) return scripted;
       spawns.push({ body, launch: launch as unknown as Record<string, unknown> });
       const conversationId = `conversation_run-${spawns.length}`;
       attempts.set(body.clientAttemptId as string, conversationId);
@@ -70,6 +75,8 @@ function world(options: { facts?: (conversationId: string) => AskRunFacts } = {}
   return {
     dependencies, spawns, deliveries, attempts, logs, conversations,
     advance: (ms: number) => { clock += ms; },
+    setDrain: (held: boolean) => { drained = held; },
+    setSpawnOutcome: (next: typeof spawnOutcome) => { spawnOutcome = next; },
     setDeliver: (next: AskPumpDependencies["deliver"]) => { deliver = next; },
   };
 }
@@ -396,4 +403,102 @@ test("an ask refused or failed inline answers its own request and sends no notic
   await pumpAgentAsks(run.dependencies);
   expect(run.deliveries).toEqual([]);
   expect(openAsks()).toEqual({ agents: [], deliveries: [] });
+});
+
+test("an automatic-update drain holds asks: admitted queued with nothing launched or told, claimed by nothing, and launched exactly once after it lifts", async () => {
+  agent({ concurrency: 2 });
+  const run = world();
+  run.setDrain(true);
+  const first = await askAgent(ask(), seat, run.dependencies);
+  const second = await askAgent(ask(), seat, run.dependencies);
+  const third = await askAgent(ask(), seat, run.dependencies);
+  if (!first.ok || !second.ok || !third.ok) throw new Error("asks refused");
+  expect([first, second, third].map(result => [result.status, result.ask.state, result.ask.queuePosition])).toEqual([[202, "queued", 1], [202, "queued", 2], [202, "queued", 3]]);
+  for (let pass = 0; pass < 3; pass += 1) {
+    run.advance(ASK_STARTING_STALE_MS);
+    await pumpAgentAsks(run.dependencies);
+  }
+  expect(run.spawns).toEqual([]);
+  expect(run.deliveries).toEqual([]);
+  expect(agentAskQueue(AGENT)).toEqual({ running: [], queued: [first.ask.runId, second.ask.runId, third.ask.runId] });
+  expect([first, second, third].map(result => getAsk(result.ask.runId)?.state)).toEqual(["queued", "queued", "queued"]);
+
+  run.setDrain(false);
+  await pumpAgentAsks(run.dependencies);
+  await pumpAgentAsks(run.dependencies);
+  expect(run.spawns).toHaveLength(2);
+  expect(new Set(run.spawns.map(spawn => spawn.body.clientAttemptId)).size).toBe(2);
+  expect(agentAskQueue(AGENT)).toEqual({ running: [first.ask.runId, second.ask.runId], queued: [third.ask.runId] });
+  expect(run.deliveries).toEqual([]);
+});
+
+test("a drain lets a run already going settle and deliver its answer, and holds only the queued ask behind it", async () => {
+  agent({ concurrency: 1 });
+  const answered = new Set<string>();
+  const run = world({ facts: id => ({ runtime: { host: "hosted", turn: answered.has(id) ? "idle" : "running" }, answer: { text: answered.has(id) ? "Done." : null, error: null } }) });
+  const running = await askAgent(ask(), seat, run.dependencies);
+  const waiting = await askAgent(ask(), seat, run.dependencies);
+  if (!running.ok || !waiting.ok) throw new Error("asks refused");
+  run.setDrain(true);
+  answered.add(running.ask.conversationId!);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(running.ask.runId)).toMatchObject({ state: "answered", answer: { state: "delivered" } });
+  expect(run.deliveries).toHaveLength(1);
+  expect(getAsk(waiting.ask.runId)?.state).toBe("queued");
+  expect(run.spawns).toHaveLength(1);
+  run.setDrain(false);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(waiting.ask.runId)).toMatchObject({ state: "running" });
+  expect(run.spawns).toHaveLength(2);
+});
+
+test("a drain that begins between the check and the spawn waits the ask in its queue, without a failure or a notice", async () => {
+  agent({ concurrency: 1 });
+  const run = world();
+  let calls = 0;
+  run.setSpawnOutcome(() => (calls += 1) === 1 ? { status: 503, body: { code: "AUTO_UPDATE_DRAIN" } } : null);
+  const held = await askAgent(ask(), seat, run.dependencies);
+  expect(held).toMatchObject({ ok: true, status: 202, ask: { state: "queued", queuePosition: 1 } });
+  if (!held.ok) throw new Error("refused");
+  expect(getAsk(held.ask.runId)).toMatchObject({ state: "queued", error: null, startedAt: null });
+  expect(run.deliveries).toEqual([]);
+  expect(run.spawns).toEqual([]);
+  await pumpAgentAsks(run.dependencies);
+  await pumpAgentAsks(run.dependencies);
+  expect(run.spawns).toHaveLength(1);
+  expect(getAsk(held.ask.runId)).toMatchObject({ state: "running", error: null });
+  expect(run.deliveries).toEqual([]);
+});
+
+test("an ask whose launch keeps failing frees its slot at the bound with an alarm, the queued ask starts and the caller is told once", async () => {
+  agent({ concurrency: 1 });
+  const run = world();
+  run.setSpawnOutcome(() => { throw new Error("run folder is not writable"); });
+  const rejected = await askAgent(ask(), seat, run.dependencies).then(() => null, error => error as Error);
+  expect(rejected?.message).toBe("run folder is not writable");
+  const waiting = await askAgent(ask(), seat, run.dependencies);
+  if (!waiting.ok) throw new Error("refused");
+  const [stuck] = agentAskQueue(AGENT).running;
+  expect(getAsk(stuck!)?.state).toBe("starting");
+  /* Inside the bound the ask keeps its slot and is retried; the queue head waits behind it. */
+  for (let pass = 0; pass < 5; pass += 1) {
+    run.advance(ASK_STARTING_STALE_MS * 5);
+    await pumpAgentAsks(run.dependencies);
+  }
+  expect(getAsk(stuck!)?.state).toBe("starting");
+  expect(getAsk(waiting.ask.runId)?.state).toBe("queued");
+  expect(run.logs.filter(line => line.includes("alarm"))).toEqual([]);
+
+  run.setSpawnOutcome(null);
+  run.advance(ASK_RUN_SLOT_MAX_MS);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(stuck!)).toMatchObject({ state: "failed", error: { code: "agent_ask_launch_failed" }, question: null });
+  expect(run.logs.filter(line => line.includes("alarm") && line.includes(stuck!))).toHaveLength(1);
+  expect(getAsk(waiting.ask.runId)).toMatchObject({ state: "running" });
+  expect(run.spawns).toHaveLength(1);
+  const notices = run.deliveries.filter(delivery => delivery.clientMessageId.startsWith("agentask_failed_"));
+  expect(notices).toHaveLength(1);
+  expect(notices[0]!.text).toContain("agent_ask_launch_failed");
+  await pumpAgentAsks(run.dependencies);
+  expect(run.deliveries.filter(delivery => delivery.clientMessageId.startsWith("agentask_failed_"))).toHaveLength(1);
 });

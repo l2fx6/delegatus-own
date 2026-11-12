@@ -13,6 +13,7 @@ import {
   openAsks,
   recordAskDelivery,
   recordAskLaunched,
+  requeueStartingAsk,
   settleAsk,
   type AgentAskRecord,
   type AskCaller,
@@ -24,6 +25,7 @@ import type { AgentDefinition } from "./definition";
 import { agentRunFromMemberships, askLevel, isAgentLevel } from "./levels";
 import { resolveAgentReference } from "./reference";
 import { getAgent } from "./store";
+import { activeDrain } from "@/lib/selfUpdate/drain";
 
 /**
  * Asking an agent (docs/design/agents-entity.md §6.1–§6.4): a fresh session
@@ -77,6 +79,8 @@ export interface AskDependencies {
   attachments?: AskRunAttachments;
   /** Start the pump after a write; production schedules it, tests run it. */
   wake?(): void;
+  /** The automatic-update drain holds new agent launches; an ask waits in its queue until it lifts. */
+  drainHeld?(): boolean;
 }
 
 export type AskRefusalCode =
@@ -192,9 +196,14 @@ export async function askAgent(input: AskInput, trusted: TrustedAskCaller, depen
     throw error;
   }
   let record = admission.record;
-  if (!admission.replayed && record.state === "starting") record = await launchAsk(record, dependencies);
+  let queuePosition = admission.queuePosition;
+  if (!admission.replayed && record.state === "starting") {
+    record = await launchAsk(record, dependencies);
+    /* A drain sent it back to the head of the queue. */
+    if (record.state === "queued") queuePosition = Math.max(1, agentAskQueue(record.agentId).queued.indexOf(record.runId) + 1);
+  }
   dependencies.wake?.();
-  const view = askView(record, agent.definition.name, admission.queuePosition, admission.replayed);
+  const view = askView(record, agent.definition.name, queuePosition, admission.replayed);
   if (record.state === "failed") return { ok: false, status: 502, code: record.error?.code ?? "agent_ask_failed", error: record.error?.message ?? "the ask could not be started", ask: view };
   return { ok: true, status: admission.replayed ? 200 : record.state === "queued" ? 202 : 201, ask: view };
 }
@@ -220,6 +229,8 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
   /* A level lowered in Settings while the ask waited applies; a raised one does not. */
   const level = askLevel(agent.definition.level, record.level) as AskLevel;
   const prior = record.conversationId ?? dependencies.conversationForAttempt(record.clientAttemptId);
+  /* A drain holds new launches, not a run an earlier attempt already made; the ask waits for its turn, with nothing written. */
+  if (!prior && dependencies.drainHeld?.()) return requeueStartingAsk(record.runId) ?? record;
   const question = record.question;
   if (!prior && !question) return failLaunch(record, "agent_ask_lost", "the ask's question is no longer held, so it cannot be started again", now, notify);
 
@@ -252,6 +263,8 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
       clientAttemptId: record.clientAttemptId,
     };
     const response = await dependencies.spawn(body, { agentId: agent.id, mode: "ask", level, runId: record.runId, sandbox: definition.sandbox });
+    /* A drain that began after the check above refused before any receipt: wait, do not fail. */
+    if (response.status === 503 && response.body.code === "AUTO_UPDATE_DRAIN") return requeueStartingAsk(record.runId) ?? record;
     conversationId = typeof response.body.conversationId === "string" ? response.body.conversationId : null;
     if (response.status >= 400 || response.body.ok !== true || !conversationId) {
       const code = typeof response.body.code === "string" ? response.body.code : "agent_ask_launch_failed";
@@ -287,7 +300,7 @@ function askPrompt(record: AgentAskRecord, question: string, level: AskLevel): s
 export const ASK_STARTING_STALE_MS = 2 * 60_000;
 /** A run whose host is gone without an answer is failed after this grace. */
 export const ASK_HOST_GRACE_MS = 5 * 60_000;
-/** The longest one ask holds its slot. Past it the slot frees and an alarm is logged. */
+/** The longest one ask holds its slot, starting or running. Past it the slot frees and an alarm is logged. */
 export const ASK_RUN_SLOT_MAX_MS = 60 * 60_000;
 /** Uncertain deliveries retried before an answer is marked undelivered. */
 export const ASK_DELIVERY_MAX_ATTEMPTS = 20;
@@ -304,13 +317,17 @@ export type AskRunVerdict =
   | { kind: "recover" }
   | { kind: "answered" }
   | { kind: "failed"; code: string; message: string }
-  | { kind: "expired" };
+  | { kind: "expired" }
+  | { kind: "launch_failed" };
 
 /** Pure: what one open ask's facts say should happen to it now. */
 export function askRunVerdict(record: Pick<AgentAskRecord, "state" | "conversationId" | "startedAt" | "launchedAt">, facts: AskRunFacts | null, nowMs: number, readable = true): AskRunVerdict {
   if (record.state === "starting") {
     const started = Date.parse(record.startedAt ?? "");
-    return Number.isFinite(started) && nowMs - started >= ASK_STARTING_STALE_MS ? { kind: "recover" } : { kind: "wait" };
+    if (!Number.isFinite(started)) return { kind: "wait" };
+    /* A launch that has not made a run by the slot bound is a fault no retry cleared. */
+    if (nowMs - started >= ASK_RUN_SLOT_MAX_MS) return { kind: "launch_failed" };
+    return nowMs - started >= ASK_STARTING_STALE_MS ? { kind: "recover" } : { kind: "wait" };
   }
   if (record.state !== "running") return { kind: "wait" };
   const launched = Date.parse(record.launchedAt ?? "");
@@ -384,7 +401,13 @@ async function settleRunning(record: AgentAskRecord, dependencies: AskPumpDepend
   const verdict = askRunVerdict(record, facts, nowMs, readable);
   const now = new Date(nowMs).toISOString();
   if (verdict.kind === "wait") return false;
+  if (verdict.kind === "launch_failed") {
+    dependencies.log?.(`[agent asks] alarm: ask ${record.runId} of ${record.agentId} could not start within ${ASK_RUN_SLOT_MAX_MS / 60_000} minutes; its slot is released`);
+    settleAsk(record.runId, { state: "failed", now, error: { code: "agent_ask_launch_failed", message: "the agent's run could not be started within an hour; its slot was released" }, deliver: deliversAnswer(record) });
+    return true;
+  }
   if (verdict.kind === "recover") {
+    /* A drain holds the retry too; the launch waits in the queue. */
     const next = await launchAsk(record, dependencies, { notifyOnFailure: true });
     return next.state !== "starting";
   }
@@ -461,6 +484,30 @@ export function askFailureMessage(record: Pick<AgentAskRecord, "runId" | "agentI
   ].join("\n");
 }
 
+async function pumpOneAgent(agentId: string, dependencies: AskPumpDependencies, answers: Map<string, string>): Promise<void> {
+  const nowMs = Date.parse(dependencies.now());
+  for (const runId of agentAskQueue(agentId).running) {
+    const record = getAsk(runId);
+    if (!record) continue;
+    try { await settleRunning(record, dependencies, nowMs, answers); }
+    catch (error) { dependencies.log?.(`[agent asks] ask ${runId} could not be settled`, error instanceof Error ? error.name : typeof error); }
+  }
+  /* While the drain holds, running asks settle and answers arrive, but nothing is claimed. */
+  if (dependencies.drainHeld?.()) return;
+  const agent = getAgent(agentId);
+  for (;;) {
+    const claimed = claimNextQueuedAsk(agentId, agent?.definition.concurrency ?? 1, dependencies.now());
+    if (!claimed) break;
+    try {
+      const launched = await launchAsk(claimed, dependencies, { notifyOnFailure: true });
+      if (launched.state === "queued") break;
+    } catch (error) {
+      dependencies.log?.(`[agent asks] ask ${claimed.runId} could not be started`, error instanceof Error ? error.name : typeof error);
+      break;
+    }
+  }
+}
+
 /**
  * One pass: for every agent with open asks, settle the runs whose turn ended,
  * recover stale starts, then fill free slots from the queue; then deliver the
@@ -470,23 +517,9 @@ export async function pumpAgentAsks(dependencies: AskPumpDependencies): Promise<
   const open = openAsks();
   const answers = new Map<string, string>();
   for (const agentId of open.agents) {
-    const nowMs = Date.parse(dependencies.now());
-    for (const runId of agentAskQueue(agentId).running) {
-      const record = getAsk(runId);
-      if (!record) continue;
-      try { await settleRunning(record, dependencies, nowMs, answers); }
-      catch (error) { dependencies.log?.(`[agent asks] ask ${runId} could not be settled`, error instanceof Error ? error.name : typeof error); }
-    }
-    const agent = getAgent(agentId);
-    for (;;) {
-      const claimed = claimNextQueuedAsk(agentId, agent?.definition.concurrency ?? 1, dependencies.now());
-      if (!claimed) break;
-      try { await launchAsk(claimed, dependencies, { notifyOnFailure: true }); }
-      catch (error) {
-        dependencies.log?.(`[agent asks] ask ${claimed.runId} could not be started`, error instanceof Error ? error.name : typeof error);
-        break;
-      }
-    }
+    /* One agent's fault (an unreadable definition, a busy store) never stops the others or the deliveries. */
+    try { await pumpOneAgent(agentId, dependencies, answers); }
+    catch (error) { dependencies.log?.(`[agent asks] agent ${agentId} could not be pumped`, error instanceof Error ? error.name : typeof error); }
   }
   for (const runId of openAsks().deliveries) {
     const record = getAsk(runId);
@@ -527,12 +560,17 @@ export function askCallerFromSnapshot(
   };
 }
 
+export const drainHeld = (): boolean => !!activeDrain();
+
+/** What marks a spawn as an ask's: the agent seam, and the drain hold every agent-initiated launch carries. */
+export const askSpawnSeams = (launch: AskLaunch) => ({ agentLaunch: () => launch, autonomousAdmissionHeld: drainHeld });
+
 async function productionSpawn(body: Record<string, unknown>, launch: AskLaunch): Promise<{ status: number; body: Record<string, unknown> }> {
   const [{ executeSpawnRequest, productionSpawnCommandDependencies }, { ensureOperatorSpawnCapability }, { VIEWER_SPAWN_CAPABILITY_HEADER }, { reportSpawnHeaders }] = await Promise.all([
     import("@/lib/agent/spawnCommand"), import("@/lib/agent/operatorCapability"), import("@/lib/agent/spawnPolicy"), import("@/lib/telegram/reportSpawn"),
   ]);
   const request = { headers: reportSpawnHeaders(ensureOperatorSpawnCapability(), VIEWER_SPAWN_CAPABILITY_HEADER), json: async () => body } as unknown as NextRequest;
-  const response = await executeSpawnRequest(request, { ...productionSpawnCommandDependencies, agentLaunch: () => launch });
+  const response = await executeSpawnRequest(request, { ...productionSpawnCommandDependencies, ...askSpawnSeams(launch) });
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
 
@@ -546,6 +584,7 @@ export async function productionAskDependencies(): Promise<AskPumpDependencies> 
     now: () => new Date().toISOString(),
     callerConversation: conversationId => askCallerFromSnapshot(agentRegistry().curatorConversationSnapshot(conversationId), conversationId, conversationProjectKey),
     spawn: productionSpawn,
+    drainHeld,
     conversationForAttempt: attempt => agentRegistry().spawnReceiptForClientAttempt(attempt)?.conversationId ?? null,
     wake: () => scheduleAgentAskPump(),
     async facts(conversationId) {
