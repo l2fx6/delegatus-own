@@ -151,15 +151,19 @@ launched drafts in In Progress (`KanbanBoard.tsx:3584-3585`).
     (no PR yet) counts too: it is "a completed lane awaiting merge".
   - `L.merge` is absent or `cancelled`, and the lane's one resolved PR
     (`FilesWorkLinks.pipelines[L.id]`, kind `pr`) is `open` or `draft`.
-- e. No operator status write is later than `L.closedAt`: the task's
-  `operatorStatusAt` (the instant of the operator's latest status write, kept
-  when an agent writes later; a row stored before it falls back to an operator
-  `statusBy`) is later. If the operator moved the task after the lane
+- e. The operator has not written a status after the subject lane finished:
+  the task's `operatorStatusAt` (the instant of the operator's latest status
+  write, kept when an agent writes later; a row stored before it falls back to
+  an operator `statusBy`) is not later than `L.closedAt` (the lane's last
+  attempt end when it has no `closedAt`). Code: `readySubject` returns null
+  when that instant is later. If the operator moved the task after the lane
   finished, the stored status decides its column until a newer lane finishes,
-  whatever an agent writes afterwards. A
-  status write by an agent (an orchestrator seat, a stage agent, any MCP
-  caller) records `actor.kind = agent` and does not take the card out of
-  Ready (operator decision, 2026-11-12).
+  whatever an agent writes afterwards. A status write by an agent (an
+  orchestrator seat, a stage agent, any MCP caller) records
+  `actor.kind = agent` and is not counted by this rule: an agent's `inbox` or
+  `assigned` write leaves the card in Ready (operator decision, 2026-11-12).
+  An agent's `done` still places the card in Done (rule 2), and an agent's
+  `blocked` fails rule a, so the card goes to In Progress (rule 4).
 
 When the card has several lanes that qualify, the newest one is the review
 subject (§6). The screen names the others in one line.
