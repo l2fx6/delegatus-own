@@ -315,7 +315,7 @@ test("labels come from one memoized read that follows renames, deletes and new a
   const renamed = updateAgent(first.id, 1, { name: "Level Designer" }, at(1));
   expect(agentLabels().get(first.id)).toBe("Level Designer");
   const second = create("Writer");
-  expect([...agentLabels()].sort()).toEqual([[first.id, "Level Designer"], [second.id, "Writer"]].sort());
+  expect([...agentLabels()].sort()).toEqual([...new Map([[first.id, "Level Designer"], [second.id, "Writer"]])].sort());
   deleteAgent(first.id, archiveAgent(first.id, renamed.revision, at(2)).revision, "Level Designer", at(3));
   expect(agentLabels().get(first.id)).toBe("Deleted agent");
   expect(agentDisplayName(first.id, new Map([[first.id, "Shared"]]))).toBe("Shared");
