@@ -1,0 +1,203 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterAll, beforeEach, expect, test } from "bun:test";
+
+/* Every test writes a private state directory; nothing reaches the operator's state. */
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-agents-store-"));
+let n = 0;
+beforeEach(() => {
+  n += 1;
+  process.env.LLV_STATE_DIR = path.join(sandbox, `state-${n}`);
+  fs.mkdirSync(process.env.LLV_STATE_DIR, { recursive: true });
+});
+afterAll(() => fs.rmSync(sandbox, { recursive: true, force: true }));
+
+const store = await import("./store");
+const { AgentStoreError, archiveAgent, createAgent, deleteAgent, duplicateAgent, ensureAgentHome, getAgent, listAgents,
+  purgeExpiredAgentTrash, recordAgentMainConversation, restoreAgent, restoreAgentRevision, updateAgent, agentDirectory, agentDisplayName } = store;
+
+const T0 = "2026-11-12T10:00:00.000Z";
+const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
+let counter = 0;
+const nextId = () => `agent-${(++counter).toString(16).padStart(32, "0")}`;
+
+function create(name: string, extra: Record<string, unknown> = {}, now = T0) {
+  return createAgent({ fields: { name, ...extra }, now, mintId: nextId }).agent;
+}
+
+function refusal(operation: () => unknown): InstanceType<typeof AgentStoreError> {
+  try { operation(); } catch (error) {
+    if (error instanceof AgentStoreError) return error;
+    throw error;
+  }
+  throw new Error("expected a refusal");
+}
+
+test("create applies the design's defaults and the operator's fields, at revision 1", () => {
+  const agent = create("Game Designer", { description: "Designs puzzle games.", instructions: "You design games." });
+  expect(agent).toMatchObject({
+    revision: 1, state: "active", createdAt: T0, updatedAt: T0, mainConversationId: null, history: [],
+    definition: {
+      name: "Game Designer", description: "Designs puzzle games.", instructions: "You design games.",
+      engine: "claude", model: "opus", effort: null, account: "auto", level: "work", sandbox: "restricted",
+      web: true, concurrency: 2, scope: "all", askable: true, feeding: "anyone", memory: true, baseRole: null,
+      avatar: { kind: "monogram" },
+    },
+  });
+  expect(getAgent(agent.id)).toEqual(agent);
+  expect(listAgents().map(row => row.id)).toEqual([agent.id]);
+});
+
+test("create refuses a missing name, a bad field, an unknown field and a name another agent holds, ignoring case", () => {
+  create("Game Designer");
+  expect(refusal(() => createAgent({ fields: {}, mintId: nextId })).code).toBe("agent_invalid");
+  expect(refusal(() => createAgent({ fields: { name: "x".repeat(41) }, mintId: nextId })).code).toBe("agent_invalid");
+  expect(refusal(() => createAgent({ fields: { name: "A", level: "root" }, mintId: nextId })).code).toBe("agent_invalid");
+  expect(refusal(() => createAgent({ fields: { name: "A", engine: "codex", model: "opus" }, mintId: nextId })).code).toBe("agent_invalid");
+  expect(refusal(() => createAgent({ fields: { name: "A", secret: true }, mintId: nextId })).message).toContain("unknown agent field");
+  expect(refusal(() => createAgent({ fields: { name: "A", scope: ["repo-x"] }, mintId: nextId })).code).toBe("agent_invalid");
+  expect(refusal(() => createAgent({ fields: { name: "  game designer " }, mintId: nextId })).code).toBe("agent_name_taken");
+  expect(listAgents()).toHaveLength(1);
+});
+
+test("a replayed create answers the agent the first request made", () => {
+  const first = createAgent({ fields: { name: "Analyst" }, clientRequestId: "create-0001", now: T0, mintId: nextId });
+  const replay = createAgent({ fields: { name: "Analyst" }, clientRequestId: "create-0001", now: at(1), mintId: nextId });
+  expect(first.created).toBeTrue();
+  expect(replay).toEqual({ agent: first.agent, created: false });
+  expect(listAgents()).toHaveLength(1);
+});
+
+test("edit needs the current revision, keeps the earlier definition, and a no-op changes nothing", () => {
+  const agent = create("Writer");
+  const edited = updateAgent(agent.id, 1, { description: "Writes docs.", engine: "codex" }, at(1));
+  expect(edited.revision).toBe(2);
+  expect(edited.definition).toMatchObject({ description: "Writes docs.", engine: "codex", effort: null });
+  /* A changed engine re-validates the stored model: it moved to the engine default. */
+  expect(edited.definition.model).not.toBe("opus");
+  expect(edited.history).toEqual([{ revision: 1, savedAt: at(1), definition: agent.definition }]);
+
+  const stale = refusal(() => updateAgent(agent.id, 1, { description: "Lost update" }, at(2)));
+  expect(stale.code).toBe("agent_revision_conflict");
+  expect(stale.current?.revision).toBe(2);
+  expect(refusal(() => updateAgent(agent.id, undefined, { description: "x" })).code).toBe("agent_invalid");
+  expect(refusal(() => updateAgent(agent.id, 2, { effort: "bogus" })).code).toBe("agent_invalid");
+  expect(updateAgent(agent.id, 2, { description: "Writes docs." }, at(3))).toEqual(edited);
+  expect(refusal(() => updateAgent(`agent-${"f".repeat(32)}`, 1, { description: "x" })).code).toBe("agent_not_found");
+});
+
+test("renaming moves the name: the old name is free, the new one is taken, a case change keeps it", () => {
+  const writer = create("Writer");
+  create("Editor");
+  expect(refusal(() => updateAgent(writer.id, 1, { name: "EDITOR" })).code).toBe("agent_name_taken");
+  const renamed = updateAgent(writer.id, 1, { name: "Author" }, at(1));
+  expect(create("Writer").definition.name).toBe("Writer");
+  expect(updateAgent(renamed.id, 2, { name: "AUTHOR" }, at(2)).definition.name).toBe("AUTHOR");
+  expect(refusal(() => create("author")).code).toBe("agent_name_taken");
+});
+
+test("restore puts an earlier definition back as a new revision", () => {
+  const agent = create("Planner", { instructions: "v1" });
+  updateAgent(agent.id, 1, { instructions: "v2" }, at(1));
+  const restored = restoreAgentRevision(agent.id, 2, 1, at(2));
+  expect(restored.revision).toBe(3);
+  expect(restored.definition.instructions).toBe("v1");
+  expect(restored.history.map(entry => entry.revision)).toEqual([1, 2]);
+  expect(refusal(() => restoreAgentRevision(agent.id, 3, 9)).code).toBe("agent_not_found");
+  expect(refusal(() => restoreAgentRevision(agent.id, 2, 1)).code).toBe("agent_revision_conflict");
+});
+
+test("duplicate copies the definition under a new id and a free copy name, not the chat", () => {
+  const source = create("Game Designer", { instructions: "Design." });
+  recordAgentMainConversation(source.id, "conversation_main", at(1));
+  const copy = duplicateAgent(source.id, { now: at(2), mintId: nextId, clientRequestId: "dup-000001" });
+  expect(copy.created).toBeTrue();
+  expect(copy.agent).toMatchObject({ revision: 1, duplicatedFrom: source.id, mainConversationId: null, history: [], previousConversationIds: [] });
+  expect(copy.agent.definition).toEqual({ ...source.definition, name: "Game Designer (copy)" });
+  expect(duplicateAgent(source.id, { now: at(3), mintId: nextId, clientRequestId: "dup-000001" })).toEqual({ agent: copy.agent, created: false });
+  expect(duplicateAgent(source.id, { now: at(4), mintId: nextId }).agent.definition.name).toBe("Game Designer (copy 2)");
+  /* A long name is cut so the suffix fits the 40-character cap. */
+  const long = create("L".repeat(40));
+  expect([...duplicateAgent(long.id, { mintId: nextId }).agent.definition.name]).toHaveLength(40);
+});
+
+test("archive and restore need the current revision and the right state", () => {
+  const agent = create("Reviewer");
+  expect(refusal(() => restoreAgent(agent.id, 1)).code).toBe("agent_not_archived");
+  const archived = archiveAgent(agent.id, 1, at(1));
+  expect(archived).toMatchObject({ state: "archived", archivedAt: at(1), revision: 2 });
+  expect(listAgents().map(row => row.id)).toEqual([]);
+  expect(listAgents({ includeArchived: true }).map(row => row.id)).toEqual([agent.id]);
+  expect(refusal(() => archiveAgent(agent.id, 2)).code).toBe("agent_archived");
+  expect(refusal(() => restoreAgent(agent.id, 1)).code).toBe("agent_revision_conflict");
+  expect(restoreAgent(agent.id, 2, at(2))).toMatchObject({ state: "active", archivedAt: null, revision: 3 });
+});
+
+test("delete needs an archived agent and its typed name; files go to the trash for 30 days, then away", () => {
+  const agent = create("Game Designer");
+  const home = ensureAgentHome(agent.id);
+  fs.writeFileSync(path.join(home, "note.txt"), "synthetic");
+  expect(refusal(() => deleteAgent(agent.id, 1, "Game Designer")).code).toBe("agent_not_archived");
+  expect(fs.existsSync(home)).toBeTrue();
+  archiveAgent(agent.id, 1, at(1));
+  expect(refusal(() => deleteAgent(agent.id, 2, "Game Designr")).code).toBe("agent_confirm_mismatch");
+  expect(refusal(() => deleteAgent(agent.id, 1, "Game Designer")).code).toBe("agent_revision_conflict");
+  expect(fs.existsSync(home)).toBeTrue();
+
+  const deleted = deleteAgent(agent.id, 2, "game designer", at(2));
+  expect(deleted).toMatchObject({ state: "deleted", deletedAt: at(2), revision: 3 });
+  expect(deleted.trash?.expiresAt).toBe(new Date(Date.parse(at(2)) + 30 * 24 * 60 * 60 * 1000).toISOString());
+  expect(fs.existsSync(agentDirectory(agent.id))).toBeFalse();
+  expect(fs.readFileSync(path.join(deleted.trash!.path, "home", "note.txt"), "utf8")).toBe("synthetic");
+  /* Gone from every list and every write; its key still reads as a deleted agent. */
+  expect(listAgents({ includeArchived: true })).toEqual([]);
+  expect(agentDisplayName(agent.id)).toBe("Deleted agent");
+  expect(refusal(() => restoreAgent(agent.id, 3)).code).toBe("agent_not_found");
+  /* The name is free again. */
+  expect(create("Game Designer").definition.name).toBe("Game Designer");
+
+  expect(purgeExpiredAgentTrash(at(60 * 24 * 29))).toBe(0);
+  expect(fs.existsSync(deleted.trash!.path)).toBeTrue();
+  expect(purgeExpiredAgentTrash(at(2 + 60 * 24 * 30))).toBe(1);
+  expect(fs.existsSync(deleted.trash!.path)).toBeFalse();
+  expect(getAgent(agent.id)?.trash).toBeNull();
+});
+
+test("a delete whose record cannot be written moves the files back", () => {
+  const agent = create("Fragile");
+  ensureAgentHome(agent.id);
+  archiveAgent(agent.id, 1, at(1));
+  /* Another writer moves the revision between the folder move and the record write. */
+  const original = fs.renameSync;
+  let raced = false;
+  fs.renameSync = ((from: fs.PathLike, to: fs.PathLike) => {
+    original(from, to);
+    if (!raced) { raced = true; updateAgent(agent.id, 2, { description: "changed meanwhile" }, at(2)); }
+  }) as typeof fs.renameSync;
+  try {
+    expect(refusal(() => deleteAgent(agent.id, 2, "Fragile", at(3))).code).toBe("agent_revision_conflict");
+  } finally { fs.renameSync = original; }
+  expect(fs.existsSync(agentDirectory(agent.id))).toBeTrue();
+  expect(getAgent(agent.id)?.state).toBe("archived");
+});
+
+test("Start fresh keeps every replaced main chat linked, oldest first", () => {
+  const agent = create("Chatty");
+  recordAgentMainConversation(agent.id, "conversation_a", at(1));
+  recordAgentMainConversation(agent.id, "conversation_a", at(2));
+  recordAgentMainConversation(agent.id, "conversation_b", at(3));
+  const latest = recordAgentMainConversation(agent.id, "conversation_c", at(4));
+  expect(latest).toMatchObject({ mainConversationId: "conversation_c", previousConversationIds: ["conversation_a", "conversation_b"], revision: 4 });
+});
+
+test("the record survives a restart of the process that wrote it", async () => {
+  const agent = create("Durable");
+  updateAgent(agent.id, 1, { description: "kept" }, at(1));
+  const script = `const { getAgent } = await import(${JSON.stringify(path.join(import.meta.dir, "store.ts"))}); console.log(JSON.stringify(getAgent(${JSON.stringify(agent.id)})));`;
+  const child = Bun.spawn([process.execPath, "-e", script], { env: process.env, stdout: "pipe", stderr: "pipe" });
+  const [code, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+  expect(code).toBe(0);
+  expect(JSON.parse(stdout.trim())).toMatchObject({ id: agent.id, revision: 2, definition: { description: "kept" } });
+});
