@@ -122,6 +122,51 @@ test("only the newest 20 runs keep their snapshot folder; an older run that star
   expect(fs.existsSync(folder(1))).toBe(false);
 });
 
+test("a run that may still be running keeps its copy past the newest 20; the release is offered again and happens once it is not live", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const conversation = (index: number) => `conversation_live${String(index).padStart(3, "0")}`;
+  const folder = (index: number) => path.join(runScratchDirectory(designer.id, conversation(index)), "knowledge");
+  const live = new Set([conversation(0)]);
+  const asked: string[] = [];
+  const isLive = (id: string) => { asked.push(id); return live.has(id); };
+  for (let index = 0; index <= knowledge.SNAPSHOT_FOLDERS_PER_AGENT + 2; index += 1) await prepareRunKnowledge(designer, conversation(index), { now: at(10 + index), isLive });
+  /* Run 0 is live: its folder and files stay. Runs 1 and 2 are not live: removed, and the disk bound holds for them. */
+  expect(fs.existsSync(path.join(folder(0), "INDEX.md"))).toBe(true);
+  expect(fs.readdirSync(folder(0)).length).toBeGreaterThan(1);
+  expect(fs.existsSync(folder(1))).toBe(false);
+  expect(fs.existsSync(folder(2))).toBe(false);
+  expect(fs.existsSync(folder(3))).toBe(true);
+  /* The record of a held run stays too. */
+  expect(knowledge.readKnowledgeRun(designer.id, conversation(0))).not.toBeNull();
+  /* Run 0 stops; the next start of any run releases it. */
+  live.clear();
+  asked.length = 0;
+  await prepareRunKnowledge(designer, conversation(30), { now: at(60), isLive });
+  expect(fs.existsSync(folder(0))).toBe(false);
+  expect(asked).toContain(conversation(0));
+  asked.length = 0;
+  await prepareRunKnowledge(designer, conversation(31), { now: at(61), isLive });
+  expect(asked).not.toContain(conversation(0));
+});
+
+test("a liveness read that fails keeps the copy; a run that starts again leaves the pending release", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const conversation = (index: number) => `conversation_fail${String(index).padStart(3, "0")}`;
+  const folder = (index: number) => path.join(runScratchDirectory(designer.id, conversation(index)), "knowledge");
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const unreadable = () => { throw new Error("registry unavailable"); };
+    for (let index = 0; index <= knowledge.SNAPSHOT_FOLDERS_PER_AGENT; index += 1) await prepareRunKnowledge(designer, conversation(index), { now: at(10 + index), isLive: unreadable });
+    expect(fs.existsSync(folder(0))).toBe(true);
+    /* Run 0 starts again: it is among the newest 20, so nothing is owed for it, even when no one is live. */
+    await prepareRunKnowledge(designer, conversation(0), { now: at(50), isLive: () => false });
+    expect(fs.existsSync(folder(0))).toBe(true);
+    expect(fs.existsSync(folder(1))).toBe(false);
+  } finally { warn.mockRestore(); }
+});
+
 test("a work start leaves out sources kept out of project work; a chat start reads them", async () => {
   const designer = agent();
   const kept = addText(designer.id, "Private plan", "plan");

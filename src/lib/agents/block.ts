@@ -1,4 +1,5 @@
 import type { ViewerConversationId } from "@/lib/accounts/migration/contracts";
+import type { AgentRegistry } from "@/lib/agent/registry";
 import { FileTransactionBusyError } from "@/lib/state/fileTransaction";
 import { stateDatabaseBusy, stateLockDeferral } from "@/lib/state/lockWait";
 
@@ -132,6 +133,22 @@ function errorClass(error: unknown): string {
   return error instanceof Error ? error.name : typeof error;
 }
 
+/** The registry reads liveness needs; a registry without it is treated as live. */
+type ConversationLivenessRegistry = Partial<Pick<AgentRegistry, "livenessConversationSnapshot">>;
+
+/**
+ * Whether a conversation's engine may still be running, by the rule the
+ * resource planner and the owner stop use: any host row not dead or unhosted,
+ * a host or structured host still recorded, or a launch receipt not settled.
+ * Unreadable or unknown means live, so the run keeps its copy of the shelf.
+ */
+export function conversationMayBeRunning(registry: ConversationLivenessRegistry, conversationId: string): boolean {
+  if (!registry.livenessConversationSnapshot) return true;
+  const snapshot = registry.livenessConversationSnapshot(conversationId);
+  return Object.values(snapshot.entries).some(entry => !["dead", "unhosted"].includes(entry.status) || Boolean(entry.host || entry.structuredHost))
+    || Object.values(snapshot.receipts).some(receipt => !["completed", "failed", "conflicted"].includes(receipt.state));
+}
+
 /** Which agent a conversation runs as, read from its durable `agent`
     membership, never from a launch argument or a role string. */
 export function agentIdForConversation(
@@ -152,7 +169,7 @@ export function agentIdForConversation(
  * store is the exception: it throws the lock deferral so the start retries.
  */
 export async function agentBlockForConversation(
-  registry: Parameters<typeof agentIdForConversation>[0] | null | undefined,
+  registry: (Parameters<typeof agentIdForConversation>[0] & ConversationLivenessRegistry) | null | undefined,
   conversationId: string | null | undefined,
 ): Promise<string | undefined> {
   if (!registry) return undefined;
@@ -174,7 +191,7 @@ export async function agentBlockForConversation(
     return undefined;
   }
   if (!agent || agent.state === "deleted") return undefined;
-  return composeAgentBlock({ agent, roleScaffold: await baseRoleScaffold(agent.definition.baseRole), knowledge: await runKnowledge(agent, conversationId!) });
+  return composeAgentBlock({ agent, roleScaffold: await baseRoleScaffold(agent.definition.baseRole), knowledge: await runKnowledge(agent, conversationId!, registry) });
 }
 
 /**
@@ -183,11 +200,11 @@ export async function agentBlockForConversation(
  * run with the frame and a note that its copy could not be made, never
  * silently without its shelf.
  */
-async function runKnowledge(agent: AgentRecord, conversationId: string): Promise<KnowledgeBlockSection> {
+async function runKnowledge(agent: AgentRecord, conversationId: string, registry: ConversationLivenessRegistry): Promise<KnowledgeBlockSection> {
   if (!RUN_CONVERSATION_ID.test(conversationId)) {
     return { snapshotDir: null, lines: [], pinned: [], notes: ["This run's id cannot name a snapshot folder, so it has no copy of the shelf."] };
   }
-  try { return (await prepareRunKnowledge(agent, conversationId, { mode: "chat" })).section; }
+  try { return (await prepareRunKnowledge(agent, conversationId, { mode: "chat", isLive: id => conversationMayBeRunning(registry, id) })).section; }
   catch (error) {
     if (storeBusy(error)) throw error;
     console.warn(`[agents] knowledge snapshot unavailable at engine start (${errorClass(error)}); starting without it`);

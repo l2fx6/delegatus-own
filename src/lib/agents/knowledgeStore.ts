@@ -185,7 +185,9 @@ export interface KnowledgeRun {
   starts: KnowledgeRunStart[];
 }
 
-interface RunIndex { kind: "runs"; agentId: string; conversationIds: string[] }
+/** `pendingRelease`: conversations whose snapshot folder is no longer kept but
+    not yet removed, because the caller found the run possibly still live. */
+interface RunIndex { kind: "runs"; agentId: string; conversationIds: string[]; pendingRelease?: string[] }
 
 type KnowledgeRow = KnowledgeShelf | KnowledgeSource | KnowledgeRemoval | KnowledgeRun | RunIndex;
 
@@ -265,6 +267,7 @@ function decode(value: unknown): KnowledgeRow | null {
         ? value as unknown as KnowledgeRun : null;
     case "runs":
       return Array.isArray(value.conversationIds) && value.conversationIds.every(id => isString(id) && RUN_CONVERSATION_ID.test(id))
+        && (value.pendingRelease === undefined || Array.isArray(value.pendingRelease) && value.pendingRelease.every(id => isString(id) && RUN_CONVERSATION_ID.test(id)))
         ? value as unknown as RunIndex : null;
     default:
       return null;
@@ -1216,8 +1219,11 @@ export function purgeExpiredKnowledge(agentId: string, now = new Date().toISOStr
  * Record one engine start: the first one is what the run started with. Run
  * records past the newest 200 are dropped. Returns the conversations whose
  * snapshot folder is no longer kept: the one this start moved out of the
- * newest 20, and any whose record was dropped. The caller removes those
- * folders; a run that starts again later gets a fresh copy at that start.
+ * newest 20, any whose record was dropped, and any an earlier start released
+ * but the caller has not yet confirmed removed. The caller removes the folder
+ * of each that is not live and reports those with `settleKnowledgeRelease`;
+ * one that may still be running stays pending and is offered again at the
+ * next start. A run that starts again later gets a fresh copy at that start.
  */
 export function recordKnowledgeRun(agentId: string, conversationId: string, start: KnowledgeRunStart): { run: KnowledgeRun; released: string[] } {
   if (!RUN_CONVERSATION_ID.test(conversationId)) throw new Error("not a conversation id");
@@ -1230,6 +1236,7 @@ export function recordKnowledgeRun(agentId: string, conversationId: string, star
     tx.put(run);
     const indexRow = tx.get(`x:${agentId}`);
     const ids = indexRow?.kind === "runs" ? indexRow.conversationIds.filter(id => id !== conversationId) : [];
+    const pending = indexRow?.kind === "runs" ? indexRow.pendingRelease ?? [] : [];
     ids.push(conversationId);
     while (ids.length > RUNS_PER_AGENT) {
       const old = ids.shift()!;
@@ -1237,8 +1244,21 @@ export function recordKnowledgeRun(agentId: string, conversationId: string, star
       released.push(old);
     }
     if (ids.length > SNAPSHOT_FOLDERS_PER_AGENT) released.push(ids[ids.length - SNAPSHOT_FOLDERS_PER_AGENT - 1]!);
-    tx.put({ kind: "runs", agentId, conversationIds: ids });
-    return { run: structuredClone(run), released };
+    const kept = new Set(ids.slice(-SNAPSHOT_FOLDERS_PER_AGENT));
+    const owed = [...new Set([...pending, ...released])].filter(id => !kept.has(id)).slice(-RUNS_PER_AGENT);
+    tx.put({ kind: "runs", agentId, conversationIds: ids, pendingRelease: owed });
+    return { run: structuredClone(run), released: owed };
+  });
+}
+
+/** The caller removed these conversations' snapshot folders: they are no longer owed. */
+export function settleKnowledgeRelease(agentId: string, conversationIds: readonly string[]): void {
+  if (!conversationIds.length || !isAgentProjectKey(agentId)) return;
+  knowledgeCollection(true)!.boundedPatch(2, (tx) => {
+    const indexRow = tx.get(`x:${agentId}`);
+    if (indexRow?.kind !== "runs" || !indexRow.pendingRelease?.length) return;
+    const done = new Set(conversationIds);
+    tx.put({ ...indexRow, pendingRelease: indexRow.pendingRelease.filter(id => !done.has(id)) });
   });
 }
 

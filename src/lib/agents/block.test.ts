@@ -12,7 +12,7 @@ afterAll(async () => {
   fs.rmSync(sandbox, { recursive: true, force: true });
 });
 
-const { AGENT_BLOCK_MAX_BYTES, agentBlockForConversation, agentIdForConversation, composeAgentBlock } = await import("./block");
+const { AGENT_BLOCK_MAX_BYTES, agentBlockForConversation, conversationMayBeRunning, agentIdForConversation, composeAgentBlock } = await import("./block");
 const { archiveAgent, createAgent, deleteAgent, getAgent, recordAgentMainConversation, restoreAgent, updateAgent } = await import("./store");
 
 const ID = `agent-${"1".repeat(32)}`;
@@ -115,4 +115,15 @@ test("a busy state store defers the start instead of dropping the persona; any o
     expect(String(warn.mock.calls[0]?.[0])).not.toContain("private detail");
   } finally { read.mockRestore(); warn.mockRestore(); }
   expect(await agentBlockForConversation(rows, "conversation_chat")).toContain("Persona.");
+});
+
+test("a conversation may be running unless every host row is dead or unhosted and no launch is unsettled; unreadable means running", () => {
+  const view = (entries: object[], receipts: object[] = []) => ({ livenessConversationSnapshot: () => ({ entries: Object.fromEntries(entries.map((row, index) => [`e${index}`, row])), receipts: Object.fromEntries(receipts.map((row, index) => [`r${index}`, row])) }) }) as never;
+  expect(conversationMayBeRunning(view([]), "conversation_a")).toBeFalse();
+  expect(conversationMayBeRunning(view([{ status: "dead" }, { status: "unhosted" }], [{ state: "completed" }, { state: "failed" }]), "conversation_a")).toBeFalse();
+  for (const status of ["starting", "live", "idle", "handoff"]) expect(conversationMayBeRunning(view([{ status }]), "conversation_a")).toBeTrue();
+  expect(conversationMayBeRunning(view([{ status: "dead", structuredHost: { kind: "claude-broker" } }]), "conversation_a")).toBeTrue();
+  expect(conversationMayBeRunning(view([], [{ state: "prompt-delivered" }]), "conversation_a")).toBeTrue();
+  expect(conversationMayBeRunning({} as never, "conversation_a")).toBeTrue();
+  expect(() => conversationMayBeRunning({ livenessConversationSnapshot: () => { throw new Error("x"); } } as never, "conversation_a")).toThrow();
 });

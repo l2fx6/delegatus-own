@@ -13,6 +13,7 @@ import {
   readKnowledgeShelf,
   recordKnowledgeRun,
   RUN_CONVERSATION_ID,
+  settleKnowledgeRelease,
   snapshotFileName,
   versionTextPath,
   type KnowledgeRun,
@@ -121,6 +122,10 @@ async function copyPrivate(from: string, root: string, name: string): Promise<vo
   await createPrivateFile(path.join(root, name), await fsp.readFile(from));
 }
 
+/** Whether a conversation's engine may still be running. A copy of the shelf
+    belongs to its run for as long as the run may read it. */
+export type ConversationLiveness = (conversationId: string) => boolean | Promise<boolean>;
+
 export interface RunKnowledge {
   run: KnowledgeRun;
   start: KnowledgeRunStart;
@@ -131,7 +136,7 @@ export interface RunKnowledge {
  * Copy the shelf for one engine start and record the run. `mode: "work"`
  * leaves out sources kept out of project work (§3.2 #17, §8); a chat reads all.
  */
-export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "definitionRevision">, conversationId: string, options: { mode?: "chat" | "work"; now?: string } = {}): Promise<RunKnowledge> {
+export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "definitionRevision">, conversationId: string, options: { mode?: "chat" | "work"; now?: string; isLive?: ConversationLiveness } = {}): Promise<RunKnowledge> {
   const now = options.now ?? new Date().toISOString();
   const mode = options.mode ?? "chat";
   try { purgeExpiredKnowledge(agent.id, now); }
@@ -210,13 +215,25 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
     }
   }
   const { run, released } = recordKnowledgeRun(agent.id, conversationId, start);
+  const removed: string[] = [];
   for (const old of released) {
+    try {
+      /* A run that may still be running keeps its copy, and so does one whose
+         liveness cannot be read; the release is offered again at the next start. */
+      if (await (options.isLive ?? (() => false))(old)) continue;
+    } catch (error) {
+      console.warn(`[agents] an older run's liveness could not be read (${errorClass(error)}); its knowledge copy is kept`);
+      continue;
+    }
     try {
       const directory = await trustedSnapshotDirectory(agent.id, old, false);
       if (directory) await fsp.rm(directory, { recursive: true, force: true });
       else console.warn("[agents] an older run's knowledge copy was not removed: its scratch path is absent or not a plain folder");
+      removed.push(old);
     }
     catch (error) { console.warn(`[agents] an older run's knowledge copy was not removed (${errorClass(error)})`); }
   }
+  try { settleKnowledgeRelease(agent.id, removed); }
+  catch (error) { console.warn(`[agents] knowledge release bookkeeping deferred (${errorClass(error)})`); }
   return { run, start, section };
 }
