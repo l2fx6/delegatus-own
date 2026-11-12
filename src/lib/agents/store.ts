@@ -382,7 +382,8 @@ export function deleteAgent(id: string, expectedRevision: unknown, confirmName: 
       tx.put(updated);
       return structuredClone(updated);
     });
-    purgeExpiredAgentTrash(now);
+    try { purgeExpiredAgentTrash(now); }
+    catch { console.warn("[agents] trash purge deferred to the next write"); }
     return deleted;
   } catch (error) {
     if (moved) {
