@@ -1,0 +1,121 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, expect, test } from "bun:test";
+import { NextRequest } from "next/server";
+
+import type { RuntimeHostClient } from "@/lib/runtime/client";
+
+/**
+ * A user-created Agent's chat through the real spawn command and a real
+ * registry (docs/design/agents-entity.md §3.1, §3.4): the run is an ordinary
+ * conversation whose durable records make it the agent's — the `agent`
+ * membership every engine start reads, the agent's key as its owned project,
+ * the agent home as its cwd and the agent's sandbox. Only the engine process
+ * is a stand-in. Every id, name and account here is invented.
+ */
+
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-spawn-agent-chat-"));
+const environment = {
+  LLV_STATE_DIR: path.join(sandbox, "state"),
+  LLV_VIEWER_CONTROL_URL: "http://127.0.0.1:1",
+  LLV_SPAWN_TRANSPORT: "structured",
+  LLV_STRUCTURED_HOSTS: "1",
+  LLV_RUNTIME_EVENTS: "1",
+  LLV_RUNTIME_HOST_SOCKET: path.join(sandbox, "runtime.sock"),
+  NEXT_PUBLIC_RUNTIME_UI: "1",
+};
+const previous = Object.fromEntries(Object.keys(environment).map(key => [key, process.env[key]]));
+Object.assign(process.env, environment);
+
+const { AgentRegistry } = await import("@/lib/agent/registry");
+const { rotateOperatorSpawnCapability } = await import("@/lib/agent/operatorCapability");
+const { createAgent, getAgent, closeAgentStoreForTests } = await import("@/lib/agents/store");
+const { startAgentChat } = await import("@/lib/agents/chat");
+const { agentBlockForConversation } = await import("@/lib/agents/block");
+const { projectInfoFromCwd } = await import("@/lib/scanner/describe");
+const { POST } = await import("./route");
+type Dependencies = NonNullable<Parameters<typeof POST.withDependencies>[1]>;
+type ViewerConversationId = import("@/lib/accounts/migration/contracts").ViewerConversationId;
+
+afterAll(() => {
+  closeAgentStoreForTests();
+  for (const [key, value] of Object.entries(previous)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  fs.rmSync(sandbox, { recursive: true, force: true });
+});
+
+const AGENT = `agent-${"7".repeat(32)}`;
+const T0 = "2026-11-12T10:00:00.000Z";
+
+function harness() {
+  const store = new AgentRegistry(path.join(fs.mkdtempSync(path.join(sandbox, "registry-")), "registry.json"));
+  const account = { engine: "claude" as const, accountId: "account-fixture", kind: "managed" as const,
+    home: path.join(sandbox, "account"), transcriptRoot: path.join(sandbox, "projects"), env: { NODE_ENV: "test" as const } };
+  const launched: { cwd: string; sandbox: string | null | undefined }[] = [];
+  const dependencies: Dependencies = {
+    ...POST.productionDependencies,
+    registry: () => store, assertStructuredRuntime: () => {}, engineReadiness: () => "connected",
+    resolveHealthySpawnAccount: async () => account, resolveSpawnAccount: () => account,
+    runtimeHostClient: () => ({} as RuntimeHostClient), defer: work => { void work(); }, storeImages: () => [],
+    preflightProtocol: async () => {},
+    spawnStructuredConversation: async input => {
+      launched.push({ cwd: input.spec.cwd, sandbox: input.spec.launchProfile?.sandbox });
+      return { ok: true, target: null, path: null, effectivePermissionMode: "default", launchId: input.receipt.launchId,
+        conversationId: input.receipt.conversationId, launched: true, retrySafe: false, initialMessage: "delivered", state: "settled" };
+    },
+  };
+  const capability = rotateOperatorSpawnCapability();
+  const post = (body: Record<string, unknown>, seams: Partial<Dependencies> = {}) => POST.withDependencies(new NextRequest("http://127.0.0.1/api/spawn", {
+    method: "POST",
+    headers: { origin: "http://127.0.0.1", host: "127.0.0.1", "content-type": "application/json", "sec-fetch-site": "same-origin", "x-llv-spawn-capability": capability },
+    body: JSON.stringify(body),
+  }), { ...dependencies, ...seams });
+  const chat = {
+    async spawn(body: Record<string, unknown>, launch: { agentId: string; mode: "chat"; sandbox: "restricted" | "full" }) {
+      const response = await post(body, { agentLaunch: () => launch });
+      return { status: response.status, body: await response.json() as Record<string, unknown> };
+    },
+    async conversationForAttempt(attempt: string) { return store.spawnReceiptForClientAttempt(attempt)?.conversationId ?? null; },
+    now: () => T0,
+  };
+  return { store, launched, post, chat };
+}
+
+test("an agent's chat is recorded as the agent's run and starts from its definition", async () => {
+  const { store, launched, chat } = harness();
+  createAgent({ fields: { name: "Game Designer", instructions: "You design puzzle games.", sandbox: "restricted" }, now: T0, mintId: () => AGENT });
+  const result = await startAgentChat(AGENT, { clientAttemptId: "agent-chat-0001", prompt: "Plan the next puzzle." }, chat);
+  if (!result.ok) throw new Error(`${result.status} ${result.error}`);
+  const conversationId = result.conversationId as ViewerConversationId;
+
+  expect(store.conversationMemberships(conversationId)).toEqual([expect.objectContaining({ kind: "agent", containerId: AGENT, role: "chat" })]);
+  /* The receipt carries the agent's key as explicit operator project intent,
+     which settlement turns into the conversation's durable ownership. */
+  const receipt = store.spawnReceiptForClientAttempt("agent-chat-0001");
+  expect(receipt).toMatchObject({ explicitProject: AGENT, launchProfile: { project: AGENT, sandbox: "restricted" } });
+  const home = path.join(environment.LLV_STATE_DIR, "agents", AGENT, "home");
+  expect(launched).toEqual([{ cwd: home, sandbox: "restricted" }]);
+  expect(getAgent(AGENT)?.mainConversationId).toBe(conversationId);
+  /* What every engine start of this conversation hands the engine. */
+  expect(await agentBlockForConversation(store, conversationId)).toContain("You design puzzle games.");
+  /* Its cwd groups under the agent, and still does once the home is deleted. */
+  expect(projectInfoFromCwd(home, "agent-chat-live")?.project).toBe(AGENT);
+  fs.rmSync(home, { recursive: true });
+  expect(projectInfoFromCwd(home, "agent-chat-deleted")?.project).toBe(AGENT);
+});
+
+test("an ordinary launch cannot borrow an agent's key or start in an agent's home", async () => {
+  const { store, launched, post } = harness();
+  const home = path.join(environment.LLV_STATE_DIR, "agents", AGENT, "home");
+  fs.mkdirSync(home, { recursive: true });
+  const base = { title: "Borrowed", engine: "claude", model: "sonnet", prompt: "hello" };
+  const keyed = await post({ ...base, cwd: sandbox, project: AGENT, clientAttemptId: "agent-borrow-key" });
+  const housed = await post({ ...base, cwd: home, clientAttemptId: "agent-borrow-home" });
+  expect([keyed.status, housed.status]).toEqual([400, 400]);
+  expect(launched).toEqual([]);
+  expect(store.spawnReceiptForClientAttempt("agent-borrow-key")).toBeNull();
+  expect(store.spawnReceiptForClientAttempt("agent-borrow-home")).toBeNull();
+});

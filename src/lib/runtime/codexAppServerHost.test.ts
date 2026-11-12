@@ -82,6 +82,21 @@ test("memory source table reaches fresh and adopted Codex argv and thread overri
   }
 });
 
+test("an agent's block reaches fresh and resumed Codex after the learned rules, and survives clean memory", async () => {
+  /* docs/design/agents-entity.md §3.4: the agent block is not memory. */
+  for (const cleanMemory of [false, true]) for (const resumed of [false, true]) {
+    const server = new FakeAppServer("agent-block-thread");
+    const captured: { args?: string[]; options?: SpawnOptionsWithoutStdio } = {};
+    const options = { cwd: "/repo", cleanMemory, developerInstructions: "Synthetic learned rules.", agentBlock: "Synthetic agent block.",
+      eventStore: new MemoryEventStore(), spawnProcess: fakeSpawn(server, captured) };
+    const host = resumed ? await CodexAppServerHost.adopt("agent-block-thread", options) : await CodexAppServerHost.start(options);
+    try {
+      const params = server.requests.find(r => r.method === (resumed ? "thread/resume" : "thread/start"))!.params as { developerInstructions?: string };
+      expect(params.developerInstructions).toBe(cleanMemory ? "Synthetic agent block." : "Synthetic learned rules.\n\nSynthetic agent block.");
+    } finally { await host.release(); }
+  }
+});
+
 let metadataState: string;
 let previousMetadataState: string | undefined;
 let restoreFeatures: () => void;
