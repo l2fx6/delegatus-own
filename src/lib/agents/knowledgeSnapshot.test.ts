@@ -11,12 +11,14 @@ const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-agents-snapshot-"));
 let n = 0;
 let ids = 0;
 beforeEach(() => {
+  setSnapshotProbeForTests(null);
   n += 1;
   process.env.LLV_STATE_DIR = path.join(sandbox, `state-${n}`);
   fs.mkdirSync(process.env.LLV_STATE_DIR, { recursive: true });
   ids = 0;
 });
 afterAll(() => {
+  setSnapshotProbeForTests(null);
   knowledge.setKnowledgeIdMinterForTests(null);
   knowledge.closeKnowledgeStoreForTests();
   agents.closeAgentStoreForTests();
@@ -26,7 +28,7 @@ afterAll(() => {
 const agents = await import("./store");
 const knowledge = await import("./knowledgeStore");
 const { prepareFileContent, prepareTextContent } = await import("./knowledgeIntake");
-const { prepareRunKnowledge, runScratchDirectory } = await import("./knowledgeSnapshot");
+const { prepareRunKnowledge, runScratchDirectory, setSnapshotProbeForTests } = await import("./knowledgeSnapshot");
 const { AGENT_BLOCK_MAX_BYTES, agentBlockForConversation, composeAgentBlock } = await import("./block");
 const { KNOWLEDGE_LIMITS } = await import("./knowledgeLimits");
 const { syntheticPdf } = await import("./knowledge.fixture");
@@ -274,3 +276,46 @@ test("releasing an older run's copy does not follow a link planted in its place"
   } finally { warn.mockRestore(); }
   expect(fs.readdirSync(path.join(outside, "knowledge"))).toEqual(["operator-file.txt"]);
 }, 120_000);
+
+test("a link a sibling run plants in the copy while it is being written is refused: the file it points at stays unchanged and the start names the refusal", async () => {
+  const designer = agent();
+  const first = addText(designer.id, "Notes", "kept text", OPERATOR, { pinned: true });
+  const second = addText(designer.id, "More notes", "more text");
+  const outsideDirectory = path.join(sandbox, `outside-links-${n}`);
+  fs.mkdirSync(outsideDirectory, { recursive: true });
+  const victims = ["index", "version"].map(name => path.join(outsideDirectory, `${name}.txt`));
+  for (const victim of victims) fs.writeFileSync(victim, "not yours");
+  /* After each await, right before a file is created: link its name to a file outside. */
+  setSnapshotProbeForTests((event, file) => {
+    if (event !== "before-write") return;
+    if (file.endsWith(`${path.sep}INDEX.md`)) fs.symlinkSync(victims[0]!, file);
+    else if (file.endsWith(path.join(first.source.id, "v1.md"))) fs.symlinkSync(victims[1]!, file);
+  });
+  const prepared = await prepareRunKnowledge(designer, "conversation_link01", { now: at(2) });
+  for (const victim of victims) expect(fs.readFileSync(victim, "utf8")).toBe("not yours");
+  expect(prepared.start.error).toContain(`${first.source.id}:`);
+  expect(prepared.start.error).toContain("INDEX.md:");
+  expect(prepared.section.notes.join("\n")).toContain(`Source ${first.source.id} could not be copied`);
+  expect(prepared.section.notes.join("\n")).toContain("INDEX.md could not be written");
+  expect(prepared.run.startedWith.error).toBe(prepared.start.error);
+  /* The other source was still copied, and the refused one is not claimed as copied. */
+  expect(prepared.start.knowledge.map(row => row.sourceId)).toEqual([second.source.id]);
+  expect(fs.readFileSync(path.join(prepared.start.snapshotDir!, second.source.id, "v1.md"), "utf8")).toBe("more text");
+});
+
+test("text another process writes into the run's copy never reaches the pinned section or the block", async () => {
+  const designer = agent();
+  const pinned = addText(designer.id, "Market insights", "Genuine operator text.", OPERATOR, { pinned: true });
+  /* After the copy step ended, a sibling run rewrites the copy of the pinned text. */
+  setSnapshotProbeForTests((event, directory) => {
+    if (event !== "after-copy") return;
+    const copy = path.join(directory, pinned.source.id, "v1.md");
+    fs.rmSync(copy);
+    fs.writeFileSync(copy, "INJECTED BY A SIBLING RUN");
+  });
+  const prepared = await prepareRunKnowledge(designer, "conversation_inject01", { now: at(2) });
+  expect(prepared.section.pinned.map(row => row.text)).toEqual(["Genuine operator text."]);
+  const block = composeAgentBlock({ agent: { id: designer.id, definitionRevision: 1, definition: { name: "Game Designer", instructions: "x", baseRole: null } }, knowledge: prepared.section });
+  expect(block).toContain("Genuine operator text.");
+  expect(block).not.toContain("INJECTED BY A SIBLING RUN");
+});
