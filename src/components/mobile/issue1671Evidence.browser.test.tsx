@@ -9163,7 +9163,7 @@ describe("launching an agent on the phone", () => {
         await page.goto(`${base}/?launch=1#p=atlas`);
         await page.locator("[data-mobile2-open=\"menu\"]").waitFor({ timeout: 15_000 });
         await page.locator("[data-mobile2-open=\"menu\"]").tap();
-        await page.getByText("New agent", { exact: true }).tap();
+        await page.getByText(translate("en", "mobile2.menu.newAgent"), { exact: true }).tap();
         const prompt = page.locator("textarea").first();
         await prompt.waitFor({ timeout: 10_000 });
         await prompt.fill("Ship the fix");

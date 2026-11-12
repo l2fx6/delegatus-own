@@ -175,7 +175,7 @@ test("desktop rail shows the display name, never the leading-dash key, and selec
 
 test("the filter input is present; its matching predicate is covered in displayNames.test.ts", () => {
   const container = renderRail();
-  expect(container.querySelector("input")?.getAttribute("placeholder")).toBe("Filter projects…");
+  expect(container.querySelector("input")?.getAttribute("placeholder")).toBe(translate("en", "rail.filter"));
 });
 
 test("390px drawer in Ukrainian keeps the display name and the localized landmarks", () => {
