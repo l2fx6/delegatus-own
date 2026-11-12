@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { deepFreeze } from "@/lib/deepFreeze";
+import type { PullRequestState } from "@/lib/forge/workLinks";
 import type { Pipeline, PipelineMerge, PipelineState } from "@/lib/pipelines/types";
 import type { MergeOnReviewSetting } from "@/lib/projects/settings";
 import type { BoardTask } from "@/lib/tasks/types";
@@ -70,7 +71,7 @@ function harness(options: { lanes: Pipeline[]; setting?: boolean; pr?: boolean; 
     },
     setting: () => setting,
     pullRequestOf: () => (options.pr ? { repository: "acme/widgets", number: 7 } : null),
-    cachedState: () => options.cached ?? null,
+    cachedState: (): PullRequestState | null => options.cached ?? null,
     finishTask: (taskId: string, pipelineId: string) => {
       const status = tasks.get(taskId);
       if (status === undefined) return "missing" as const;
