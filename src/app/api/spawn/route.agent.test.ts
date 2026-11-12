@@ -143,3 +143,32 @@ test("allowed accounts on the agent key fence the chat's account, through the pr
   expect(started).toMatchObject({ ok: true, started: true });
   expect(automatic.picks).toEqual([id]);
 });
+
+test("an agent launch is refused when it names another project, carries a role, or starts outside its own home", async () => {
+  const { store, launched, post } = harness();
+  const own = `agent-${"9".repeat(32)}`;
+  const other = `agent-${"a".repeat(32)}`;
+  const homeOf = (id: string) => path.join(environment.LLV_STATE_DIR, "agents", id, "home");
+  fs.mkdirSync(homeOf(own), { recursive: true });
+  fs.mkdirSync(homeOf(other), { recursive: true });
+  const launch = { agentId: own, mode: "chat" as const, sandbox: "restricted" as const };
+  const base = { title: "Seam", engine: "claude", model: "sonnet", prompt: "hello", cwd: homeOf(own), project: own };
+  const attempts = {
+    otherProject: { ...base, project: other, clientAttemptId: "agent-seam-project" },
+    noProject: { ...base, project: undefined, clientAttemptId: "agent-seam-noproject" },
+    plainProject: { ...base, project: "repo-0123456789abcdef0123456789abcdef", clientAttemptId: "agent-seam-plain" },
+    role: { ...base, role: "reviewer", clientAttemptId: "agent-seam-role" },
+    otherHome: { ...base, cwd: homeOf(other), clientAttemptId: "agent-seam-otherhome" },
+    plainFolder: { ...base, cwd: sandbox, clientAttemptId: "agent-seam-folder" },
+  };
+  for (const [name, body] of Object.entries(attempts)) {
+    const response = await post(body, { agentLaunch: () => launch });
+    expect({ name, status: response.status }).toEqual({ name, status: 400 });
+    expect(store.spawnReceiptForClientAttempt(body.clientAttemptId)).toBeNull();
+  }
+  expect(launched).toEqual([]);
+  /* The same launcher, correctly shaped, still starts. */
+  const accepted = await post({ ...base, clientAttemptId: "agent-seam-accepted" }, { agentLaunch: () => launch });
+  expect(accepted.status).toBeLessThan(400);
+  expect(launched).toEqual([{ cwd: homeOf(own), sandbox: "restricted" }]);
+});

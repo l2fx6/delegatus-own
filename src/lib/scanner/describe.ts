@@ -1485,7 +1485,9 @@ function resolveProjectOverlay(
   if (cwdAuthoritative && cached && cached.stateKey === stateKey && cached.cwd === cwd) {
     return {
       project: cached.project,
-      projectName: cached.projectName,
+      /* An agent's label is its live name, not the one the overlay was cached
+         with: a rename or a delete moves no resolution-state signature. */
+      projectName: isAgentProjectKey(cached.project) ? agentDisplayName(cached.project) : cached.projectName,
       projectUnresolved: cached.projectUnresolved,
       worktree: cached.worktree,
       projectRoot: cached.projectRoot,

@@ -37,6 +37,7 @@ import { conversationCatalogSnapshot } from "@/lib/scanner/conversationCatalog";
 import { pidAlive, readPpid } from "@/lib/scanner/process";
 import { repositoryForProjectRoot } from "@/lib/projects/git";
 import { reviewOutcomeFor } from "@/lib/review/reviewOutcome";
+import { agentDisplayName } from "@/lib/agents/store";
 import { overlayPromptDisplayTitles, projectDisplayName } from "@/lib/displayNames";
 import { presentationName, projectPresentationSnapshot } from "@/lib/projects/presentation";
 import { projectAliasSnapshot } from "@/lib/projects/aliases";
@@ -1060,6 +1061,18 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
   }
   for (const file of projected.files) {
     if (presentation[file.project]?.name) file.projectName = projectDisplayNames[file.project] ?? file.projectName;
+  }
+  /* An agent's label is read when the catalog is projected: the catalog and
+     transcript caches hold the name an agent had when they were built, and a
+     rename or a delete changes no signature they are keyed by. */
+  for (const entry of effectiveProjectCatalog) {
+    if (isAgentProjectKey(entry.project)) entry.displayName = agentDisplayName(entry.project);
+  }
+  for (const file of projected.files) {
+    if (isAgentProjectKey(file.project)) file.projectName = agentDisplayName(file.project);
+  }
+  for (const project of Object.keys(projectDisplayNames)) {
+    if (isAgentProjectKey(project)) projectDisplayNames[project] = agentDisplayName(project);
   }
   const archivedProjects = Object.keys(presentation).filter(project => presentation[project]?.archived?.value);
   const crownedProjects = [...new Set(

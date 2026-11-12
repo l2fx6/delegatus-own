@@ -12,6 +12,7 @@ import {
   createAgent,
   deleteAgent,
   duplicateAgent,
+  errorClass,
   getAgent,
   listAgents,
   purgeExpiredAgentTrash,
@@ -61,7 +62,7 @@ async function locked<T>(site: string, operation: () => T): Promise<T> {
     the write that triggered it. */
 function purgeTrash(now?: string): void {
   try { purgeExpiredAgentTrash(now); }
-  catch { console.warn("[agents] trash purge deferred to the next write"); }
+  catch (error) { console.warn(`[agents] trash purge deferred to the next write (${errorClass(error)})`); }
 }
 
 function json(body: unknown, status = 200): NextResponse {
@@ -80,6 +81,7 @@ export function agentView(agent: AgentRecord) {
   return {
     id: agent.id,
     revision: agent.revision,
+    definitionRevision: agent.definitionRevision,
     state: agent.state,
     definition: agent.definition,
     createdAt: agent.createdAt,
@@ -101,6 +103,7 @@ function agentRow(agent: AgentRecord) {
   return {
     id: agent.id,
     revision: agent.revision,
+    definitionRevision: agent.definitionRevision,
     state: agent.state,
     name: definition.name,
     description: definition.description,

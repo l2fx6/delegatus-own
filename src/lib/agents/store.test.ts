@@ -192,7 +192,62 @@ test("Start fresh keeps every replaced main chat linked, oldest first", () => {
   recordAgentMainConversation(agent.id, "conversation_a", at(2));
   recordAgentMainConversation(agent.id, "conversation_b", at(3));
   const latest = recordAgentMainConversation(agent.id, "conversation_c", at(4));
-  expect(latest).toMatchObject({ mainConversationId: "conversation_c", previousConversationIds: ["conversation_a", "conversation_b"], revision: 4 });
+  expect(latest).toMatchObject({ mainConversationId: "conversation_c", previousConversationIds: ["conversation_a", "conversation_b"], revision: 1, definitionRevision: 1 });
+});
+
+test("the definition revision moves only with the definition; a chat start never stales an edit or hides a kept revision", () => {
+  const agent = create("Traced", { instructions: "first text" });
+  expect(agent).toMatchObject({ revision: 1, definitionRevision: 1 });
+  /* The first engine start's block names r1; then the chat is recorded. */
+  const chatted = recordAgentMainConversation(agent.id, "conversation_a", at(1));
+  expect(chatted).toMatchObject({ revision: 1, definitionRevision: 1 });
+  /* An edit form opened before the chat start still saves. */
+  const archived = archiveAgent(agent.id, 1, at(2));
+  expect(archived).toMatchObject({ revision: 2, definitionRevision: 1 });
+  const restored = restoreAgent(agent.id, 2, at(3));
+  expect(restored).toMatchObject({ revision: 3, definitionRevision: 1 });
+  const edited = updateAgent(agent.id, 3, { instructions: "second text" }, at(4));
+  expect(edited).toMatchObject({ revision: 4, definitionRevision: 2 });
+  /* History is keyed by the definition revision the replaced text held. */
+  expect(edited.history.map(entry => [entry.revision, entry.definition.instructions])).toEqual([[1, "first text"]]);
+  const back = restoreAgentRevision(agent.id, 4, 1, at(5));
+  expect(back.definition.instructions).toBe("first text");
+  expect(back).toMatchObject({ revision: 5, definitionRevision: 3 });
+  expect(back.history.map(entry => entry.revision)).toEqual([1, 2]);
+});
+
+test("an edit with the token read before the chat start is not refused because of the chat start", () => {
+  const agent = create("Early form");
+  recordAgentMainConversation(agent.id, "conversation_a", at(1));
+  recordAgentMainConversation(agent.id, "conversation_b", at(2));
+  expect(updateAgent(agent.id, agent.revision, { description: "saved" }, at(3))).toMatchObject({ revision: 2, definitionRevision: 2 });
+});
+
+test("a delete aborted after the move whose move-back fails names both causes, and the orphan is swept after 30 days", () => {
+  const agent = create("Orphaned");
+  ensureAgentHome(agent.id);
+  archiveAgent(agent.id, 1, at(1));
+  const original = fs.renameSync.bind(fs);
+  const rename = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    original(from, to);
+    /* The move landed; a racing edit moves the token; the move back then fails. */
+    updateAgent(agent.id, 2, { description: "changed meanwhile" }, at(2));
+    rename.mockImplementation(() => { throw Object.assign(new Error("EBUSY private detail"), { name: "BusyFailure" }); });
+  });
+  const error = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    expect(refusal(() => deleteAgent(agent.id, 2, "Orphaned", at(3))).code).toBe("agent_revision_conflict");
+    const line = String(error.mock.calls[0]?.[0]);
+    expect(line).toContain("AgentStoreError");
+    expect(line).toContain("BusyFailure");
+    expect(line).not.toContain("private detail");
+  } finally { rename.mockRestore(); error.mockRestore(); }
+  const orphan = path.join(path.dirname(agentDirectory(agent.id)), ".trash", `${agent.id}-${at(3).replace(/[^0-9A-Za-z]/g, "")}`);
+  expect(fs.existsSync(orphan)).toBeTrue();
+  expect(purgeExpiredAgentTrash(at(60 * 24 * 29))).toBe(0);
+  expect(fs.existsSync(orphan)).toBeTrue();
+  expect(purgeExpiredAgentTrash(at(3 + 60 * 24 * 30))).toBe(1);
+  expect(fs.existsSync(orphan)).toBeFalse();
 });
 
 test("a fresh process reads back what every writer stored", async () => {

@@ -49,7 +49,15 @@ export interface AgentRevisionEntry {
 export interface AgentRecord {
   kind: "agent";
   id: string;
+  /** The concurrency token every write that expects a revision checks. It
+      moves when the definition or the lifecycle changes, never when the main
+      chat pointer does, so an edit form opened before the first message can
+      still save. */
   revision: number;
+  /** The definition revision (§3.2, §3.4): moves only when the definition
+      changes. History is keyed by it, the agent block names it, and Restore
+      takes it. */
+  definitionRevision: number;
   state: AgentState;
   definition: AgentDefinition;
   createdAt: string;
@@ -61,7 +69,7 @@ export interface AgentRecord {
   /** The current main chat; earlier chats stay linked (Start fresh). */
   mainConversationId: string | null;
   previousConversationIds: string[];
-  /** Earlier definitions, oldest first, each with the revision it held. */
+  /** Earlier definitions, oldest first, each with the definition revision it held. */
   history: AgentRevisionEntry[];
   duplicatedFrom: string | null;
   /** Where Delete moved the agent's files, and when they are removed. */
@@ -98,6 +106,7 @@ function decode(value: unknown): AgentRow | null {
   if (row.kind !== "agent") return null;
   const valid = typeof row.id === "string" && isAgentProjectKey(row.id)
     && Number.isSafeInteger(row.revision) && (row.revision as number) >= 1
+    && Number.isSafeInteger(row.definitionRevision) && (row.definitionRevision as number) >= 1
     && (row.state === "active" || row.state === "archived" || row.state === "deleted")
     && isAgentDefinition(row.definition)
     && typeof row.createdAt === "string" && typeof row.updatedAt === "string"
@@ -167,7 +176,7 @@ function releaseName(tx: StateBoundedTransaction<AgentRow>, name: string, id: st
 }
 
 function withHistory(agent: AgentRecord, savedAt: string): AgentRevisionEntry[] {
-  return [...agent.history, { revision: agent.revision, savedAt, definition: structuredClone(agent.definition) }].slice(-AGENT_HISTORY_LIMIT);
+  return [...agent.history, { revision: agent.definitionRevision, savedAt, definition: structuredClone(agent.definition) }].slice(-AGENT_HISTORY_LIMIT);
 }
 
 function validClientRequestId(value: unknown): string | null {
@@ -213,7 +222,7 @@ export function createAgent(input: CreateAgentInput): { agent: AgentRecord; crea
     if (agentRow(tx, id)) throw new Error("agent id collision");
     claimName(tx, definition.value.name, id);
     const agent: AgentRecord = {
-      kind: "agent", id, revision: 1, state: "active", definition: definition.value,
+      kind: "agent", id, revision: 1, definitionRevision: 1, state: "active", definition: definition.value,
       createdAt: now, updatedAt: now, createdBy: input.createdBy ?? null,
       archivedAt: null, deletedAt: null, mainConversationId: null, previousConversationIds: [],
       history: [], duplicatedFrom: null, trash: null,
@@ -251,7 +260,7 @@ export function updateAgent(id: string, expectedRevision: unknown, patch: unknow
       claimName(tx, next.value.name, id);
       releaseName(tx, agent.definition.name, id);
     } else if (next.value.name !== agent.definition.name) claimName(tx, next.value.name, id);
-    const updated: AgentRecord = { ...agent, definition: next.value, history: withHistory(agent, now), revision: agent.revision + 1, updatedAt: now };
+    const updated: AgentRecord = { ...agent, definition: next.value, history: withHistory(agent, now), revision: agent.revision + 1, definitionRevision: agent.definitionRevision + 1, updatedAt: now };
     tx.put(updated);
     return structuredClone(updated);
   });
@@ -315,7 +324,7 @@ export function duplicateAgent(id: string, input: { createdBy?: string | null; c
     const name = copyName(tx, source.definition.name);
     claimName(tx, name, copyId);
     const agent: AgentRecord = {
-      kind: "agent", id: copyId, revision: 1, state: "active",
+      kind: "agent", id: copyId, revision: 1, definitionRevision: 1, state: "active",
       definition: { ...structuredClone(source.definition), name },
       createdAt: now, updatedAt: now, createdBy: input.createdBy ?? null,
       archivedAt: null, deletedAt: null, mainConversationId: null, previousConversationIds: [],
@@ -383,18 +392,35 @@ export function deleteAgent(id: string, expectedRevision: unknown, confirmName: 
       return structuredClone(updated);
     });
     try { purgeExpiredAgentTrash(now); }
-    catch { console.warn("[agents] trash purge deferred to the next write"); }
+    catch (error) { console.warn(`[agents] trash purge deferred to the next write (${errorClass(error)})`); }
     return deleted;
   } catch (error) {
     if (moved) {
-      try { fs.renameSync(target, source); } catch { /* The trash keeps the files; the record still names the live folder. */ }
+      try { fs.renameSync(target, source); }
+      catch (restoreError) {
+        /* The files stay in the trash while the record still names the live
+           folder. Say so, with both causes; the purge sweeps such a folder once
+           it is older than the retention. */
+        console.error(`[agents] delete aborted (${errorClass(error)}) and its files could not be moved back (${errorClass(restoreError)}); they stay in agents/.trash/${path.basename(target)}`);
+      }
     }
     throw error;
   }
 }
 
+/** The cause class only: store and filesystem messages can carry private paths. */
+export function errorClass(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
+}
+
+/** `<id>-<the delete's own time>`; the age of an orphan is read from its name,
+    since a rename keeps the folder's old modification time. */
+const TRASH_FOLDER = /^agent-[0-9a-f]{32}-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z$/;
+
 /** Remove trashed files past their 30 days. Only paths inside the agents'
-    trash are ever removed, whatever a record says. */
+    trash are ever removed, whatever a record says. A trash folder no deleted
+    record names (a delete whose move-back failed) goes once its own age passes
+    the same 30 days. Returns the number of folders removed. */
 export function purgeExpiredAgentTrash(now = new Date().toISOString()): number {
   const held = agentCollection();
   if (!held) return 0;
@@ -412,10 +438,31 @@ export function purgeExpiredAgentTrash(now = new Date().toISOString()): number {
     });
     removed += 1;
   }
+  return removed + purgeOrphanedTrash(held.snapshot(), root, now);
+}
+
+function purgeOrphanedTrash(rows: AgentRow[], root: string, now: string): number {
+  let names: string[];
+  try { names = fs.readdirSync(root); } catch { return 0; }
+  const named = new Set(rows.flatMap(row => row.kind === "agent" && row.state === "deleted" && row.trash ? [path.resolve(row.trash.path)] : []));
+  let removed = 0;
+  for (const name of names) {
+    const target = path.join(path.resolve(root), name);
+    const stamp = TRASH_FOLDER.exec(name);
+    if (!stamp || named.has(target)) continue;
+    const trashedAt = Date.parse(`${stamp[1]}-${stamp[2]}-${stamp[3]}T${stamp[4]}:${stamp[5]}:${stamp[6]}.${stamp[7]}Z`);
+    if (!Number.isFinite(trashedAt) || Date.parse(now) - trashedAt < AGENT_TRASH_RETENTION_MS) continue;
+    try {
+      fs.rmSync(target, { recursive: true, force: true });
+      removed += 1;
+    } catch (error) { console.warn(`[agents] orphaned trash folder not removed (${errorClass(error)})`); }
+  }
   return removed;
 }
 
-/** Record the agent's main chat. `fresh` keeps the one it replaces linked. */
+/** Record the agent's main chat. `fresh` keeps the one it replaces linked.
+    The chat pointer is not part of the definition or the lifecycle, so it
+    moves neither revision. */
 export function recordAgentMainConversation(id: string, conversationId: string, now = new Date().toISOString()): AgentRecord {
   return agentCollection(true)!.boundedPatch(4, (tx) => {
     const agent = liveAgent(tx, id);
@@ -423,7 +470,7 @@ export function recordAgentMainConversation(id: string, conversationId: string, 
     const previous = agent.mainConversationId
       ? [...agent.previousConversationIds.filter(row => row !== agent.mainConversationId), agent.mainConversationId].slice(-AGENT_PREVIOUS_CHATS_LIMIT)
       : agent.previousConversationIds;
-    const updated: AgentRecord = { ...agent, mainConversationId: conversationId, previousConversationIds: previous, revision: agent.revision + 1, updatedAt: now };
+    const updated: AgentRecord = { ...agent, mainConversationId: conversationId, previousConversationIds: previous, updatedAt: now };
     tx.put(updated);
     return structuredClone(updated);
   });

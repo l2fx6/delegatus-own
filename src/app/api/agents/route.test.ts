@@ -48,7 +48,7 @@ async function created(name: string, extra: Json = {}): Promise<Json> {
 
 test("create, read and list an agent", async () => {
   const agent = await created("Game Designer", { description: "Designs puzzle games.", clientRequestId: "create-0001" });
-  expect(agent).toMatchObject({ revision: 1, state: "active", definition: { name: "Game Designer", level: "work", sandbox: "restricted" } });
+  expect(agent).toMatchObject({ revision: 1, definitionRevision: 1, state: "active", definition: { name: "Game Designer", level: "work", sandbox: "restricted" } });
   expect(agent.id).toMatch(/^agent-[0-9a-f]{32}$/);
   const replay = await read(await collection.POST(request("POST", "/api/agents", { name: "Game Designer", clientRequestId: "create-0001" })));
   expect(replay).toMatchObject({ status: 200, body: { created: false, agent: { id: agent.id } } });
@@ -69,11 +69,11 @@ test("a base role supplies a new agent's runtime unless the operator names an en
 test("edit takes the current revision; a stale one is refused with the current agent; Restore brings back a revision", async () => {
   const agent = await created("Writer", { instructions: "v1" });
   const edited = await read(await single.PATCH(request("PATCH", `/api/agents/${agent.id}`, { expectedRevision: 1, fields: { instructions: "v2" } }), ctx(agent.id)));
-  expect(edited).toMatchObject({ status: 200, body: { agent: { revision: 2, definition: { instructions: "v2" }, revisions: [{ revision: 1, name: "Writer" }] } } });
+  expect(edited).toMatchObject({ status: 200, body: { agent: { revision: 2, definitionRevision: 2, definition: { instructions: "v2" }, revisions: [{ revision: 1, name: "Writer" }] } } });
   const stale = await read(await single.PATCH(request("PATCH", `/api/agents/${agent.id}`, { expectedRevision: 1, fields: { instructions: "lost" } }), ctx(agent.id)));
   expect(stale).toMatchObject({ status: 409, body: { code: "agent_revision_conflict", current: { revision: 2, definition: { instructions: "v2" } } } });
   const restored = await read(await single.PATCH(request("PATCH", `/api/agents/${agent.id}`, { expectedRevision: 2, restoreRevision: 1 }), ctx(agent.id)));
-  expect(restored).toMatchObject({ status: 200, body: { agent: { revision: 3, definition: { instructions: "v1" } } } });
+  expect(restored).toMatchObject({ status: 200, body: { agent: { revision: 3, definitionRevision: 3, definition: { instructions: "v1" } } } });
   expect((await single.PATCH(request("PATCH", `/api/agents/${agent.id}`, { expectedRevision: 3, fields: { level: "root" } }), ctx(agent.id))).status).toBe(400);
   expect((await single.PATCH(request("PATCH", `/api/agents/${agent.id}`, { expectedRevision: 3, fields: {}, restoreRevision: 1 }), ctx(agent.id))).status).toBe(400);
   await created("Editor");
@@ -87,7 +87,7 @@ test("duplicate, archive, restore, then delete to the trash", async () => {
 
   expect((await read(await archive.POST(request("POST", `/api/agents/${agent.id}/archive`, { expectedRevision: 9 }), ctx(agent.id)))).status).toBe(409);
   const archived = await read(await archive.POST(request("POST", `/api/agents/${agent.id}/archive`, { expectedRevision: 1 }), ctx(agent.id)));
-  expect(archived).toMatchObject({ status: 200, body: { agent: { state: "archived", revision: 2 } } });
+  expect(archived).toMatchObject({ status: 200, body: { agent: { state: "archived", revision: 2, definitionRevision: 1 } } });
   expect((await read(await collection.GET(request("GET", "/api/agents")))).body.agents.map((row: Json) => row.id)).toEqual([copy.body.agent.id]);
   expect((await read(await collection.GET(request("GET", "/api/agents?includeArchived=true")))).body.agents).toHaveLength(2);
   /* An archived agent starts no chat. */

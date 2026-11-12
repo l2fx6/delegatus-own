@@ -1187,6 +1187,28 @@ test("deleted agent home still groups under its agent, never under a project or 
   (await import("@/lib/agents/store")).closeAgentStoreForTests();
 });
 
+test("an agent's label follows a rename and a delete for a transcript described before either, under the default state key", async () => {
+  /* The overlay is cached per transcript under the resolution-state key, which
+     no agent change moves; the label must still be the agent's live name. */
+  useStateDirectory("agent-label-state");
+  const { createAgent, updateAgent, archiveAgent, deleteAgent, ensureAgentHome, closeAgentStoreForTests } = await import("@/lib/agents/store");
+  const id = `agent-${"0b".repeat(16)}`;
+  createAgent({ fields: { name: "Original Name" }, now: "2026-11-12T10:00:00.000Z", mintId: () => id });
+  const home = ensureAgentHome(id);
+  const root = path.join(SANDBOX, "agent-label-projects");
+  const transcript = path.join(root, home.replace(/[^A-Za-z0-9]/g, "-"), "label.jsonl");
+  fs.mkdirSync(path.dirname(transcript), { recursive: true });
+  fs.writeFileSync(transcript, JSON.stringify({ type: "user", cwd: home, message: { content: "Plan the next puzzle" } }) + "\n");
+  const label = () => describe("claude-projects", root, transcript, fs.statSync(transcript));
+  expect(label()).toMatchObject({ project: id, projectName: "Original Name" });
+  updateAgent(id, 1, { name: "Renamed Agent" }, "2026-11-12T11:00:00.000Z");
+  expect(label()).toMatchObject({ project: id, projectName: "Renamed Agent" });
+  archiveAgent(id, 2, "2026-11-12T12:00:00.000Z");
+  deleteAgent(id, 3, "Renamed Agent", "2026-11-12T13:00:00.000Z");
+  expect(label()).toMatchObject({ project: id, projectName: "Deleted agent" });
+  closeAgentStoreForTests();
+});
+
 test("first scan of a sibling worktree descendant records it before outside deletion", () => {
   const state = useStateDirectory("outside-removal-state");
   const repo = path.join(SANDBOX, "outside-repository");
