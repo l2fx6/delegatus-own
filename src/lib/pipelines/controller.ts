@@ -69,6 +69,8 @@ export interface FlowPipelineControllerPorts {
   /** Fire-and-forget completion notices to spawn launchers
       (docs/design/spawn-completion-notice.md §3); one pass at a time. */
   sweepSpawnNotices?: () => void;
+  /** Settles finished agent asks, delivers their answers and starts queued ones (agents-entity.md §6.2). */
+  sweepAgentAsks?: () => void;
   sweepProviderRecovery?: () => void;
   log?: (message: string, error?: unknown) => void;
 }
@@ -142,6 +144,11 @@ function productionPorts(): FlowPipelineControllerPorts {
         .then(({ scheduleSpawnNoticeSweep }) => scheduleSpawnNoticeSweep())
         .catch((error) => console.error("[spawn notice] sweep could not start", error));
     },
+    sweepAgentAsks: () => {
+      void import("@/lib/agents/ask")
+        .then(({ scheduleAgentAskPump }) => scheduleAgentAskPump())
+        .catch((error) => console.error("[agent asks] pump could not start", error));
+    },
   };
 }
 
@@ -177,6 +184,7 @@ export class FlowPipelineController {
       sweepForgeLinks: ports.sweepForgeLinks ?? (() => undefined),
       sweepAutoMerge: ports.sweepAutoMerge ?? (() => undefined),
       sweepSpawnNotices: ports.sweepSpawnNotices ?? (() => undefined),
+      sweepAgentAsks: ports.sweepAgentAsks ?? (() => undefined),
       sweepProviderRecovery: ports.sweepProviderRecovery ?? (() => undefined),
       log: ports.log ?? ((message, error) => {
         if (error === undefined) console.error(message);
@@ -312,6 +320,12 @@ export class FlowPipelineController {
       this.ports.sweepSpawnNotices();
     } catch (error) {
       this.ports.log("[flow pipeline controller] spawn notice sweep failed to start", error);
+    }
+    /* The same signal ends an agent ask's turn: its slot frees and its answer is owed. */
+    try {
+      this.ports.sweepAgentAsks();
+    } catch (error) {
+      this.ports.log("[flow pipeline controller] agent ask pump failed to start", error);
     }
     if (scanFailure) throw scanFailure.error;
     const blocked = [...this.activePhases.entries()]

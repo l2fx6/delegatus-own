@@ -33,6 +33,7 @@ export const WORKSPACE_ROUTES = {
   "/api/agents/[id]/chat": "owner",
   "/api/agents/[id]/duplicate": "owner",
   "/api/agents/[id]/restore": "owner",
+  "/api/agents/ask": "owner",
   "/api/agent/snapshot": "owner",
   "/api/answer": "project",
   "/api/artifact": "project",
