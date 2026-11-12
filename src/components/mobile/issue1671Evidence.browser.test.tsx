@@ -14885,6 +14885,9 @@ describe("agents on the phone", () => {
             if (!inert) failures.push(`${tag} P7: the page behind the dialog is not inert`);
             await page.locator("[data-agent-delete-cancel]").tap();
             await page.locator("[data-agent-delete]").waitFor({ state: "detached" });
+            /* Cancel returns to the archived row's actions; close them to reach the list again. */
+            await page.locator(`${sheet} [data-mobile2-close]`).tap();
+            await page.locator(`[data-mobile2-longpress='${ids.market}']`).waitFor();
             /* An active row's actions. */
             const rowHold = (await page.locator(`[data-mobile2-longpress='${ids.market}']`).boundingBox())!;
             await page.mouse.move(rowHold.x + rowHold.width / 3, rowHold.y + rowHold.height / 2);
