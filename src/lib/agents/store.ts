@@ -84,6 +84,7 @@ export const AGENT_HISTORY_LIMIT = 50;
 export const AGENT_PREVIOUS_CHATS_LIMIT = 200;
 export const AGENT_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const COLLECTION = "agents";
+export const DELETED_AGENT_LABEL = "Deleted agent";
 
 export type AgentStoreErrorCode =
   | "agent_not_found" | "agent_revision_conflict" | "agent_name_taken" | "agent_invalid"
@@ -135,6 +136,7 @@ function agentCollection(create = false): SqliteStateCollection<AgentRow> | null
 
 /** Close every opened collection, so a test can remove its state directory. */
 export function closeAgentStoreForTests(): void {
+  labelCache = null;
   for (const collection of collections.values()) collection.close();
   collections.clear();
 }
@@ -384,8 +386,15 @@ export function deleteAgent(id: string, expectedRevision: unknown, confirmName: 
       checkRevision(agent, expectedRevision);
       if (agent.state !== "archived") throw new AgentStoreError("agent_not_archived", "archive the agent before deleting it", structuredClone(agent));
       releaseName(tx, agent.definition.name, id);
+      /* Delete is final (§5 has no undelete): the record keeps only what
+         grouping, the label and the chat links need. The definition collapses
+         to a stub that names nothing and the earlier definitions go, so the
+         agent's private text does not outlive its files. */
+      const stub = defaultAgentDefinition(id, DELETED_AGENT_LABEL, null);
+      stub.instructions = "";
       const updated: AgentRecord = {
         ...agent, state: "deleted", deletedAt: now, revision: agent.revision + 1, updatedAt: now,
+        definition: stub, history: [],
         trash: moved ? { path: target, expiresAt: new Date(Date.parse(now) + AGENT_TRASH_RETENTION_MS).toISOString() } : null,
       };
       tx.put(updated);
@@ -476,14 +485,34 @@ export function recordAgentMainConversation(id: string, conversationId: string, 
   });
 }
 
-/** The label a run of this agent groups under: its name, or "Deleted agent".
-    Never throws: grouping must not fail because the store is unreadable. */
-export function agentDisplayName(id: string): string {
+const UNKNOWN_AGENT_LABEL = "Agent";
+
+/** Id → label for every agent the store holds, memoized by the collection's
+    revision. Built from the shared read cache without cloning, so a record
+    with a long history costs nothing beyond one pass over the rows, and a
+    projection that labels many files reads the collection once. */
+let labelCache: { signature: string; labels: ReadonlyMap<string, string> } | null = null;
+
+export function agentLabels(): ReadonlyMap<string, string> {
   try {
-    const agent = getAgent(id);
-    if (!agent) return "Agent";
-    return agent.state === "deleted" ? "Deleted agent" : agent.definition.name;
+    const held = agentCollection();
+    if (!held) return new Map();
+    const signature = held.signature();
+    if (labelCache?.signature === signature) return labelCache.labels;
+    const labels = new Map<string, string>();
+    for (const row of held.loadReadonly()) {
+      if (row.kind === "agent") labels.set(row.id, row.state === "deleted" ? DELETED_AGENT_LABEL : row.definition.name);
+    }
+    labelCache = { signature, labels };
+    return labels;
   } catch {
-    return "Agent";
+    /* Grouping must not fail because the store is unreadable. */
+    return new Map();
   }
+}
+
+/** The label a run of this agent groups under: its name, or "Deleted agent".
+    Pass `labels` to share one collection read across many lookups. */
+export function agentDisplayName(id: string, labels: ReadonlyMap<string, string> = agentLabels()): string {
+  return labels.get(id) ?? UNKNOWN_AGENT_LABEL;
 }

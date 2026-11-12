@@ -19,7 +19,7 @@ afterAll(() => {
 
 const store = await import("./store");
 const { AgentStoreError, archiveAgent, createAgent, deleteAgent, duplicateAgent, ensureAgentHome, getAgent, listAgents,
-  purgeExpiredAgentTrash, recordAgentMainConversation, restoreAgent, restoreAgentRevision, updateAgent, agentDirectory, agentDisplayName } = store;
+  purgeExpiredAgentTrash, recordAgentMainConversation, restoreAgent, restoreAgentRevision, updateAgent, agentDirectory, agentDisplayName, agentLabels } = store;
 
 const T0 = "2026-11-12T10:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
@@ -276,4 +276,48 @@ test("a fresh process reads back what every writer stored", async () => {
   expect(read.rows).toEqual(expected);
   expect(read.listed.sort()).toEqual([edited.id, archived.id, copy.id].sort());
   expect(expected.map(row => row?.state)).toEqual(["active", "archived", "active", "deleted"]);
+});
+
+test("delete keeps no private text: the row is a stub after the delete and after the purge, and the label stays", () => {
+  const agent = create("Private Persona", { description: "secret line", instructions: "PRIVATE-INSTRUCTIONS-V1" });
+  ensureAgentHome(agent.id);
+  const edited = updateAgent(agent.id, 1, { name: "Private Persona Two", instructions: "PRIVATE-INSTRUCTIONS-V2" }, at(1));
+  expect(getAgent(agent.id)!.history).toHaveLength(1);
+  recordAgentMainConversation(agent.id, "conversation_main", at(2));
+  const archived = archiveAgent(agent.id, edited.revision, at(3));
+  const deleted = deleteAgent(agent.id, archived.revision, "Private Persona Two", at(4));
+
+  const stored = () => JSON.stringify(getAgent(agent.id));
+  const assertStub = () => {
+    for (const secret of ["Private Persona", "secret line", "PRIVATE-INSTRUCTIONS"]) expect(stored()).not.toContain(secret);
+    expect(getAgent(agent.id)).toMatchObject({
+      state: "deleted", history: [], deletedAt: at(4), mainConversationId: "conversation_main",
+      definition: { name: "Deleted agent", description: "", instructions: "" },
+    });
+    expect(agentDisplayName(agent.id)).toBe("Deleted agent");
+    expect(listAgents({ includeArchived: true })).toEqual([]);
+  };
+  assertStub();
+  expect(deleted.definition.instructions).toBe("");
+  expect(purgeExpiredAgentTrash(at(4 + 60 * 24 * 30))).toBe(1);
+  assertStub();
+  expect(getAgent(agent.id)?.trash).toBeNull();
+  /* The name and the stub do not hold the name: it is free for a new agent. */
+  expect(create("Private Persona Two").id).not.toBe(agent.id);
+});
+
+test("labels come from one memoized read that follows renames, deletes and new agents without cloning", () => {
+  expect(agentLabels().size).toBe(0);
+  const first = create("Game Designer");
+  expect(agentLabels().get(first.id)).toBe("Game Designer");
+  const held = agentLabels();
+  expect(agentLabels()).toBe(held);
+  const renamed = updateAgent(first.id, 1, { name: "Level Designer" }, at(1));
+  expect(agentLabels().get(first.id)).toBe("Level Designer");
+  const second = create("Writer");
+  expect([...agentLabels()].sort()).toEqual([[first.id, "Level Designer"], [second.id, "Writer"]].sort());
+  deleteAgent(first.id, archiveAgent(first.id, renamed.revision, at(2)).revision, "Level Designer", at(3));
+  expect(agentLabels().get(first.id)).toBe("Deleted agent");
+  expect(agentDisplayName(first.id, new Map([[first.id, "Shared"]]))).toBe("Shared");
+  expect(agentDisplayName("agent-" + "f".repeat(32))).toBe("Agent");
 });
