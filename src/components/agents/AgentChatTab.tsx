@@ -45,6 +45,8 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
   /* The conversation the first message started, until its file is in the list. */
   const [pending, setPending] = useState<{ text: string; conversationId: string } | null>(null);
   const [error, setError] = useState<{ text: string; retry: boolean } | null>(null);
+  /* A refused first message stays in the box beside the chat it lost to. */
+  const [kept, setKept] = useState(false);
   /* One attempt id per send: a retry of a failed start is the same start. */
   const attempt = useRef<{ id: string; prompt: string; fresh: boolean } | null>(null);
 
@@ -70,6 +72,7 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
     if (answer.code === "agent_chat_exists") {
       /* The agent already has a chat: show it, and keep what was typed. */
       setError({ text: agentErrorText(t, answer.code, answer.error, name), retry: false });
+      setKept(true);
       await onRefetch();
       return;
     }
@@ -93,7 +96,7 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
   const pendingFile = pending ? currentConversationFile(files, pending.conversationId) : null;
   const starting = pending !== null && !pendingFile;
 
-  const composerBox = (placeholder: string) => (
+  const composerBox = (placeholder: string, blocked?: string) => (
     <form
       data-agent-composer=""
       className="flex min-w-0 shrink-0 flex-col gap-1.5 px-3 pb-3 pt-1"
@@ -115,6 +118,7 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
         sendLabelRecording={t("draft.stopAndLaunch")}
         sendIdleClassName="border-accent bg-accent hover:opacity-90"
         showImage={false}
+        sendDisabledReason={blocked}
         leftSlot={null}
       />
     </form>
@@ -169,13 +173,23 @@ export function AgentChatTab({ agent, files, filesLoaded, earlierId, fresh, onBa
       );
     }
     const shown = main ?? pendingFile;
-    if (shown) return <div className="flex min-h-0 flex-1"><BranchPane file={shown} tasks={NO_TASKS} isRoot /></div>;
+    if (shown) {
+      return (
+        <>
+          <div className="flex min-h-0 flex-1"><BranchPane file={shown} tasks={NO_TASKS} isRoot /></div>
+          {kept ? composerBox(t("agent.chat.placeholder", { name }), error?.text ?? t("agent.error.chatExists")) : null}
+        </>
+      );
+    }
     if (mainId && filesLoaded) {
       return (
-        <p data-agent-chat-not-in-list="" className="px-3 py-4 text-ui text-muted">
-          {t("agent.chat.notInList")}{" "}
-          <a className="font-semibold text-accent" href={`#c=${encodeURIComponent(mainId)}`}>{t("agent.chat.open")}</a>
-        </p>
+        <>
+          <p data-agent-chat-not-in-list="" className="min-h-0 flex-1 px-3 py-4 text-ui text-muted">
+            {t("agent.chat.notInList")}{" "}
+            <a className="font-semibold text-accent" href={`#c=${encodeURIComponent(mainId)}`}>{t("agent.chat.open")}</a>
+          </p>
+          {kept ? composerBox(t("agent.chat.placeholder", { name }), error?.text ?? t("agent.error.chatExists")) : null}
+        </>
       );
     }
     return (

@@ -129,7 +129,7 @@ export function AgentsRailSection({ state, rows, filtering, summaries, selected,
                 <span data-rail-slot="age" className={`${SLOT_AGE} ${ageClass}`}>{age}</span>
               </span>
               {pinned ? <Crown data-rail-pinned-mark="" className="mr-1 inline h-3 w-3 -translate-y-px fill-crown text-crown" aria-hidden /> : null}
-              {row.name}
+              <span data-rail-agent-name="">{row.name}</span>
             </span>
           </span>
         </button>
