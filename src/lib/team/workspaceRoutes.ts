@@ -71,6 +71,8 @@ export const WORKSPACE_ROUTES = {
   "/api/flows": "owner",
   "/api/flows/[id]": "owner",
   "/api/forge/app-connect": "owner",
+  // BuildStation proxy: every verb passes keysOwnerGate (operator page, owner only) and forwards the owner's own API key, like /api/keys.
+  "/api/fork/buildstation/[...path]": "owner",
   "/api/image": "project",
   "/api/inbox": "owner",
   "/api/recorded-check": "owner",
