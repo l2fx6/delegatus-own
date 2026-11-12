@@ -10,6 +10,17 @@
  * From a `git archive` export, set BOARD_CAPTURE_COMMIT to the exported SHA so
  * the record names the commit it measured.
  *
+ * With BOARD_CAPTURE_CASE=agents it renders the Agents entity's desktop surfaces
+ * (docs/design/agents-entity.md §9, lane 1b): the rail's Agents section (empty,
+ * rows, pinned, archived fold, the 40-character name, the create form with its
+ * name-taken error, the row menu, the filter), the agent page (Chat, Knowledge,
+ * Memory, Activity, Settings clean, dirty, saved, a taken name and a revision
+ * conflict, the archived banner, the delete dialog, a key that never existed)
+ * and the renamed «New conversation» button, at 1440, 1280 and 768 px, en and
+ * uk, light and dark. «Game Designer» is created through the rail's +. The
+ * record is written to evidence/agents-ui/desktop.json. Run it from an export
+ * built with `bun run build`, in the isolated state the stage names.
+ *
  * With BOARD_CAPTURE_CASE=header it measures the project board's one header
  * bar instead (#1801, and the one-row header of 2026-10-12) on a home seeded
  * the way production looks: three Claude accounts and one Codex account with
@@ -8695,7 +8706,498 @@ async function activityTokensMain(): Promise<void> {
   if (failures.length) process.exitCode = 1;
 }
 
+/* ------------------------------------------------------------------------- */
+/* BOARD_CAPTURE_CASE=agents: the Agents entity's desktop surfaces (lane 1b)  */
+/* ------------------------------------------------------------------------- */
+
+const AGENTS_SIZES = [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 768, height: 900 }] as const;
+const AGENT_LONG_NAME = "Marketing Insights and Retention Analyst";
+const agentSession = (serial: number) => [String(serial).padStart(8, "0"), "1b00", "4000", "8000", "0".repeat(12)].join("-");
+
+/** Runs inside the page: where the defining text sits, from its text ranges, and whether a scroll edge, a clipping box or the window cuts it. */
+function readDefiningText(args: { selector: string; text: string }): { found: boolean; cut: boolean; boxes: number[][] } {
+  const words = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ");
+  const root = [...document.querySelectorAll<HTMLElement>(args.selector)].find((element) => element.getClientRects().length > 0 && words(element).includes(args.text));
+  if (!root) return { found: false, cut: false, boxes: [] };
+  let holder: Element = root;
+  for (let child = [...holder.children].find((candidate) => words(candidate).includes(args.text)); child; child = [...holder.children].find((candidate) => words(candidate).includes(args.text))) holder = child;
+  holder.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const boxes: number[][] = [];
+  let cut = false;
+  const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!(node.textContent ?? "").trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (rect.width === 0) continue;
+      boxes.push([rect.left, rect.top, rect.right, rect.bottom].map(Math.round));
+      if (rect.top < -0.5 || rect.bottom > innerHeight + 0.5 || rect.left < -0.5 || rect.right > innerWidth + 0.5) cut = true;
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.overflowY === "visible" && style.overflowX === "visible") continue;
+        const clip = parent.getBoundingClientRect();
+        if (rect.top < clip.top - 0.5 || rect.bottom > clip.bottom + 0.5 || rect.left < clip.left - 0.5 || rect.right > clip.right + 0.5) cut = true;
+      }
+    }
+  }
+  return { found: boxes.length > 0, cut, boxes: boxes.slice(0, 6) };
+}
+
+/** Runs inside the page: the page's sideways overflow, project rows that hold an agent key, the monogram contrast, and where an open menu or dialog stands. */
+function readAgentsFrame(): {
+  overflow: number; agentKeysInProjectRows: string[]; railAgents: string[]; ratios: number[];
+  menu: { inside: boolean; rect: number[]; overlapsText: string[] } | null; marks: Record<string, string[]>;
+} {
+  const channel = (value: number) => { const v = value / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const luminance = (rgb: number[]) => 0.2126 * channel(rgb[0]!) + 0.7152 * channel(rgb[1]!) + 0.0722 * channel(rgb[2]!);
+  const canvas = document.createElement("canvas").getContext("2d")!;
+  const resolve = (css: string) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = "#000"; canvas.fillStyle = css; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const ratios = [...document.querySelectorAll<HTMLElement>("[data-agent-avatar]")].filter((element) => element.getClientRects().length > 0).map((element) => {
+    const style = getComputedStyle(element);
+    const bg = resolve(style.backgroundColor === "rgba(0, 0, 0, 0)" ? style.backgroundImage : style.backgroundColor);
+    const fg = resolve(style.color);
+    const [light, dark] = [luminance(bg), luminance(fg)].sort((a, b) => b - a);
+    return Math.round(((light! + 0.05) / (dark! + 0.05)) * 100) / 100;
+  });
+  const menuEl = document.querySelector<HTMLElement>("[data-agent-menu]");
+  let menu: { inside: boolean; rect: number[]; overlapsText: string[] } | null = null;
+  if (menuEl) {
+    const box = menuEl.getBoundingClientRect();
+    const overlapsText: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node.parentElement;
+      if (!element || menuEl.contains(element) || !(node.textContent ?? "").trim() || element.closest("script,style")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (rect.width && rect.right > box.left && rect.left < box.right && rect.bottom > box.top && rect.top < box.bottom) { overlapsText.push((node.textContent ?? "").trim().slice(0, 40)); break; }
+      }
+    }
+    menu = { inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight, rect: [box.left, box.top, box.right, box.bottom].map(Math.round), overlapsText: overlapsText.slice(0, 6) };
+  }
+  const marks: Record<string, string[]> = {};
+  for (const row of document.querySelectorAll<HTMLElement>("[data-rail-agent-row]")) {
+    marks[row.getAttribute("data-rail-agent-row")!] = [...row.querySelectorAll<HTMLElement>("[data-rail-slot]")].map((slot) => `${slot.getAttribute("data-rail-slot")}:${(slot.textContent ?? "").trim()}`);
+  }
+  return {
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    agentKeysInProjectRows: [...document.querySelectorAll("[data-rail-row], [data-rail-project]")].map((row) => row.getAttribute("data-rail-row") ?? row.getAttribute("data-rail-project") ?? "").filter((key) => key.startsWith("agent-")),
+    railAgents: [...document.querySelectorAll("[data-rail-agent]")].map((row) => row.getAttribute("data-rail-agent")!),
+    ratios, menu, marks,
+  };
+}
+
+async function agentsMain(): Promise<void> {
+  for (const dir of [OUT_DIR, path.join(BASE, "tmp"), path.join(BASE, "tmux"), path.join(HOME, ".claude/projects")]) fs.mkdirSync(dir, { recursive: true });
+  const { tasks, reviewers } = seedHome();
+  seedState(PROJECT_NAME, tasks, reviewers);
+  /* The Viewer control URL on a closed port: nothing this run starts can reach a live Viewer. */
+  SERVER_EXTRA_ENV.LLV_VIEWER_CONTROL_URL = "http://127.0.0.1:9";
+  process.env.HOME = HOME;
+  process.env.XDG_CONFIG_HOME = path.join(HOME, ".config");
+  process.env.LLV_STATE_DIR = STATE_DIR;
+  process.env.LLV_CLAUDE_HOME = path.join(HOME, ".claude");
+  const failures: string[] = [];
+  const readings: Array<Record<string, unknown>> = [];
+  const shots: string[] = [];
+  const must = (ok: boolean, message: string) => { if (!ok) failures.push(message); };
+  const holders: ChildProcess[] = [];
+  let server: ChildProcess | null = null;
+  let browser: Browser | null = null;
+  const launch = () => chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"], ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {}) });
+  const startFresh = async () => {
+    const port = await freePort();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    server = startServer(port);
+    await waitForServer(baseUrl, server);
+    await waitForBoard(baseUrl, false);
+    await fetch(`${baseUrl}/api/onboarding`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ dismissed: true }) });
+    return baseUrl;
+  };
+  const call = async (baseUrl: string, method: string, url: string, body?: unknown) => {
+    const response = await fetch(`${baseUrl}${url}`, { method, headers: { "content-type": "application/json", origin: baseUrl }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { status: response.status, body: await response.json().catch(() => null) as Record<string, unknown> | null };
+  };
+  type AgentBody = { agent: { id: string; revision: number; definition: { name: string; description: string }; state: string } };
+  const listed = async (baseUrl: string) => ((await call(baseUrl, "GET", "/api/agents?includeArchived=true")).body as { agents: AgentBody["agent"][] }).agents;
+
+  const open = async (baseUrl: string, size: { width: number; height: number }, theme: "light" | "dark", lang: "en" | "uk", hash = "") => {
+    if (!browser!.isConnected()) browser = await launch();
+    const context = await browser!.newContext({ viewport: size, colorScheme: theme, locale: lang === "uk" ? "uk-UA" : "en-GB", reducedMotion: "reduce" });
+    await context.addInitScript(seedInit);
+    await context.addInitScript((value: string) => localStorage.setItem("llv_lang", value), lang);
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.goto(`${baseUrl}/${hash}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    return { context, page, pageErrors };
+  };
+  const frame = async (page: Page, tag: string, state: string, defining: Array<[selector: string, text: string]>, options: { menu?: boolean; ratios?: boolean } = {}) => {
+    for (const [selector, text] of defining) {
+      const reading = await page.evaluate(readDefiningText, { selector, text });
+      if (!reading.found) failures.push(`${tag} ${state}: «${text}» is not visible in ${selector}`);
+      else if (reading.cut) failures.push(`${tag} ${state}: «${text}» is cut ${JSON.stringify(reading.boxes)}`);
+    }
+    const reading = await page.evaluate(readAgentsFrame);
+    must(reading.overflow <= 1, `${tag} ${state}: the page overflows sideways by ${reading.overflow}px`);
+    must(reading.agentKeysInProjectRows.length === 0, `${tag} ${state}: an agent key is held by a project row ${JSON.stringify(reading.agentKeysInProjectRows)}`);
+    if (options.ratios !== false) must(reading.ratios.every((ratio) => ratio >= 4.5), `${tag} ${state}: a monogram's contrast is under 4.5:1 ${JSON.stringify(reading.ratios)}`);
+    if (options.menu) must(reading.menu !== null && reading.menu.inside, `${tag} ${state}: the menu ${JSON.stringify(reading.menu)} leaves the viewport`);
+    const file = path.join(OUT_DIR, `${tag}-${state}.png`);
+    await page.screenshot({ path: file });
+    shots.push(file);
+    readings.push({ tag, state, defining: defining.map(([, text]) => text), ratios: reading.ratios, railAgents: reading.railAgents.length, marks: reading.marks, menu: reading.menu, file: path.basename(file) });
+    return reading;
+  };
+
+  let baseUrl = "";
+  try {
+    browser = await launch();
+    /* Phase A, a fresh home: the empty section, and «Game Designer» created through the rail's + in both languages. */
+    baseUrl = await startFresh();
+    for (const size of AGENTS_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+      const tag = `${size.width}-${theme}-${lang}`;
+      const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
+      const { context, page, pageErrors } = await open(baseUrl, size, theme, lang);
+      try {
+        await page.waitForSelector("[data-rail-agent-create-empty]", { timeout: 60_000 });
+        await frame(page, tag, "R1-empty", [["[data-rail-agents]", t("rail.agents")], ["[data-rail-agent-create-empty]", t("rail.createAgent")]]);
+        if (pageErrors.length) failures.push(`${tag} R1: page errors ${pageErrors.join("; ")}`);
+      } finally { await context.close(); }
+    }
+    for (const lang of ["en", "uk"] as const) {
+      const tag = `1440-light-${lang}-create`;
+      const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
+      const { context, page, pageErrors } = await open(baseUrl, AGENTS_SIZES[0], "light", lang);
+      try {
+        await page.waitForSelector("[data-rail-agent-create-empty]", { timeout: 60_000 });
+        await page.click("[data-rail-agent-create-empty]");
+        await page.fill("[data-agent-create-input]", "Game Designer");
+        await frame(page, tag, "R6-typed", [["[data-agent-create-form]", t("agent.create.name")], ["[data-agent-create-form]", t("agent.create.submit")]]);
+        await page.keyboard.press("Enter");
+        await page.waitForSelector("[data-agent-name]", { timeout: 30_000 });
+        const hash = await page.evaluate(() => location.hash);
+        must(/^#a=agent-[0-9a-f]{32}$/.test(hash), `${tag}: the new agent's address is ${hash}`);
+        must(((await page.textContent("[data-agent-name]")) ?? "").trim() === "Game Designer", `${tag}: the page's name reads another text`);
+        await frame(page, tag, "created", [["[data-agent-header]", "Game Designer"], ["[data-rail-agents]", "Game Designer"], ["[data-agent-chat-empty]", t("agent.chat.empty", { name: "Game Designer" })]]);
+        if (pageErrors.length) failures.push(`${tag}: page errors ${pageErrors.join("; ")}`);
+      } finally { await context.close(); }
+      if (lang === "en") {
+        /* The English one is removed through the API, so the Ukrainian create is a create too. */
+        const made = (await listed(baseUrl)).find((agent) => agent.definition.name === "Game Designer");
+        must(!!made, "the English create left no agent");
+        if (made) {
+          const archived = await call(baseUrl, "POST", `/api/agents/${made.id}/archive`, { expectedRevision: made.revision });
+          const revision = (archived.body as unknown as AgentBody).agent.revision;
+          const removed = await call(baseUrl, "DELETE", `/api/agents/${made.id}`, { expectedRevision: revision, confirmName: "Game Designer" });
+          must(removed.status === 200, `deleting the English agent answered ${removed.status}`);
+        }
+      }
+    }
+    await stop(server);
+    server = null;
+
+    /* Phase B: the rest of the worked agents, written through the store while no server runs, then the matrix. */
+    const store = await import("../src/lib/agents/store");
+    const make = (name: string, fields: Record<string, unknown>) => store.createAgent({ fields: { name, ...fields } }).agent;
+    const game = store.listAgents().find((agent) => agent.definition.name === "Game Designer")!;
+    must(!!game, "Game Designer is missing before the matrix");
+    store.updateAgent(game.id, game.revision, { description: "Game design advice grounded in market data and our design pillars" });
+    const market = make("Market Analyst", { description: "Reads the monthly market reports", colour: "series-2" });
+    const copy = make("Copy Editor", { description: "Tightens drafts", colour: "series-3", baseRole: "reviewer" });
+    const long = make(AGENT_LONG_NAME, { colour: "series-4" });
+    const retired = make("Retired Helper", { colour: "series-5" });
+    store.archiveAgent(retired.id, retired.revision);
+    const ids = { game: game.id, market: market.id, copy: copy.id, long: long.id, retired: retired.id };
+    /* One chat each for Game Designer (working), Market Analyst (waiting on a question) and Copy Editor (three days old). */
+    const writeChat = (agentId: string, serial: number, prompt: string, ending: "working" | "asking" | "done", ageMs: number) => {
+      const home = store.agentHomeDirectory(agentId);
+      const folder = path.join(HOME, ".claude/projects", projectSlug(home));
+      fs.mkdirSync(folder, { recursive: true });
+      const id = agentSession(serial);
+      const stamp = new Date(Date.now() - ageMs).toISOString();
+      const lines: unknown[] = [{ type: "user", uuid: `${id}-u1`, timestamp: stamp, cwd: home, sessionId: id, message: { role: "user", content: prompt } }];
+      if (ending === "asking") {
+        lines.push({ type: "assistant", uuid: `${id}-a1`, timestamp: stamp, cwd: home, sessionId: id, message: { role: "assistant", model: "claude-sonnet-4-5", content: [{ type: "tool_use", id: `toolu_1b_q${serial}`, name: "AskUserQuestion", input: { questions: [{ question: "Which monthly report should the retention plan start from?", header: "Report", multiSelect: false, options: [{ label: "September", description: "The latest" }, { label: "August", description: "The one before" }] }] } }] } });
+      } else if (ending === "done") {
+        lines.push({ type: "assistant", uuid: `${id}-a1`, timestamp: stamp, cwd: home, sessionId: id, message: { role: "assistant", model: "claude-sonnet-4-5", content: [{ type: "text", text: "Tightened the draft: shorter intro, one claim per paragraph." }] } });
+        lines.push({ type: "result", subtype: "success", uuid: `${id}-r1`, timestamp: stamp, cwd: home, sessionId: id, is_error: false, duration_ms: 1200, num_turns: 1, result: "Tightened the draft." });
+      } else {
+        lines.push({ type: "assistant", uuid: `${id}-a1`, timestamp: stamp, cwd: home, sessionId: id, message: { role: "assistant", model: "claude-sonnet-4-5", content: [{ type: "text", text: "Reading the pillars document first." }] } });
+        lines.push({ type: "user", uuid: `${id}-u2`, timestamp: stamp, cwd: home, sessionId: id, message: { role: "user", content: "Continue with the next step." } });
+      }
+      const file = path.join(folder, `${id}.jsonl`);
+      fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n") + "\n", "utf8");
+      if (ending === "done") { const old = new Date(Date.now() - ageMs); fs.utimesSync(file, old, old); }
+      else holders.push(spawn("/bin/sh", ["-c", 'exec 3>>"$0"; exec sleep 3600', file], { stdio: "ignore" }));
+      store.recordAgentMainConversation(agentId, id);
+      return id;
+    };
+    writeChat(ids.game, 1, "Draft three pillars for the next game from the September report.", "working", 120_000);
+    writeChat(ids.market, 2, "Compare the three latest monthly market reports.", "asking", 600_000);
+    writeChat(ids.copy, 3, "Tighten the launch announcement.", "done", 3 * 86_400_000);
+
+    baseUrl = await startFresh();
+    must((await call(baseUrl, "POST", "/api/projects/crown", { project: ids.game, crowned: true })).status === 200, "the crown call for Game Designer was refused");
+    /* The index reads the transcripts at its own pace: wait until the agents' chats are in the list. */
+    {
+      const deadline = Date.now() + 120_000;
+      let seen = 0;
+      while (Date.now() < deadline) {
+        const payload = await (await fetch(`${baseUrl}/api/files`)).json() as { files?: Array<{ project?: string }> };
+        seen = [ids.game, ids.market, ids.copy].filter((id) => (payload.files ?? []).some((file) => file.project === id)).length;
+        if (seen === 3) break;
+        await Bun.sleep(2_000);
+      }
+      must(seen === 3, `the files list carries ${seen} of the 3 agent chats`);
+    }
+
+    for (const size of AGENTS_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+      const tag = `${size.width}-${theme}-${lang}`;
+      const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
+      const row = (id: string) => `[data-rail-agent='${id}']`;
+      const { context, page, pageErrors } = await open(baseUrl, size, theme, lang);
+      try {
+        await page.waitForSelector(row(ids.market), { timeout: 60_000 });
+        await page.waitForFunction(() => document.querySelectorAll("[data-rail-agent-row] [data-rail-slot]").length >= 2, undefined, { timeout: 60_000 }).catch(() => undefined);
+        /* R2, R3, R5: the rows, the pin, the 40-character name. */
+        const rows = await frame(page, tag, "R2-rows", [
+          [row(ids.game), "Game Designer"], [row(ids.market), "Market Analyst"], [row(ids.copy), "Copy Editor"], [row(ids.long), AGENT_LONG_NAME],
+          ["[data-rail-agents-archive]", t("rail.archivedAgents")],
+        ]);
+        must(rows.railAgents[0] === ids.game, `${tag} R3: the pinned agent is not the first row ${JSON.stringify(rows.railAgents)}`);
+        must(await page.locator(`[data-rail-agent-row='${ids.game}'] [data-rail-pinned-mark]`).count() === 1, `${tag} R3: Game Designer carries no crown`);
+        must((rows.marks[ids.market] ?? []).some((mark) => mark.startsWith("needs:")), `${tag} R2: Market Analyst shows no needs-you mark ${JSON.stringify(rows.marks[ids.market])}`);
+        must((rows.marks[ids.game] ?? []).some((mark) => mark.startsWith("live:")), `${tag} R2: Game Designer shows no working mark ${JSON.stringify(rows.marks[ids.game])}`);
+        const longRow = await page.locator(`${row(ids.long)} [data-rail-name]`).evaluate((element) => ({ clipped: element.scrollHeight > element.clientHeight + 1, lines: Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)) }));
+        readings.push({ tag, state: "R5-long-name", ...longRow });
+        must(!longRow.clipped && longRow.lines <= 2, `${tag} R5: the 40-character name is cut in the rail ${JSON.stringify(longRow)}`);
+        /* R4: the fold, closed and open; R7 on the archived row. */
+        await page.click("[data-rail-agents-archive]");
+        await page.waitForSelector(row(ids.retired));
+        await frame(page, tag, "R4-archived-open", [[row(ids.retired), "Retired Helper"], ["[data-rail-agents-archive]", t("rail.archivedAgents")]]);
+        await page.hover(row(ids.retired));
+        await page.click(`[data-rail-agent-row='${ids.retired}'] [data-agent-menu-trigger]`);
+        await page.waitForSelector("[data-agent-menu]");
+        await frame(page, tag, "R7-archived-menu", [["[data-agent-menu]", t("agent.restore")], ["[data-agent-menu]", t("agent.deletePermanently")]], { menu: true });
+        await page.keyboard.press("Escape");
+        await page.click("[data-rail-agents-archive]");
+        /* R7 on an active row. */
+        await page.hover(row(ids.market));
+        await page.click(`[data-rail-agent-row='${ids.market}'] [data-agent-menu-trigger]`);
+        await page.waitForSelector("[data-agent-menu]");
+        await frame(page, tag, "R7-menu", [["[data-agent-menu]", t("rail.crown")], ["[data-agent-menu]", t("agent.duplicate")], ["[data-agent-menu]", t("agent.archive")]], { menu: true });
+        await page.keyboard.press("Escape");
+        /* R6: a 40-character name that is taken. */
+        await page.click("[data-rail-agent-create]");
+        await page.fill("[data-agent-create-input]", AGENT_LONG_NAME);
+        await page.keyboard.press("Enter");
+        await page.waitForSelector("[data-agent-create-error]");
+        await frame(page, tag, "R6-name-taken", [["[data-agent-create-form]", t("agent.error.nameTaken")], ["[data-agent-create-form]", `${AGENT_LONG_NAME.length}/40`]]);
+        await page.keyboard.press("Escape");
+        /* R9: the filter. */
+        await page.fill("[data-rail-filter]", "game");
+        await page.waitForTimeout(200);
+        const filtered = await frame(page, tag, "R9-filter", [[row(ids.game), "Game Designer"], ["[data-rail-agents]", t("rail.agents")]]);
+        must(filtered.railAgents.length === 1 && filtered.railAgents[0] === ids.game, `${tag} R9: the filter leaves ${JSON.stringify(filtered.railAgents)}`);
+        await page.fill("[data-rail-filter]", "nothing-matches-this");
+        await page.waitForTimeout(200);
+        must(await page.locator("[data-rail-agents]").count() === 0, `${tag} R9: the Agents label stays when nothing matches`);
+        await page.fill("[data-rail-filter]", "");
+
+        /* R10 and the page: Market Analyst's Chat with its conversation. */
+        await page.click(row(ids.market));
+        await page.waitForSelector("[data-agent-header]");
+        must(await page.locator(`${row(ids.market)}[aria-current=page]`).count() === 1, `${tag} R10: the selected row is not marked`);
+        await page.waitForSelector("[data-agent-chat]", { timeout: 60_000 });
+        await frame(page, tag, "C3-chat", [["[data-agent-header]", "Market Analyst"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-chat]", "Compare the three latest monthly market reports."]]);
+        await page.click("[data-agent-tab=knowledge]");
+        await page.waitForSelector("[data-agent-empty=knowledge]");
+        await frame(page, tag, "K0-knowledge", [["[data-agent-empty=knowledge]", t("agent.knowledge.emptyTitle")], ["[data-agent-empty=knowledge]", t("agent.knowledge.emptyBody")]]);
+        await page.click("[data-agent-tab=memory]");
+        await page.waitForSelector("[data-agent-empty=memory]");
+        await frame(page, tag, "M0-memory", [["[data-agent-empty=memory]", t("agent.memory.emptyTitle")], ["[data-agent-empty=memory]", t("agent.memory.emptyBody")]]);
+        await page.click("[data-agent-tab=activity]");
+        await page.waitForSelector("[data-agent-activity]");
+        await frame(page, tag, "V1-activity", [["[data-agent-activity]", t("agent.activity.chat")], ["[data-agent-activity]", t("agent.activity.current")]]);
+        /* Tab keyboard: arrows move between the tabs. */
+        await page.focus("[data-agent-tab=activity]");
+        await page.keyboard.press("ArrowRight");
+        must(await page.evaluate(() => document.activeElement?.getAttribute("data-agent-tab")) === "settings", `${tag}: ArrowRight did not move to Settings`);
+        await page.keyboard.press("Enter");
+        await page.waitForSelector("[data-agent-settings]");
+        await frame(page, tag, "S1-settings", [["[data-agent-settings]", t("agent.settings.identity")], ["[data-agent-settings]", t("agent.settings.instructions")], ["[data-agent-savebar]", t("agent.settings.save")]]);
+        /* S2, S3: edit, save, and the saved word. */
+        const original = (await listed(baseUrl)).find((agent) => agent.id === ids.market)!;
+        await page.fill("[data-agent-field=description]", `${original.definition.description} (reviewed)`);
+        await frame(page, tag, "S2-dirty", [["[data-agent-savebar]", t("agent.settings.save")], ["[data-agent-savebar]", t("agent.settings.discard")]]);
+        await page.click("[data-agent-save]");
+        await page.waitForSelector("[data-agent-saved]");
+        await frame(page, tag, "S3-saved", [["[data-agent-savebar]", t("agent.settings.saved")], ["[data-agent-savebar]", t("agent.settings.revision", { n: original.revision + 1 })]]);
+        /* S4: a name another agent has. */
+        await page.fill("[data-agent-field=name]", "Copy Editor");
+        await page.click("[data-agent-save]");
+        await page.waitForSelector("[data-agent-form-error], [role=alert]");
+        await frame(page, tag, "S4-name-taken", [["[data-agent-settings]", t("agent.error.nameTaken")]]);
+        await page.click("[data-agent-discard]");
+        /* S5: another writer saves first. */
+        const now = (await listed(baseUrl)).find((agent) => agent.id === ids.market)!;
+        await page.fill("[data-agent-field=description]", "My words about the reports");
+        const other = await call(baseUrl, "PATCH", `/api/agents/${ids.market}`, { expectedRevision: now.revision, fields: { description: "Changed elsewhere" } });
+        must(other.status === 200, `${tag} S5: the other writer's save answered ${other.status}`);
+        await page.click("[data-agent-save]");
+        await page.waitForSelector("[data-agent-conflict]");
+        await frame(page, tag, "S5-conflict", [["[data-agent-conflict]", t("agent.conflict.body", { n: now.revision + 1 })], ["[data-agent-conflict]", t("agent.conflict.keepMine")], ["[data-agent-conflict]", t("agent.conflict.loadLatest")]]);
+        await page.click("[data-agent-conflict-latest]");
+        /* The description goes back to what it was, so every frame of the matrix reads the same data. */
+        const latest = (await listed(baseUrl)).find((agent) => agent.id === ids.market)!;
+        await call(baseUrl, "PATCH", `/api/agents/${ids.market}`, { expectedRevision: latest.revision, fields: { description: original.definition.description } });
+
+        /* The 40-character name in the page header, Chat C1 and the empty Activity. */
+        await page.click(row(ids.long));
+        await page.waitForSelector("[data-agent-chat-empty]", { timeout: 30_000 });
+        const header = await page.locator("[data-agent-name]").evaluate((element) => ({ text: element.textContent ?? "", lines: Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)), clipped: element.scrollHeight > element.clientHeight + 1 }));
+        readings.push({ tag, state: "R5-header", ...header });
+        must(header.text === AGENT_LONG_NAME && header.lines <= 2 && !header.clipped, `${tag} R5: the 40-character name is cut in the page header ${JSON.stringify(header)}`);
+        const actions = await page.evaluate(() => {
+          const name = document.querySelector("[data-agent-name]")!.getBoundingClientRect();
+          return [...document.querySelectorAll("[data-agent-edit], [data-agent-page-menu]")].map((element) => { const box = element.getBoundingClientRect(); return box.left < name.right - 0.5 && box.right > name.left && box.top < name.bottom && box.bottom > name.top; });
+        });
+        must(actions.every((covers) => !covers), `${tag} R5: the header actions cover the name`);
+        await frame(page, tag, "C1-chat-empty", [["[data-agent-header]", AGENT_LONG_NAME], ["[data-agent-chat-empty]", t("agent.chat.empty", { name: AGENT_LONG_NAME })], ["[data-agent-composer]", ""]].filter(([, text]) => text) as Array<[string, string]>);
+        await page.click("[data-agent-tab=activity]");
+        await page.waitForSelector("[data-agent-activity-empty]");
+        await frame(page, tag, "V0-activity-empty", [["[data-agent-activity-empty]", t("agent.activity.empty")]]);
+
+        /* A1 and the delete dialog on the archived agent. */
+        await page.click("[data-rail-agents-archive]");
+        await page.click(row(ids.retired));
+        await page.waitForSelector("[data-agent-archived-banner]");
+        await frame(page, tag, "A1-archived", [["[data-agent-archived-banner]", t("agent.archived.banner")], ["[data-agent-archived-banner]", t("agent.restore")], ["[data-agent-header]", "Retired Helper"]]);
+        await page.click("[data-agent-page-menu]");
+        await page.waitForSelector("[data-agent-menu]");
+        await frame(page, tag, "A1-page-menu", [["[data-agent-menu]", t("agent.restore")], ["[data-agent-menu]", t("agent.deletePermanently")]], { menu: true });
+        await page.click("[data-agent-menu-item=delete]");
+        await page.waitForSelector("[data-agent-delete]");
+        await frame(page, tag, "D-dialog", [["[data-agent-delete]", t("agent.delete.title", { name: "Retired Helper" })], ["[data-agent-delete]", t("agent.delete.body")], ["[data-agent-delete]", t("agent.delete.typeName", { name: "Retired Helper" })]]);
+        must(await page.locator("[data-agent-delete-confirm]").isDisabled(), `${tag} D: Delete permanently is enabled before the name is typed`);
+        /* Focus stays inside, and a press outside reaches nothing behind it. */
+        let escaped = 0;
+        for (let step = 0; step < 8; step++) {
+          await page.keyboard.press("Tab");
+          if (!(await page.evaluate(() => !!document.activeElement?.closest("[data-agent-delete]")))) escaped += 1;
+        }
+        must(escaped === 0, `${tag} D: Tab left the dialog ${escaped} times`);
+        const before = await page.evaluate(() => location.hash);
+        await page.mouse.click(30, size.height - 30, { delay: 20 }).catch(() => undefined);
+        must(await page.locator("[data-agent-delete]").count() === 1 && (await page.evaluate(() => location.hash)) === before, `${tag} D: a press outside reached the page behind the dialog`);
+        const inert = await page.evaluate(() => [...document.body.children].filter((child) => !child.contains(document.querySelector("[data-agent-delete]"))).every((child) => child.hasAttribute("inert") || child.getAttribute("aria-hidden") === "true" || child.tagName === "SCRIPT" || child.tagName === "NEXT-ROUTE-ANNOUNCER" || child.tagName === "STYLE"));
+        readings.push({ tag, state: "D-inert", inert });
+        await page.fill("[data-agent-delete-input]", "retired helper");
+        must(await page.locator("[data-agent-delete-confirm]").isEnabled(), `${tag} D: the name typed in another case does not enable Delete permanently`);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector("[data-agent-delete]", { state: "detached" });
+
+        /* A2: a key that never existed. */
+        await page.evaluate(() => { location.hash = `#a=agent-${"0123456789abcdef".repeat(2)}`; });
+        await page.waitForSelector("[data-agent-not-found]", { timeout: 30_000 });
+        await frame(page, tag, "A2-not-found", [["[data-agent-not-found]", t("agent.notFound")], ["[data-agent-not-found]", t("agent.backOverview")]]);
+
+        /* The renamed button: the Overview's «+ New conversation», and the project board's + menu. */
+        await page.click("[data-rail-overview]");
+        await page.waitForSelector("[data-new-agent]", { timeout: 30_000 }).catch(() => undefined);
+        const overviewButton = await page.locator("[data-new-agent]").count();
+        if (overviewButton) await frame(page, tag, "N1-overview-button", [["[data-new-agent]", t("dash.newConvo")]]);
+        await page.click("[data-rail-project]");
+        await page.waitForSelector("[data-bar-create], [data-bar-more]", { timeout: 60_000 });
+        if (await page.locator("[data-bar-create]").isVisible().catch(() => false)) {
+          await page.click("[data-bar-create]");
+          await page.getByRole("menuitem", { name: t("dash.newConvo") }).waitFor();
+          await frame(page, tag, "N2-board-menu", [["[role=menu]", t("dash.newConvo")]]);
+        } else {
+          await page.click("[data-bar-more]");
+          await page.waitForSelector("[data-bar-more-create=agent]");
+          await frame(page, tag, "N2-board-more", [["[data-bar-more-create=agent]", t("dash.newConvo")]]);
+        }
+        if (pageErrors.length) failures.push(`${tag}: page errors ${pageErrors.join("; ")}`);
+      } finally { await context.close(); }
+      /* R8: the list cannot be read. */
+      {
+        const { context: broken, page: brokenPage } = await open(baseUrl, size, theme, lang);
+        try {
+          await brokenPage.route("**/api/agents?**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{\"error\":\"fixture\"}" }));
+          await brokenPage.reload({ waitUntil: "domcontentloaded" });
+          await brokenPage.waitForSelector("[data-rail-agents-unavailable]", { timeout: 60_000 });
+          await frame(brokenPage, tag, "R8-unavailable", [["[data-rail-agents-unavailable]", t("rail.agentsUnavailable")], ["[data-rail-agents-retry]", t("agent.retry")]]);
+        } finally { await broken.close(); }
+      }
+    }
+
+    /* The lifecycle through the UI, once: create, archive, restore, archive, delete with the typed name. */
+    {
+      const tag = "1440-light-en-lifecycle";
+      const { context, page, pageErrors } = await open(baseUrl, AGENTS_SIZES[0], "light", "en");
+      try {
+        await page.waitForSelector("[data-rail-agent-create]", { timeout: 60_000 });
+        await page.click("[data-rail-agent-create]");
+        await page.fill("[data-agent-create-input]", "Scratch Agent");
+        await page.keyboard.press("Enter");
+        await page.waitForSelector("[data-agent-name]");
+        const scratch = (await listed(baseUrl)).find((agent) => agent.definition.name === "Scratch Agent");
+        must(!!scratch, `${tag}: the create left no agent`);
+        const rowOf = `[data-rail-agent-row='${scratch?.id}']`;
+        await page.hover(rowOf);
+        await page.click(`${rowOf} [data-agent-menu-trigger]`);
+        await page.click("[data-agent-menu-item=archive]");
+        await page.waitForSelector("[data-rail-agents-archive]");
+        must((await listed(baseUrl)).find((agent) => agent.id === scratch?.id)?.state === "archived", `${tag}: the row menu's Archive did not archive`);
+        await page.waitForSelector("[data-agent-archived-banner]", { timeout: 30_000 }).catch(() => undefined);
+        await page.goto(`${baseUrl}/#a=${scratch?.id}`, { waitUntil: "domcontentloaded" });
+        await page.waitForSelector("[data-agent-archived-banner]", { timeout: 30_000 });
+        await page.click("[data-agent-banner-restore]");
+        await page.waitForFunction(() => !document.querySelector("[data-agent-archived-banner]"), undefined, { timeout: 30_000 });
+        must((await listed(baseUrl)).find((agent) => agent.id === scratch?.id)?.state === "active", `${tag}: Restore did not restore`);
+        await page.click("[data-agent-page-menu]");
+        await page.click("[data-agent-menu-item=archive]");
+        await page.waitForSelector("[data-agent-archived-banner]");
+        await page.click("[data-agent-page-menu]");
+        await page.click("[data-agent-menu-item=delete]");
+        await page.fill("[data-agent-delete-input]", "Scratch Agent");
+        await page.click("[data-agent-delete-confirm]");
+        await page.waitForFunction(() => !document.querySelector("[data-agent-delete]"), undefined, { timeout: 30_000 });
+        await page.waitForSelector("[data-rail-overview][aria-current=page]", { timeout: 30_000 });
+        must(!(await listed(baseUrl)).some((agent) => agent.id === scratch?.id), `${tag}: the deleted agent is still listed`);
+        must((await call(baseUrl, "GET", `/api/agents/${scratch?.id}`)).status !== 200 || ((await call(baseUrl, "GET", `/api/agents/${scratch?.id}`)).body as unknown as AgentBody).agent.state === "deleted", `${tag}: the deleted agent still reads as live`);
+        await frame(page, tag, "deleted-lands-on-overview", [["[data-rail-agents]", translate("en", "rail.agents")]]);
+        if (pageErrors.length) failures.push(`${tag}: page errors ${pageErrors.join("; ")}`);
+      } finally { await context.close(); }
+    }
+  } finally {
+    await browser?.close().catch(() => undefined);
+    await stop(server);
+    for (const holder of holders) if (holder.pid && holder.exitCode === null) holder.kill("SIGTERM");
+  }
+  const record = {
+    driver: "scripts/capture-board-geometry.ts", case: "agents", commit: captureCommit(), recordedAt: new Date().toISOString(),
+    command: "BOARD_CAPTURE_CASE=agents bun scripts/capture-board-geometry.ts", viewports: AGENTS_SIZES.map((size) => `${size.width}x${size.height}`), languages: ["en", "uk"], themes: ["light", "dark"],
+    frames: shots.length, failures, readings,
+  };
+  const scrub = (value: unknown) => JSON.parse(JSON.stringify(value).split(HOME).join("$HOME"));
+  fs.writeFileSync(path.join(OUT_DIR, "agents-desktop.json"), JSON.stringify(scrub(record), null, 2) + "\n", "utf8");
+  const target = process.env.AGENTS_RENDER_DIR?.trim();
+  if (target) {
+    fs.mkdirSync(target, { recursive: true });
+    for (const file of [...shots, path.join(OUT_DIR, "agents-desktop.json")]) fs.copyFileSync(file, path.join(target, path.basename(file)));
+  }
+  console.log(`agents: ${shots.length} frames in ${target || OUT_DIR}; ${failures.length} failures`);
+  for (const failure of failures) console.log(`  - ${failure}`);
+  if (failures.length) process.exitCode = 1;
+}
+
 if (process.env.BOARD_CAPTURE_CASE === "registry-history") await registryHistoryMain();
+else if (process.env.BOARD_CAPTURE_CASE === "agents") await agentsMain();
 else if (process.env.BOARD_CAPTURE_CASE === "hydration") await hydrationMain();
 else if (process.env.BOARD_CAPTURE_CASE === "twice-switched-link") await twiceSwitchedLinkMain();
 else if (process.env.BOARD_CAPTURE_CASE === "install-ping") await installPingMain();
