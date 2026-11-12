@@ -55,6 +55,35 @@ export function runScratchDirectory(agentId: string, conversationId: string): st
   return path.join(agentHomeDirectory(agentId), "runs", conversationId);
 }
 
+/**
+ * A run with a shell can write anywhere in its own scratch, so a folder the
+ * Viewer is about to empty or fill may by then be a symlink the run planted.
+ * The Viewer runs unsandboxed: it must never follow one. Each folder from the
+ * agent home down to the run's `knowledge` folder is checked with `lstat`; a
+ * symlink or a file in the way is removed itself (never what it points at) and
+ * replaced by a private folder when `create` is set, and refused otherwise.
+ * The resolved path must then still lie under the agent home.
+ */
+async function trustedSnapshotDirectory(agentId: string, conversationId: string, create: boolean): Promise<string | null> {
+  const home = agentHomeDirectory(agentId);
+  let current = home;
+  if (create) await fsp.mkdir(home, { recursive: true, mode: 0o700 });
+  for (const name of ["runs", conversationId]) {
+    current = path.join(current, name);
+    const found = await fsp.lstat(current).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return null; throw error; });
+    if (found?.isDirectory()) continue;
+    if (!create) return null;
+    if (found) await fsp.rm(current, { force: true });
+    await fsp.mkdir(current, { mode: 0o700 });
+  }
+  const real = await fsp.realpath(current);
+  if (real !== path.join(await fsp.realpath(home), "runs", conversationId)) {
+    if (create) throw new Error("the run's scratch folder is not under the agent home");
+    return null;
+  }
+  return path.join(current, "knowledge");
+}
+
 async function copyPrivate(from: string, to: string): Promise<void> {
   await fsp.mkdir(path.dirname(to), { recursive: true, mode: 0o700 });
   await fsp.copyFile(from, to, fs.constants.COPYFILE_FICLONE);
@@ -78,14 +107,14 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
   catch (error) { console.warn(`[agents] knowledge trash purge deferred (${errorClass(error)})`); }
   const { sources } = readKnowledgeShelf(agent.id);
   const live = liveSources(sources).filter(source => mode === "chat" || source.projectWork);
-  const scratch = runScratchDirectory(agent.id, conversationId);
-  const snapshotDir = path.join(scratch, "knowledge");
+  const snapshotDir = path.join(runScratchDirectory(agent.id, conversationId), "knowledge");
   const section: KnowledgeBlockSection = { snapshotDir, lines: [], pinned: [], notes: [] };
   const start: KnowledgeRunStart = { at: now, definitionRevision: agent.definitionRevision, mode, snapshotDir, knowledge: [], history: [], error: null };
   const copied: KnowledgeSource[] = [];
   try {
+    await trustedSnapshotDirectory(agent.id, conversationId, true);
     await fsp.rm(snapshotDir, { recursive: true, force: true });
-    await fsp.mkdir(snapshotDir, { recursive: true, mode: 0o700 });
+    await fsp.mkdir(snapshotDir, { mode: 0o700 });
     for (const source of live) {
       const current = currentVersion(source)!;
       try {
@@ -112,9 +141,10 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
   }
   const budget = knowledgeBudget(copied);
   const inContext = new Set(budget.inContext);
+  const lineIds = new Set(budget.indexInContext);
   for (const source of copied) {
     const current = currentVersion(source)!;
-    section.lines.push(knowledgeIndexLine(source));
+    if (lineIds.has(source.id)) section.lines.push(knowledgeIndexLine(source));
     let pinnedIn = false;
     if (inContext.has(source.id)) {
       try {
@@ -127,6 +157,7 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
     }
     start.knowledge.push({ sourceId: source.id, version: current.version, sha256: current.sha256, inContext: pinnedIn });
   }
+  if (budget.indexCut) section.notes.push(`The index below shows ${budget.indexInContext.length} of ${copied.length} sources within the ${budget.limit}-character context budget; INDEX.md in your copy lists all of them.`);
   for (const left of budget.leftOut) {
     if (left.reason === "over-budget") section.notes.push(`Pinned source ${left.sourceId} is over the ${budget.limit}-character context budget; read its file.`);
   }
@@ -145,7 +176,11 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
   }
   const { run, released } = recordKnowledgeRun(agent.id, conversationId, start);
   for (const old of released) {
-    try { await fsp.rm(path.join(runScratchDirectory(agent.id, old), "knowledge"), { recursive: true, force: true }); }
+    try {
+      const directory = await trustedSnapshotDirectory(agent.id, old, false);
+      if (directory) await fsp.rm(directory, { recursive: true, force: true });
+      else console.warn("[agents] an older run's knowledge copy was not removed: its scratch path is absent or not a plain folder");
+    }
     catch (error) { console.warn(`[agents] an older run's knowledge copy was not removed (${errorClass(error)})`); }
   }
   return { run, start, section };

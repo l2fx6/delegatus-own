@@ -313,3 +313,19 @@ test("duplicate copies live sources at their current versions with provenance, u
   /* A replayed copy changes nothing. */
   expect(knowledge.copyAgentKnowledge(designer.id, copy.id, at(6))).toBe(0);
 });
+
+test("the context budget cuts the index to the room pinned text leaves, operator lines first, and refuses only the pin whose own text cannot fit", () => {
+  const designer = agent();
+  const pinned = addText(designer.id, "Bible", "b".repeat(10_000), OPERATOR, at(1), { pinned: true });
+  for (let index = 0; index < 60; index += 1) addText(designer.id, `Seat ${index}`, "s", { ...ORCHESTRATOR, conversationId: `conversation_seat${index}` }, at(2 + Math.floor(index / 30) * DAY + index), { effectiveDate: "2026-11-01" });
+  const mine = addText(designer.id, "My own note", "n", OPERATOR, at(100));
+  const budget = knowledge.knowledgeBudget(readKnowledgeShelf(designer.id).sources);
+  expect(budget.used).toBeLessThanOrEqual(KNOWLEDGE_LIMITS.contextCharacters);
+  expect(budget.inContext).toEqual([pinned.source.id]);
+  expect(budget.indexInContext).toContain(mine.source.id);
+  expect(budget.indexCut).toBe(readKnowledgeShelf(designer.id).sources.length - budget.indexInContext.length);
+  /* A pin whose own text cannot fit is refused; an unrelated change on the pinned source is not. */
+  const huge = addText(designer.id, "Huge", "h".repeat(9_000), OPERATOR, at(101));
+  expect(refusal(() => updateKnowledgeSource(designer.id, huge.source.id, 1, { pinned: true }, OPERATOR, at(102))).code).toBe("agent_knowledge_budget");
+  expect(updateKnowledgeSource(designer.id, pinned.source.id, 1, { locked: true }, OPERATOR, at(103)).source.locked).toBe(true);
+});

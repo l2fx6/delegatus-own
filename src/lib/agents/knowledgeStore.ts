@@ -745,7 +745,7 @@ export function addKnowledgeSource(agentId: string, input: AddSourceInput): Know
         revision: 1, createdAt: now, updatedAt: now, addedBy: provenance, titleBy: provenance.kind, current: 1, nextVersion: 2,
         pinned: input.pinned === true, locked: false, projectWork: true, removed: null, versions: [version], events: [],
       };
-      if (source.pinned) checkBudget([...sources, source]);
+      if (source.pinned) checkBudget([...sources, source], source.id);
       shelf.sourceIds = [...shelf.sourceIds, source.id];
       shelf.revision += 1;
       shelf.updatedAt = now;
@@ -896,37 +896,62 @@ export function knowledgeIndexLine(source: KnowledgeSource, audience: "block" | 
 
 export interface KnowledgeBudget {
   limit: number;
+  /** The whole index, every live source's line, in characters; it can pass the limit. */
   index: number;
   pinned: number;
+  /** What the always-in-context channel carries: pinned text and the index lines kept. */
   used: number;
   /** Pinned sources whose text is in context, and those left out and why. */
   inContext: string[];
   leftOut: { sourceId: string; reason: "other-adder" | "over-budget" | "unreadable" }[];
+  /** Sources whose index line is in context, in shelf order; the rest are in INDEX.md only. */
+  indexInContext: string[];
+  indexCut: number;
 }
 
-/** The always-in-context budget (§4.6): the index first, then pinned texts in
-    shelf order while they fit. `readText` reads a version's text; the meter
-    passes byte lengths through `sizeOf` instead, so it reads no files. */
+/** The always-in-context budget (§4.6, §4.5): the operator's pinned text comes
+    first, each with its own index line, in shelf order while it fits. The rest
+    of the index follows with what room is left: lines of sources whose current
+    version the operator added first, then every other adder's, so no number of
+    tool-added sources evicts pinned text. Lines past the room are cut and left
+    to INDEX.md. `sizeOf` lets the meter pass lengths without reading files. */
 export function knowledgeBudget(sources: readonly KnowledgeSource[], sizeOf: (source: KnowledgeSource, version: KnowledgeVersion) => number | null = (_source, version) => version.text.chars): KnowledgeBudget {
   const live = liveSources(sources);
-  const index = live.reduce((total, source) => total + knowledgeIndexLine(source).length + 1, 0);
-  const budget: KnowledgeBudget = { limit: KNOWLEDGE_LIMITS.contextCharacters, index, pinned: 0, used: index, inContext: [], leftOut: [] };
+  const lineCost = (source: KnowledgeSource) => knowledgeIndexLine(source).length + 1;
+  const index = live.reduce((total, source) => total + lineCost(source), 0);
+  const budget: KnowledgeBudget = { limit: KNOWLEDGE_LIMITS.contextCharacters, index, pinned: 0, used: 0, inContext: [], leftOut: [], indexInContext: [], indexCut: 0 };
+  const shown = new Set<string>();
   for (const source of live) {
     if (!source.pinned) continue;
     if (!pinnedTextAllowed(source)) { budget.leftOut.push({ sourceId: source.id, reason: "other-adder" }); continue; }
     const size = sizeOf(source, currentVersion(source)!);
     if (size === null) { budget.leftOut.push({ sourceId: source.id, reason: "unreadable" }); continue; }
-    if (budget.used + size > budget.limit) { budget.leftOut.push({ sourceId: source.id, reason: "over-budget" }); continue; }
-    budget.used += size;
+    const cost = size + lineCost(source);
+    if (budget.used + cost > budget.limit) { budget.leftOut.push({ sourceId: source.id, reason: "over-budget" }); continue; }
+    budget.used += cost;
     budget.pinned += size;
     budget.inContext.push(source.id);
+    shown.add(source.id);
   }
+  const operators = live.filter(source => !shown.has(source.id) && currentVersion(source)!.provenance.kind === "user");
+  const others = live.filter(source => !shown.has(source.id) && currentVersion(source)!.provenance.kind !== "user");
+  for (const source of [...operators, ...others]) {
+    const cost = lineCost(source);
+    if (budget.used + cost > budget.limit) continue;
+    budget.used += cost;
+    shown.add(source.id);
+  }
+  budget.indexInContext = live.filter(source => shown.has(source.id)).map(source => source.id);
+  budget.indexCut = live.length - budget.indexInContext.length;
   return budget;
 }
 
-function checkBudget(sources: readonly KnowledgeSource[]): void {
+/** Refuses the pin, or the growth, of `sourceId` itself when its text cannot
+    fit; a change to anything else, or to a pinned source that stays as it was,
+    is never refused for the shelf's index or another source's size. */
+function checkBudget(sources: readonly KnowledgeSource[], sourceId: string): void {
   const budget = knowledgeBudget(sources);
-  if (budget.leftOut.some(row => row.reason === "over-budget") || budget.index > budget.limit) {
+  if (budget.leftOut.some(row => row.reason === "over-budget" && row.sourceId === sourceId)) {
     throw new KnowledgeError("agent_knowledge_budget", `pinned text would pass the ${budget.limit}-character context budget; unpin another source or keep this one on demand`, { budget });
   }
 }
@@ -964,6 +989,8 @@ export function updateKnowledgeSource(agentId: string, sourceId: string, expecte
     if (!shelf || !source || source.removed) throw new KnowledgeError("agent_knowledge_not_found", "knowledge source not found");
     checkSourceRevision(source, expectedRevision);
     const before = JSON.stringify(source);
+    const wasPinned = source.pinned;
+    const wasCurrent = source.current;
     if (patch.current !== undefined && patch.current !== source.current) {
       const target = source.versions.find(row => row.version === patch.current && !row.removed);
       if (!target) throw new KnowledgeError("agent_knowledge_not_found", `the source has no live version ${patch.current as number}`);
@@ -986,8 +1013,8 @@ export function updateKnowledgeSource(agentId: string, sourceId: string, expecte
       pushEvent(source, { kind: "rename", at: now, by });
     }
     if (JSON.stringify(source) === before) return { source: structuredClone(source), shelfRevision: shelf.revision };
-    if (source.pinned) {
-      checkBudget(allSources(tx, shelf).map(row => row.id === source.id ? source : row));
+    if (source.pinned && (!wasPinned || wasCurrent !== source.current)) {
+      checkBudget(allSources(tx, shelf).map(row => row.id === source.id ? source : row), source.id);
     }
     source.revision += 1;
     source.updatedAt = now;

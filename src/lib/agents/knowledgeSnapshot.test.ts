@@ -171,3 +171,106 @@ test("a shelf that cannot be read starts the run with the frame and a note; a bu
   try { await expect(agentBlockForConversation(rows, "conversation_chat03")).rejects.toBeInstanceOf(StateLockDeferredError); }
   finally { busy.mockRestore(); }
 });
+
+const DAY = 24 * 60;
+
+test("tool-added sources cannot push the operator's pinned text out of the 16 000-character budget, and the pinned source stays editable", async () => {
+  const designer = agent();
+  const pinnedText = "Pillar: short sessions. ".repeat(80);
+  const pillars = addText(designer.id, "Design pillars", pinnedText, OPERATOR, { pinned: true });
+  for (let index = 0; index < 90; index += 1) {
+    const day = Math.floor(index / 45);
+    const seat = { ...ORCHESTRATOR, conversationId: `conversation_seat${String(index % 5).padStart(2, "0")}${day}` };
+    addText(designer.id, `Seat report number ${index} with a descriptive title`, `report ${index}`, seat, { now: at(10 + day * DAY + index) });
+  }
+  const sources = knowledge.readKnowledgeShelf(designer.id).sources;
+  const full = knowledge.knowledgeBudget(sources);
+  expect(full.index).toBeGreaterThan(KNOWLEDGE_LIMITS.contextCharacters);
+  expect(full.inContext).toEqual([pillars.source.id]);
+  expect(full.used).toBeLessThanOrEqual(KNOWLEDGE_LIMITS.contextCharacters);
+  expect(full.indexInContext).toContain(pillars.source.id);
+  expect(full.indexCut).toBeGreaterThan(0);
+
+  const prepared = await prepareRunKnowledge(designer, "conversation_flood1", { now: at(2 * DAY) });
+  expect(prepared.start.knowledge).toHaveLength(91);
+  expect(prepared.section.pinned.map(row => row.sourceId)).toEqual([pillars.source.id]);
+  const shown = prepared.section.lines.reduce((total, line) => total + line.length + 1, 0) + prepared.section.pinned.reduce((total, row) => total + row.text.length, 0);
+  expect(shown).toBeLessThanOrEqual(KNOWLEDGE_LIMITS.contextCharacters);
+  expect(prepared.section.lines.length).toBeLessThan(91);
+  expect(prepared.section.notes.join("\n")).toContain("INDEX.md in your copy lists all of them");
+  expect(fs.readFileSync(path.join(prepared.start.snapshotDir!, "INDEX.md"), "utf8").match(/^- \[/gm)).toHaveLength(91);
+  const block = composeAgentBlock({ agent: { id: designer.id, definitionRevision: 1, definition: { name: "Game Designer", instructions: "x", baseRole: null } }, knowledge: prepared.section });
+  expect(block).toContain(`<<<BEGIN SOURCE ${pillars.source.id} v1`);
+  expect(block).toContain("Pillar: short sessions.");
+
+  /* Lock, rename, a new version and Make current on the pinned source all go through. */
+  let revision = 1;
+  const next = (patch: Record<string, unknown>) => { const result = knowledge.updateKnowledgeSource(designer.id, pillars.source.id, revision, patch, OPERATOR, at(2 * DAY + 5)); revision = result.source.revision; return result; };
+  next({ locked: true });
+  next({ title: "Design pillars, final" });
+  const second = knowledge.addKnowledgeVersion(designer.id, pillars.source.id, { content: prepareTextContent(designer.id, { text: pinnedText + " More.", sourceId: pillars.source.id }), adder: OPERATOR, now: at(2 * DAY + 6) });
+  revision = second.source.revision;
+  expect(next({ current: 1 }).source.current).toBe(1);
+  expect(next({ current: 2 }).source.current).toBe(2);
+}, 120_000);
+
+test("a run that swaps its scratch folders for symlinks cannot make the next start empty or fill a folder outside its own copy", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const outside = path.join(sandbox, `outside-${n}`);
+  const plant = () => {
+    fs.mkdirSync(path.join(outside, "knowledge"), { recursive: true });
+    fs.writeFileSync(path.join(outside, "knowledge", "operator-file.txt"), "not yours");
+    fs.writeFileSync(path.join(outside, "operator-file.txt"), "not yours either");
+  };
+  const untouched = () => {
+    expect(fs.readdirSync(outside).sort()).toEqual(["knowledge", "operator-file.txt"]);
+    expect(fs.readdirSync(path.join(outside, "knowledge"))).toEqual(["operator-file.txt"]);
+    expect(fs.readFileSync(path.join(outside, "knowledge", "operator-file.txt"), "utf8")).toBe("not yours");
+  };
+  const scratch = (conversation: string) => runScratchDirectory(designer.id, conversation);
+  const home = path.dirname(path.dirname(scratch("conversation_a0001")));
+  plant();
+
+  /* The run's own folder replaced by a link. */
+  await prepareRunKnowledge(designer, "conversation_a0001", { now: at(2) });
+  fs.rmSync(scratch("conversation_a0001"), { recursive: true });
+  fs.symlinkSync(outside, scratch("conversation_a0001"));
+  const again = await prepareRunKnowledge(designer, "conversation_a0001", { now: at(3) });
+  untouched();
+  expect(fs.lstatSync(scratch("conversation_a0001")).isDirectory()).toBe(true);
+  expect(fs.readFileSync(path.join(again.start.snapshotDir!, "INDEX.md"), "utf8")).toContain("Notes");
+
+  /* Its knowledge folder replaced by a link. */
+  fs.rmSync(again.start.snapshotDir!, { recursive: true });
+  fs.symlinkSync(outside, again.start.snapshotDir!);
+  await prepareRunKnowledge(designer, "conversation_a0001", { now: at(4) });
+  untouched();
+  expect(fs.lstatSync(path.join(scratch("conversation_a0001"), "knowledge")).isDirectory()).toBe(true);
+
+  /* The whole runs folder replaced by a link. */
+  fs.rmSync(path.join(home, "runs"), { recursive: true });
+  fs.symlinkSync(outside, path.join(home, "runs"));
+  const third = await prepareRunKnowledge(designer, "conversation_a0001", { now: at(5) });
+  untouched();
+  expect(fs.existsSync(path.join(outside, "conversation_a0001"))).toBe(false);
+  expect(fs.lstatSync(path.join(home, "runs")).isDirectory()).toBe(true);
+  expect(third.start.error).toBeNull();
+});
+
+test("releasing an older run's copy does not follow a link planted in its place", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const conversation = (index: number) => `conversation_old${String(index).padStart(3, "0")}`;
+  await prepareRunKnowledge(designer, conversation(0), { now: at(10) });
+  const outside = path.join(sandbox, `outside-release-${n}`);
+  fs.mkdirSync(path.join(outside, "knowledge"), { recursive: true });
+  fs.writeFileSync(path.join(outside, "knowledge", "operator-file.txt"), "not yours");
+  fs.rmSync(runScratchDirectory(designer.id, conversation(0)), { recursive: true });
+  fs.symlinkSync(outside, runScratchDirectory(designer.id, conversation(0)));
+  const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    for (let index = 1; index <= knowledge.SNAPSHOT_FOLDERS_PER_AGENT; index += 1) await prepareRunKnowledge(designer, conversation(index), { now: at(20 + index) });
+  } finally { warn.mockRestore(); }
+  expect(fs.readdirSync(path.join(outside, "knowledge"))).toEqual(["operator-file.txt"]);
+}, 120_000);
