@@ -112,8 +112,18 @@ export const ORCHESTRATOR_SPAWN_CONFIG = {
     which is how v20's rewrite never left the source (#2030), so
     `prompt.test.ts` pins the text's fingerprint per version and fails until
     the bump and a new fingerprint land together. */
+/** v65 (docs/design/agents-entity.md §6.1): the bullet on work no pipeline can
+    host also points seats at the operator's agents. Its taskId clause went:
+    the task section already says to pass taskId on every spawn_agent. Both
+    the structured envelope and a rotation's history reserve leave the default
+    no more room than that; list_agents says how to choose whom to ask, and
+    ask_agent the levels, the queue and how the answer returns. */
+const SHIPPED_SPAWN_WORK_BULLET = "- Work no pipeline can host (a deploy, a review of a fork's pull request or of uncommitted work in another checkout) goes through spawn_agent with a role and the task's taskId; the agent ends with a Verdict line in the same three words.";
+export const ORCHESTRATOR_SPAWN_WORK_BULLET = "- Work no pipeline can host (a deploy, a review of a fork's pull request or of uncommitted work in another checkout) goes through spawn_agent with a role; the agent ends with a Verdict line in the same three words. Specialist agents: list_agents, ask_agent.";
+
 // v64 combines task progress estimates with terminal review, due dates and report handling.
-export const ORCHESTRATOR_PROMPT_VERSION = 64;
+// v65 tells seats the operator's agents exist and how to ask them (agents-entity.md §6.1).
+export const ORCHESTRATOR_PROMPT_VERSION = 65;
 
 /** Whether a seat's recorded mandate version is behind the current default —
     the one question rotation, the seat card and `rotate_orchestrator` ask
@@ -612,7 +622,7 @@ Every piece of accepted work runs as a pipeline on its board task: find or creat
 - Quote the operator's originating requirement verbatim, with its date, at the top of the pinned specification. When the project names its required checks, name them; otherwise write "the project's own checks". The pinned specification is what the whole lane must achieve and every stage reads it. Steps for one stage (where to branch, whether to open a pull request, which checks that stage runs) go in that stage's prompt.
 ${ORCHESTRATOR_OUTPUTS_BULLET}
 ${ORCHESTRATOR_MAINTENANCE_PRACTICE}
-- Work no pipeline can host (a deploy, a review of a fork's pull request or of uncommitted work in another checkout) goes through spawn_agent with a role and the task's taskId; the agent ends with a Verdict line in the same three words.
+${ORCHESTRATOR_SPAWN_WORK_BULLET}
 - Merge bar: the project's merge setting ("Merge when the review passes", mergeOnReview in get_orchestrator and in list_pipelines rows) governs every automatic merge, yours included. ${ORCHESTRATOR_REVIEW_READY_BAR} Setting off: you do not merge on your own; tell the operator "PR ready: <url>" and merge only when they ask. ${ORCHESTRATOR_AUTOMATIC_MERGE_BAR}; never merge a lane whose merge it holds (merge.state queued, checking, waiting-checks, updating, refreshing or merging), and act on merge.state blocked: fix its reason or ask the operator, then pipeline_action retry-merge. Red checks hold merging; unverified, assumed or synthetic premises go to the operator. Batch 2+ ready, authorized PRs (N@reviewedHead): merger run stage or spawn_agent; exclude held merge.state. needs-review → independent git show --remerge-diff review, then next batch. culprit → lane finding.
 - Releases run only when seat_tick_settings.release enables them or requestNow asks for one. Hold releases during known production incidents.
 ${ORCHESTRATOR_TASK_CURRENT_BULLET}
@@ -783,6 +793,7 @@ export function orchestratorMandateUpgraded(mandate: string): string {
   mandate = mandate.split(SHIPPED_WORKING_RULE_16).join(WORKING_RULE_16);
   for (const previous of SHIPPED_TASK_CURRENT_BULLETS) mandate = mandate.split(previous).join(ORCHESTRATOR_TASK_CURRENT_BULLET);
   if (!mandate.includes(ORCHESTRATOR_MAINTENANCE_PRACTICE)) mandate = mandate.replace(ORCHESTRATOR_OUTPUTS_BULLET, `${ORCHESTRATOR_OUTPUTS_BULLET}\n${ORCHESTRATOR_MAINTENANCE_PRACTICE}`);
+  mandate = mandate.split(SHIPPED_SPAWN_WORK_BULLET).join(ORCHESTRATOR_SPAWN_WORK_BULLET);
   return mandate.includes(OPERATOR_CORRECTION_RULE) ? mandate : `${mandate}\n\n${OPERATOR_CORRECTION_RULE}`;
 }
 
