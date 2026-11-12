@@ -1,7 +1,7 @@
 {
   "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
-  "revision": "5568af9b590c1228b710e437a27532a913a55a4a",
-  "recordedAt": "2026-11-12T18:54:13.865Z",
+  "revision": "befbef65a48b282ec1128a36f1ca444a8e4b3645",
+  "recordedAt": "2026-11-12T19:24:45.305Z",
   "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
   "viewport": "390x844 touch, en and uk, light and dark",
   "failures": [],
