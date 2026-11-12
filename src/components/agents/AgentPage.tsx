@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { MoreHorizontal } from "@/components/icons";
 import { MobileBarTitle, MobileShell, type MobileShellHost } from "@/components/mobile/MobileShell";
 import { MobileSheet, MobileSheetRow } from "@/components/mobile/MobileSheet";
+import { BarIslandSlot } from "@/components/ProjectBar";
 import { OVERVIEW, projectKey } from "@/components/projectModel";
 import { useEngineAccounts, type Engine } from "@/hooks/useEngineAccounts";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -176,6 +177,8 @@ export function AgentPage({ agentId, files: allFiles, filesLoaded, now, focusReq
               >
                 <MoreHorizontal className="h-4 w-4" aria-hidden />
               </button>
+              {/* The Viewer's attention island is the row's last item, as in a project's bar, so it never covers Edit or ⋯. */}
+              <BarIslandSlot />
             </div>
           </div>
           {definition.description ? <p data-agent-description="" title={definition.description} className="line-clamp-2 text-[13px] leading-snug text-muted">{definition.description}</p> : null}

@@ -8791,8 +8791,11 @@ function readAgentsFrame(): {
 
 async function agentsMain(): Promise<void> {
   for (const dir of [OUT_DIR, path.join(BASE, "tmp"), path.join(BASE, "tmux"), path.join(HOME, ".claude/projects")]) fs.mkdirSync(dir, { recursive: true });
-  const { tasks, reviewers } = seedHome();
-  seedState(PROJECT_NAME, tasks, reviewers);
+  /* One project with one finished conversation, so the rail has a Projects section above the Agents. No repository and no task: the case is about the Agents. */
+  for (const dir of [REPO_DIR, STATE_DIR, path.join(BASE, "tmp"), path.join(BASE, "tmux"), path.join(HOME, ".codex/sessions")]) fs.mkdirSync(dir, { recursive: true });
+  const projectFolder = path.join(HOME, ".claude/projects", projectSlug(REPO_DIR));
+  fs.mkdirSync(projectFolder, { recursive: true });
+  writeConversation(projectFolder, agentSession(900), "Plan the harbor migration", "The plan is written down.", false, new Date(Date.now() - 2 * 3_600_000).toISOString());
   /* The Viewer control URL on a closed port: nothing this run starts can reach a live Viewer. */
   SERVER_EXTRA_ENV.LLV_VIEWER_CONTROL_URL = "http://127.0.0.1:9";
   process.env.HOME = HOME;
@@ -8814,14 +8817,18 @@ async function agentsMain(): Promise<void> {
     await waitForServer(baseUrl, server);
     await waitForBoard(baseUrl, false);
     await fetch(`${baseUrl}/api/onboarding`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ dismissed: true }) });
+    /* The first-run telemetry notice sits over the page's foot in a fresh home; it is not part of what this case frames. */
+    const telemetry = await fetch(`${baseUrl}/api/telemetry`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ enabled: false, noticeDismissed: true }) });
+    if (!telemetry.ok) throw new Error(`dismissing the capture notice answered ${telemetry.status}`);
     return baseUrl;
   };
   const call = async (baseUrl: string, method: string, url: string, body?: unknown) => {
     const response = await fetch(`${baseUrl}${url}`, { method, headers: { "content-type": "application/json", origin: baseUrl }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json().catch(() => null) as Record<string, unknown> | null };
   };
-  type AgentBody = { agent: { id: string; revision: number; definition: { name: string; description: string }; state: string } };
-  const listed = async (baseUrl: string) => ((await call(baseUrl, "GET", "/api/agents?includeArchived=true")).body as { agents: AgentBody["agent"][] }).agents;
+  type AgentBody = { agent: { id: string; revision: number; state: string } };
+  type AgentListed = { id: string; revision: number; name: string; description: string; state: string };
+  const listed = async (baseUrl: string) => ((await call(baseUrl, "GET", "/api/agents?includeArchived=true")).body as { agents: AgentListed[] }).agents;
 
   const open = async (baseUrl: string, size: { width: number; height: number }, theme: "light" | "dark", lang: "en" | "uk", hash = "") => {
     if (!browser!.isConnected()) browser = await launch();
@@ -8834,7 +8841,10 @@ async function agentsMain(): Promise<void> {
     await page.goto(`${baseUrl}/${hash}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
     return { context, page, pageErrors };
   };
+  /* The needs-you toast the Viewer raises for Market Analyst's question hangs over the page's top right; it is the Viewer's, not the page's, so it is dismissed before a frame. The attention island stays. */
+  const dismissToast = async (page: Page) => { await page.locator("[data-attention-toast-dismiss]").first().click({ timeout: 400 }).catch(() => undefined); };
   const frame = async (page: Page, tag: string, state: string, defining: Array<[selector: string, text: string]>, options: { menu?: boolean; ratios?: boolean } = {}) => {
+    await dismissToast(page);
     for (const [selector, text] of defining) {
       const reading = await page.evaluate(readDefiningText, { selector, text });
       if (!reading.found) failures.push(`${tag} ${state}: «${text}» is not visible in ${selector}`);
@@ -8886,7 +8896,7 @@ async function agentsMain(): Promise<void> {
       } finally { await context.close(); }
       if (lang === "en") {
         /* The English one is removed through the API, so the Ukrainian create is a create too. */
-        const made = (await listed(baseUrl)).find((agent) => agent.definition.name === "Game Designer");
+        const made = (await listed(baseUrl)).find((agent) => agent.name === "Game Designer");
         must(!!made, "the English create left no agent");
         if (made) {
           const archived = await call(baseUrl, "POST", `/api/agents/${made.id}/archive`, { expectedRevision: made.revision });
@@ -8932,16 +8942,33 @@ async function agentsMain(): Promise<void> {
       fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n") + "\n", "utf8");
       if (ending === "done") { const old = new Date(Date.now() - ageMs); fs.utimesSync(file, old, old); }
       else holders.push(spawn("/bin/sh", ["-c", 'exec 3>>"$0"; exec sleep 3600', file], { stdio: "ignore" }));
-      store.recordAgentMainConversation(agentId, id);
       return id;
     };
     writeChat(ids.game, 1, "Draft three pillars for the next game from the September report.", "working", 120_000);
     writeChat(ids.market, 2, "Compare the three latest monthly market reports.", "asking", 600_000);
     writeChat(ids.copy, 3, "Tighten the launch announcement.", "done", 3 * 86_400_000);
 
+    /* The files list names each chat by the id the Viewer minted for it, and the agent's main chat is that id: read them from a first server, record them, and start the server the matrix runs on. */
+    baseUrl = await startFresh();
+    const chatIds: Record<string, string> = {};
+    {
+      const deadline = Date.now() + 120_000;
+      while (Date.now() < deadline) {
+        const payload = await (await fetch(`${baseUrl}/api/files`)).json() as { files?: Array<{ project?: string; conversationId?: string }> };
+        for (const id of [ids.game, ids.market, ids.copy]) {
+          const file = (payload.files ?? []).find((entry) => entry.project === id);
+          if (file?.conversationId) chatIds[id] = file.conversationId;
+        }
+        if (Object.keys(chatIds).length === 3) break;
+        await Bun.sleep(2_000);
+      }
+      must(Object.keys(chatIds).length === 3, `the files list carries ${Object.keys(chatIds).length} of the 3 agent chats`);
+    }
+    await stop(server);
+    server = null;
+    for (const [id, conversationId] of Object.entries(chatIds)) store.recordAgentMainConversation(id, conversationId);
     baseUrl = await startFresh();
     must((await call(baseUrl, "POST", "/api/projects/crown", { project: ids.game, crowned: true })).status === 200, "the crown call for Game Designer was refused");
-    /* The index reads the transcripts at its own pace: wait until the agents' chats are in the list. */
     {
       const deadline = Date.now() + 120_000;
       let seen = 0;
@@ -8951,7 +8978,7 @@ async function agentsMain(): Promise<void> {
         if (seen === 3) break;
         await Bun.sleep(2_000);
       }
-      must(seen === 3, `the files list carries ${seen} of the 3 agent chats`);
+      must(seen === 3, `the files list carries ${seen} of the 3 agent chats after the restart`);
     }
 
     for (const size of AGENTS_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
@@ -9031,7 +9058,7 @@ async function agentsMain(): Promise<void> {
         await frame(page, tag, "S1-settings", [["[data-agent-settings]", t("agent.settings.identity")], ["[data-agent-settings]", t("agent.settings.instructions")], ["[data-agent-savebar]", t("agent.settings.save")]]);
         /* S2, S3: edit, save, and the saved word. */
         const original = (await listed(baseUrl)).find((agent) => agent.id === ids.market)!;
-        await page.fill("[data-agent-field=description]", `${original.definition.description} (reviewed)`);
+        await page.fill("[data-agent-field=description]", `${original.description} (reviewed)`);
         await frame(page, tag, "S2-dirty", [["[data-agent-savebar]", t("agent.settings.save")], ["[data-agent-savebar]", t("agent.settings.discard")]]);
         await page.click("[data-agent-save]");
         await page.waitForSelector("[data-agent-saved]");
@@ -9053,7 +9080,7 @@ async function agentsMain(): Promise<void> {
         await page.click("[data-agent-conflict-latest]");
         /* The description goes back to what it was, so every frame of the matrix reads the same data. */
         const latest = (await listed(baseUrl)).find((agent) => agent.id === ids.market)!;
-        await call(baseUrl, "PATCH", `/api/agents/${ids.market}`, { expectedRevision: latest.revision, fields: { description: original.definition.description } });
+        await call(baseUrl, "PATCH", `/api/agents/${ids.market}`, { expectedRevision: latest.revision, fields: { description: original.description } });
 
         /* The 40-character name in the page header, Chat C1 and the empty Activity. */
         await page.click(row(ids.long));
@@ -9076,7 +9103,7 @@ async function agentsMain(): Promise<void> {
         await page.click(row(ids.retired));
         await page.waitForSelector("[data-agent-archived-banner]");
         await frame(page, tag, "A1-archived", [["[data-agent-archived-banner]", t("agent.archived.banner")], ["[data-agent-archived-banner]", t("agent.restore")], ["[data-agent-header]", "Retired Helper"]]);
-        await page.click("[data-agent-page-menu]");
+        await dismissToast(page); await page.click("[data-agent-page-menu]");
         await page.waitForSelector("[data-agent-menu]");
         await frame(page, tag, "A1-page-menu", [["[data-agent-menu]", t("agent.restore")], ["[data-agent-menu]", t("agent.deletePermanently")]], { menu: true });
         await page.click("[data-agent-menu-item=delete]");
@@ -9145,7 +9172,7 @@ async function agentsMain(): Promise<void> {
         await page.fill("[data-agent-create-input]", "Scratch Agent");
         await page.keyboard.press("Enter");
         await page.waitForSelector("[data-agent-name]");
-        const scratch = (await listed(baseUrl)).find((agent) => agent.definition.name === "Scratch Agent");
+        const scratch = (await listed(baseUrl)).find((agent) => agent.name === "Scratch Agent");
         must(!!scratch, `${tag}: the create left no agent`);
         const rowOf = `[data-rail-agent-row='${scratch?.id}']`;
         await page.hover(rowOf);
@@ -9159,10 +9186,10 @@ async function agentsMain(): Promise<void> {
         await page.click("[data-agent-banner-restore]");
         await page.waitForFunction(() => !document.querySelector("[data-agent-archived-banner]"), undefined, { timeout: 30_000 });
         must((await listed(baseUrl)).find((agent) => agent.id === scratch?.id)?.state === "active", `${tag}: Restore did not restore`);
-        await page.click("[data-agent-page-menu]");
+        await dismissToast(page); await page.click("[data-agent-page-menu]");
         await page.click("[data-agent-menu-item=archive]");
         await page.waitForSelector("[data-agent-archived-banner]");
-        await page.click("[data-agent-page-menu]");
+        await dismissToast(page); await page.click("[data-agent-page-menu]");
         await page.click("[data-agent-menu-item=delete]");
         await page.fill("[data-agent-delete-input]", "Scratch Agent");
         await page.click("[data-agent-delete-confirm]");
