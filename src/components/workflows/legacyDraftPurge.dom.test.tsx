@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { emptyStore } from "@/components/runtime/runtimeModel";
 import { applyBoardMutations, type BoardMutationV1 } from "@/lib/board/mutations";
 import type { BoardProjectStateV1 } from "@/lib/board/types";
+import { en } from "@/lib/i18n/en";
 import type { BoardTask } from "@/lib/tasks/types";
 import type { FileEntry } from "@/lib/types";
 
@@ -136,7 +137,7 @@ afterAll(async () => {
 
 const BOARD_WRITE_REFUSED = { ok: false, status: 400, json: async () => ({ error: "INVALID_REQUEST" }), text: async () => "" };
 const WF_PANE = '[aria-label="Draft of a new workflow"]';
-const AGENT_PANE = '[aria-label="Draft of a new agent conversation"]';
+const AGENT_PANE = `[aria-label="${en["draft.paneAria"]}"]`;
 
 const draftsKey = (project: string) => `llvDrafts:${project}`;
 const wfField = (id: string, name: string) => `llvWfDraft:${id}:${name}`;

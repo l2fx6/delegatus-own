@@ -3,6 +3,8 @@ import { projectDisplayName } from "@/lib/displayNames";
 import type { Pipeline } from "@/lib/pipelines/types";
 import type { Workflow } from "@/lib/workflows/types";
 
+import { isAgentKey } from "@/lib/navigation/agentFragment";
+
 import { attentionId } from "./attention";
 
 export type ActivityBand = 0 | 1 | 2 | 3;
@@ -253,6 +255,22 @@ export function buildProjectSummaries(
     if (a.liveCount !== b.liveCount) return b.liveCount - a.liveCount;
     return tick5(b.smt) - tick5(a.smt) || a.project.localeCompare(b.project);
   });
+}
+
+/**
+ * Splits the agents' summaries (keys `agent-<32 hex>`) from the projects'. An
+ * agent is not a project (docs/design/agents-entity.md §9.1): the project rail
+ * lists it in its own section. `buildProjectSummaries` itself still counts
+ * agent chats, so the Overview's totals and the needs-you panel keep them.
+ */
+export function splitAgentSummaries(summaries: readonly ProjectSummary[]): { projects: ProjectSummary[]; agents: Map<string, ProjectSummary> } {
+  const projects: ProjectSummary[] = [];
+  const agents = new Map<string, ProjectSummary>();
+  for (const summary of summaries) {
+    if (isAgentKey(summary.project)) agents.set(summary.project, summary);
+    else projects.push(summary);
+  }
+  return { projects, agents };
 }
 
 /**

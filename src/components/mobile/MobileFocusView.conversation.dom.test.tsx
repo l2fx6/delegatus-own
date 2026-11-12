@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { emptyStore } from "@/components/runtime/runtimeModel";
 import type { Pipeline } from "@/lib/pipelines/types";
+import { translate } from "@/lib/i18n";
 import type { FileEntry } from "@/lib/types";
 import type { BoardTask } from "@/lib/tasks/types";
 import { buildBranchGroups } from "@/components/projectModel";
@@ -599,7 +600,7 @@ test("a focused draft keeps the switcher on the bar and names itself there", asy
 
   expect(dom.document.querySelector('[data-mobile2-open="switch"]')).not.toBeNull();
   expect(dom.document.querySelector('[data-mobile2-open="projects"]')).toBeNull();
-  expect(barTitle()).toBe("New agent");
+  expect(barTitle()).toBe(translate("en", "mobile2.chat.draft"));
   expect(metaState()).toBe("draft · not sent yet");
   expect(dom.document.querySelector("[data-mobile2-screen]")?.getAttribute("data-mobile2-screen")).toBe("chat");
 });

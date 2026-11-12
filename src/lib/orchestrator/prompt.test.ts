@@ -45,8 +45,8 @@ test("the manager draft defaults to the Claude Opus alias on low effort through 
 
 /* Seats record the mandate version they were spawned on; `get_orchestrator` reports
    this constant as defaultPromptVersion, so an older seat reads as stale without a diff. */
-test("the default mandate is at version 65, and a v64 seat reads as stale", () => {
-  expect(ORCHESTRATOR_PROMPT_VERSION).toBe(65);
+test("the default mandate is at version 66, and a v65 seat reads as stale", () => {
+  expect(ORCHESTRATOR_PROMPT_VERSION).toBe(66);
   /* #1720, and again #1760 — a seat already running keeps the mandate it was
      delivered, so the version bump is the only thing that surfaces a changed
      section until its next spawn, adoption or rotation. #1749 is the change
@@ -130,7 +130,8 @@ test("the default mandate is at version 65, and a v64 seat reads as stale", () =
   expect(orchestratorMandateStale(62)).toBe(true);
   expect(orchestratorMandateStale(63)).toBe(true);
   expect(orchestratorMandateStale(64)).toBe(true);
-  expect(orchestratorMandateStale(65)).toBe(false);
+  expect(orchestratorMandateStale(65)).toBe(true);
+  expect(orchestratorMandateStale(66)).toBe(false);
 });
 
 /**
@@ -221,8 +222,12 @@ const PROMPT_FINGERPRINTS: Readonly<Record<number, string>> = {
   63: "e1c2645372dd85556af496aadbdcc4827259d3ce9619bb92b7a121e78146f539",
   // v64 adds progress estimates to the combined terminal-review mandate.
   64: "3149b6fc1101016b4a00dab1bdb0088a2b6ef56d342b087e1f95cea5096a9735",
-  // v65 tells seats the operator's agents exist and how to ask them.
-  65: "5c5b00d91a2d0a8e4a0e10882c6a4f0be2a855f2dc6deca951e08d0dc1b145b7",
+  // v65: a marked lane with a PR finishes its task when the PR merges, whatever the merge setting.
+  65: "97ecc1616eeb12f23ea0cbc1eb09cc8d475d6410d765db7badcc4dd0e42cb93c",
+  // The agents branch independently used v65 with fingerprint
+  // 5c5b00d91a2d0a8e4a0e10882c6a4f0be2a855f2dc6deca951e08d0dc1b145b7.
+  // v66 tells seats the operator's agents exist and how to ask them, on top of main's v65.
+  66: "010744c2ba3b9a38c6bb417abf69d4c9765307bc25067287ed0691acd794bfef",
 };
 
 /* v30: a proactive seat keeps accepted work moving, so the greeting says what

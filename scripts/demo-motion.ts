@@ -30,8 +30,10 @@ import {
   regenerateNextTypes,
   renderFixtureTemplate,
 } from "./demo-capture";
+import { en } from "@/lib/i18n/en";
 
 const DEFAULT_PORT = 3029;
+const DRAFT_PANE = `section[aria-label="${en["draft.paneAria"]}"]`;
 
 export const MOTION_VIEWPORT = { width: 1280, height: 720 };
 export const GIF_FPS = 12;
@@ -240,14 +242,14 @@ export const STORYBOARDS: Storyboard[] = [
     steps: [
       { do: "caption", text: "Need another pair of hands?" },
       { do: "pause", ms: 600 },
-      { do: "click", target: { selector: 'button[aria-label="New conversation with an agent"]' }, ms: 700 },
-      { do: "waitFor", selector: 'section[aria-label="Draft of a new agent conversation"]' },
+      { do: "click", target: { selector: `button[aria-label="${en["dash.newConvo"]}"]` }, ms: 700 },
+      { do: "waitFor", selector: DRAFT_PANE },
       { do: "pause", ms: 500 },
-      { do: "click", target: { selector: 'section[aria-label="Draft of a new agent conversation"] textarea' }, ms: 600 },
-      { do: "type", target: { selector: 'section[aria-label="Draft of a new agent conversation"] textarea' }, text: "Add a retry pass to the capture pipeline." },
+      { do: "click", target: { selector: `${DRAFT_PANE} textarea` }, ms: 600 },
+      { do: "type", target: { selector: `${DRAFT_PANE} textarea` }, text: "Add a retry pass to the capture pipeline." },
       { do: "pause", ms: 400 },
       { do: "caption", text: "Pick an engine, model and effort — and it starts" },
-      { do: "hover", target: { selector: 'section[aria-label="Draft of a new agent conversation"] button[aria-label="Launch the agent"]' }, ms: 650, holdMs: 900 },
+      { do: "hover", target: { selector: `${DRAFT_PANE} button[aria-label="Launch the agent"]` }, ms: 650, holdMs: 900 },
       { do: "pause", ms: 600 },
     ],
     pixels: MOTION_PIXELS,

@@ -32,6 +32,7 @@ export const WORKSPACE_ROUTES = {
   "/api/agents/[id]/archive": "owner",
   "/api/agents/[id]/chat": "owner",
   "/api/agents/[id]/duplicate": "owner",
+  "/api/agents/[id]/memory": "owner",
   "/api/agents/[id]/restore": "owner",
   "/api/agents/ask": "owner",
   "/api/agent/snapshot": "owner",
@@ -72,6 +73,8 @@ export const WORKSPACE_ROUTES = {
   "/api/flows": "owner",
   "/api/flows/[id]": "owner",
   "/api/forge/app-connect": "owner",
+  // BuildStation proxy: every verb passes keysOwnerGate (operator page, owner only) and forwards the owner's own API key, like /api/keys.
+  "/api/fork/buildstation/[...path]": "owner",
   "/api/image": "project",
   "/api/inbox": "owner",
   "/api/recorded-check": "owner",
