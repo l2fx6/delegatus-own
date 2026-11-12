@@ -67,6 +67,8 @@ globalThis.fetch = (async (input: unknown) => {
     suggestionQueries.push(new URL(url, "http://localhost").searchParams.get("q") ?? "");
     return { ok: true, status: 200, json: async () => ({ dirs: suggestedDirs }) };
   }
+  /* These cases are about projects: the agents list answers "not yours", which hides its section. */
+  if (url.startsWith("/api/agents")) return { ok: false, status: 403, json: async () => ({}) };
   return { ok: false, status: 503, json: async () => ({}) };
 }) as unknown as typeof fetch;
 
