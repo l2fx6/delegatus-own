@@ -32,10 +32,13 @@ test("the block names the agent and its revision, carries its instructions and f
   expect(withRole.indexOf("Role scaffold.")).toBeLessThan(withRole.indexOf("Persona."));
 });
 
-test("the block stays within its byte cap and says where it was cut", () => {
+test("the block stays within its byte cap and says where it was cut; the shelf's frame survives the cut", () => {
   const block = composeAgentBlock({ agent: { id: ID, definitionRevision: 1, definition: { name: "Long", instructions: "é".repeat(30_000), baseRole: null } }, roleScaffold: "ü".repeat(12_000) });
   expect(Buffer.byteLength(block, "utf8")).toBeLessThanOrEqual(AGENT_BLOCK_MAX_BYTES);
-  expect(block.endsWith("[The agent's instructions were cut here to fit the system channel.]")).toBeTrue();
+  const cut = block.indexOf("[The agent's instructions were cut here to fit the system channel.]");
+  expect(cut).toBeGreaterThan(0);
+  expect(block.indexOf("## Your knowledge shelf")).toBeGreaterThan(cut);
+  expect(block.endsWith("The shelf is empty.")).toBeTrue();
 });
 
 test("a conversation runs as an agent only through exactly one durable agent membership", () => {
