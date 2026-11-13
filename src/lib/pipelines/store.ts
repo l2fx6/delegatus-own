@@ -1756,6 +1756,24 @@ function decodePipeline(value: unknown, collection = "pipelines"): Pipeline | nu
 function pipelineRecordIssue(value: unknown, collection = "pipelines"): RegistryRecordIssue {
   if (needsIntegrationReader(value)) return reportRegistryRecord(collection, value, "unknown-but-preserved",
     "pipeline integration requires a newer reader; preserved without launch or settlement");
+  const { unknown, forward } = forwardPipelineReading(value);
+  return reportRegistryRecord(collection, value, forward ? "unknown-but-preserved" : "malformed",
+    forward ? `unsupported vocabulary (${unknown.join(", ")}); preserved without launch or settlement` : undefined);
+}
+
+/** The branch authority of a record a newer build wrote (#2468): only its
+    stage kinds, roles or progress states are vocabulary this build lacks, so
+    the fields a peer's ownership fence reads (identity, repository, worktree,
+    branch, delivery and whether the lane is terminal) are this build's own.
+    Null for a malformed record, an unknown lane state (terminal or not cannot
+    be told) or one that needs a newer integration reader. */
+export function forwardPipelineAuthority(value: unknown): Pipeline | null {
+  if (needsIntegrationReader(value)) return null;
+  const { copy, unknown, forward } = forwardPipelineReading(value);
+  return forward && !unknown.some((field) => field.startsWith("state=")) ? copy as Pipeline : null;
+}
+
+function forwardPipelineReading(value: unknown): { copy: unknown; unknown: string[]; forward: boolean } {
   const unknown: string[] = [];
   const copy = structuredClone(value);
   const visit = (node: unknown, location: string) => {
@@ -1785,8 +1803,7 @@ function pipelineRecordIssue(value: unknown, collection = "pipelines"): Registry
     ? ["draft", "provisioning", "running", "needs_decision", "needs_review", "paused", "completed", "closed"]
       .some((state) => isPipeline({ ...copy, state }))
     : isPipeline(copy));
-  return reportRegistryRecord(collection, value, forward ? "unknown-but-preserved" : "malformed",
-    forward ? `unsupported vocabulary (${unknown.join(", ")}); preserved without launch or settlement` : undefined);
+  return { copy, unknown, forward };
 }
 
 /** Fresh diagnostic field for health and auto-update readers. Corrupt JSON

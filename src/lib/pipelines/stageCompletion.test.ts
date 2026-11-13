@@ -700,19 +700,22 @@ test("a deferred observation cannot attach to an attempt that replaced the repor
 
 test("a review-loop stage's reviewer cannot report a completion, and nothing is written", async () => {
   const h = harness();
-  await started(h.ports, [
-    stage("build", "review"),
-    { id: "review", kind: "review-loop", role: { roleId: "builder" }, prompt: "Review the run", next: null },
-  ]);
+  /* New review-loop stages are refused at creation since #3181 (026855f85),
+     so the lane is created with run stages and stored as an older engine kept
+     it: the review stage back to the review-loop kind. */
+  await started(h.ports, [stage("build", "review"), stage("review", null, { access: "read-only" })]);
   await tickPipelines([h.endTurn(1, 'Built.\n\n```json\n{"status":"pass","findings":[]}\n```')], h.ports);
 
-  /* What attachReviewFlowAttempt leaves on a review-loop attempt: the flow's
-     reviewer conversation, running the flow's own review. Its verdict is the
-     flow outcome tickReviewStage settles from, and that path never reads a
-     report — so a report taken here would show on the card and move nothing. */
+  /* What attachReviewFlowAttempt left on a review-loop attempt: the flow's
+     reviewer conversation, running the flow's own review. Flows are retired,
+     so nothing settles that attempt from a report, and the report is refused
+     as a retired stage kind. */
   const records = loadPipelines();
+  const legacyReview = records[0]!.stages.find((candidate) => candidate.id === "review")!;
+  (legacyReview as unknown as { kind: string }).kind = "review-loop";
+  legacyReview.onFail = null;
   const review = records[0]!.runs.find((run) => run.stageId === "review")!;
-  review.attempts.push({
+  review.attempts = [{
     ...structuredClone(records[0]!.runs[0]!.attempts[0]!),
     n: 1,
     state: "reviewing",
@@ -722,13 +725,12 @@ test("a review-loop stage's reviewer cannot report a completion, and nothing is 
     verdict: null,
     completedAt: null,
     report: null,
-  } as never);
+  } as never];
   savePipelines(records);
   h.execCalls.length = 0;
 
   const refused = await h.report(2, { verdict: "pass", summary: "Approved it myself." });
-  expect(refused).toMatchObject({ code: "STAGE_REPORT_NOT_A_RUN_STAGE", status: 403 });
-  expect(refused.error).toContain("review-loop stage");
+  expect(refused).toMatchObject({ code: "STAGE_KIND_RETIRED", status: 410 });
   expect(refused.slots).toEqual([{ pipelineId: current().id, stageId: "review", attempt: 1, state: "reviewing" }]);
 
   /* Nothing written, on the attempt or on the pipeline, and no command run. */
@@ -1003,9 +1005,22 @@ test.each(["report", "fenced"] as const)("a delivered parked attempt accepts its
   h.ports.sourcePathAllowed = (file) => file === pathname || file.startsWith("/codex/");
   h.ports.durableTurnEvidence = (engine, file) => import("./durableEvidence").then((module) => module.durableStageTurnEvidence(engine, file));
   h.ports.spawnReceipt = (launchId) => ({ launchId, conversationId: "conversation_stage_1", state: "failed", sessionId: null, transcript: null, stagedTranscript: pathname, paneId: null, staged: true, error: uncertainDelivery });
+  /* Since #2954 a parked attempt reopens only once its original launch
+     operations are attributed to it; the transcript's native turn alone is
+     not enough. Unattributed first, then matched for exactly this launch. */
+  let attribution: "matched" | "unknown" = "unknown";
+  h.ports.originalLaunchOperations = async (launchId, conversationId) =>
+    launchId === "launch-1" && conversationId === "conversation_stage_1" ? attribution : "unknown";
   await started(h.ports, [stage("review", null, { access: "read-only", onFail: { to: "repair", maxRounds: 2 } }), stage("repair", null)]);
   expect(current().state).toBe("needs_decision");
   h.ports.spawnAgent = spawn;
+  if (channel === "report") {
+    const unattributed = await h.report(1, { verdict: "fail", findings: [{ severity: "P1", text: "Delivery admission rejected the received prompt." }] });
+    expect(unattributed.code).toBe("STAGE_REPORT_SETTLED");
+    expect(attemptsOf("review")[0]).toMatchObject({ state: "needs_decision", verdict: null });
+    expect(attemptsOf("review")[0]!.report ?? null).toBeNull();
+  }
+  attribution = "matched";
   if (channel === "report") {
     const accepted = await h.report(1, { verdict: "fail", findings: [{ severity: "P1", text: "Delivery admission rejected the received prompt." }] });
     expect(accepted.error).toBeUndefined();

@@ -150,6 +150,22 @@ test("the authority clock fences every claim field, raw moves and malformed reco
     expect(reader.current()).toBe(false);
     await expect(reader.read()).rejects.toThrow("pipeline ownership is unreadable");
     db.query(query).run(original, id);
+    const known = await reader.read();
+    /* A newer build's peer (#2468): its stage kind is vocabulary this build
+       lacks, its branch authority is not. It is read, not refused, and it
+       stays fenced: moving its branch invalidates the observation. */
+    const future = JSON.parse(original); future.stages[0].kind = "future-kind";
+    db.query(query).run(JSON.stringify(future), id);
+    const forward = stageBranchOwnershipReader(box.id);
+    expect(await forward.read()).toBe(known);
+    const { pipelineIdentity } = await import("./store");
+    const moved = { ...future, task: `${future.task} moved` };
+    Object.assign(moved, pipelineIdentity(moved.id, moved.task, moved.repoDir));
+    expect(moved.branch).not.toBe(future.branch);
+    db.query(query).run(JSON.stringify(moved), id);
+    expect(forward.current()).toBe(false);
+    expect(await forward.read()).not.toBe(known);
+    db.query(query).run(original, id);
     await reader.read();
     let before = stateStore.pipelineAuthorityRevision(filename);
     db.query("UPDATE state_rows SET row_key=? WHERE collection='pipelines' AND row_key=?").run(`${id}-moved`, id);

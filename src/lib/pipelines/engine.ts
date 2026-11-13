@@ -3561,6 +3561,8 @@ async function settleOnRecordedReport(
     && (durable.lastRecordAt ?? durable.message?.ts ?? 0) >= unixMs(attemptEvidenceFloor(attempt))) attempt.agentPath = pathname;
   attempt.completedAt = null;
   attempt.error = null;
+  // No live background task remains (or its host took them), so the wait ends with the report.
+  delete attempt.backgroundWait;
   pipeline.state = "running";
   pipeline.stateDetail = null;
   markVerdictRecoverySucceeded(attempt, ports.now(), durable?.message?.ts ?? unixMs(attempt.report.at));
