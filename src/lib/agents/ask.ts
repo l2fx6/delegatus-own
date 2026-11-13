@@ -32,6 +32,7 @@ import { getAgent } from "./store";
 import {
   ASK_ANSWER_COMMITS_MAX,
   ASK_ANSWER_FILES_MAX,
+  AskBranchHeldError,
   createAskWorktree,
   deleteAskBranch,
   removeAskWorktree,
@@ -284,11 +285,13 @@ function failLaunch(record: AgentAskRecord, code: string, message: string, now: 
   return settleAsk(record.runId, { state: "failed", now, error: { code, message }, deliver: notify && deliversAnswer(record) }) ?? { ...record, state: "failed", error: { code, message } };
 }
 
-/** A Work ask's launch failed before any run worked in its checkout: what it made is removed with it. */
+/** A Work ask's launch failed before any run worked in its checkout: what it made is removed with it, or listed for the pump when a run may still be in it. */
 async function failWorkLaunch(record: AgentAskRecord, code: string, message: string, now: string, notify: boolean, dependencies: AskDependencies): Promise<AgentAskRecord> {
   if (record.work?.state === "created") {
     const ports = dependencies.work ?? await productionWorkPorts();
-    await settleWork(record, ports.exec, now, { removeNow: true });
+    /* A run an earlier attempt already started may still work in it: the pump removes the checkout once that run has ended. */
+    const started = record.conversationId ?? dependencies.conversationForAttempt(record.clientAttemptId);
+    await settleWork(record, ports.exec, now, { removeNow: !started });
   } else if (record.work?.state === "planned") {
     updateAskWork(record.runId, work => ({ ...work, state: "unused" }));
   }
@@ -305,9 +308,10 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
   const now = dependencies.now();
   /* Read now: the agent may have changed while the ask waited. */
   const agent = getAgent(record.agentId);
-  if (!agent || agent.state === "deleted") return failLaunch(record, "agent_not_found", "the agent was deleted before the ask started", now, notify);
-  if (agent.state === "archived") return failLaunch(record, "agent_archived", `${agent.definition.name} was archived before the ask started`, now, notify);
-  if (!agent.definition.askable) return failLaunch(record, "agent_not_askable", `${agent.definition.name} stopped taking asks before this one started`, now, notify);
+  /* A relaunch can find the checkout already made (a drain requeue, stale-start recovery): every refusal from here settles it, so it is never left behind. */
+  if (!agent || agent.state === "deleted") return failWorkLaunch(record, "agent_not_found", "the agent was deleted before the ask started", now, notify, dependencies);
+  if (agent.state === "archived") return failWorkLaunch(record, "agent_archived", `${agent.definition.name} was archived before the ask started`, now, notify, dependencies);
+  if (!agent.definition.askable) return failWorkLaunch(record, "agent_not_askable", `${agent.definition.name} stopped taking asks before this one started`, now, notify, dependencies);
   /* A level lowered in Settings while the ask waited applies; a raised one does not. */
   const level = askLevel(agent.definition.level, record.level) as AskLevel;
   const prior = record.conversationId ?? dependencies.conversationForAttempt(record.clientAttemptId);
@@ -319,12 +323,12 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
   /* A drain holds new launches, not a run an earlier attempt already made; the ask waits for its turn, with nothing written. */
   if (!prior && dependencies.drainHeld?.()) return requeueStartingAsk(record.runId) ?? record;
   const question = record.question;
-  if (!prior && !question) return failLaunch(record, "agent_ask_lost", "the ask's question is no longer held, so it cannot be started again", now, notify);
+  if (!prior && !question) return failWorkLaunch(record, "agent_ask_lost", "the ask's question is no longer held, so it cannot be started again", now, notify, dependencies);
 
   let runDirectory: string;
   try { runDirectory = ensureAskRunDirectory(agent.id, record.runId); }
   catch (error) {
-    if (error instanceof AskRunDirectoryError) return failLaunch(record, "agent_home_unsafe", error.message, now, notify);
+    if (error instanceof AskRunDirectoryError) return failWorkLaunch(record, "agent_home_unsafe", error.message, now, notify, dependencies);
     throw error;
   }
   let attached;
@@ -461,13 +465,20 @@ async function removeCheckout(record: AgentAskRecord, exec: ExecPort, now: strin
       checkout: "removed", branchState: branchGone ? "deleted" : current.branchState, removeAfter: null, removedAt: now, error: null,
     })) ?? record;
   } catch (error) {
+    /* The folder is already gone; only the branch stays, because someone's checkout holds it. */
+    if (error instanceof AskBranchHeldError) {
+      return updateAskWork(record.runId, current => ({
+        ...current, head: receipt.head, commits: receipt.commits, commitCount: receipt.commitCount, filesChanged: receipt.filesChanged, fileCount: receipt.fileCount,
+        checkout: "removed", removeAfter: null, removedAt: now, error: `kept: ${errorText(error)}`,
+      })) ?? record;
+    }
     return updateAskWork(record.runId, current => ({ ...current, error: `kept: ${errorText(error)}`, removeAfter: null })) ?? record;
   }
 }
 
 export type DiscardResult =
   | { ok: true; ask: AskView }
-  | { ok: false; status: number; code: "agent_ask_not_found" | "agent_ask_no_branch" | "agent_ask_running" | "agent_ask_discard_failed"; error: string };
+  | { ok: false; status: number; code: "agent_ask_not_found" | "agent_ask_no_branch" | "agent_ask_running" | "agent_ask_branch_checked_out" | "agent_ask_discard_failed"; error: string; heldBy?: string };
 
 /**
  * **Discard branch** (§6.3, "Cleanup"): remove a Work ask's checkout and
@@ -491,6 +502,7 @@ export async function discardAskBranch(runId: string, dependencies: { now(): str
     await deleteAskBranch(work, null, ports.exec);
   } catch (error) {
     updateAskWork(runId, current => ({ ...current, error: `discard: ${errorText(error)}` }));
+    if (error instanceof AskBranchHeldError) return { ok: false, status: 409, code: "agent_ask_branch_checked_out", error: errorText(error), heldBy: error.heldBy };
     return { ok: false, status: 409, code: "agent_ask_discard_failed", error: errorText(error) };
   }
   const next = updateAskWork(runId, current => ({

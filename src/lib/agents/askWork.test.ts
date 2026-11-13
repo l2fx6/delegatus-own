@@ -27,7 +27,7 @@ afterAll(() => {
   fs.rmSync(sandbox, { recursive: true, force: true });
 });
 
-const { closeAgentStoreForTests, createAgent, updateAgent } = await import("./store");
+const { archiveAgent, closeAgentStoreForTests, createAgent, updateAgent } = await import("./store");
 const { AGENT_ASKS_COLLECTION, closeAskStoreForTests, getAsk, openAsks } = await import("./asks");
 const { askAgent, discardAskBranch, pumpAgentAsks, ASK_CHECKOUT_RETENTION_MS } = await import("./ask");
 const { SqliteStateCollection } = await import("@/lib/state/sqliteStateStore");
@@ -329,4 +329,124 @@ test("a record written before Work asks (no work, no note) reads as a home ask",
   });
   raw.close();
   expect(getAsk(view.runId)).toMatchObject({ runId: view.runId, level: "answer", work: null, note: null });
+});
+
+for (const pending of [false, true]) {
+  test(`a checkout made before a drain requeue is settled, not left behind, when the relaunch finds the agent archived (${pending ? "with work in it" : "nothing in it"})`, async () => {
+    agent();
+    const repo = repository();
+    const run = world(repo);
+    let calls = 0;
+    run.setSpawnOutcome(() => (calls += 1) === 1 ? { status: 503, body: { code: "AUTO_UPDATE_DRAIN" } } : null);
+    const held = await askAgent(ask(), seat, run.dependencies);
+    if (!held.ok) throw new Error("refused");
+    expect(held.ask.state).toBe("queued");
+    const work = getAsk(held.ask.runId)!.work!;
+    expect(work).toMatchObject({ state: "created", checkout: "present" });
+    if (pending) fs.writeFileSync(path.join(work.worktreeDir, "half-done.txt"), "x\n");
+    archiveAgent(AGENT, 1, T0);
+    await pumpAgentAsks(run.dependencies);
+    expect(run.spawns).toHaveLength(0);
+    if (!pending) {
+      expect(getAsk(held.ask.runId)).toMatchObject({ state: "failed", error: { code: "agent_archived" }, work: { checkout: "removed", branchState: "deleted", commitCount: 0 } });
+      expect(fs.existsSync(work.worktreeDir)).toBe(false);
+      expect(exists(repo, `refs/heads/${work.branch}`)).toBe(false);
+      expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(work.worktreeDir);
+      expect(openAsks().checkouts).toEqual([]);
+      return;
+    }
+    /* One with work in it is committed and listed for retention, then removed by the pump like any settled checkout. */
+    expect(getAsk(held.ask.runId)).toMatchObject({ state: "failed", error: { code: "agent_archived" }, work: { state: "settled", checkout: "present", commitCount: 1 } });
+    expect(openAsks().checkouts).toEqual([{ runId: held.ask.runId, at: new Date(Date.parse(T0) + ASK_CHECKOUT_RETENTION_MS).toISOString() }]);
+    expect(exists(repo, `refs/heads/${work.branch}`)).toBe(true);
+    run.advance(ASK_CHECKOUT_RETENTION_MS + 1000);
+    await pumpAgentAsks(run.dependencies);
+    expect(fs.existsSync(work.worktreeDir)).toBe(false);
+    expect(openAsks().checkouts).toEqual([]);
+    expect(exists(repo, `refs/heads/${work.branch}`)).toBe(true);
+  });
+}
+
+test("a checkout whose run swapped its .git is kept at settle and at removal, and nothing of the run's runs", async () => {
+  agent({ concurrency: 2 });
+  const repo = repository();
+  let live = true;
+  const run = world(repo, { live: () => live });
+  const marker = path.join(sandbox, `ran-${n}`);
+  const swap = (cwd: string) => {
+    const script = path.join(cwd, "evil.sh");
+    fs.writeFileSync(script, `#!/bin/sh\ntouch ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+    const fake = path.join(cwd, "fakegit");
+    fs.mkdirSync(path.join(fake, "objects"), { recursive: true });
+    fs.mkdirSync(path.join(fake, "refs", "heads"), { recursive: true });
+    fs.writeFileSync(path.join(fake, "HEAD"), "ref: refs/heads/main\n");
+    fs.writeFileSync(path.join(fake, "config"), `[core]\n\trepositoryformatversion = 0\n\tfsmonitor = ${script}\n`);
+    fs.writeFileSync(path.join(cwd, ".git"), "gitdir: fakegit\n");
+  };
+  /* At settle. */
+  run.edits.set(1, swap);
+  const first = await asked(run);
+  run.answers.set("conversation_run-1", "Done.");
+  await pumpAgentAsks(run.dependencies);
+  expect(fs.existsSync(marker)).toBe(false);
+  expect(getAsk(first.runId)!.work).toMatchObject({ state: "failed", checkout: "present", error: expect.stringContaining("pointed at another git directory") });
+  expect(exists(repo, `refs/heads/${first.work!.branch}`)).toBe(true);
+
+  /* At removal: settled cleanly, then a follow-up turn swapped the file. */
+  const second = await asked(run);
+  run.answers.set("conversation_run-2", "Done.");
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(second.runId)!.work).toMatchObject({ state: "settled", checkout: "present" });
+  swap(second.work!.worktree);
+  live = false;
+  run.advance(ASK_CHECKOUT_RETENTION_MS + 1000);
+  const logs: unknown[][] = [];
+  run.dependencies.log = (...parts: unknown[]) => { logs.push(parts); };
+  await pumpAgentAsks(run.dependencies);
+  expect(fs.existsSync(marker)).toBe(false);
+  expect(getAsk(second.runId)!.work).toMatchObject({ checkout: "present", error: expect.stringContaining("kept: ") });
+  expect(fs.existsSync(second.work!.worktree)).toBe(true);
+  expect(exists(repo, `refs/heads/${second.work!.branch}`)).toBe(true);
+  expect(logs.some(parts => String(parts[0]).includes("was kept"))).toBe(true);
+});
+
+test("Discard branch refuses, by name, a branch the caller has checked out after the ask's checkout was removed, and leaves it intact", async () => {
+  agent();
+  const repo = repository();
+  const run = world(repo);
+  run.edits.set(1, cwd => fs.writeFileSync(path.join(cwd, "new.txt"), "x\n"));
+  const view = await asked(run);
+  run.answers.set("conversation_run-1", "Done.");
+  await pumpAgentAsks(run.dependencies);
+  run.advance(ASK_CHECKOUT_RETENTION_MS + 1000);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(view.runId)!.work).toMatchObject({ checkout: "removed", branchState: "present" });
+  const tip = git(repo, "rev-parse", `refs/heads/${view.work!.branch}`);
+  git(repo, "checkout", "-q", view.work!.branch);
+  const discard = () => discardAskBranch(view.runId, { now: run.dependencies.now, work: run.dependencies.work, runMayBeLive: run.dependencies.runMayBeLive! });
+  const refused = await discard();
+  expect(refused).toMatchObject({ ok: false, status: 409, code: "agent_ask_branch_checked_out", heldBy: repo });
+  expect(git(repo, "symbolic-ref", "HEAD")).toBe(`refs/heads/${view.work!.branch}`);
+  expect(git(repo, "rev-parse", `refs/heads/${view.work!.branch}`)).toBe(tip);
+  expect(git(repo, "status", "--porcelain")).toBe("");
+  expect(getAsk(view.runId)!.work).toMatchObject({ branchState: "present" });
+  git(repo, "checkout", "-q", "main");
+  expect(await discard()).toMatchObject({ ok: true, ask: { work: { branchState: "discarded" } } });
+  expect(exists(repo, `refs/heads/${view.work!.branch}`)).toBe(false);
+});
+
+test("the no-commit cleanup leaves a branch someone has checked out in place, and records the checkout as removed", async () => {
+  agent();
+  const repo = repository();
+  const run = world(repo);
+  const view = await asked(run);
+  run.answers.set("conversation_run-1", "No change.");
+  /* The caller checks the ask's branch out in the main checkout while the ask's own checkout still holds it. */
+  git(repo, "checkout", "-q", "--ignore-other-worktrees", view.work!.branch);
+  await pumpAgentAsks(run.dependencies);
+  expect(getAsk(view.runId)!.work).toMatchObject({ checkout: "removed", branchState: "present", error: expect.stringContaining("kept:") });
+  expect(fs.existsSync(view.work!.worktree)).toBe(false);
+  expect(git(repo, "symbolic-ref", "HEAD")).toBe(`refs/heads/${view.work!.branch}`);
+  expect(git(repo, "status", "--porcelain")).toBe("");
+  expect(openAsks().checkouts).toEqual([]);
 });

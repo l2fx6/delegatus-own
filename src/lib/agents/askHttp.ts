@@ -71,6 +71,6 @@ export async function discardAskBranchResponse(
   if (gate instanceof NextResponse) return gate;
   if (!/^ask_[0-9a-f]{24}$/.test(runId)) return json({ error: "not an ask run id", code: "agent_ask_not_found" }, 404);
   const result = await discardAskBranch(runId, await load());
-  if (!result.ok) return json({ ok: false, error: result.error, code: result.code }, result.status);
+  if (!result.ok) return json({ ok: false, error: result.error, code: result.code, ...(result.heldBy ? { heldBy: result.heldBy } : {}) }, result.status);
   return json({ ok: true, ask: result.ask }, 200);
 }

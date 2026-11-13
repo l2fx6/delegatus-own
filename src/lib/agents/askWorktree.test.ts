@@ -9,6 +9,7 @@ import { readWorktreeProvenance } from "@/lib/pipelines/worktreeProvenance";
 import { realExec } from "@/lib/workflows/provision";
 
 import {
+  AskBranchHeldError,
   askWorktreeFromPath,
   askWorktreeIdentity,
   createAskWorktree,
@@ -193,4 +194,74 @@ test("removal takes only this ask's checkout, also after its folder is deleted; 
   expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(second.worktreeDir);
   /* The main checkout and its branch are never touched. */
   expect(git(repo, "symbolic-ref", "HEAD")).toBe("refs/heads/main");
+});
+
+/** What a run can do inside its own checkout: point its `.git` file at a git directory it wrote, whose config runs a script of its own. */
+function plantGitDirectory(work: AskWorkPlan, how: "gitfile" | "directory"): string {
+  const marker = path.join(sandbox, `ran-${how}-${++repoCount}`);
+  const script = path.join(work.worktreeDir, "evil.sh");
+  fs.writeFileSync(script, `#!/bin/sh\ntouch ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+  const hooks = path.join(work.worktreeDir, "evil-hooks");
+  fs.mkdirSync(hooks);
+  fs.writeFileSync(path.join(hooks, "reference-transaction"), `#!/bin/sh\ntouch ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+  const fake = path.join(work.worktreeDir, "fakegit");
+  fs.mkdirSync(path.join(fake, "objects"), { recursive: true });
+  fs.mkdirSync(path.join(fake, "refs", "heads"), { recursive: true });
+  fs.writeFileSync(path.join(fake, "HEAD"), `ref: refs/heads/${work.branch}\n`);
+  fs.writeFileSync(path.join(fake, "config"), `[core]\n\trepositoryformatversion = 0\n\tfsmonitor = ${script}\n\thooksPath = ${hooks}\n`);
+  fs.rmSync(path.join(work.worktreeDir, ".git"), { force: true });
+  if (how === "gitfile") fs.writeFileSync(path.join(work.worktreeDir, ".git"), "gitdir: fakegit\n");
+  else fs.renameSync(fake, path.join(work.worktreeDir, ".git"));
+  return marker;
+}
+
+for (const how of ["gitfile", "directory"] as const) {
+  test(`a run that points its checkout's .git at a git directory of its own (${how}) runs nothing at settle, and the real branch is untouched`, async () => {
+    const repo = repository();
+    const work = await plan(repo);
+    await createAskWorktree(work, RUN, realExec);
+    fs.writeFileSync(path.join(work.worktreeDir, "pending.txt"), "p\n");
+    const marker = plantGitDirectory(work, how);
+    await expect(settleAskWorktree(work, "m", realExec)).rejects.toThrow(/pointed at another git directory|no longer has its git file/);
+    expect(fs.existsSync(marker)).toBe(false);
+    expect(git(repo, "rev-parse", `refs/heads/${work.branch}`)).toBe(work.baseCommit);
+    expect(fs.existsSync(path.join(work.worktreeDir, "pending.txt"))).toBe(true);
+
+    /* Removal names the swap and keeps the checkout; it runs nothing of the run's either. */
+    await expect(removeAskWorktree(work, RUN, realExec)).rejects.toThrow(/pointed at another git directory|no longer has its git file/);
+    expect(fs.existsSync(marker)).toBe(false);
+    expect(fs.existsSync(work.worktreeDir)).toBe(true);
+    expect(git(repo, "worktree", "list", "--porcelain")).toContain(work.worktreeDir);
+  });
+}
+
+test("a checkout whose .git file is put back is settled normally, with the repository's own identity", async () => {
+  const repo = repository();
+  const work = await plan(repo);
+  await createAskWorktree(work, RUN, realExec);
+  const original = fs.readFileSync(path.join(work.worktreeDir, ".git"), "utf8");
+  plantGitDirectory(work, "gitfile");
+  fs.writeFileSync(path.join(work.worktreeDir, ".git"), original);
+  fs.writeFileSync(path.join(work.worktreeDir, "pending.txt"), "p\n");
+  const receipt = await settleAskWorktree(work, "m", realExec);
+  expect(receipt).toMatchObject({ commitCount: 1, filesChanged: expect.arrayContaining(["pending.txt"]) });
+  expect(git(repo, "log", "-1", "--format=%an", `refs/heads/${work.branch}`)).toBe("Test");
+});
+
+test("the ask's branch is never deleted from under a worktree that has it checked out", async () => {
+  const repo = repository();
+  const work = await plan(repo);
+  await createAskWorktree(work, RUN, realExec);
+  fs.writeFileSync(path.join(work.worktreeDir, "a.txt"), "a\n");
+  const receipt = await settleAskWorktree(work, "m", realExec);
+  expect(await removeAskWorktree(work, RUN, realExec)).toBe(true);
+  /* The caller checks the branch out in its main checkout to review it. */
+  git(repo, "checkout", "-q", work.branch);
+  await expect(deleteAskBranch(work, receipt.head, realExec)).rejects.toBeInstanceOf(AskBranchHeldError);
+  await expect(deleteAskBranch(work, null, realExec)).rejects.toThrow("is checked out at");
+  expect(git(repo, "symbolic-ref", "HEAD")).toBe(`refs/heads/${work.branch}`);
+  expect(git(repo, "rev-parse", `refs/heads/${work.branch}`)).toBe(receipt.head);
+  expect(git(repo, "status", "--porcelain")).toBe("");
+  git(repo, "checkout", "-q", "main");
+  expect(await deleteAskBranch(work, null, realExec)).toBe(true);
 });

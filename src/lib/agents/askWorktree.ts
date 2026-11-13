@@ -150,6 +150,60 @@ async function registration(exec: ExecPort, plan: Pick<AskWorkPlan, "repoDir" | 
 }
 
 /**
+ * The repository-side administrative directory git keeps for this checkout
+ * (`<common dir>/worktrees/<id>`), found by the `gitdir` file git wrote there
+ * naming the checkout's own `.git`, never by what the checkout says. The run
+ * can rewrite the checkout's `.git` gitfile, so settle must not let it choose
+ * the git directory: a planted `gitdir:` would make an unsandboxed Viewer read
+ * the run's config, `core.fsmonitor` and hooks included. Null when git keeps no
+ * administrative directory for this path.
+ */
+async function adminDirectory(exec: ExecPort, plan: Pick<AskWorkPlan, "repoDir" | "worktreeDir">): Promise<string | null> {
+  const common = await commonDirectory(exec, plan.repoDir);
+  if (!common) return null;
+  const wanted = path.resolve(plan.worktreeDir, ".git");
+  let wantedReal: string | null = null;
+  try { wantedReal = path.join(fs.realpathSync(plan.worktreeDir), ".git"); } catch { /* Gone. */ }
+  let ids: string[];
+  try { ids = fs.readdirSync(path.join(common, "worktrees")); } catch { return null; }
+  for (const id of ids.sort()) {
+    const admin = path.join(common, "worktrees", id);
+    let recorded: string;
+    try { recorded = fs.readFileSync(path.join(admin, "gitdir"), "utf8").trim(); } catch { continue; }
+    if (path.resolve(recorded) === wanted || (wantedReal !== null && path.resolve(recorded) === wantedReal)) return admin;
+  }
+  return null;
+}
+
+/**
+ * The admin directory to settle a present checkout with, after confirming the
+ * checkout's `.git` is still the plain file naming exactly that directory.
+ * Refuses (and the checkout is kept as it is) when the run swapped it.
+ */
+async function trustedAdminDirectory(exec: ExecPort, plan: AskWorkPlan): Promise<string> {
+  const admin = await adminDirectory(exec, plan);
+  if (!admin) throw new Error("git keeps no administrative record of the ask's checkout; its pending work was left where it is");
+  const gitfile = path.join(plan.worktreeDir, ".git");
+  let text: string;
+  try {
+    if (!fs.lstatSync(gitfile).isFile()) throw new Error("not a file");
+    text = fs.readFileSync(gitfile, "utf8");
+  } catch { throw new Error("the ask's checkout no longer has its git file; its pending work was left where it is"); }
+  const named = /^gitdir: (.*)\r?\n?$/.exec(text)?.[1];
+  let same = false;
+  if (named !== undefined) {
+    try { same = fs.realpathSync(path.resolve(plan.worktreeDir, named)) === fs.realpathSync(admin); } catch { same = false; }
+  }
+  if (!same) throw new Error("the ask's checkout was pointed at another git directory; its pending work was left where it is");
+  return admin;
+}
+
+/** What settle runs git with: the repository-side git directory and the checkout as work tree, and nothing from the checkout that runs code (fsmonitor, hooks). */
+const NO_RUN_CODE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+const settleGit = (exec: ExecPort, admin: string, worktreeDir: string, args: string[], env?: Partial<NodeJS.ProcessEnv>): Promise<ExecResult> =>
+  git(exec, [...NO_RUN_CODE, ...args], worktreeDir, { ...env, GIT_DIR: admin, GIT_WORK_TREE: worktreeDir });
+
+/**
  * Add the ask's checkout on its new branch at the base commit, and record
  * that this ask created it. A replay after a crash adopts the checkout it
  * made earlier (same path, same branch, this run's provenance); anything else
@@ -189,20 +243,23 @@ async function listed(exec: ExecPort, plan: AskWorkPlan, tip: string): Promise<P
 export async function settleAskWorktree(plan: AskWorkPlan, message: string, exec: ExecPort): Promise<AskWorkSettlement> {
   const ref = `refs/heads/${plan.branch}`;
   if (fs.existsSync(plan.worktreeDir)) {
-    const current = await git(exec, ["symbolic-ref", "--quiet", "HEAD"], plan.worktreeDir);
+    const admin = await trustedAdminDirectory(exec, plan);
+    const inside = (args: string[], env?: Partial<NodeJS.ProcessEnv>) => settleGit(exec, admin, plan.worktreeDir, args, env);
+    const current = await inside(["symbolic-ref", "--quiet", "HEAD"]);
     if (current.code !== 0 || out(current) !== ref) throw new Error(`the ask's checkout is no longer on ${plan.branch}; its pending work was left where it is`);
-    const staged = await git(exec, ["add", "--all", "--", "."], plan.worktreeDir);
+    const staged = await inside(["add", "--all", "--", "."]);
     if (staged.code !== 0) throw gitError("staging the ask's pending work", staged);
-    const tree = await git(exec, ["write-tree"], plan.worktreeDir);
-    const head = await git(exec, ["rev-parse", "--verify", `${ref}^{commit}`], plan.worktreeDir);
-    const headTree = await git(exec, ["rev-parse", "--verify", `${ref}^{tree}`], plan.worktreeDir);
+    const tree = await inside(["write-tree"]);
+    const head = await inside(["rev-parse", "--verify", `${ref}^{commit}`]);
+    const headTree = await inside(["rev-parse", "--verify", `${ref}^{tree}`]);
     if (tree.code !== 0 || head.code !== 0 || headTree.code !== 0) throw gitError("reading the ask's checkout", [tree, head, headTree].find(result => result.code !== 0)!);
     if (out(tree) !== out(headTree)) {
-      const identity = await repositoryCommitIdentity(plan.worktreeDir, exec);
+      /* The identity is the repository's own, read from the main checkout: the run's checkout is the run's to write. */
+      const identity = await repositoryCommitIdentity(plan.repoDir, exec);
       const messages = [message, ...(identity.coauthor ? [identity.coauthor] : [])];
-      const made = await git(exec, ["commit-tree", out(tree), "-p", out(head), ...messages.flatMap(text => ["-m", text])], plan.worktreeDir, identity.env);
+      const made = await inside(["commit-tree", out(tree), "-p", out(head), ...messages.flatMap(text => ["-m", text])], identity.env);
       if (made.code !== 0 || !SHA.test(out(made))) throw gitError("committing the ask's pending work", made);
-      const moved = await git(exec, ["update-ref", "-m", "agent ask settle", ref, out(made), out(head)], plan.worktreeDir);
+      const moved = await inside(["update-ref", "-m", "agent ask settle", ref, out(made), out(head)]);
       if (moved.code !== 0) throw gitError("moving the ask's branch to its settle commit", moved);
     }
   }
@@ -220,17 +277,45 @@ export async function removeAskWorktree(plan: AskWorkPlan, runId: string, exec: 
   const held = await registration(exec, plan);
   if (!held) return false;
   if (held.branch !== `refs/heads/${plan.branch}`) throw new Error("the path of the ask's worktree is registered on another branch; it was left in place");
+  /* A checkout whose .git was swapped is kept, with the reason: its provenance would be read through the run's own pointer. */
+  if (fs.existsSync(plan.worktreeDir)) await trustedAdminDirectory(exec, plan);
   if (fs.existsSync(plan.worktreeDir) && !provenanceIsOurs(plan.worktreeDir, runId)) throw new Error("the ask's worktree carries no record that this ask created it; it was left in place");
   const removed = await git(exec, ["worktree", "remove", "--force", plan.worktreeDir], plan.repoDir);
   if (removed.code !== 0) throw gitError("removing the ask's worktree", removed);
   return true;
 }
 
-/** Delete the ask's branch if it still points at `expected`; answers whether a branch was deleted. */
+/** The ask's branch is checked out in a worktree (the caller's own, say, to review or merge it); `update-ref -d` would delete it from under that checkout. */
+export class AskBranchHeldError extends Error {
+  constructor(readonly branch: string, readonly heldBy: string) {
+    super(`the ask's branch ${branch} is checked out at ${heldBy}; it was left in place`);
+    this.name = "AskBranchHeldError";
+  }
+}
+
+/** The path of a worktree, if any, that has this branch checked out. */
+async function branchHolder(exec: ExecPort, plan: Pick<AskWorkPlan, "repoDir" | "branch">): Promise<string | null> {
+  const listing = await git(exec, ["worktree", "list", "--porcelain", "-z"], plan.repoDir);
+  if (listing.code !== 0) throw gitError("listing the repository's worktrees", listing);
+  for (const record of listing.stdout.split("\0\0")) {
+    const fields = record.split("\0");
+    if (!fields.includes(`branch refs/heads/${plan.branch}`)) continue;
+    return fields.find(field => field.startsWith("worktree "))?.slice("worktree ".length) ?? "a worktree";
+  }
+  return null;
+}
+
+/**
+ * Delete the ask's branch if it still points at `expected`; answers whether a
+ * branch was deleted. Unlike `git branch -D`, `update-ref -d` does not refuse a
+ * branch some worktree has checked out, so that is checked here first.
+ */
 export async function deleteAskBranch(plan: AskWorkPlan, expected: string | null, exec: ExecPort): Promise<boolean> {
   const ref = `refs/heads/${plan.branch}`;
   const tip = await git(exec, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], plan.repoDir);
   if (tip.code !== 0) return false;
+  const holder = await branchHolder(exec, plan);
+  if (holder) throw new AskBranchHeldError(plan.branch, holder);
   if (expected && out(tip) !== expected) throw new Error(`the ask's branch ${plan.branch} moved since Delegatus read it; it was left in place`);
   const deleted = await git(exec, ["update-ref", "-d", ref, out(tip)], plan.repoDir);
   if (deleted.code !== 0) throw gitError("deleting the ask's branch", deleted);
