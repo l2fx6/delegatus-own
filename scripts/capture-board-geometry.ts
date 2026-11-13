@@ -9500,6 +9500,16 @@ async function agentsMain(): Promise<void> {
               document.querySelector(rowSel)!.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
             }, { rowSel, name, text });
             /* The row is the last in the rail, and the System block stands under the rail's scroller: the row is scrolled until its whole box, border included, is clear of the scroller's lower edge, and that is measured. */
+            /* The System block fills as its readings arrive and takes height from the scroller, so the scroll waits until its height has held for a second and a half, and the row is measured again after the frame's own scrolling. */
+            await p.waitForFunction(() => {
+              const footer = document.querySelector("[data-rail-footer]");
+              if (!footer) return true;
+              const mark = window as unknown as { __railFooterHeight?: number; __railFooterSteady?: number };
+              const height = footer.getBoundingClientRect().height;
+              if (mark.__railFooterHeight === height) mark.__railFooterSteady = (mark.__railFooterSteady ?? 0) + 1;
+              else { mark.__railFooterHeight = height; mark.__railFooterSteady = 0; }
+              return (mark.__railFooterSteady ?? 0) >= 6;
+            }, undefined, { polling: 250, timeout: 30_000 });
             await p.evaluate((rowSel) => {
               const row = document.querySelector<HTMLElement>(rowSel)!;
               let scroller: HTMLElement | null = row.parentElement;
@@ -9517,7 +9527,7 @@ async function agentsMain(): Promise<void> {
               document.querySelector(rowSel)!.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
             }, rowSel);
             await p.waitForFunction((rowSel) => getComputedStyle(document.querySelector(rowSel)!).outlineStyle === "solid", rowSel);
-            const standing = await p.evaluate((rowSel) => {
+            const stand = () => p.evaluate((rowSel) => {
               const row = document.querySelector<HTMLElement>(rowSel)!;
               const footer = document.querySelector<HTMLElement>("[data-rail-footer]");
               const box = row.getBoundingClientRect();
@@ -9526,8 +9536,10 @@ async function agentsMain(): Promise<void> {
               const edge = scroller?.getBoundingClientRect();
               return { top: Math.round(box.top), bottom: Math.round(box.bottom), scrollerTop: edge ? Math.round(edge.top) : null, scrollerBottom: edge ? Math.round(edge.bottom) : null, footerTop: footer ? Math.round(footer.getBoundingClientRect().top) : null };
             }, rowSel);
-            must((standing.scrollerBottom === null || standing.scrollerTop === null || (standing.bottom <= standing.scrollerBottom && standing.top >= standing.scrollerTop)) && (standing.footerTop === null || standing.bottom <= standing.footerTop), `${tag} R1-drop-target: the outlined row is cut by the rail ${JSON.stringify(standing)}`);
+            const checkStanding = (when: string, standing: Awaited<ReturnType<typeof stand>>) => must((standing.scrollerBottom === null || standing.scrollerTop === null || (standing.bottom <= standing.scrollerBottom && standing.top >= standing.scrollerTop)) && (standing.footerTop === null || standing.bottom <= standing.footerTop), `${tag} R1-drop-target (${when}): the outlined row is cut by the rail ${JSON.stringify(standing)}`);
+            checkStanding("before the frame", await stand());
             await frame(p, tag, "R1-drop-target", [[rowSel, "Copy Editor"]]);
+            checkStanding("after the frame", await stand());
             await dropOnRow(`notes-${size.width}-${theme}-${lang}.md`, "# Notes\nFrom the rail.\n");
             await p.waitForSelector("[data-rail-row-added]");
             await frame(p, tag, "R1-dropped", [["[data-rail-row-added]", t("agent.knowledge.added", { count: 1, name: "Copy Editor" })], ["[data-rail-row-added]", t("agent.knowledge.open")]]);
