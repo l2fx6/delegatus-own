@@ -34,14 +34,20 @@ import { resolveAgentReference } from "./reference";
  *   with `agent_tool_refused`;
  * - the project's designated seat adds as `orchestrator`, any other
  *   conversation in a project as `project`, each with that project;
- * - a conversation in no project (the operator's own session, a folder
- *   outside every repository) is refused with `agent_scope_refused`: the
- *   operator adds on the Knowledge tab, where the addition is theirs.
+ * - the operator's own session (the `gateway` attribution) adds as `user`,
+ *   via feed_agent, in no project, whatever its folder: it reaches every
+ *   agent, is not held by "only me" or a lock, and spends no tool quota;
+ * - any other conversation in no project (a folder outside every repository)
+ *   is refused with `agent_scope_refused`: the operator adds on the
+ *   Knowledge tab.
  *
  * Only text is taken, never a path, so no caller can make the Viewer read a
  * file of its choosing (§8). The write is the knowledge store's own, in this
  * process, which holds the state owner (§4.8); the store keeps the quotas,
  * the lock, the feeding switch, the detector scan and the replay ring.
+ *
+ * The conversation quota (20 a day) counts per agent: a conversation may add
+ * 20 times a day to any one agent's shelf, and a shelf takes 50 a day in all.
  *
  * Every refusal is made before anything is stored and keeps nothing, so the
  * same `clientRequestId` lands once its cause is gone. The ring is keyed per
@@ -89,7 +95,7 @@ export interface FeedView {
   /** Whether this version is the source's current one. */
   current: boolean;
   asOf: string;
-  addedBy: { kind: "orchestrator" | "project" | "agent"; project: string | null; conversationId: string; runId: string | null };
+  addedBy: { kind: "orchestrator" | "project" | "agent" | "user"; project: string | null; conversationId: string; runId: string | null };
   /** Privacy detector classes found in the text, recorded on the version. */
   scan: string[];
   shared: typeof FEED_SHARED_NOTE;
@@ -170,6 +176,12 @@ function adderFor(trusted: TrustedFeedCaller, dependencies: FeedDependencies, ag
   }
   const conversation = guardedRead(() => dependencies.callerConversation(trusted.conversationId!), "the feeding conversation");
   if (conversation && "ok" in conversation) return conversation;
+  /* The operator's own session is the operator, wherever its cwd is (§6.4,
+     Q6 c): an addition of theirs, in no project, outside the tool quotas. A
+     claim that is really an agent's run is held to the run's rules below. */
+  if (trusted.kind === "gateway" && !(conversation && agentRunFromMemberships(conversation.memberships))) {
+    return { kind: "user", project: null, conversationId: trusted.conversationId, runId: null, via: "feed_agent" };
+  }
   if (!conversation) return refuse(403, "agent_caller_unknown", "the feeding conversation is not one Delegatus knows");
   const run = agentRunFromMemberships(conversation.memberships);
   if (run) {
@@ -212,8 +224,9 @@ export async function feedAgent(input: FeedInput, trusted: TrustedFeedCaller, de
   const adder = adderFor(trusted, dependencies, target.id);
   if ("ok" in adder) return adder;
   if (target.state === "archived") return refuse(409, "agent_archived", `${target.definition.name} is archived; the operator restores it before it takes knowledge`);
-  if (!agentScopeAllows(target.definition, adder.project ?? null)) return refuse(403, "agent_scope_refused", `${target.definition.name} does not take knowledge from this project`);
-  if (target.definition.feeding === "only-me") return refuse(403, "agent_feed_closed", `only the operator adds knowledge to ${target.definition.name}`);
+  const operator = adder.kind === "user";
+  if (!operator && !agentScopeAllows(target.definition, adder.project ?? null)) return refuse(403, "agent_scope_refused", `${target.definition.name} does not take knowledge from this project`);
+  if (!operator && target.definition.feeding === "only-me") return refuse(403, "agent_feed_closed", `only the operator adds knowledge to ${target.definition.name}`);
 
   const clientRequestId = feedRequestKey(adder.conversationId!, input.clientRequestId);
   let content: PreparedKnowledgeContent | null = null;

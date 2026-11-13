@@ -49,7 +49,12 @@ function newAgent(name: string): string {
 const SEAT = { kind: "manager" as const, conversationId: "conversation_puzzle-seat", role: "orchestrator" };
 const WORKER = { kind: "agent" as const, conversationId: "conversation_puzzle-worker", role: "builder" };
 const ROOT = { kind: "agent" as const, conversationId: "conversation_operator-root", role: null };
-type Caller = { kind: "manager" | "agent"; conversationId: string; role: string | null };
+type Caller = { kind: "manager" | "agent" | "gateway"; conversationId: string; role: string | null };
+/** The operator's own session as the MCP server attributes it: a gateway caller, whatever its folder. */
+function operatorSession(conversationId: string, project: string | null): Caller {
+  conversations.set(conversationId, { project, memberships: [] });
+  return { kind: "gateway", conversationId, role: null };
+}
 
 /* Who each conversation is, as the registry records it. */
 const conversations = new Map<string, { project: string | null; memberships: Membership[] }>([
@@ -107,7 +112,10 @@ function service(caller: Caller | (() => Caller)) {
   const read = typeof caller === "function" ? caller : () => caller;
   const domain = {
     callerAttribution: read,
-    attentionAuthority: () => { const held = read(); return { kind: "worker", conversationId: held.conversationId, role: held.role }; },
+    attentionAuthority: () => {
+      const held = read();
+      return held.kind === "gateway" ? { kind: "root", conversationId: held.conversationId } : { kind: "worker", conversationId: held.conversationId, role: held.role };
+    },
     conversationMemberships: (id: string) => conversations.get(id)?.memberships ?? [],
     registrySnapshot: () => emptyRegistry.readOnlySnapshot(),
     authorizedSeats: () => [],
@@ -213,7 +221,7 @@ test("a forged caller adds nothing: no service claim, a malformed caller, a call
   projectConversation(newcomer.conversationId);
   expect(await fresh("feed_agent", args)).toMatchObject({ ok: true, outcome: "added", addedBy: { kind: "project", conversationId: newcomer.conversationId } });
 
-  /* A conversation in no project (the operator's own session) is not a feeder: the operator adds on the Knowledge tab. */
+  /* An ordinary conversation in no project is not a feeder: the operator adds on the Knowledge tab. */
   expect(await service(ROOT)("feed_agent", { clientRequestId: "root-feed-01", agent: designer, title: "Root", text: report })).toMatchObject({ ok: false, code: "agent_scope_refused", retryable: false });
   expect(readKnowledgeShelf(designer).sources.map(source => source.title)).toEqual([...extras.map(() => "Forged"), "From a newcomer"]);
 });
@@ -369,4 +377,34 @@ test("a replay under the same clientRequestId adds once, even after the MCP serv
   expect(theirs.sourceId).not.toBe(first.sourceId);
   expect(readKnowledgeShelf(designer).sources).toHaveLength(2);
   expect(readKnowledgeShelf(designer).shelf!.quota.agent).toBe(2);
+});
+
+test("the operator's own session feeds as the operator, in a project or in none, outside the tool quotas, and is held by neither \"only me\" nor a lock", async () => {
+  const designer = newAgent("Designer Operator");
+  const noSpend = { agent: 0, byConversation: {}, day: "2026-11-12" };
+  const inProject = service(operatorSession("conversation_operator-in-repo", "repo-puzzle"));
+  const outside = service(operatorSession("conversation_operator-outside", null));
+
+  const first = await inProject("feed_agent", { clientRequestId: "operator-feed-01", agent: designer, title: "From the operator", text: report });
+  expect(first).toMatchObject({ ok: true, outcome: "added", addedBy: { kind: "user", project: null, conversationId: "conversation_operator-in-repo", runId: null } });
+  const second = await outside("feed_agent", { clientRequestId: "operator-feed-02", agent: designer, title: "From outside a repo", text: `${report}\nMore.\n` });
+  expect(second).toMatchObject({ ok: true, outcome: "added", addedBy: { kind: "user", project: null, conversationId: "conversation_operator-outside", runId: null } });
+  expect(readKnowledgeShelf(designer).sources.map(source => source.versions[0]!.provenance)).toEqual([
+    { kind: "user", project: null, conversationId: "conversation_operator-in-repo", runId: null, memberId: null, addedAt: T0, via: "feed_agent" },
+    { kind: "user", project: null, conversationId: "conversation_operator-outside", runId: null, memberId: null, addedAt: T0, via: "feed_agent" },
+  ]);
+  /* The shelf's quota counts are exactly what they were. */
+  expect(readKnowledgeShelf(designer).shelf?.quota).toEqual(noSpend);
+
+  /* Feeding "only me" and a locked source do not hold the operator back. */
+  updateAgent(designer, getAgent(designer)!.revision, { feeding: "only-me" }, T0);
+  expect(await inProject("feed_agent", { clientRequestId: "operator-feed-03", agent: designer, title: "Closed", text: "operator may" })).toMatchObject({ ok: true, outcome: "added", addedBy: { kind: "user" } });
+  expect(await service(SEAT)("feed_agent", { clientRequestId: "operator-feed-04", agent: designer, title: "Seat", text: "seat may not" })).toMatchObject({ ok: false, code: "agent_feed_closed" });
+  updateAgent(designer, getAgent(designer)!.revision, { feeding: "anyone" }, T0);
+  const firstSource = readKnowledgeShelf(designer).sources[0]!;
+  updateKnowledgeSource(designer, firstSource.id, firstSource.revision, { locked: true }, { kind: "user", via: "ui" }, T0);
+  expect(await outside("feed_agent", { clientRequestId: "operator-feed-05", agent: designer, title: "Locked", source: (first as { sourceId: string }).sourceId, text: "a new version" }))
+    .toMatchObject({ ok: true, outcome: "added", version: 2, addedBy: { kind: "user" } });
+  expect(await service(WORKER)("feed_agent", { clientRequestId: "operator-feed-06", agent: designer, title: "Locked", source: (first as { sourceId: string }).sourceId, text: "worker version" })).toMatchObject({ ok: false, code: "agent_feed_locked" });
+  expect(readKnowledgeShelf(designer).shelf?.quota).toEqual(noSpend);
 });
