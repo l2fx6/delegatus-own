@@ -1157,7 +1157,7 @@ function localLaneRepo() {
   git("switch", "main");
   // Main has unrelated work, so comparing the two tip trees is insufficient.
   commit("main.txt", "unrelated main work\n");
-  const observe = () => gather({ pipelines: [finishedLane({ repoDir: repo, branch: "finished-lane", baseBranch: "main", lastPassedCommit: tip })] }, { ...emptySeatTickState(), ...OVERDUE });
+  const observe = (over: Record<string, unknown> = {}) => gather({ pipelines: [finishedLane({ repoDir: repo, branch: "finished-lane", baseBranch: "main", lastPassedCommit: tip, ...over })] }, { ...emptySeatTickState(), ...OVERDUE });
   return { repo, git, commit, first, tip, observe };
 }
 
@@ -1194,6 +1194,113 @@ for (const target of ["local", "origin"] as const) {
       expect(git("status", "--porcelain")).toBe(before);
     });
   }
+}
+
+const LANE_PR_REPOSITORY = ["fixture", "widgets"].join("/");
+const LANE_PR_NUMBER = 71;
+
+async function lanePrFixture() {
+  const { emptyRepositoryEntry, updateForgeCache } = await import("@/lib/forge/cache");
+  const { workLinkUrl } = await import("@/lib/forge/workLinks");
+  const url = workLinkUrl(LANE_PR_REPOSITORY, LANE_PR_NUMBER, "pr");
+  const target = { repository: PROJECT, remote: url.replace(/\/pull\/\d+$/, ".git"), branch: "refs/heads/finished-lane", pr: LANE_PR_NUMBER };
+  const record = (state: "open" | "draft" | "closed" | "merged" | null) => updateForgeCache(data => {
+    const entry = data.repositories[LANE_PR_REPOSITORY] = emptyRepositoryEntry();
+    if (state) entry.prs[String(LANE_PR_NUMBER)] = {
+      url, headRefName: "finished-lane", createdAt: "2026-08-27T10:00:00.000Z",
+      state, closes: [], checkedAt: new Date(NOW).toISOString(),
+    };
+  });
+  const cleanup = () => updateForgeCache(data => { delete data.repositories[LANE_PR_REPOSITORY]; });
+  return { target, url, record, cleanup };
+}
+
+for (const association of ["delivery", "work link", "branch", "provenance"] as const) {
+  test(`recorded delivery: squash replay followed by overlapping base changes, via ${association}`, async () => {
+    const { git, commit, tip, observe } = localLaneRepo();
+    git("merge", "--squash", "finished-lane");
+    git("commit", "-m", "squashed lane");
+    commit("first.txt", "later main work\n");
+    expect(Bun.spawnSync(["git", "merge-base", "--is-ancestor", tip, "main"], { cwd: git("rev-parse", "--show-toplevel") }).exitCode).toBe(1);
+    // Neither ancestry nor the existing content probe can discharge this lane.
+    expect((await observe()).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
+    const pr = await lanePrFixture();
+    const delivery = { target: { ...pr.target, ...(association === "delivery" ? {} : { pr: undefined }) } };
+    const over = {
+      ...(association !== "work link" ? { delivery } : {}),
+      ...(association === "work link" ? { workLinks: [{ repository: LANE_PR_REPOSITORY, number: LANE_PR_NUMBER,
+        kind: "pr", addedAt: new Date(NOW).toISOString(), addedBy: "agent" }] } : {}),
+      ...(association === "provenance" ? { branch: "unmatched", runs: [{ stageId: "build", attempts: [{ n: 1,
+        report: { provenance: { pullRequest: { url: pr.url, number: LANE_PR_NUMBER, state: "OPEN" } } } }] }],
+        delivery: { target: { ...pr.target, branch: "refs/heads/unmatched", pr: undefined } } } : {}),
+    };
+    pr.record("merged");
+    try {
+      const input = await observe(over);
+      expect(input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toEqual([]);
+    } finally { pr.cleanup(); }
+  });
+}
+
+for (const state of ["open", "draft", "closed", "unknown", "no PR"] as const) {
+  test(`recorded delivery: genuinely unmerged lane still signals with ${state}`, async () => {
+    const { tip, observe } = localLaneRepo();
+    const pr = await lanePrFixture();
+    pr.record(state === "unknown" || state === "no PR" ? null : state);
+    try {
+      const input = await observe(state === "no PR" ? {} : { delivery: { target: pr.target } });
+      expect(input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9"))
+        .toMatchObject([{ actionable: true, episode: `main:${tip}` }]);
+    } finally { pr.cleanup(); }
+  });
+}
+
+for (const archived of [false, true]) {
+  test(`recorded delivery: refresh removes a signal after the PR merges, archived ${archived}`, async () => {
+    const { refreshSeatTickEvidence } = await import("./seatTickSources");
+    const { repo, tip } = localLaneRepo();
+    const pr = await lanePrFixture();
+    const finished = finishedLane({ repoDir: repo, branch: "finished-lane", lastPassedCommit: tip, delivery: { target: pr.target } });
+    const calls: { cwd: string; limit: number }[] = [];
+    const ports = sources({ pipelines: archived ? [] : [finished], archivedPipelines: archived ? [finished] : [], pullRequestCalls: calls });
+    pr.record("open");
+    try {
+      const input = await gatherSeatTickInput(PROJECT, { ...emptySeatTickState(), ...OVERDUE }, DEFAULT_SEAT_TICK_POLICY, ports);
+      expect(input.signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
+      const reads = calls.length;
+      expect(reads).toBe(1);
+      expect((await refreshSeatTickEvidence(input, ports)).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
+      pr.record("merged");
+      const refreshed = await refreshSeatTickEvidence(input, ports);
+      expect(refreshed.pullRequestEvidenceKey).toBe(input.pullRequestEvidenceKey);
+      expect(refreshed.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toEqual([]);
+      expect(calls).toHaveLength(reads);
+    } finally { pr.cleanup(); }
+  });
+}
+
+for (const namedDelivery of [false, true]) {
+  test(`recorded delivery: a different merged attachment cannot hide pending work, named delivery ${namedDelivery}`, async () => {
+    const { observe } = localLaneRepo();
+    const pr = await lanePrFixture();
+    const { updateForgeCache } = await import("@/lib/forge/cache");
+    const { workLinkUrl } = await import("@/lib/forge/workLinks");
+    const other = LANE_PR_NUMBER + 1;
+    pr.record("open");
+    updateForgeCache(data => {
+      data.repositories[LANE_PR_REPOSITORY]!.prs[String(other)] = {
+        url: workLinkUrl(LANE_PR_REPOSITORY, other, "pr"), headRefName: "other-lane",
+        createdAt: "2026-08-27T10:00:00.000Z", state: "merged", closes: [], checkedAt: new Date(NOW).toISOString(),
+      };
+    });
+    try {
+      const input = await observe({
+        delivery: { target: { ...pr.target, ...(namedDelivery ? {} : { pr: undefined }) } },
+        workLinks: [{ repository: LANE_PR_REPOSITORY, number: other, kind: "pr", addedAt: new Date(NOW).toISOString(), addedBy: "agent" }],
+      });
+      expect(input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toHaveLength(1);
+    } finally { pr.cleanup(); }
+  });
 }
 
 for (const failure of ["unsupported", "failed", "timeout", "invalid output", "target unreadable"] as const) {

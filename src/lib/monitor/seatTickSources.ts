@@ -2,6 +2,9 @@ import { sendFailureSignals } from "@/lib/runtime/sendFailureNotice";
 import { createInterface } from "node:readline";
 import { taskMonitorRef } from "./cards";
 import { postMergeSeatSignals } from "@/lib/forge/postMerge";
+import { forgeCacheView } from "@/lib/forge/cache";
+import { pipelineWorkLinks } from "@/lib/forge/resolve";
+import type { ForgeCacheView } from "@/lib/forge/workLinks";
 import type { OverdueTaskCursor } from "@/lib/state/sqliteStateStore";
 import { overdueSweepCursor, shownOverdueDates } from "./seatTickReminders";
 import { performanceSpans } from "@/lib/performanceSpans";
@@ -1926,6 +1929,23 @@ interface PullRequestEvidence {
 
 const execFileAsync = promisify(execFile);
 
+/** A merge runner owns its work; a recorded merged delivery has discharged it,
+ * even when a squash lost ancestry and later base edits prevent a content proof.
+ * Work links join the same durable forge snapshot the board reads, without I/O
+ * to the forge. Prefer the named delivery PR; otherwise require one PR identity
+ * so an unrelated merged attachment cannot discharge an open delivery. */
+function laneWorkHandled(pipeline: Pipeline, cache: ForgeCacheView): boolean {
+  const merge = pipeline.merge;
+  if (merge && (PIPELINE_MERGE_LIVE_STATES.has(merge.state) || merge.state === "refreshing"
+    || (merge.state === "merged" && (merge.reviewedHead === pipeline.lastPassedCommit
+      || merge.chain.includes(pipeline.lastPassedCommit) || merge.mergedHead === pipeline.lastPassedCommit)))) return true;
+  const prs = pipelineWorkLinks(pipeline, cache).links.filter(link => link.kind === "pr");
+  const delivery = pipeline.delivery?.target.pr
+    ? prs.find(link => link.via.includes("delivery-pr"))
+    : prs.length === 1 ? prs[0] : undefined;
+  return delivery?.state === "merged";
+}
+
 /** A local lane whose changes are missing from its recorded base is actionable without any
  * forge account, remote, or `gh` response. The lane row and its accepted SHA
  * identify the exact work; the signal version includes that SHA so a later
@@ -1958,13 +1978,13 @@ async function localFinishedLaneSignals(project: string, pipelines: readonly Pip
   };
   {
     const batch = candidates.slice(0, LOCAL_GIT_BATCH_SIZE);
+    const forge = forgeCacheView();
     const outcomes = await Promise.all(batch.map(async (pipeline) => {
       const sha = pipeline.lastPassedCommit;
       const base = pipeline.baseBranch;
       if (!pipeline.repoDir || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)
         || !base || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..") || base.startsWith("/")) return null;
-      if (pipeline.merge?.state === "merged"
-        && (pipeline.merge.reviewedHead === sha || pipeline.merge.chain.includes(sha) || pipeline.merge.mergedHead === sha)) return null;
+      if (laneWorkHandled(pipeline, forge)) return null;
       // One deadline covers ancestry, ref fallback and content equivalence.
       const options = {
         cwd: pipeline.repoDir, signal: AbortSignal.timeout(LOCAL_GIT_TIMEOUT_MS),
@@ -3216,18 +3236,20 @@ export async function refreshSeatTickEvidence(input: SeatTickCheckInput, sources
   let fresh = await refreshSeatTickInputCooperatively(input, sources);
   const key = await pullRequestEvidenceKey(fresh, sources);
   fresh = await refreshSeatTickInputCooperatively(fresh, sources);
-  const currentlyOwned = () => {
+  const currentlyOwned = (ids: ReadonlySet<string>) => {
     const canonicalProject = seatProjectResolver();
     const currentLanes = [...sources.pipelines(), ...sources.archivedPipelines()]
-      .filter(lane => canonicalProject(lane.project) === fresh.project && !lane.hiddenAt);
-    return new Set(currentLanes.filter((lane) => lane.merge
-      && (PIPELINE_MERGE_LIVE_STATES.has(lane.merge.state) || lane.merge.state === "refreshing"
-        || (lane.merge.state === "merged" && (lane.merge.reviewedHead === lane.lastPassedCommit
-          || lane.merge.chain.includes(lane.lastPassedCommit) || lane.merge.mergedHead === lane.lastPassedCommit)))).map(lane => lane.id));
+      .filter(lane => ids.has(lane.id) && canonicalProject(lane.project) === fresh.project && !lane.hiddenAt);
+    const forge = forgeCacheView();
+    return new Set(currentLanes.filter(lane => laneWorkHandled(lane, forge)).map(lane => lane.id));
   };
   const excludeCurrentlyOwned = (value: SeatTickCheckInput): SeatTickCheckInput => {
     if (!value.pullRequests.length && !value.signals.some(signal => signal.id.startsWith("local-unmerged-lane:"))) return value;
-    const owners = currentlyOwned();
+    const owners = currentlyOwned(new Set([
+      ...value.pullRequests.map(pr => pr.pipelineId),
+      ...value.signals.filter(signal => signal.id.startsWith("local-unmerged-lane:"))
+        .map(signal => signal.id.slice("local-unmerged-lane:".length)),
+    ]));
     return {
       ...value,
       pullRequests: value.pullRequests.filter(pr => !owners.has(pr.pipelineId)),
