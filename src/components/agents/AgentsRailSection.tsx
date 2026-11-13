@@ -16,7 +16,7 @@ import { runAgentAction, type AgentTarget } from "./agentActions";
 import { agentMenuItems } from "./agentMenuItems";
 import { createAgentCall, agentErrorText, mintClientId, refreshAgents, type AgentRow, type AgentsState } from "./agentsClient";
 import { AGENT_NAME_MAX, codePointLength, limitCodePoints } from "./agentLimits";
-import { addFile, mintClientId as mintRequestId, precheckFile, precheckText, refusalText } from "./knowledgeClient";
+import { addFile, announceShelfWrite, mintClientId as mintRequestId, precheckFile, precheckText, refusalText } from "./knowledgeClient";
 
 /** Rows matching the rail's filter: the name or the description. */
 export function matchAgents(agents: readonly AgentRow[] | null, query: string): AgentRow[] {
@@ -100,7 +100,7 @@ export function AgentsRailSection({ state, rows, filtering, summaries, selected,
       const refused = precheckFile(file);
       if (refused) { setRowError({ id: row.id, text: precheckText(t, refused, file, locale) }); continue; }
       const answer = await addFile(row.id, file, { clientRequestId: mintRequestId("k") });
-      if (answer.ok) { added += 1; continue; }
+      if (answer.ok) { added += 1; announceShelfWrite(row.id); continue; }
       setRowError({ id: row.id, text: refusalText(t, answer, { filename: file.name, locale }) });
     }
     if (added) setRowAdded({ id: row.id, count: added });

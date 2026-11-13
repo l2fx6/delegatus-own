@@ -108,16 +108,22 @@ test("an empty shelf says so, with the primary Add and the drop hint (1b note 7)
 test("a failed read shows the message with Retry, and Retry reads once more", async () => {
   fixture = agentsFixture({ seeds: [{ name: "Game Designer" }] });
   agent = fixture.agents()[0]!;
-  fixture.knowledge.failNextRead("knowledge", { status: 500, body: { error: "boom", code: "internal" } });
-  globalThis.fetch = fixtureFetch(fixture);
+  /* The page's read and the tab's own read at open both fail. */
+  const served = fixtureFetch(fixture);
+  let failing = 2;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (failing > 0 && (init?.method ?? "GET") === "GET" && String(input).endsWith("/knowledge")) { failing -= 1; fixture.knowledge.failNextRead("knowledge", { status: 500, body: { error: "boom", code: "internal" } }); }
+    return served(input, init);
+  }) as typeof fetch;
   const host = dom.document.createElement("div");
   dom.document.body.appendChild(host);
   await act(async () => { root = createRoot(host as unknown as Element); root.render(<Harness initial={agent} />); });
   await settle();
   expect(q(host, "[data-knowledge-load-failed]")?.textContent).toContain(t("agent.knowledge.loadFailed"));
-  expect(reads()).toBe(1);
-  await click(q(host, "[data-knowledge-retry]"));
   expect(reads()).toBe(2);
+  expect(calls("PATCH", "/knowledge")).toHaveLength(0);
+  await click(q(host, "[data-knowledge-retry]"));
+  expect(reads()).toBe(3);
   expect(q(host, "[data-agent-empty=knowledge]")).not.toBeNull();
 });
 
@@ -351,4 +357,33 @@ test("Ukrainian shows the same shelf in Ukrainian words", async () => {
   const uk = (key: string, values?: Record<string, string | number>) => translate("uk", key as never, values);
   expect(q(host, "[data-knowledge-shared-notice]")?.textContent).toBe(uk("agent.knowledge.sharedNotice"));
   expect(q(row(host, "src-pillars"), "[data-knowledge-by]")?.textContent).toBe(uk("agent.knowledge.addedBy", { who: uk("agent.who.orchestrator", { project: "shop-app" }) }));
+});
+
+test("a failed upload offers Retry, and Retry sends the same clientRequestId", async () => {
+  const host = await render({ sources: SEEDS });
+  const real = globalThis.fetch;
+  let thrown = false;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (!thrown && init?.method === "POST" && String(input).endsWith("/knowledge")) { thrown = true; return Promise.reject(new TypeError("offline")); }
+    return real(input, init);
+  }) as typeof fetch;
+  await drop(host, [new File(["# Notes"], "notes.md")]);
+  expect(q(host, "[data-knowledge-upload=error]")?.textContent).toContain(t("agent.error.network"));
+  const retry = q(host, "[data-knowledge-upload-retry]");
+  expect(retry).not.toBeNull();
+  await click(retry);
+  const posts = calls("POST", "/knowledge");
+  expect(posts).toHaveLength(1);
+  expect(q(host, "[data-knowledge-upload=error]")).toBeNull();
+  expect(qa(host, "[data-knowledge-source]")).toHaveLength(3);
+});
+
+test("the unchanged note does not outlive a later write", async () => {
+  const host = await render({ sources: SEEDS });
+  fixture.knowledge.refuseNext("add", { status: 200, body: { outcome: "unchanged", shelfRevision: 1, version: 1 } });
+  await drop(host, [new File(["x"], "same.md")]);
+  expect(q(host, "[data-knowledge-shelf-note]")?.textContent).toBe(t("agent.knowledge.unchanged"));
+  await click(q(row(host, "src-pillars"), "[data-knowledge-menu]"));
+  await click(dom.document.querySelector("[data-agent-menu-item='pin']"));
+  expect(q(host, "[data-knowledge-shelf-note]")).toBeNull();
 });

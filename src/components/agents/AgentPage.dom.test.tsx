@@ -143,7 +143,62 @@ test("the tab labels carry the live source count and the active rule count, read
   await key(q(host as unknown as HTMLElement, "[data-agent-tab=chat]")!, "ArrowRight");
   await key(q(host as unknown as HTMLElement, "[data-agent-tab=knowledge]")!, "ArrowRight");
   await settle();
-  expect(fixture.requests.filter((request) => request.method === "GET" && request.url.endsWith("/knowledge"))).toHaveLength(1);
+  /* Opening the Knowledge tab reads the shelf again: the page's own read may be older. */
+  expect(fixture.requests.filter((request) => request.method === "GET" && request.url.endsWith("/knowledge"))).toHaveLength(2);
+});
+
+test("a version added after the page opened is listed and counted when the Knowledge tab opens, and seen is sent after that read", async () => {
+  const seeded = agentsFixture({ seeds: [{ name: "Game Designer" }] });
+  const id = seeded.agents()[0]!.id;
+  seeded.knowledge.seed(id, [{ id: "src-pillars", title: "Design pillars", versions: [{ bytes: 900 }, { bytes: 1_200 }], current: 2 }]);
+  fixture = seeded;
+  globalThis.fetch = fixtureFetch(fixture);
+  const host = dom.document.createElement("div");
+  dom.document.body.appendChild(host);
+  await act(async () => {
+    root = createRoot(host as unknown as Element);
+    root.render(<AgentPage agentId={id} files={[]} filesLoaded now={2_000} focusRequest={null} crownedProjects={new Set()} onToggleCrown={() => {}} onSelectProject={() => {}} mobileShell={null} />);
+  });
+  await settle();
+  const page = host as unknown as HTMLElement;
+  seeded.knowledge.externalVersion(id, "src-pillars");
+  await key(q(page, "[data-agent-tab=chat]")!, "ArrowRight");
+  await settle();
+  expect(q(page, "[data-knowledge-source=src-pillars]")?.textContent).toContain("v3");
+  const order = fixture.requests.filter((request) => request.url.endsWith("/knowledge")).map((request) => `${request.method}${request.method === "PATCH" ? ":seen" : ""}`);
+  expect(order).toEqual(["GET", "GET", "PATCH:seen"]);
+});
+
+test("a file dropped on the open agent's rail row lands on its shelf and in the tab count without leaving the page", async () => {
+  const { ProjectRail } = await import("../ProjectRail");
+  const seeded = agentsFixture({ seeds: [{ name: "Game Designer" }] });
+  const id = seeded.agents()[0]!.id;
+  seeded.knowledge.seed(id, [{ id: "s1", title: "One", versions: [{ bytes: 10 }] }]);
+  fixture = seeded;
+  globalThis.fetch = fixtureFetch(fixture);
+  const host = dom.document.createElement("div");
+  dom.document.body.appendChild(host);
+  await act(async () => {
+    root = createRoot(host as unknown as Element);
+    root.render(
+      <>
+        <ProjectRail files={[]} projectCatalog={[]} pipelines={[]} workflows={[]} archivedProjects={new Set()} crownedProjects={new Set()} selected={id} loaded now={2_000} onHide={() => {}} onSelect={() => {}} onToggleCrown={() => {}} />
+        <AgentPage agentId={id} files={[]} filesLoaded now={2_000} focusRequest={null} crownedProjects={new Set()} onToggleCrown={() => {}} onSelectProject={() => {}} mobileShell={null} />
+      </>,
+    );
+  });
+  await settle();
+  const page = host as unknown as HTMLElement;
+  const count = () => q(page, "[data-agent-tab=knowledge] [data-agent-tab-count]")?.textContent;
+  await key(q(page, "[data-agent-tab=chat]")!, "ArrowRight");
+  await settle();
+  expect(count()).toBe("1");
+  const event = new dom.Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [new File(["# Notes"], "notes.md")] } });
+  await act(async () => { q(page, `[data-rail-agent-row="${id}"]`)!.dispatchEvent(event as unknown as Event); });
+  await settle();
+  expect(count()).toBe("2");
+  expect(page.querySelectorAll("[data-agent-knowledge] [data-knowledge-source]")).toHaveLength(2);
 });
 
 test("C1: the first message posts the chat, C2 locks the composer until the conversation is listed, then the pane shows", async () => {

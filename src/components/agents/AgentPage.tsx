@@ -26,7 +26,7 @@ import { AgentSettingsTab } from "./AgentSettingsTab";
 import { runAgentAction, type AgentTarget } from "./agentActions";
 import { agentMenuItems } from "./agentMenuItems";
 import { fetchAgent, refreshForSelection, useAgents, type AgentView } from "./agentsClient";
-import { readMemory, readShelf } from "./knowledgeClient";
+import { onShelfWrite, readMemory, readShelf } from "./knowledgeClient";
 import { useAgentRead } from "./useAgentRead";
 
 export const AGENT_TABS = ["chat", "knowledge", "memory", "activity", "settings"] as const;
@@ -84,6 +84,9 @@ export function AgentPage({ agentId, files: allFiles, filesLoaded, now, focusReq
   /* The shelf and the memory are read once with the page, in parallel, for the tab counts; the tabs read again only after a write, a conflict or Retry. */
   const shelf = useAgentRead(agentId, () => readShelf(agentId), (view) => view, () => void load());
   const memory = useAgentRead(agentId, () => readMemory(agentId), (body) => body.memory, () => void load());
+  /* A file dropped on this agent's rail row lands on the shelf this page shows: read it again. */
+  const reloadShelf = shelf.reload;
+  useEffect(() => onShelfWrite((id) => { if (id === agentId) void reloadShelf(); }), [agentId, reloadShelf]);
   const tabCount = (key: AgentTab): number => {
     if (key === "knowledge") return shelf.state.status === "ready" ? shelf.state.value.sources.length : 0;
     if (key === "memory") return memory.state.status === "ready" ? memory.state.value.active.length : 0;

@@ -1,7 +1,7 @@
 "use client";
 
 import { AlignLeft, Pencil, Pin, PinOff } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 
 import { Check, ChevronDown, FileText, Loader2, Trash2 } from "@/components/icons";
 import { MobileSheet, MobileSheetRow } from "@/components/mobile/MobileSheet";
@@ -78,17 +78,33 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
   const counter = useRef(0);
   const depth = useRef(0);
 
-  /* "N added by others since you looked": mark the shelf seen once per visit, and keep the count read at open until the tab is left. */
+  /* "N added by others since you looked": the tab reads the shelf itself when it opens (the page's read may be older), and marks it seen only after that read lands. The count read at open stays until the tab is left. */
   const seenSent = useRef(false);
+  const visitStarted = useRef(false);
+  const staleShelf = useRef<ShelfView | null>(null);
+  const [visited, setVisited] = useState(false);
   const setShelf = read.set;
-  useEffect(() => {
-    if (!shelf || seenSent.current) return;
+  const reloadShelf = read.reload;
+  const markShelfSeen = useCallback((value: ShelfView) => {
     seenSent.current = true;
-    setNewCount(shelf.addedByOthersSinceSeen);
+    setNewCount(value.addedByOthersSinceSeen);
     void markSeen(agent.id).then((answer) => {
       if (answer.ok) setShelf((previous) => ({ ...previous, addedByOthersSinceSeen: 0, seenAt: answer.body.seenAt }));
     });
-  }, [shelf, agent.id, setShelf]);
+  }, [agent.id, setShelf]);
+  useEffect(() => {
+    if (visitStarted.current) return;
+    visitStarted.current = true;
+    void reloadShelf().then((value) => {
+      if (value) markShelfSeen(value); else staleShelf.current = shelfRef.current;
+      setVisited(true);
+    });
+  }, [reloadShelf, markShelfSeen]);
+  /* A visit whose first read failed marks the shelf seen on the first read that lands after it (Retry, or a later write). */
+  useEffect(() => {
+    if (!visited || !shelf || seenSent.current || shelf === staleShelf.current) return;
+    markShelfSeen(shelf);
+  }, [visited, shelf, markShelfSeen]);
 
   const setNote = (key: string, note: Note | null) => setNotes((previous) => {
     if (!note) { if (!(key in previous)) return previous; const rest = { ...previous }; delete rest[key]; return rest; }
@@ -104,6 +120,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
   /** One write: its note is cleared first, the shelf is read again after it, and a refusal lands on `key`. */
   async function mutate<T>(key: string, call: () => Promise<AgentAnswer<T>>): Promise<AgentAnswer<T>> {
     setBusy(true);
+    setNote("shelf", null);
     setNote(key, null);
     setUndo(null);
     setConfirmBy(null);
@@ -136,6 +153,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
   const feed = async (feeding: "anyone" | "only-me") => {
     if (feeding === agent.definition.feeding) return;
     setBusy(true);
+    setNote("shelf", null);
     setNote("feeding", null);
     const answer = await setFeeding(agent.id, agent.revision, feeding);
     if (answer.ok) {
@@ -160,6 +178,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
 
   async function send(item: Upload, allowCredential: boolean): Promise<void> {
     const target = item.target;
+    setNote("shelf", null);
     const answer = await addFile(
       agent.id,
       item.file,
@@ -175,7 +194,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
     const conflict = isKnowledgeConflict(answer);
     if (conflict || answer.code === "agent_knowledge_not_found") await read.reload();
     const text = refuse(answer, { filename: item.file.name });
-    setUploads((previous) => previous.map((row) => (row.key === item.key ? { ...row, state: "error", text, credential: isCredentialRefusal(answer), retry: conflict } : row)));
+    setUploads((previous) => previous.map((row) => (row.key === item.key ? { ...row, state: "error", text, credential: isCredentialRefusal(answer), retry: conflict || answer.code === "network" || answer.status >= 500 } : row)));
   }
 
   const enqueue = (item: Upload, allowCredential = false) => {
@@ -228,6 +247,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
     if (formRequest.current?.signature !== signature) formRequest.current = { signature, id: mintClientId("k") };
     setFormBusy(true);
     setFormError(null);
+    setNote("shelf", null);
     const common = { clientRequestId: formRequest.current.id, text: draft.text, effectiveDate: draft.effectiveDate.trim() || undefined, allowCredential };
     const answer = form.mode === "version"
       ? await addText(agent.id, { ...common, expectedRevision: source?.revision }, form.sourceId)

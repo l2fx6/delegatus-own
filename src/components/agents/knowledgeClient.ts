@@ -33,6 +33,20 @@ export const readShelf = (id: string) => agentRequest<ShelfView>(base(id));
 export const readMemory = (id: string) => agentRequest<{ memory: AgentMemoryView }>(`/api/agents/${enc(id)}/memory`);
 export const markSeen = (id: string) => agentRequest<{ seenAt: string }>(base(id), { method: "PATCH", body: { seen: true } });
 
+/*
+ * A write made outside the agent page (a file dropped on the agent's rail row)
+ * tells the page that shows the same agent to read its shelf again. In-process
+ * only; there is no timer behind it.
+ */
+const shelfListeners = new Set<(agentId: string) => void>();
+export function announceShelfWrite(agentId: string): void {
+  for (const listener of [...shelfListeners]) listener(agentId);
+}
+export function onShelfWrite(listener: (agentId: string) => void): () => void {
+  shelfListeners.add(listener);
+  return () => { shelfListeners.delete(listener); };
+}
+
 export interface FileAddition {
   clientRequestId: string;
   title?: string;

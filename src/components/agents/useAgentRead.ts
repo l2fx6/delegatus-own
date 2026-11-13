@@ -17,8 +17,8 @@ export type ReadState<T> =
 
 export interface AgentRead<T> {
   state: ReadState<T>;
-  /** Read again; resolves once the answer is in. */
-  reload: () => Promise<void>;
+  /** Read again; resolves once the answer is in, with what was read, or null when the read failed or a newer one took its place. */
+  reload: () => Promise<T | null>;
   /** Put an answer the caller already holds in place of the last read, without a request. */
   set: (update: (previous: T) => T) => void;
   retry: () => void;
@@ -31,14 +31,15 @@ export function useAgentRead<T, B>(agentId: string, call: () => Promise<AgentAns
   /* Only the newest read of the newest agent may land. */
   const sequence = useRef(0);
 
-  const run = useCallback(async (): Promise<void> => {
+  const run = useCallback(async (): Promise<T | null> => {
     const mine = ++sequence.current;
     const answer = await latest.current.call();
-    if (mine !== sequence.current) return;
-    if (answer.ok) { setState({ status: "ready", value: latest.current.pick(answer.body) }); return; }
-    if (answer.status === 404 && answer.code === "agent_not_found") { latest.current.onGone?.(); return; }
+    if (mine !== sequence.current) return null;
+    if (answer.ok) { const value = latest.current.pick(answer.body); setState({ status: "ready", value }); return value; }
+    if (answer.status === 404 && answer.code === "agent_not_found") { latest.current.onGone?.(); return null; }
     const ownerOnly = answer.status === 401 || (answer.status === 403 && !answer.code.startsWith("agent_knowledge_"));
     setState((previous) => (previous.status === "ready" && !ownerOnly ? previous : { status: "failed", ownerOnly }));
+    return null;
   }, []);
 
   useEffect(() => {
