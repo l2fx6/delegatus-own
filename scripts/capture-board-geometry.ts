@@ -8744,6 +8744,33 @@ function readDefiningText(args: { selector: string; text: string }): { found: bo
   return { found: boxes.length > 0, cut, boxes: boxes.slice(0, 6) };
 }
 
+/** Runs inside the page, scrolling nothing: whether the text in the first matching element is whole inside the window and inside every scroll box above it, where it stands right now. */
+function readTextAsStanding(args: { selector: string; text: string }): { found: boolean; whole: boolean; boxes: number[][] } {
+  const words = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ");
+  const holder = [...document.querySelectorAll<HTMLElement>(args.selector)].find((element) => element.getClientRects().length > 0 && words(element).includes(args.text));
+  if (!holder) return { found: false, whole: false, boxes: [] };
+  const boxes: number[][] = [];
+  let whole = true;
+  const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!(node.textContent ?? "").trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (rect.width === 0) continue;
+      boxes.push([rect.left, rect.top, rect.right, rect.bottom].map(Math.round));
+      if (rect.top < -0.5 || rect.bottom > innerHeight + 0.5 || rect.left < -0.5 || rect.right > innerWidth + 0.5) whole = false;
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.overflowY === "visible" && style.overflowX === "visible") continue;
+        const clip = parent.getBoundingClientRect();
+        if (rect.top < clip.top - 0.5 || rect.bottom > clip.bottom + 0.5 || rect.left < clip.left - 0.5 || rect.right > clip.right + 0.5) whole = false;
+      }
+    }
+  }
+  return { found: boxes.length > 0, whole: whole && boxes.length > 0, boxes: boxes.slice(0, 6) };
+}
+
 /** Runs inside the page: the page's sideways overflow, project rows that hold an agent key, the monogram contrast, and where an open menu or dialog stands. */
 function readAgentsFrame(): {
   overflow: number; agentKeysInProjectRows: string[]; railAgents: string[]; ratios: number[];
@@ -9347,8 +9374,15 @@ async function agentsMain(): Promise<void> {
           const chooser = page.waitForEvent("filechooser");
           await page.click(`${shelfSel("harbor-notes")} [data-knowledge-new-version]`);
           await (await chooser).setFiles(tmpFile("harbor-notes.md", "# Harbor notes\nBerths and fees.\n"));
-          await page.waitForSelector("[data-knowledge-shelf-note]");
-          await frame(page, tag, "K6-unchanged", [["[data-knowledge-shelf-note]", t("agent.knowledge.unchanged")]]);
+          /* The note is read where the press left the page: no scroll by this driver before it, and it names the file on the row that was pressed. */
+          const unchangedSel = `${shelfSel("harbor-notes")} [data-knowledge-note=info]`;
+          const pressedTitle = (await page.getAttribute(shelfSel("harbor-notes"), "data-knowledge-title")) ?? "";
+          const unchangedText = t("agent.knowledge.unchanged", { title: pressedTitle });
+          await page.waitForSelector(unchangedSel);
+          const standing = await page.evaluate(readTextAsStanding, { selector: unchangedSel, text: unchangedText });
+          must(standing.whole, `${tag} K6-unchanged: «${unchangedText}» is not whole on the screen right after the press ${JSON.stringify(standing)}`);
+          must((await page.locator("[data-knowledge-shelf-note]").count()) === 0, `${tag} K6-unchanged: the outcome is also held by a note above the list`);
+          await frame(page, tag, "K6-unchanged", [[unchangedSel, unchangedText]]);
           /* K7: refusals, the file's own checks first (no request), then the server's. */
           const posted: string[] = [];
           page.on("request", (request) => { if (request.method() === "POST" && /\/knowledge$/.test(request.url())) posted.push(request.url()); });

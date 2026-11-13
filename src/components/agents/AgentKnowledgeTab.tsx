@@ -111,6 +111,20 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
     return { ...previous, [key]: note };
   });
 
+  /** A later write ends every "nothing changed" note: they describe the last press only. */
+  const dropInfo = () => setNotes((previous) => {
+    const kept = Object.entries(previous).filter(([, note]) => note.tone !== "info");
+    return kept.length === Object.keys(previous).length ? previous : Object.fromEntries(kept);
+  });
+
+  /** The outcome of a new version with the same bytes: on the row that was pressed, naming the source; on the shelf only when no row answers. */
+  const noteUnchanged = (sourceId: string | null, fallbackTitle: string) => {
+    const source = sourceId ? shelfRef.current?.sources.find((row) => row.id === sourceId) ?? null : null;
+    const note: Note = { tone: "info", text: t("agent.knowledge.unchanged", { title: source?.title ?? fallbackTitle }) };
+    if (source) setNote(source.id, note);
+    else setNote("shelf", note);
+  };
+
   /** The words for a refusal, and what it asks of the screen: an owner-only refusal hides the write controls. */
   const refuse = (answer: Refusal, context: { filename?: string; text?: boolean } = {}): string => {
     if (isOwnerRefusal(answer)) setReadOnly(true);
@@ -120,6 +134,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
   /** One write: its note is cleared first, the shelf is read again after it, and a refusal lands on `key`. */
   async function mutate<T>(key: string, call: () => Promise<AgentAnswer<T>>): Promise<AgentAnswer<T>> {
     setBusy(true);
+    dropInfo();
     setNote("shelf", null);
     setNote(key, null);
     setUndo(null);
@@ -178,6 +193,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
 
   async function send(item: Upload, allowCredential: boolean): Promise<void> {
     const target = item.target;
+    dropInfo();
     setNote("shelf", null);
     const answer = await addFile(
       agent.id,
@@ -187,7 +203,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
     );
     if (answer.ok) {
       setUploads((previous) => previous.filter((row) => row.key !== item.key));
-      if (answer.body.outcome === "unchanged") setNote("shelf", { tone: "info", text: t("agent.knowledge.unchanged") });
+      if (answer.body.outcome === "unchanged") noteUnchanged(target?.sourceId ?? null, item.file.name);
       await read.reload();
       return;
     }
@@ -247,6 +263,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
     if (formRequest.current?.signature !== signature) formRequest.current = { signature, id: mintClientId("k") };
     setFormBusy(true);
     setFormError(null);
+    dropInfo();
     setNote("shelf", null);
     const common = { clientRequestId: formRequest.current.id, text: draft.text, effectiveDate: draft.effectiveDate.trim() || undefined, allowCredential };
     const answer = form.mode === "version"
@@ -255,7 +272,7 @@ export function AgentKnowledgeTab({ agent, read, onAgentChanged }: AgentKnowledg
     if (answer.ok) {
       closeForm();
       setFormBusy(false);
-      if (answer.body.outcome === "unchanged") setNote("shelf", { tone: "info", text: t("agent.knowledge.unchanged") });
+      if (answer.body.outcome === "unchanged") noteUnchanged(form.mode === "version" ? form.sourceId : null, draft.title.trim());
       await read.reload();
       return;
     }

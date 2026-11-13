@@ -8067,7 +8067,7 @@ export const en = {
   "agent.knowledge.stored": "Stored: {original} of 500 MiB · text {text} of 50 MB · {sources} of 200 sources",
   "agent.knowledge.leftOut.otherAdder": "{title} is pinned, but its current version was not added by you, so runs read it from the file",
   "agent.knowledge.leftOut.overBudget": "{title} is pinned, but does not fit the budget",
-  "agent.knowledge.unchanged": "No change: this matches the current version.",
+  "agent.knowledge.unchanged": "No change: {title} matches its current version.",
   "agent.knowledge.added": { one: "Added {count} to {name}'s knowledge", other: "Added {count} to {name}'s knowledge" },
   "agent.knowledge.open": "Open",
   "agent.knowledge.dismiss": "Dismiss",

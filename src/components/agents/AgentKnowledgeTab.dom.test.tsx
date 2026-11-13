@@ -378,11 +378,25 @@ test("a failed upload offers Retry, and Retry sends the same clientRequestId", a
   expect(qa(host, "[data-knowledge-source]")).toHaveLength(3);
 });
 
-test("the unchanged note does not outlive a later write", async () => {
+test("the unchanged note stands on the pressed source's row, names it, and does not outlive a later write", async () => {
+  const host = await render({ sources: [...SEEDS, { id: "src-text", title: "Harbor digest", versions: [{ bytes: 100 }] }] });
+  fixture.knowledge.refuseNext("version", { status: 200, body: { outcome: "unchanged", shelfRevision: 1, version: 1 } });
+  await click(q(row(host, "src-text"), "[data-knowledge-new-version]"));
+  await fill(host, "text", "The same text again");
+  await act(async () => { submitForm(dom, q(host, "[data-knowledge-text-form]")); });
+  await settle();
+  expect(q(row(host, "src-text"), "[data-knowledge-note=info]")?.textContent).toBe(t("agent.knowledge.unchanged", { title: "Harbor digest" }));
+  expect(q(host, "[data-knowledge-shelf-note]")).toBeNull();
+  await click(q(row(host, "src-pillars"), "[data-knowledge-menu]"));
+  await click(dom.document.querySelector("[data-agent-menu-item='pin']"));
+  expect(q(host, "[data-knowledge-note=info]")).toBeNull();
+});
+
+test("an unchanged answer with no source row to name is noted above the list, with the file's name", async () => {
   const host = await render({ sources: SEEDS });
   fixture.knowledge.refuseNext("add", { status: 200, body: { outcome: "unchanged", shelfRevision: 1, version: 1 } });
   await drop(host, [new File(["x"], "same.md")]);
-  expect(q(host, "[data-knowledge-shelf-note]")?.textContent).toBe(t("agent.knowledge.unchanged"));
+  expect(q(host, "[data-knowledge-shelf-note]")?.textContent).toBe(t("agent.knowledge.unchanged", { title: "same.md" }));
   await click(q(row(host, "src-pillars"), "[data-knowledge-menu]"));
   await click(dom.document.querySelector("[data-agent-menu-item='pin']"));
   expect(q(host, "[data-knowledge-shelf-note]")).toBeNull();

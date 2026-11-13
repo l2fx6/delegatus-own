@@ -15112,9 +15112,38 @@ describe("agents on the phone", () => {
             const chooser = page.waitForEvent("filechooser");
             await page.locator("[data-knowledge-source]:has-text('harbor-notes.md') [data-knowledge-new-version]").tap();
             await (await chooser).setFiles(file("harbor-notes.md", "text/markdown", "# Harbor notes\nBerths and fees."));
-            await page.locator("[data-knowledge-shelf-note]").waitFor();
-            await show(page, "[data-knowledge-shelf-note]");
-            await frame(page, tag, "K6-unchanged", [["[data-knowledge-shelf-note]", t("agent.knowledge.unchanged")]]);
+            /* The note is read where the press left the page: no scroll by this driver before it, and it names the file on the row that was pressed. */
+            const pressed = page.locator("[data-knowledge-source]:has-text('harbor-notes.md')");
+            const pressedTitle = (await pressed.getAttribute("data-knowledge-title")) ?? "";
+            const unchangedText = t("agent.knowledge.unchanged", { title: pressedTitle });
+            await pressed.locator("[data-knowledge-note=info]").waitFor();
+            const standing = await page.evaluate(({ selector, text }) => {
+              const holder = [...document.querySelectorAll<HTMLElement>(selector)].find((element) => (element.textContent ?? "").replace(/\s+/g, " ").includes(text));
+              if (!holder) return { found: false, whole: false, boxes: [] as number[][] };
+              const boxes: number[][] = [];
+              let whole = true;
+              const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (!(node.textContent ?? "").trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const rect of range.getClientRects()) {
+                  if (rect.width === 0) continue;
+                  boxes.push([rect.left, rect.top, rect.right, rect.bottom].map(Math.round));
+                  if (rect.top < -0.5 || rect.bottom > innerHeight + 0.5 || rect.left < -0.5 || rect.right > innerWidth + 0.5) whole = false;
+                  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+                    const style = getComputedStyle(parent);
+                    if (style.overflowY === "visible" && style.overflowX === "visible") continue;
+                    const clip = parent.getBoundingClientRect();
+                    if (rect.top < clip.top - 0.5 || rect.bottom > clip.bottom + 0.5 || rect.left < clip.left - 0.5 || rect.right > clip.right + 0.5) whole = false;
+                  }
+                }
+              }
+              return { found: boxes.length > 0, whole: whole && boxes.length > 0, boxes: boxes.slice(0, 6) };
+            }, { selector: "[data-knowledge-source] [data-knowledge-note=info]", text: unchangedText });
+            expect(standing.whole, `${tag} K6-unchanged: the note is not whole right after the press ${JSON.stringify(standing)}`).toBe(true);
+            expect(await page.locator("[data-knowledge-shelf-note]").count(), `${tag} K6-unchanged: a second note above the list`).toBe(0);
+            await frame(page, tag, "K6-unchanged", [["[data-knowledge-source] [data-knowledge-note=info]", unchangedText]]);
             /* K7: refusals. */
             await page.locator("[data-knowledge-add]").tap();
             await page.locator("[data-knowledge-add-item=file]").tap().catch(() => undefined);
