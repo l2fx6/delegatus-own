@@ -14987,6 +14987,8 @@ describe("agents on the phone", () => {
 
           /* K1, M1: the first reads fail; Retry reads again. */
           await withPage(shelfQuery("fail"), async (page) => {
+            /* The page's own read took the fixture's one failure; the Knowledge tab reads again when it opens, so the next read fails too. */
+            await fx(page, (fixture) => fixture.knowledge.failNextRead("knowledge", { status: 500, body: { error: "fixture", code: "internal" } }));
             await tab(page, "knowledge", "[data-knowledge-load-failed]");
             await frame(page, tag, "K1-load-failed", [["[data-knowledge-load-failed]", t("agent.knowledge.loadFailed")], ["[data-knowledge-load-failed]", t("agent.retry")]]);
             await targets(page, tag, "K1", "[data-knowledge-retry]");
