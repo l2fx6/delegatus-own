@@ -1,0 +1,187 @@
+{
+  "madeFrom": {
+    "head": "ed65e124d8f6456bed91b7c4ee8df8114e47d4c7",
+    "srcDirty": false,
+    "viewportHeight": 900,
+    "driver": "src/components/kanban/kanbanBoard.browser.test.tsx"
+  },
+  "readings": {
+    "tabs-1000-seat-top-en": {
+      "boardWidth": 752,
+      "scrollWidth": 737,
+      "clientWidth": 737,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 7595,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 32,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 32
+          }
+        ]
+      }
+    },
+    "tabs-1000-seat-top-uk": {
+      "boardWidth": 752,
+      "scrollWidth": 737,
+      "clientWidth": 737,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 7595,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 32,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 32
+          }
+        ]
+      }
+    },
+    "tabs-1000-seat-side-en": {
+      "boardWidth": 752,
+      "scrollWidth": 357,
+      "clientWidth": 357,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 8281,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 0,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 0
+          }
+        ]
+      }
+    },
+    "tabs-1000-seat-side-uk": {
+      "boardWidth": 752,
+      "scrollWidth": 357,
+      "clientWidth": 357,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 8281,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 0,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 0
+          }
+        ]
+      }
+    },
+    "tabs-board-700-seat-top-en": {
+      "boardWidth": 712,
+      "scrollWidth": 697,
+      "clientWidth": 697,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 7595,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 32,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 32
+          }
+        ]
+      }
+    },
+    "tabs-board-700-seat-top-uk": {
+      "boardWidth": 712,
+      "scrollWidth": 697,
+      "clientWidth": 697,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 7595,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 32,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 32
+          }
+        ]
+      }
+    },
+    "tabs-board-700-seat-side-en": {
+      "boardWidth": 712,
+      "scrollWidth": 317,
+      "clientWidth": 317,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 8345,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 0,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 0
+          }
+        ]
+      }
+    },
+    "tabs-board-700-seat-side-uk": {
+      "boardWidth": 712,
+      "scrollWidth": 317,
+      "clientWidth": 317,
+      "overflowX": "hidden",
+      "overflowY": "auto",
+      "stripReach": -27,
+      "vertical": [
+        "div.kb-page"
+      ],
+      "maxTop": 8345,
+      "maxLeft": 0,
+      "heads": {
+        "strip": 0,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 0
+          }
+        ]
+      }
+    }
+  },
+  "failures": []
+}
