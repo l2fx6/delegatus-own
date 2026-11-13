@@ -2810,11 +2810,16 @@ async function stageReport(args: McpToolArgs, dependencies: ViewerMcpDomainDepen
   const request = withoutKeys(args, ["clientRequestId"]) as StageCompletionRequest;
   const result = await dependencies.reportStageCompletion(request, pauseResumeActorOf(dependencies));
   if (!result.report) {
-    throw new McpToolRefusal(result.error ?? "could not report the stage completion", {
+    const details = {
       ...(result.code ? { code: result.code } : {}),
       ...(result.status ? { status: result.status } : {}),
       ...(result.slots ? { slots: result.slots } : {}),
-    });
+    };
+    const message = result.error ?? "could not report the stage completion";
+    /* Nothing was written and the cause clears on its own (#1766 pattern):
+       the receipt is released, so the same key is admitted once it does. */
+    if (result.retrySameKey) throw new McpUnadmittedRefusal(message, { ...details, retryable: true });
+    throw new McpToolRefusal(message, details);
   }
   /* The tick the settlement path needs is the ordinary one: the report is an
      intent, and the attempt settles when its turn ends. Asking for a tick here
