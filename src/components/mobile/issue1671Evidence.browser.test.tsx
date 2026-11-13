@@ -15038,9 +15038,25 @@ describe("agents on the phone", () => {
             await page.locator("[data-knowledge-filter]").selectOption("agent");
             await frame(page, tag, "K4-filter-agent", [["[data-knowledge-header]", t("agent.knowledge.filterAddedBy")], ["[data-knowledge-source=src-learned]", "What the agent learned about retention"]]);
             await page.locator("[data-knowledge-filter]").selectOption("you");
-            await page.locator("[data-knowledge-filter]").selectOption("projects");
             await page.locator("[data-knowledge-filter]").selectOption("orchestrators");
             await page.locator("[data-knowledge-filter]").selectOption("anyone");
+            /* K4's second half: a filter nothing matches. The shelf's one project-ask source is removed (its undo row stays), «projects» is chosen, the sentence and «Show everything» are framed, and Undo puts the source back. */
+            await show(page, "[data-knowledge-menu=src-pricing]");
+            await page.locator("[data-knowledge-menu=src-pricing]").tap();
+            await page.locator("[data-knowledge-menu-item=remove]").tap();
+            await page.locator("[data-knowledge-undo]").waitFor();
+            await show(page, "[data-knowledge-filter]");
+            await page.locator("[data-knowledge-filter]").selectOption("projects");
+            await page.locator("[data-knowledge-filter-empty]").waitFor();
+            await show(page, "[data-knowledge-filter-empty]");
+            await frame(page, tag, "K4-filter-empty", [["[data-knowledge-filter-empty]", t("agent.knowledge.filterEmpty", { who: t("agent.knowledge.filter.projects") })], ["[data-knowledge-filter-empty]", t("agent.knowledge.showAll")]]);
+            await targets(page, tag, "K4-filter-empty", "[data-knowledge-show-all]");
+            await page.locator("[data-knowledge-show-all]").tap();
+            await page.waitForFunction(() => !document.querySelector("[data-knowledge-filter-empty]"));
+            await show(page, "[data-knowledge-undo-button]");
+            await page.locator("[data-knowledge-undo-button]").tap();
+            await page.locator("[data-knowledge-source=src-pricing]").waitFor();
+            await page.waitForFunction(() => !document.querySelector("[data-knowledge-undo]"));
             /* K8: the versions, Make current, then K11: a version arrives meanwhile and the press conflicts. */
             await page.locator("[data-knowledge-source=src-report] [data-knowledge-toggle]").tap();
             await show(page, "[data-knowledge-source=src-report] [data-knowledge-versions]");

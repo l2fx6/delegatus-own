@@ -8710,7 +8710,7 @@ async function activityTokensMain(): Promise<void> {
 /* BOARD_CAPTURE_CASE=agents: the Agents entity's desktop surfaces (lane 1b)  */
 /* ------------------------------------------------------------------------- */
 
-const AGENTS_SIZES = [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 768, height: 900 }] as const;
+const AGENTS_SIZES = [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1000, height: 700 }, { width: 768, height: 900 }] as const;
 const AGENT_LONG_NAME = "Marketing Insights and Retention Analyst";
 const agentSession = (serial: number) => [String(serial).padStart(8, "0"), "1b00", "4000", "8000", "0".repeat(12)].join("-");
 
@@ -9251,6 +9251,18 @@ async function agentsMain(): Promise<void> {
         taught("Quote the version of a knowledge source, not only its title.", "A source changed between two runs.");
       }
 
+      /* M3 «size near the bound»: one more agent whose memory holds rules of nearly the longest length the store takes, 38 of them, past 80 % of the 15 000-character bound. Its rule lines are words only (no digits), each distinct, so none merges into another. */
+      const boundedAgent = keeperStore.createAgent({ fields: { name: "Bounded Keeper", colour: "series-6" } }).agent;
+      const topics = ["retention", "pricing", "genre mix", "level design", "onboarding", "store ratings", "ad revenue", "session length", "daily puzzles", "rewards", "seasonal events", "competitor launches", "tutorial drop-off", "crash reports", "refund requests", "translation quality", "art style", "sound design", "release dates", "beta feedback", "social sharing", "push messages", "bundles", "discounts", "reviews", "forums", "streamers", "patch notes", "difficulty curve", "accessibility", "controller support", "cloud saves", "loading time", "battery use", "storage size", "offline play", "age ratings", "regional prices"];
+      for (const [index, topic] of topics.entries()) {
+        const lead = `When an answer about ${topic} relies on a figure, name the source, its month and the version of the source, and say plainly when two sources disagree about it. `;
+        const pad = "Keep the wording short, and put the number before the explanation, so the reader can check it against the report. ";
+        const rule = `${lead}${pad}${pad}`.slice(0, 296 - (index % 7)).trimEnd() + ".";
+        memory.leaveLessonForAgent({ agentId: boundedAgent.id, conversationId: runs[2]!, project: boundedAgent.id }, { lesson: { scope: "agent", rule, why: `Operators asked where the ${topic} figures came from.` } });
+      }
+      const boundedView = await memory.agentMemoryView(boundedAgent.id);
+      must(boundedView.chars >= 0.8 * boundedView.bound && boundedView.chars < boundedView.bound, `the bounded keeper's memory holds ${boundedView.chars} of ${boundedView.bound} characters, not near the bound`);
+
       baseUrl = await startFresh();
       for (const size of KEEPER_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
         const tag = `${size.width}-${theme}-${lang}`;
@@ -9296,7 +9308,18 @@ async function agentsMain(): Promise<void> {
           /* K4: the filter set to the agent. */
           await page.selectOption("[data-knowledge-filter]", "agent");
           await frame(page, tag, "K4-filter-agent", [["[data-knowledge-header]", t("agent.knowledge.filterAddedBy")], ["[data-knowledge-list]", "What the agent learned"]]);
+          /* K4's second half: a filter nothing matches. The shelf's one project-ask source is removed (its undo row stays), «projects» is chosen, and the sentence and «Show everything» are framed; Undo puts the source back. */
           await page.selectOption("[data-knowledge-filter]", "anyone");
+          await menuItem(`${shelfSel("Competitor pricing")} [data-knowledge-menu]`, "remove");
+          await page.waitForSelector("[data-knowledge-undo]");
+          await page.selectOption("[data-knowledge-filter]", "projects");
+          await page.waitForSelector("[data-knowledge-filter-empty]");
+          await frame(page, tag, "K4-filter-empty", [["[data-knowledge-filter-empty]", t("agent.knowledge.filterEmpty", { who: t("agent.knowledge.filter.projects") })], ["[data-knowledge-filter-empty]", t("agent.knowledge.showAll")]]);
+          await page.click("[data-knowledge-show-all]");
+          await page.waitForFunction(() => !document.querySelector("[data-knowledge-filter-empty]"));
+          await page.click("[data-knowledge-undo-button]");
+          await page.waitForSelector(shelfSel("Competitor pricing"));
+          await page.waitForFunction(() => !document.querySelector("[data-knowledge-undo]"));
           /* K5: the Add menu and the Text form, filled in. */
           await openMenu("[data-knowledge-add]");
           await page.waitForSelector("[data-agent-menu-item=text], [data-knowledge-add-item=text]");
@@ -9402,6 +9425,18 @@ async function agentsMain(): Promise<void> {
           await page.click(`[data-memory-edit='${first}']`);
           await page.fill("[data-memory-field=rule]", "Name the source and its month whenever an answer relies on any figure.");
           await frame(page, tag, "M4-edit", [["[data-memory-editing]", t("agent.memory.save")], ["[data-memory-editing]", t("agent.memory.cancel")], ["[data-memory-editing]", t("agent.memory.rule")]]);
+          /* M4 refused: a rule over the 300-character limit goes through the real route; the server's refusal shows beside the box and the typed text stays. */
+          const typed = await page.inputValue("[data-memory-field=rule]");
+          const overlong = `${typed} ${"And always say which report each of the figures comes from. ".repeat(6)}`.trimEnd();
+          await page.fill("[data-memory-field=rule]", overlong);
+          await page.click("[data-memory-save]");
+          await page.waitForSelector("[data-memory-invalid]");
+          const refusal = ((await page.textContent("[data-memory-invalid]")) ?? "").replace(/\s+/g, " ").trim();
+          const refusalPrefix = t("agent.error.invalid", { detail: "" }).trim();
+          must(refusal.startsWith(refusalPrefix) && refusal.length > refusalPrefix.length, `${tag} M4: the refusal reads «${refusal}»`);
+          await frame(page, tag, "M4-edit-refused", [["[data-memory-invalid]", refusal], ["[data-memory-editing]", t("agent.memory.save")]]);
+          must((await page.inputValue("[data-memory-field=rule]")) === overlong, `${tag} M4: the refused text did not stay in the box`);
+          await page.fill("[data-memory-field=rule]", typed);
           /* M5: a run learns a rule meanwhile; Save collides, the list is refreshed and the typed text stays. */
           memory.leaveLessonForAgent({ agentId: kid, conversationId: runs[2]!, project: kid }, { lesson: { scope: "agent", rule: "Cite the month of every report you compare.", why: "A run learned this while the operator typed." } });
           await page.click("[data-memory-save]");
@@ -9463,7 +9498,17 @@ async function agentsMain(): Promise<void> {
               transfer.items.add(new File([text], name));
               document.querySelector(rowSel)!.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
             }, { rowSel, name, text });
-            await p.locator(rowSel).scrollIntoViewIfNeeded();
+            /* The row is the last in the rail, and the System block stands under the rail's scroller: the row is scrolled until its whole box, border included, is clear of the scroller's lower edge, and that is measured. */
+            await p.evaluate((rowSel) => {
+              const row = document.querySelector<HTMLElement>(rowSel)!;
+              let scroller: HTMLElement | null = row.parentElement;
+              while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+              if (!scroller) return;
+              const box = row.getBoundingClientRect(), edge = scroller.getBoundingClientRect();
+              if (box.bottom > edge.bottom - 12) scroller.scrollTop += box.bottom - (edge.bottom - 12);
+              else if (box.top < edge.top + 4) scroller.scrollTop -= edge.top + 4 - box.top;
+            }, rowSel);
+            await p.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
             await p.hover(rowSel);
             await p.evaluate((rowSel) => {
               const transfer = new DataTransfer();
@@ -9471,6 +9516,16 @@ async function agentsMain(): Promise<void> {
               document.querySelector(rowSel)!.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
             }, rowSel);
             await p.waitForFunction((rowSel) => getComputedStyle(document.querySelector(rowSel)!).outlineStyle === "solid", rowSel);
+            const standing = await p.evaluate((rowSel) => {
+              const row = document.querySelector<HTMLElement>(rowSel)!;
+              const footer = document.querySelector<HTMLElement>("[data-rail-footer]");
+              const box = row.getBoundingClientRect();
+              let scroller: HTMLElement | null = row.parentElement;
+              while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+              const edge = scroller?.getBoundingClientRect();
+              return { top: Math.round(box.top), bottom: Math.round(box.bottom), scrollerTop: edge ? Math.round(edge.top) : null, scrollerBottom: edge ? Math.round(edge.bottom) : null, footerTop: footer ? Math.round(footer.getBoundingClientRect().top) : null };
+            }, rowSel);
+            must(standing.scrollerBottom !== null && standing.scrollerTop !== null && standing.bottom <= standing.scrollerBottom && standing.top >= standing.scrollerTop && (standing.footerTop === null || standing.bottom <= standing.footerTop), `${tag} R1-drop-target: the outlined row is cut by the rail ${JSON.stringify(standing)}`);
             await frame(p, tag, "R1-drop-target", [[rowSel, "Copy Editor"]]);
             await dropOnRow(`notes-${size.width}-${theme}-${lang}.md`, "# Notes\nFrom the rail.\n");
             await p.waitForSelector("[data-rail-row-added]");
@@ -9481,6 +9536,20 @@ async function agentsMain(): Promise<void> {
             must(await p.locator(`[data-rail-agent-row='${ids.retired}'] [data-rail-row-added], [data-rail-agent-row='${ids.retired}'] [data-rail-row-error]`).count() === 0, `${tag} R1: the archived row reacted to a drop`);
             if (ctx2.pageErrors.length) failures.push(`${tag} K2/R1: page errors ${ctx2.pageErrors.join("; ")}`);
           } finally { await ctx2.context.close(); }
+        }
+        {
+          /* M3 «size near the bound»: the heading carries «{chars} of {bound} characters». */
+          const ctx4 = await open(baseUrl, size, theme, lang, `#a=${boundedAgent.id}`);
+          try {
+            const p = ctx4.page;
+            await p.waitForSelector("[data-agent-tabs]", { timeout: 60_000 });
+            await dismissToast(p);
+            await p.click("[data-agent-tab=memory]");
+            await p.waitForSelector("[data-memory-size]", { timeout: 30_000 });
+            const view = ((await call(baseUrl, "GET", `/api/agents/${boundedAgent.id}/memory`)).body as unknown as { memory: { chars: number; bound: number } }).memory;
+            await frame(p, tag, "M3-near-bound", [["[data-memory-heading]", t("agent.memory.title", { name: "Bounded Keeper" })], ["[data-memory-heading]", t("agent.memory.size", { chars: nf(view.chars), bound: nf(view.bound) })]]);
+            if (ctx4.pageErrors.length) failures.push(`${tag} M3-near-bound: page errors ${ctx4.pageErrors.join("; ")}`);
+          } finally { await ctx4.context.close(); }
         }
         {
           /* K14: the archived Retired Helper keeps both tabs, and its shelf takes an addition. */
