@@ -25,6 +25,7 @@ import { refreshTeamView } from "@/components/team/teamClient";
 import { TeamPage } from "@/components/team/TeamPage";
 import { WorkspacePage } from "@/components/team/WorkspacePage";
 import { agentsFixture, WORKED_SEEDS, type AgentsFixture } from "@/components/agents/agentsEvidence.fixture";
+import { seedWorkedShelf } from "@/components/agents/knowledgeEvidence.fixture";
 import { FIXTURE_WORKSPACE_IDS, workspacesFixture } from "@/components/team/workspacesEvidence.fixture";
 import { WORKSPACE_STORAGE_KEY } from "@/components/team/workspacesClient";
 import { setVoiceCompanionAdapterForTests } from "@/components/voiceCompanion/VoiceCompanionHost";
@@ -1470,6 +1471,19 @@ const AGENTS: AgentsFixture | null = AGENTS_SCENE ? agentsFixture({
   accounts: [{ engine: "claude", accountId: "main", label: "main" }, { engine: "claude", accountId: "spare", label: "spare" }],
 }) : null;
 if (AGENTS) (window as unknown as { __agents: AgentsFixture }).__agents = AGENTS;
+/* `&shelf=full` gives Market Analyst the worked knowledge shelf and memory (`&shelfProject=` names the project that added to it); `&shelf=paused` the same with the memory paused by the installation; `&shelf=fail` makes the first read of the shelf and of the memory fail. */
+{
+  const shelf = WORKSPACE_PARAMS.get("shelf");
+  const market = AGENTS?.agents().find((agent) => agent.definition.name === "Market Analyst");
+  if (AGENTS && market && shelf) {
+    if (shelf === "full" || shelf === "paused") seedWorkedShelf(AGENTS.knowledge, market.id, WORKSPACE_PARAMS.get("shelfProject") ?? "market-notes");
+    if (shelf === "paused") AGENTS.knowledge.seedMemory(market.id, { enabled: false, pausedBy: "memorySource" });
+    if (shelf === "fail") {
+      AGENTS.knowledge.failNextRead("knowledge", { status: 500, body: { error: "fixture", code: "internal" } });
+      AGENTS.knowledge.failNextRead("memory", { status: 500, body: { error: "fixture", code: "internal" } });
+    }
+  }
+}
 const agentFiles = (): FileEntry[] => AGENTS ? AGENTS.agents().flatMap((agent) => {
   const main = agent.mainConversationId;
   if (!main) return [];

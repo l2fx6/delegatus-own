@@ -9033,7 +9033,7 @@ async function agentsMain(): Promise<void> {
         await frame(page, tag, "C3-chat", [["[data-agent-header]", "Market Analyst"], ["[data-agent-runtime]", "Claude"], ["[data-agent-tabs]", t("agent.tab.chat")], ["[data-agent-chat]", "Which monthly report should the retention plan start from?"]]);
         await page.click("[data-agent-tab=knowledge]");
         await page.waitForSelector("[data-agent-empty=knowledge]");
-        await frame(page, tag, "K0-knowledge", [["[data-agent-empty=knowledge]", t("agent.knowledge.emptyTitle")], ["[data-agent-empty=knowledge]", t("agent.knowledge.emptyBody")]]);
+        await frame(page, tag, "K0-knowledge", [["[data-agent-empty=knowledge]", t("agent.knowledge.emptyTitle")], ["[data-agent-empty=knowledge]", t("agent.knowledge.emptyBody")], ["[data-knowledge-add]", t("agent.knowledge.add")]]);
         await page.click("[data-agent-tab=memory]");
         await page.waitForSelector("[data-agent-empty=memory]");
         await frame(page, tag, "M0-memory", [["[data-agent-empty=memory]", t("agent.memory.emptyTitle")], ["[data-agent-empty=memory]", t("agent.memory.emptyBody")]]);
@@ -9159,6 +9159,7 @@ async function agentsMain(): Promise<void> {
           await brokenPage.reload({ waitUntil: "domcontentloaded" });
           await brokenPage.waitForSelector("[data-rail-agents-unavailable]", { timeout: 60_000 });
           await frame(brokenPage, tag, "R8-unavailable", [["[data-rail-agents-unavailable]", t("rail.agentsUnavailable")], ["[data-rail-agents-retry]", t("agent.retry")]]);
+          must(await brokenPage.locator("[data-rail-agents] [data-rail-section] [data-rail-count]").count() === 0, `${tag} R8: a count stands beside «${t("rail.agentsUnavailable")}»`);
         } finally { await broken.close(); }
       }
     }
@@ -9202,6 +9203,299 @@ async function agentsMain(): Promise<void> {
         await frame(page, tag, "deleted-lands-on-overview", [["[data-rail-agents]", translate("en", "rail.agents")]]);
         if (pageErrors.length) failures.push(`${tag}: page errors ${pageErrors.join("; ")}`);
       } finally { await context.close(); }
+    }
+
+    /* Phase K (docs/design/agents-tabs-ui-brief.md §5): the Knowledge and Memory tabs and the rail's drop target. No server runs while each size, theme and language gets its own keeper, seeded through the store with all four kinds of adder; every press after that goes through the real routes. */
+    {
+      await stop(server);
+      server = null;
+      const ks = await import("../src/lib/agents/knowledgeStore");
+      const intake = await import("../src/lib/agents/knowledgeIntake");
+      const kfix = await import("../src/lib/agents/knowledge.fixture");
+      const memory = await import("../src/lib/agents/memory");
+      const { waitForStateLock } = await import("../src/lib/state/lockWait");
+      const { agentRegistry } = await import("@/lib/agent/registry");
+      const keeperStore = await import("../src/lib/agents/store");
+      const known = keeperStore.listAgents();
+      const marketId = known.find((agent) => agent.definition.name === "Market Analyst")!.id;
+      /* Three conversations the additions name, so «run ›» opens a real one. */
+      const homeFolder = path.join(HOME, ".claude/projects", projectSlug(REPO_DIR));
+      const runs = [4, 5, 6].map((serial) => agentRegistry().ensureConversation("claude", writeConversation(homeFolder, agentSession(900 + serial), `Run ${serial}`, "Added to the shelf.", false, new Date(Date.now() - serial * 3_600_000).toISOString()), null).id);
+      const KEEPER_SIZES = AGENTS_SIZES;
+      const keepers: Record<string, { id: string; project: string; runs: string[] }> = {};
+      const pdfPages = (n: number) => Array.from({ length: n }, (_, index) => `Page ${index + 1}: new games, retention by genre and level.`);
+      for (const size of KEEPER_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+        const tag = `${size.width}-${theme}-${lang}`;
+        const keeper = keeperStore.createAgent({ fields: { name: `Keeper ${tag}`, colour: "series-6" } }).agent;
+        const project = "harbor-market-notes";
+        keepers[tag] = { id: keeper.id, project, runs };
+        const adder = (kind: "user" | "orchestrator" | "project" | "agent", conversationId: string | null = null) => ({ kind, project: kind === "orchestrator" || kind === "project" ? project : null, conversationId, runId: null, via: kind === "user" ? "ui" as const : "feed_agent" as const });
+        const file = (name: string, bytes: Uint8Array, sourceId?: string) => intake.prepareFileContent(keeper.id, { filename: name, bytes, ...(sourceId ? { sourceId } : {}) });
+        const report = ks.addKnowledgeSource(keeper.id, { title: "Marketing insights: the monthly report on new games, with the retention breakdown by genre and level", effectiveDate: "2026-08", content: await file("insights-2026-08.pdf", kfix.syntheticPdf(pdfPages(12))), adder: adder("user"), pinned: true });
+        ks.addKnowledgeVersion(keeper.id, report.source.id, { effectiveDate: "2026-09", content: await file("insights-2026-09.pdf", kfix.syntheticPdf(pdfPages(14)), report.source.id), adder: adder("user") });
+        const pillars = ks.addKnowledgeSource(keeper.id, { title: "Design pillars", summary: "What we keep for every new game", effectiveDate: "2026-06", content: intake.prepareTextContent(keeper.id, { text: "Short sessions. Daily puzzles. One tap to start." }), adder: adder("user") });
+        ks.addKnowledgeVersion(keeper.id, pillars.source.id, { effectiveDate: "2026-10", content: intake.prepareTextContent(keeper.id, { text: "Short sessions. Daily puzzles. One tap to start. Seat rewrite from the orchestrator.", sourceId: pillars.source.id }), adder: adder("orchestrator", runs[0]) });
+        ks.addKnowledgeSource(keeper.id, { title: "Competitor pricing notes", effectiveDate: "2026-11-05", content: intake.prepareTextContent(keeper.id, { text: `Open http://${["192", "168", "1", "20"].join(".")}:8080/sheet for the numbers.\nCompetitor price line, by month and by genre.` }), adder: adder("project", runs[1]) });
+        ks.addKnowledgeSource(keeper.id, { title: "Market archive", effectiveDate: "2025-12", content: await file("archive.txt", new TextEncoder().encode(`${"Archive price line. ".repeat(60_000)}`)), adder: adder("user") });
+        ks.addKnowledgeSource(keeper.id, { title: "What the agent learned about retention", effectiveDate: "2026-11", content: intake.prepareTextContent(keeper.id, { text: "Players leave after the third level." }), adder: adder("agent", runs[2]) });
+        ks.addKnowledgeSource(keeper.id, { title: "Style handbook", effectiveDate: "2026-05", content: intake.prepareTextContent(keeper.id, { text: "Plain words. ".repeat(1_700) }), adder: adder("user") });
+        const sources = ks.readKnowledgeShelf(keeper.id).sources;
+        const agentOwn = sources.find((source) => source.title.startsWith("What the agent"))!;
+        ks.updateKnowledgeSource(keeper.id, agentOwn.id, agentOwn.revision, { locked: true, projectWork: false }, { kind: "user", via: "ui" });
+        const old = ks.addKnowledgeSource(keeper.id, { title: "Old pricing sheet", content: intake.prepareTextContent(keeper.id, { text: "Prices of 2025." }), adder: adder("user") });
+        ks.removeKnowledge(keeper.id, old.source.id, null, old.source.revision, { kind: "user", via: "ui" });
+        const taught = (rule: string, why: string) => memory.leaveLessonForAgent({ agentId: keeper.id, conversationId: runs[2]!, project: keeper.id }, { lesson: { scope: "agent", rule, why } });
+        taught("Name the source and its month whenever an answer relies on a figure.", "The operator asked where a market number came from twice.");
+        taught("Prefer the shortest table that answers the question about prices.", "Long tables were skipped.");
+        taught("Ask which monthly report to use before comparing two months.", "Two reports disagreed on the same game.");
+        taught("Quote the version of a knowledge source, not only its title.", "A source changed between two runs.");
+      }
+
+      baseUrl = await startFresh();
+      for (const size of KEEPER_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+        const tag = `${size.width}-${theme}-${lang}`;
+        const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
+        const { id: kid, project } = keepers[tag]!;
+        const kname = `Keeper ${tag}`;
+        const orchestrator = t("agent.who.orchestrator", { project });
+        const nf = (value: number) => new Intl.NumberFormat(lang).format(value);
+        const { context, page, pageErrors } = await open(baseUrl, size, theme, lang, `#a=${kid}`);
+        const shelfSel = (title: string) => `[data-knowledge-source][data-knowledge-title^="${title}"]`;
+        const reread = async () => { await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-agent-tabs]", { timeout: 60_000 }); };
+        const knowledgeTab = async (ready = "[data-knowledge-source]") => { await page.click("[data-agent-tab=knowledge]"); await page.waitForSelector(ready, { timeout: 30_000 }); };
+        const memoryTab = async (ready = "[data-memory-rule]") => { await page.click("[data-agent-tab=memory]"); await page.waitForSelector(ready, { timeout: 30_000 }); };
+        /* The menu closes on any scroll, as the page's own menus do, and a scroll event is delivered a frame after the scroll itself: the trigger is brought into view and two frames pass before it is pressed, as they do for a person. */
+        const openMenu = async (trigger: string) => {
+          await page.locator(trigger).first().scrollIntoViewIfNeeded();
+          await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+          await page.click(trigger);
+        };
+        const menuItem = async (trigger: string, item: string) => { await openMenu(trigger); await page.click(`[data-agent-menu-item=${item}]`); };
+        const tmpFile = (name: string, bytes: Uint8Array | string) => ({ name, mimeType: name.endsWith(".pdf") ? "application/pdf" : "text/plain", buffer: Buffer.from(bytes) });
+        try {
+          await page.waitForSelector("[data-agent-tabs]", { timeout: 60_000 });
+          await dismissToast(page);
+          /* T1 and K3: the counts, the list, who added each, the meters. */
+          await page.waitForFunction(() => document.querySelectorAll("[data-agent-tab-count]").length === 2, undefined, { timeout: 30_000 });
+          const counts = await page.locator("[data-agent-tab-count]").evaluateAll((items) => items.map((item) => `${item.closest("[data-agent-tab]")?.getAttribute("data-agent-tab")}:${item.textContent}`));
+          must(counts.join() === "knowledge:6,memory:4", `${tag} T1: the tab counts read ${counts.join()}`);
+          const strip = await page.locator("[data-agent-tab]").evaluateAll((items) => items.map((item) => { const box = item.getBoundingClientRect(); return { tab: item.getAttribute("data-agent-tab"), whole: item.scrollWidth <= item.clientWidth + 1, left: Math.round(box.left), right: Math.round(box.right) }; }));
+          readings.push({ tag, state: "T1-counts", counts, strip });
+          must(strip.every((item) => item.whole && item.left >= 0 && item.right <= size.width + 0.5), `${tag} T1: a tab label is cut ${JSON.stringify(strip)}`);
+          await frame(page, tag, "T1-tabs", [["[data-agent-tabs]", t("agent.tab.knowledge")], ["[data-agent-tabs]", t("agent.tab.memory")]]);
+          await knowledgeTab();
+          await frame(page, tag, "K3-header", [["[data-knowledge-shared-notice]", t("agent.knowledge.sharedNotice")], ["[data-knowledge-header]", t("agent.knowledge.newByOthers", { count: 3 })], ["[data-knowledge-header]", t("agent.knowledge.add")]]);
+          await frame(page, tag, "K3-you", [[shelfSel("Marketing insights"), t("agent.knowledge.addedBy", { who: t("agent.who.you") })], [shelfSel("Marketing insights"), t("agent.knowledge.inContext")], [shelfSel("Marketing insights"), t("agent.knowledge.pages", { count: 14 })]]);
+          await frame(page, tag, "K3-orchestrator", [[shelfSel("Design pillars"), t("agent.knowledge.addedBy", { who: orchestrator })], [shelfSel("Design pillars"), t("agent.knowledge.run")]]);
+          await frame(page, tag, "K3-project-ask", [[shelfSel("Competitor pricing"), t("agent.knowledge.addedBy", { who: t("agent.who.project", { project }) })], [shelfSel("Competitor pricing"), t("agent.knowledge.scan", { classes: t("agent.knowledge.scanClass.private_network") })]]);
+          await frame(page, tag, "K3-truncated", [[shelfSel("Market archive"), t("agent.knowledge.truncated")], [shelfSel("Market archive"), t("agent.knowledge.addedBy", { who: t("agent.who.you") })]]);
+          await frame(page, tag, "K3-agent", [[shelfSel("What the agent learned"), t("agent.knowledge.addedBy", { who: t("agent.who.agent") })], [shelfSel("What the agent learned"), t("agent.knowledge.locked")], [shelfSel("What the agent learned"), t("agent.knowledge.keptOut")]]);
+          const runHref = await page.locator(`${shelfSel("Design pillars")} [data-knowledge-run]`).getAttribute("href");
+          must(runHref === `#c=${runs[0]}`, `${tag} K3: the run link is ${runHref}`);
+          await frame(page, tag, "K3-foot", [["[data-knowledge-stored]", nf(200)], ["[data-knowledge-feeding]", t("agent.feeding.anyone")], ["[data-knowledge-feeding]", t("agent.feeding.onlyMe")], ["[data-knowledge-trash-toggle]", t("agent.knowledge.trash", { count: 1 })]]);
+          /* K4: the filter set to the agent. */
+          await page.selectOption("[data-knowledge-filter]", "agent");
+          await frame(page, tag, "K4-filter-agent", [["[data-knowledge-header]", t("agent.knowledge.filterAddedBy")], ["[data-knowledge-list]", "What the agent learned"]]);
+          await page.selectOption("[data-knowledge-filter]", "anyone");
+          /* K5: the Add menu and the Text form, filled in. */
+          await openMenu("[data-knowledge-add]");
+          await page.waitForSelector("[data-agent-menu-item=text], [data-knowledge-add-item=text]");
+          await frame(page, tag, "K5-add-menu", [["[data-agent-menu], [data-mobile2-sheet=menu]", t("agent.knowledge.addFile")], ["[data-agent-menu], [data-mobile2-sheet=menu]", t("agent.knowledge.addText")]], { menu: true });
+          await page.click("[data-agent-menu-item=text]");
+          await page.waitForSelector("[data-knowledge-text-form]");
+          await page.fill("[data-knowledge-field=title]", "Quarterly pricing digest");
+          await page.fill("[data-knowledge-field=text]", "Three competitors changed prices in the last quarter.");
+          await page.fill("[data-knowledge-field=summary]", "Who changed what");
+          await page.fill("[data-knowledge-field=effectiveDate]", "2026-09");
+          await frame(page, tag, "K5-text-form", [["[data-knowledge-text-form]", t("agent.knowledge.title")], ["[data-knowledge-text-form]", t("agent.knowledge.asOfField")], ["[data-knowledge-text-form]", t("agent.knowledge.cancel")]]);
+          await page.click("[data-knowledge-form-submit]");
+          await page.waitForSelector(shelfSel("Quarterly pricing digest"));
+          /* K6: a file in flight (the request is held), then added; the same bytes as a new version are unchanged. */
+          let release: () => void = () => undefined;
+          await page.route("**/api/agents/*/knowledge", async (route) => { if (route.request().method() !== "POST") { await route.continue(); return; } await new Promise<void>((resolve) => { release = resolve; }); await route.continue(); });
+          await page.setInputFiles("[data-knowledge-file-input]", tmpFile("harbor-notes.md", "# Harbor notes\nBerths and fees.\n"));
+          await page.waitForSelector("[data-knowledge-upload=reading]");
+          await frame(page, tag, "K6-reading", [["[data-knowledge-upload=reading]", t("agent.knowledge.reading", { filename: "harbor-notes.md" })]]);
+          release();
+          await page.waitForSelector(shelfSel("harbor-notes"));
+          await page.unroute("**/api/agents/*/knowledge");
+          await frame(page, tag, "K6-added", [[shelfSel("harbor-notes"), "harbor-notes"], [shelfSel("harbor-notes"), t("agent.knowledge.addedBy", { who: t("agent.who.you") })]]);
+          const chooser = page.waitForEvent("filechooser");
+          await page.click(`${shelfSel("harbor-notes")} [data-knowledge-new-version]`);
+          await (await chooser).setFiles(tmpFile("harbor-notes.md", "# Harbor notes\nBerths and fees.\n"));
+          await page.waitForSelector("[data-knowledge-shelf-note]");
+          await frame(page, tag, "K6-unchanged", [["[data-knowledge-shelf-note]", t("agent.knowledge.unchanged")]]);
+          /* K7: refusals, the file's own checks first (no request), then the server's. */
+          const posted: string[] = [];
+          page.on("request", (request) => { if (request.method() === "POST" && /\/knowledge$/.test(request.url())) posted.push(request.url()); });
+          const picker = page.waitForEvent("filechooser");
+          await menuItem("[data-knowledge-add]", "file");
+          await (await picker).setFiles([tmpFile("installer.exe", "MZ"), tmpFile("huge.pdf", new Uint8Array(26 * 1024 * 1024 + 1))]);
+          await page.waitForSelector("[data-knowledge-upload=error]");
+          await frame(page, tag, "K7-type-and-size", [["[data-knowledge-upload=error]", t("agent.knowledge.error.type", { filename: "installer.exe" })], ["[data-knowledge-upload=error]", "huge.pdf"]]);
+          must(posted.length === 0, `${tag} K7: a file the shelf cannot take was sent (${posted.length} requests)`);
+          while (await page.locator("[data-knowledge-dismiss]").count()) await page.locator("[data-knowledge-dismiss]").first().click();
+          await page.setInputFiles("[data-knowledge-file-input]", tmpFile("keys.txt", `${kfix.credentialLine()}\n`));
+          await page.waitForSelector("[data-knowledge-add-anyway]");
+          await frame(page, tag, "K7-credential", [["[data-knowledge-upload=error]", t("agent.knowledge.error.credential", { filename: "keys.txt" })], ["[data-knowledge-upload=error]", t("agent.knowledge.addAnyway")], ["[data-knowledge-upload=error]", t("agent.knowledge.dismiss")]]);
+          await page.click("[data-knowledge-dismiss]");
+          await page.setInputFiles("[data-knowledge-file-input]", tmpFile("scan.pdf", kfix.textlessPdf()));
+          await page.waitForSelector("[data-knowledge-upload=error]");
+          await frame(page, tag, "K7-no-text", [["[data-knowledge-upload=error]", t("agent.knowledge.error.noText", { filename: "scan.pdf" })]]);
+          await page.click("[data-knowledge-dismiss]");
+          await page.route("**/api/agents/*/knowledge", async (route) => { if (route.request().method() !== "POST") { await route.continue(); return; } await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "the shelf is full", code: "agent_knowledge_full", limit: "sources" }) }); });
+          await page.setInputFiles("[data-knowledge-file-input]", tmpFile("one-more.md", "# More\n"));
+          await page.waitForSelector("[data-knowledge-upload=error]");
+          await frame(page, tag, "K7-full", [["[data-knowledge-upload=error]", t("agent.knowledge.error.fullSources")]]);
+          await page.unroute("**/api/agents/*/knowledge");
+          await page.click("[data-knowledge-dismiss]");
+          /* K9: the source's menu, and the real budget refusal when the handbook is pinned past the 16 000 characters. */
+          await openMenu(`${shelfSel("Style handbook")} [data-knowledge-menu]`);
+          await page.waitForSelector("[data-agent-menu]");
+          await frame(page, tag, "K9-source-menu", [["[data-agent-menu]", t("agent.knowledge.pin")], ["[data-agent-menu]", t("agent.knowledge.lock")], ["[data-agent-menu]", t("agent.knowledge.notForWork")], ["[data-agent-menu]", t("agent.knowledge.removeSource")]], { menu: true });
+          await page.click("[data-agent-menu-item=pin]");
+          await page.waitForSelector("[data-knowledge-note=budget]");
+          await frame(page, tag, "K9-budget-refusal", [[shelfSel("Style handbook"), t("agent.knowledge.error.budget")]]);
+          /* K8: the versions, then Make current. K11: a tool adds a version meanwhile, and the press conflicts. */
+          await page.click(`${shelfSel("Design pillars")} [data-knowledge-toggle]`);
+          await page.waitForSelector(`${shelfSel("Design pillars")} [data-knowledge-versions]`);
+          await frame(page, tag, "K8-versions", [[`${shelfSel("Design pillars")} [data-knowledge-versions]`, t("agent.knowledge.makeCurrent")], [`${shelfSel("Design pillars")} [data-knowledge-versions]`, t("agent.knowledge.current")], [`${shelfSel("Design pillars")} [data-knowledge-versions]`, t("agent.knowledge.removeBy", { who: orchestrator })]]);
+          const pillarsId = (await page.locator(shelfSel("Design pillars")).first().getAttribute("data-knowledge-source"))!;
+          await waitForStateLock("capture.k11", () => ks.addKnowledgeVersion(kid, pillarsId, { content: intake.prepareTextContent(kid, { text: "A rewrite that arrived while the page was open.", sourceId: pillarsId }), adder: { kind: "orchestrator", project, conversationId: runs[0]!, via: "feed_agent" } }));
+          await page.click("[data-knowledge-make-current='1']");
+          await page.waitForSelector(`${shelfSel("Design pillars")} [data-knowledge-note]`);
+          await frame(page, tag, "K11-conflict", [[shelfSel("Design pillars"), t("agent.knowledge.changed")]]);
+          await page.click("[data-knowledge-make-current='1']");
+          await page.waitForFunction(() => !!document.querySelector("[data-knowledge-version='1'] [data-knowledge-version-current]"));
+          await frame(page, tag, "K8-made-current", [[`${shelfSel("Design pillars")} [data-knowledge-version='1']`, t("agent.knowledge.current")]]);
+          /* K10: remove by adder with its count, then a removed source with its undo row, and the trash with Restore. */
+          await page.click(`${shelfSel("Design pillars")} [data-knowledge-version='3'] [data-knowledge-remove-by]`);
+          await page.waitForSelector("[data-knowledge-confirm-by]");
+          await frame(page, tag, "K10-remove-by-confirm", [["[data-knowledge-confirm-by]", t("agent.knowledge.removeByConfirm", { count: 2, who: orchestrator })], ["[data-knowledge-confirm-by]", t("agent.knowledge.cancel")]]);
+          await page.click("[data-knowledge-confirm-no]");
+          await menuItem(`${shelfSel("What the agent learned")} [data-knowledge-menu]`, "remove");
+          await page.waitForSelector("[data-knowledge-undo]");
+          await frame(page, tag, "K10-undo", [["[data-knowledge-undo]", t("agent.knowledge.removed")], ["[data-knowledge-undo]", t("agent.knowledge.undo")]]);
+          await page.click("[data-knowledge-trash-toggle]");
+          await frame(page, tag, "K10-trash", [["[data-knowledge-trash]", t("agent.knowledge.trashReason.source")], ["[data-knowledge-trash]", t("agent.knowledge.restore")], ["[data-knowledge-trash]", "Old pricing sheet"]]);
+          await page.click("[data-knowledge-undo-button]");
+          await page.waitForSelector(shelfSel("What the agent learned"));
+          /* K12: Only I add knowledge. */
+          await page.click("[data-knowledge-feeding-value=only-me]");
+          await page.waitForFunction(() => (document.querySelector("[data-knowledge-feeding-value=only-me]") as HTMLInputElement | null)?.checked === true);
+          await frame(page, tag, "K12-feeding", [["[data-knowledge-feeding]", t("agent.feeding.onlyMe")]]);
+          /* K13: the drop overlay (no touch drag on the phone). */
+          if (size.width >= 768) {
+            await page.evaluate(() => {
+              const transfer = new DataTransfer();
+              transfer.items.add(new File(["x"], "dropped.md"));
+              document.querySelector("[data-agent-knowledge]")!.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+            });
+            await page.waitForSelector("[data-knowledge-drop-overlay]");
+            await frame(page, tag, "K13-drop-overlay", [["[data-knowledge-drop-overlay]", t("agent.knowledge.dropOverlay", { name: kname })]]);
+            await page.evaluate(() => document.querySelector("[data-agent-knowledge]")!.dispatchEvent(new DragEvent("dragleave", { bubbles: true })));
+          }
+          /* M3–M7. */
+          await memoryTab();
+          await frame(page, tag, "M3-list", [["[data-memory-heading]", t("agent.memory.title", { name: kname })], ["[data-memory-heading]", t("agent.memory.count", { count: 4 })], ["[data-memory-list]", "Name the source and its month"]]);
+          const first = (await page.locator("[data-memory-rule]").first().getAttribute("data-memory-rule"))!;
+          await page.click(`[data-memory-edit='${first}']`);
+          await page.fill("[data-memory-field=rule]", "Name the source and its month whenever an answer relies on any figure.");
+          await frame(page, tag, "M4-edit", [["[data-memory-editing]", t("agent.memory.save")], ["[data-memory-editing]", t("agent.memory.cancel")], ["[data-memory-editing]", t("agent.memory.rule")]]);
+          /* M5: a run learns a rule meanwhile; Save collides, the list is refreshed and the typed text stays. */
+          memory.leaveLessonForAgent({ agentId: kid, conversationId: runs[2]!, project: kid }, { lesson: { scope: "agent", rule: "Cite the month of every report you compare.", why: "A run learned this while the operator typed." } });
+          await page.click("[data-memory-save]");
+          await page.waitForSelector("[data-memory-conflict]");
+          await frame(page, tag, "M5-conflict", [["[data-memory-conflict]", t("agent.memory.conflict")], ["[data-memory-editing]", t("agent.memory.saveAgain")], ["[data-memory-heading]", t("agent.memory.count", { count: 5 })]]);
+          must((await page.inputValue("[data-memory-field=rule]")).endsWith("any figure."), `${tag} M5: the typed rule did not stay`);
+          await page.click("[data-memory-save]");
+          await page.waitForFunction(() => !document.querySelector("[data-memory-editing]"));
+          await page.click(`[data-memory-versions-toggle='${first}']`);
+          await frame(page, tag, "M3-earlier", [["[data-memory-versions]", t("roleMemory.restore")], [`[data-memory-rule='${first}']`, t("roleMemory.versions", { count: 1 })]]);
+          /* M6: remove with its undo row, then the left fold. */
+          await page.click("[data-memory-remove]:not([disabled])");
+          await page.waitForSelector("[data-memory-undo]");
+          await frame(page, tag, "M6-undo", [["[data-memory-undo]", t("agent.memory.removed")], ["[data-memory-undo]", t("roleMemory.undo")]]);
+          await page.click("[data-memory-left-toggle]");
+          await frame(page, tag, "M6-left", [["[data-memory-left]", t("agent.memory.left", { count: 1 })], ["[data-memory-left]", t("roleMemory.restore")]]);
+          await page.click("[data-memory-undo-button]");
+          /* The tab frames hold: the memory's own switch off for this agent pauses it, read only. */
+          const paused = await call(baseUrl, "GET", `/api/agents/${kid}`);
+          const record = (paused.body as unknown as AgentBody).agent;
+          const off = await call(baseUrl, "PATCH", `/api/agents/${kid}`, { expectedRevision: record.revision, fields: { memory: false } });
+          must(off.status === 200, `${tag} M7: switching the agent's memory off answered ${off.status}`);
+          await reread();
+          await memoryTab("[data-memory-paused]");
+          await frame(page, tag, "M7-paused", [["[data-memory-paused]", t("agent.memory.pausedAgent")], ["[data-memory-list]", "Name the source and its month"]]);
+          must(await page.locator("[data-memory-edit], [data-memory-remove]").count() === 0, `${tag} M7: a paused memory offers actions`);
+          /* K1, M1: the reads fail; Retry reads again. */
+          await page.route("**/api/agents/*/knowledge", (route) => (route.request().method() === "GET" ? route.fulfill({ status: 500, contentType: "application/json", body: "{\"error\":\"fixture\"}" }) : route.continue()));
+          await page.route("**/api/agents/*/memory", (route) => (route.request().method() === "GET" ? route.fulfill({ status: 500, contentType: "application/json", body: "{\"error\":\"fixture\"}" }) : route.continue()));
+          await reread();
+          await page.click("[data-agent-tab=knowledge]");
+          await page.waitForSelector("[data-knowledge-load-failed]");
+          await frame(page, tag, "K1-load-failed", [["[data-knowledge-load-failed]", t("agent.knowledge.loadFailed")], ["[data-knowledge-load-failed]", t("agent.retry")]]);
+          await page.click("[data-agent-tab=memory]");
+          await page.waitForSelector("[data-memory-load-failed]");
+          await frame(page, tag, "M1-load-failed", [["[data-memory-load-failed]", t("agent.memory.loadFailed")], ["[data-memory-load-failed]", t("agent.retry")]]);
+          await page.unroute("**/api/agents/*/knowledge");
+          await page.unroute("**/api/agents/*/memory");
+          if (pageErrors.length) failures.push(`${tag} K/M: page errors ${pageErrors.join("; ")}`);
+        } finally { await context.close(); }
+
+        /* K2, M2, K14: the empty shelf with its Add and drop hint, the empty memory, and an archived agent's usable shelf. R1: a file dropped on a row. */
+        {
+          const ctx2 = await open(baseUrl, size, theme, lang, `#a=${marketId}`);
+          try {
+            const p = ctx2.page;
+            await p.waitForSelector("[data-agent-tabs]", { timeout: 60_000 });
+            await dismissToast(p);
+            await p.click("[data-agent-tab=knowledge]");
+            await p.waitForSelector("[data-agent-empty=knowledge]");
+            await frame(p, tag, "K2-empty", [["[data-agent-empty=knowledge]", t("agent.knowledge.emptyTitle")], ["[data-knowledge-add]", t("agent.knowledge.add")], ["[data-knowledge-drop-hint]", t("agent.knowledge.dropHint")]]);
+            await p.click("[data-agent-tab=memory]");
+            await p.waitForSelector("[data-agent-empty=memory]");
+            await frame(p, tag, "M2-empty", [["[data-agent-empty=memory]", t("agent.memory.emptyTitle")], ["[data-agent-empty=memory]", t("agent.memory.emptyBody")]]);
+            /* R1: a drop on Copy Editor's row (Market Analyst's shelf stays empty for K2), then a refusal. */
+            const rowSel = `[data-rail-agent-row='${ids.copy}']`;
+            const dropOnRow = (name: string, text: string) => p.evaluate(({ rowSel, name, text }) => {
+              const transfer = new DataTransfer();
+              transfer.items.add(new File([text], name));
+              document.querySelector(rowSel)!.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+            }, { rowSel, name, text });
+            await p.locator(rowSel).scrollIntoViewIfNeeded();
+            await p.hover(rowSel);
+            await p.evaluate((rowSel) => {
+              const transfer = new DataTransfer();
+              transfer.items.add(new File(["x"], "over.md"));
+              document.querySelector(rowSel)!.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+            }, rowSel);
+            await p.waitForFunction((rowSel) => getComputedStyle(document.querySelector(rowSel)!).outlineStyle === "solid", rowSel);
+            await frame(p, tag, "R1-drop-target", [[rowSel, "Copy Editor"]]);
+            await dropOnRow(`notes-${size.width}-${theme}-${lang}.md`, "# Notes\nFrom the rail.\n");
+            await p.waitForSelector("[data-rail-row-added]");
+            await frame(p, tag, "R1-dropped", [["[data-rail-row-added]", t("agent.knowledge.added", { count: 1, name: "Copy Editor" })], ["[data-rail-row-added]", t("agent.knowledge.open")]]);
+            await dropOnRow("installer.exe", "MZ");
+            await p.waitForSelector("[data-rail-row-error]");
+            await frame(p, tag, "R1-refused", [["[data-rail-row-error]", t("agent.knowledge.error.type", { filename: "installer.exe" })]]);
+            must(await p.locator(`[data-rail-agent-row='${ids.retired}'] [data-rail-row-added], [data-rail-agent-row='${ids.retired}'] [data-rail-row-error]`).count() === 0, `${tag} R1: the archived row reacted to a drop`);
+            if (ctx2.pageErrors.length) failures.push(`${tag} K2/R1: page errors ${ctx2.pageErrors.join("; ")}`);
+          } finally { await ctx2.context.close(); }
+        }
+        {
+          /* K14: the archived Retired Helper keeps both tabs, and its shelf takes an addition. */
+          const ctx3 = await open(baseUrl, size, theme, lang, `#a=${ids.retired}`);
+          try {
+            const p = ctx3.page;
+            await p.waitForSelector("[data-agent-archived-banner]", { timeout: 60_000 });
+            await dismissToast(p);
+            await p.click("[data-agent-tab=knowledge]");
+            await p.waitForSelector("[data-agent-empty=knowledge]");
+            await frame(p, tag, "K14-archived", [["[data-agent-archived-banner]", t("agent.archived.banner")], ["[data-knowledge-add]", t("agent.knowledge.add")]]);
+            if (await p.locator("[data-knowledge-add]").isDisabled()) failures.push(`${tag} K14: the archived agent's Add is disabled`);
+          } finally { await ctx3.context.close(); }
+        }
+      }
     }
   } finally {
     await browser?.close().catch(() => undefined);
