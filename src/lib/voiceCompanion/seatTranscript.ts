@@ -237,6 +237,7 @@ export const ACTION_LINES: Record<string, ActionLine> = {
   telegram_bot_send: () => "Sent a Telegram message",
   telegram_bot_send_media: () => "Sent Telegram media", telegram_bot_send_document: () => "Sent a Telegram document",
   ask_orchestrator_in_parallel: () => "Asked a parallel orchestrator",
+  ask_agent: input => `Asked an agent${input.agent ? ` (${text(input.agent)})` : ""}:${quoted(input.question)}`,
 };
 export const NOT_SEAT_ACTIONS = new Set(["lifecycle_events", "agent_activity", "stage_report", "backfill_worktree_projects"]);
 export interface SeatActionRead {

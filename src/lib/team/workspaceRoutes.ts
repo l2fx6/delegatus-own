@@ -41,6 +41,7 @@ export const WORKSPACE_ROUTES = {
   "/api/agents/[id]/knowledge/trash/[removalId]": "owner",
   "/api/agents/[id]/memory": "owner",
   "/api/agents/[id]/restore": "owner",
+  "/api/agents/ask": "owner",
   "/api/agent/snapshot": "owner",
   "/api/answer": "project",
   "/api/artifact": "project",
