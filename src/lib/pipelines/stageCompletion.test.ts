@@ -21,6 +21,7 @@ const { createMcpToolService, FileMcpReceiptStore } = await import("@/lib/mcp/se
 const { asStoredLegacyReviewLane } = await import("./fixtures/legacyReviewLane");
 type PipelinePorts = import("./engine").PipelinePorts;
 type StageCompletionRequest = import("./engine").StageCompletionRequest;
+type RunningBackgroundTask = import("./backgroundTasks").RunningBackgroundTask;
 
 /* The board projection the operator reads, over the record the engine wrote:
    the card's own summarize + progress path, not a hand-built fixture (#1785). */
@@ -301,6 +302,111 @@ test("stage_report retries the same request after a pre-admission pipeline store
   expect(await reopened.callTool("stage_report", args)).toEqual({ ...accepted, replayed: true });
   expect(current().stageReports).toHaveLength(1);
   expect(attemptsOf("build")[0]!.report).toMatchObject({ calls: 1, verdict: { status: "pass" } });
+});
+
+/* DLG-12: a refusal raised before anything is written, for a cause that clears
+   without the call changing, does not consume its clientRequestId. */
+function reportService(h: ReturnType<typeof harness>, receiptName: string, after?: () => void) {
+  const bindings = viewerMcpBindings(undefined, undefined, {
+    reportStageCompletion: async (request: StageCompletionRequest, actor: ReturnType<typeof agent>) => {
+      const result = await reportStageCompletion(request, actor, h.ports);
+      after?.();
+      return result;
+    },
+    callerAttribution: () => ({ kind: "worker", conversationId: "conversation_stage_1", role: "builder" }),
+  } as never);
+  const receiptPath = path.join(process.env.LLV_STATE_DIR!, receiptName);
+  return { service: createMcpToolService(bindings, new FileMcpReceiptStore(receiptPath)),
+    reopen: () => createMcpToolService(bindings, new FileMcpReceiptStore(receiptPath)) };
+}
+
+/** The stage's transcript holds `tasks` as live harness background work. */
+function withBackgroundTasks(h: ReturnType<typeof harness>, tasks: { current: RunningBackgroundTask[] }) {
+  const base = h.ports.durableTurnEvidence;
+  h.ports.durableTurnEvidence = async (...args) => {
+    const evidence = await base(...args);
+    return { ...(evidence ?? { turn: "busy", message: null, lastRecordAt: null }), backgroundTasks: tasks.current } as Awaited<ReturnType<typeof base>>;
+  };
+}
+
+test("stage_report refused while background work runs is admitted under the same key once it stops, and recorded once", async () => {
+  const h = harness();
+  await started(h.ports, [stage("build", null)]);
+  const tasks = { current: [
+    { id: "bmx7mon1", kind: "monitor" as const, startedAt: 1_000, expiresAt: null },
+    { id: "bmx7mon2", kind: "monitor" as const, startedAt: 1_000, expiresAt: null },
+  ] };
+  withBackgroundTasks(h, tasks);
+  const { service, reopen } = reportService(h, "background-stage-report-receipts.json");
+  const args = { clientRequestId: "report-after-taskstop", verdict: "pass", summary: "Build checked." };
+
+  const refused = await service.callTool("stage_report", args);
+  expect(refused).toMatchObject({ ok: false, replayed: false, retryable: true, code: "STAGE_REPORT_BACKGROUND_TASK_RUNNING",
+    details: { code: "STAGE_REPORT_BACKGROUND_TASK_RUNNING", outcome: "not-executed", nextAction: "retry-same-key" } });
+  expect(current().stageReports).toBeUndefined();
+  expect(attemptsOf("build")[0]!.report).toBeUndefined();
+  /* Still running: the same key is answered afresh, not from a stored refusal. */
+  expect(await service.callTool("stage_report", args)).toMatchObject({ ok: false, replayed: false, code: "STAGE_REPORT_BACKGROUND_TASK_RUNNING" });
+
+  tasks.current = []; // both monitors stopped with TaskStop
+  const accepted = await service.callTool("stage_report", args);
+  expect(accepted).toMatchObject({ ok: true, replayed: false, report: { seq: 1 } });
+  expect(await reopen().callTool("stage_report", args)).toEqual({ ...accepted, replayed: true });
+  expect(current().stageReports).toHaveLength(1);
+  expect(attemptsOf("build")[0]!.report).toMatchObject({ seq: 1, calls: 1, verdict: { status: "pass" } });
+});
+
+test("stage_report refused because the attempt changed while it was read is admitted under the same key", async () => {
+  const h = harness();
+  await started(h.ports, [stage("build", null)]);
+  const base = h.ports.durableTurnEvidence;
+  let raced = false;
+  /* The background-work read runs between the preview and the lease: the
+     attempt's runtime fence moves there once, as a continuation would move it. */
+  h.ports.durableTurnEvidence = async (...args) => {
+    if (!raced) {
+      raced = true;
+      const lanes = loadPipelines();
+      lanes[0]!.runs[0]!.attempts[0]!.sessionId = "session-1-continued";
+      savePipelines(lanes);
+    }
+    return await base(...args);
+  };
+  const { service } = reportService(h, "changed-stage-report-receipts.json");
+  const args = { clientRequestId: "report-after-change", verdict: "pass", summary: "Build checked." };
+  expect(await service.callTool("stage_report", args)).toMatchObject({ ok: false, replayed: false, retryable: true,
+    code: "STAGE_REPORT_CHANGED", details: { outcome: "not-executed", nextAction: "retry-same-key" } });
+  expect(current().stageReports).toBeUndefined();
+  expect(await service.callTool("stage_report", args)).toMatchObject({ ok: true, replayed: false, report: { seq: 1 } });
+  expect(current().stageReports).toHaveLength(1);
+});
+
+test("stage_report refusals after a write keep their receipt and replay", async () => {
+  const h = harness();
+  await started(h.ports, [stage("build", null)]);
+  /* A failure raised after the report was persisted: the key replays it and
+     never writes a second report. */
+  let failAfterWrite = true;
+  const { service, reopen } = reportService(h, "post-write-stage-report-receipts.json", () => {
+    if (failAfterWrite) { failAfterWrite = false; throw new Error("answer lost after the report was recorded"); }
+  });
+  const written = { clientRequestId: "report-then-failure", verdict: "pass", summary: "Build checked." };
+  const failed = await service.callTool("stage_report", written);
+  expect(failed).toMatchObject({ ok: false, replayed: false });
+  expect(current().stageReports).toHaveLength(1);
+  expect(await reopen().callTool("stage_report", written)).toEqual({ ...failed, replayed: true });
+  expect(current().stageReports).toHaveLength(1);
+  expect(attemptsOf("build")[0]!.report).toMatchObject({ calls: 1 });
+
+  /* A refusal that turns on the recorded settlement is final for its key. */
+  await tickPipelines([h.endTurn(1, "Done")], h.ports);
+  expect(attemptsOf("build")[0]!.state).toBe("passed");
+  const late = { clientRequestId: "report-after-settlement", verdict: "fail", findings: [{ severity: "P1", text: "Late." }] };
+  const settled = await service.callTool("stage_report", late);
+  expect(settled).toMatchObject({ ok: false, replayed: false, retryable: false, details: { code: "STAGE_REPORT_SETTLED" } });
+  expect((settled as { details?: { nextAction?: unknown } }).details?.nextAction).toBeUndefined();
+  expect(await reopen().callTool("stage_report", late)).toEqual({ ...settled, replayed: true });
+  expect(current().stageReports).toHaveLength(1);
 });
 
 test("stage_report preserves structured blocked state through MCP and clears it on replacement", async () => {

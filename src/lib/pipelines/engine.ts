@@ -18364,6 +18364,14 @@ export type StageCompletionResult = {
   /** What the calling conversation actually holds, on a refusal that turns on
       which stage it is: the caller names one of these and calls again. */
   slots?: StageCompletionSlot[];
+  /** A refusal raised before anything was written, for a cause that clears
+      without the caller changing its call (running background work, pending
+      recorded checks, a runtime switch in progress, an attempt that moved
+      while it was read). The MCP binding answers it not-executed with
+      retry-same-key and drops its receipt, so the identical call under the
+      same clientRequestId runs again once the cause clears. Every other
+      refusal is final for its key and replays. */
+  retrySameKey?: true;
 };
 
 type StageCompletionTarget = { pipeline: Pipeline; stageId: string; attempt: PipelineStageAttempt };
@@ -18460,10 +18468,10 @@ async function resolveStageCompletionTarget(
       && pending.launch.launchId === attempt.launchId && conversationId !== pending.from.conversationId;
     return pending && pending.phase !== "requested" && !successor;
   }) && forkSuccessors.size === 0) {
-    return { refusal: { error: "runtime switch is in progress; report from the continuation turn", status: 409, code: "STAGE_REPORT_RUNTIME_SWITCH" } };
+    return { refusal: { error: "runtime switch is in progress; report from the continuation turn", status: 409, code: "STAGE_REPORT_RUNTIME_SWITCH", retrySameKey: true } };
   }
   if (unverifiedHandoffSuccessors.size > 0 && forkSuccessors.size === 0) {
-    return { refusal: { error: "runtime switch is in progress; report after the successor launch receipt completes", status: 409, code: "STAGE_REPORT_RUNTIME_SWITCH" } };
+    return { refusal: { error: "runtime switch is in progress; report after the successor launch receipt completes", status: 409, code: "STAGE_REPORT_RUNTIME_SWITCH", retrySameKey: true } };
   }
   /* A completion is a run stage's to report. A review-loop stage's attempt
      carries its flow's reviewer conversation (attachReviewFlowAttempt), and
@@ -18572,6 +18580,7 @@ async function backgroundWorkRefusal(target: StageCompletionTarget, ports: Pipel
     status: 409,
     code: "STAGE_REPORT_BACKGROUND_TASK_RUNNING",
     slots: [{ pipelineId: target.pipeline.id, stageId: target.stageId, attempt: attempt.n, state: attempt.state }],
+    retrySameKey: true,
   };
 }
 
@@ -18631,7 +18640,7 @@ export async function reportStageCompletion(
   if (normalized.verdict.status === "pass" && preview.attempt.launchId
     && recordedReportReceipts(preview.attempt.launchId).some(row => !row.exclusion && (row.pending || !row.complete))) return {
     error: "recorded checks await terminal verification; checkpoint needs_decision with the durable custody receipt",
-    status: 409, code: "STAGE_REPORT_BACKGROUND_WORK",
+    status: 409, code: "STAGE_REPORT_BACKGROUND_WORK", retrySameKey: true,
   };
   const previewRuntimeFence = stageCompletionRuntimeFence(preview.attempt);
   const recoveryReceipt = previewed.recoveryPath && preview.attempt.launchId
@@ -18654,6 +18663,7 @@ export async function reportStageCompletion(
     if (normalized.verdict.status === "pass"
       && reportReceipts.some(row => !row.exclusion && (row.pending || !row.complete))) return {
       error: "recorded check custody changed while reporting; checkpoint needs_decision", status: 409, code: "STAGE_REPORT_BACKGROUND_WORK",
+      retrySameKey: true,
     };
     if (pipeline.id !== preview.pipeline.id || stageId !== preview.stageId || attempt.n !== preview.attempt.n
       || stageCompletionRuntimeFence(attempt) !== previewRuntimeFence
@@ -18664,6 +18674,7 @@ export async function reportStageCompletion(
         status: 409,
         code: "STAGE_REPORT_CHANGED",
         slots: [{ pipelineId: pipeline.id, stageId, attempt: attempt.n, state: attempt.state }],
+        retrySameKey: true,
       };
     }
     if (resolved.recoveryPath) reopenDeliveredAttempt(pipeline, attempt, resolved.recoveryPath);
