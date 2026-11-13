@@ -1,7 +1,7 @@
 {
   "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
-  "revision": "0f29a9633ce7da2bc73ed13af304eb8628a6e31b",
-  "recordedAt": "2026-11-13T03:40:38.754Z",
+  "revision": "452ee626247e5e7d3b82e3c5b0a84dcce9062248",
+  "recordedAt": "2026-11-13T05:16:40.202Z",
   "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
   "viewport": "390x844 touch, en and uk, light and dark",
   "failures": [],
@@ -511,6 +511,23 @@
         "What the agent learned about retention"
       ],
       "file": "en-light-390-K4-filter-agent.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "K4-filter-empty",
+      "defining": [
+        "Nothing here was added by projects.",
+        "Show everything"
+      ],
+      "file": "en-light-390-K4-filter-empty.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "K4-filter-empty-targets",
+      "selector": "[data-knowledge-show-all]",
+      "heights": [
+        44
+      ]
     },
     {
       "tag": "en-light-390",
@@ -1418,6 +1435,23 @@
     },
     {
       "tag": "en-dark-390",
+      "state": "K4-filter-empty",
+      "defining": [
+        "Nothing here was added by projects.",
+        "Show everything"
+      ],
+      "file": "en-dark-390-K4-filter-empty.png"
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "K4-filter-empty-targets",
+      "selector": "[data-knowledge-show-all]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
       "state": "K8-versions",
       "defining": [
         "Make current",
@@ -2322,6 +2356,23 @@
     },
     {
       "tag": "uk-light-390",
+      "state": "K4-filter-empty",
+      "defining": [
+        "Тут немає нічого, що додано від: проєкти.",
+        "Показати все"
+      ],
+      "file": "uk-light-390-K4-filter-empty.png"
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "K4-filter-empty-targets",
+      "selector": "[data-knowledge-show-all]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
       "state": "K8-versions",
       "defining": [
         "Зробити поточною",
@@ -3223,6 +3274,23 @@
         "What the agent learned about retention"
       ],
       "file": "uk-dark-390-K4-filter-agent.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "K4-filter-empty",
+      "defining": [
+        "Тут немає нічого, що додано від: проєкти.",
+        "Показати все"
+      ],
+      "file": "uk-dark-390-K4-filter-empty.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "K4-filter-empty-targets",
+      "selector": "[data-knowledge-show-all]",
+      "heights": [
+        44
+      ]
     },
     {
       "tag": "uk-dark-390",
