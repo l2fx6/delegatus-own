@@ -5,12 +5,12 @@
   },
   "sample": {
     "before": {
-      "width": 16.015625,
+      "width": 17.0625,
       "height": 14
     },
     "during": {
-      "width": 16.034469604492188,
-      "height": 14
+      "width": 17.08258056640625,
+      "height": 14.00140380859375
     },
     "promoted": true
   }

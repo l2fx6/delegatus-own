@@ -7,37 +7,37 @@
     {
       "phase": 0,
       "target": "inbox",
-      "visibleGlyphs": 52,
+      "visibleGlyphs": 45,
       "maxLayerDelta": 0,
-      "maxGlyphDelta": 0.000030517578125
+      "maxGlyphDelta": 0.00006103515625
     },
     {
       "phase": 10,
       "target": "done",
-      "visibleGlyphs": 52,
+      "visibleGlyphs": 37,
       "maxLayerDelta": 0.00006103515625,
-      "maxGlyphDelta": 0.020965576171875
+      "maxGlyphDelta": 0.0244140625
     },
     {
       "phase": 20,
       "target": "done",
-      "visibleGlyphs": 52,
+      "visibleGlyphs": 37,
       "maxLayerDelta": 0.000030517578125,
-      "maxGlyphDelta": 0.0381317138671875
+      "maxGlyphDelta": 0.04443359375
     },
     {
       "phase": 40,
       "target": "assigned",
-      "visibleGlyphs": 52,
+      "visibleGlyphs": 37,
       "maxLayerDelta": 0,
-      "maxGlyphDelta": 0.02276611328125
+      "maxGlyphDelta": 0.0265045166015625
     },
     {
       "phase": "after-wrap",
       "target": "inbox",
-      "visibleGlyphs": 47,
-      "maxLayerDelta": 0,
-      "maxGlyphDelta": 0.0641326904296875
+      "visibleGlyphs": 37,
+      "maxLayerDelta": 0.000030517578125,
+      "maxGlyphDelta": 0.04559326171875
     }
   ]
 }

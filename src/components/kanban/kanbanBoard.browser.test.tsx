@@ -4016,16 +4016,18 @@ describe("#1695 K1+K2 kanban board", () => {
             const last = posts[posts.length - 1] ?? null;
             const tiles = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .tile[data-member]")].map((tile) => {
               const card = tile.closest<HTMLElement>(".card")!;
-              const body = card.closest<HTMLElement>(".col-body")!.getBoundingClientRect();
+              /* The page is the one scroller: a card is on screen when it shows in the page's window below its column's head. */
+              const pageBox = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
+              const headBottom = card.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom;
               const rect = card.getBoundingClientRect();
-              const onScreen = rect.bottom > body.top && rect.top < body.bottom && getComputedStyle(card.closest(".column")!).display !== "none";
+              const onScreen = rect.bottom > Math.max(pageBox.top, headBottom) && rect.top < Math.min(pageBox.bottom, innerHeight) && getComputedStyle(card.closest(".column")!).display !== "none";
               return { path: tile.dataset.member!, onScreen, reported: Boolean(last?.visiblePaths.includes(tile.dataset.member!)) };
             });
             return { posts: posts.length, mode: last?.mode ?? null, reported: last?.visiblePaths.length ?? 0, tiles };
           });
         };
         const presenceTop = await presenceCheck();
-        await page.evaluate(() => { const body = document.querySelector<HTMLElement>('.column[data-status="assigned"] .col-body')!; body.scrollTop = body.scrollHeight; });
+        await page.evaluate(() => { const scroller = document.querySelector<HTMLElement>(".kb-page")!; scroller.scrollTop = scroller.scrollHeight; });
         const presenceScrolled = await presenceCheck();
         for (const [label, check] of [["top", presenceTop], ["scrolled", presenceScrolled]] as const) {
           const wrong = check.tiles.filter((tile) => tile.onScreen !== tile.reported);
@@ -4388,8 +4390,9 @@ describe("#1695 K3 conversations opened from cards", () => {
       /* Like the prototype's frame: the seat's lower edge still in view, the
          card at the top of its column. */
       pageBox.scrollTop += frame.getBoundingClientRect().top - pageBox.getBoundingClientRect().top - 220;
-      const body = target.closest<HTMLElement>(".col-body")!;
-      body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - 4;
+      /* The column has no scroll of its own: the page carries the card to the column's top. */
+      const head = target.closest(".column")!.querySelector<HTMLElement>(".col-head")!;
+      pageBox.scrollTop += target.getBoundingClientRect().top - head.getBoundingClientRect().bottom - 4;
     }, card("t-export"));
     await page.waitForTimeout(400);
   }
@@ -12279,7 +12282,7 @@ describe("board order: working cards first, then recently worked, then idle", ()
             const column = page.locator('[data-kanban-board] .column[data-status="assigned"]');
             await column.screenshot({ path: path.join(pngDir, `${label}-assigned.png`) });
             /* The column's end, where the working card sat. */
-            await page.locator('[data-kanban-board] .col-body[data-status="assigned"]').evaluate((body) => { body.scrollTop = body.scrollHeight; });
+            await page.locator("[data-kanban-board] .kb-page").evaluate((scroller) => { scroller.scrollTop = scroller.scrollHeight; });
             await page.waitForTimeout(300);
             await column.screenshot({ path: path.join(pngDir, `${label}-assigned-end.png`) });
             const order = await page.evaluate(() => [...document.querySelectorAll('[data-kanban-board] .column[data-status="assigned"] .card')]
@@ -15623,18 +15626,18 @@ describe("the board scrolls on the compositor at a device pixel ratio of 1", () 
    *   CHROME_BIN=google-chrome-stable LLV_KANBAN_BROWSER_TEST=1 \
    *     bun test src/components/kanban/kanbanBoard.browser.test.tsx -t "compositor"
    */
-  browserTest("the page and every overflowing column scroll without the main thread", async () => {
+  browserTest("the page, the board's one scroller, scrolls without the main thread", async () => {
     const server = await serveEvidenceFixture(path.resolve(".artifacts/board-scroll-bundle"));
     const browser = await chromium.launch(LAUNCH);
     const failures: string[] = [];
     try {
-      /* Short enough that the columns overflow as well as the page. */
+      /* Short enough that the page overflows by a long way (the columns have no scroll of their own). */
       const { context, page, pageErrors } = await openFixture(browser, server.base, { width: 1440, height: 640 }, "light", "en");
       try {
         await page.waitForSelector("[data-kanban-board] .card[data-id]", { timeout: 30_000 });
         await page.waitForTimeout(800);
         const scrollers = await page.evaluate(() => {
-          const targets = [document.querySelector<HTMLElement>(".kb .kb-page"), ...document.querySelectorAll<HTMLElement>(".kb .col-body")];
+          const targets = [document.querySelector<HTMLElement>(".kb .kb-page"), ...document.querySelectorAll<HTMLElement>(".kb .col-body")].filter((element) => element && /auto|scroll/.test(getComputedStyle(element).overflowY));
           return targets.flatMap((element, index) => {
             if (!element || element.scrollHeight - element.clientHeight < 40) return [];
             element.dataset.scrollProbe = String(index);
@@ -15642,7 +15645,7 @@ describe("the board scrolls on the compositor at a device pixel ratio of 1", () 
           });
         });
         if (!scrollers.some((scroller) => scroller.name === "page")) failures.push("the page does not overflow");
-        if (!scrollers.some((scroller) => scroller.name.startsWith("column"))) failures.push(`no column overflows: ${JSON.stringify(scrollers)}`);
+        if (scrollers.some((scroller) => scroller.name.startsWith("column"))) failures.push(`a column scrolls on its own: ${JSON.stringify(scrollers)}`);
         const input = await context.newCDPSession(page);
         const tracing = await browser.newBrowserCDPSession();
         for (const scroller of scrollers) {
@@ -15891,7 +15894,7 @@ describe("column dwell smooth", () => {
             const layers = [...document.querySelectorAll<HTMLElement>('.board > .column, .board .col-head, .board .col-body > .card')].filter((node) => {
               if (!node.matches(".card")) return true;
               const box = node.getBoundingClientRect();
-              const view = node.closest(".col-body")!.getBoundingClientRect();
+              const view = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
               return box.top < Math.min(view.bottom, innerHeight) && box.bottom > Math.max(view.top, 0);
             });
             const before = layers.map(geometry);
@@ -15940,14 +15943,15 @@ describe("column dwell smooth", () => {
           });
           expect(await page.locator("[data-layout-animating]").count()).toBeGreaterThan(0);
           expect(await page.locator(".kb-layout-copy").count()).toBe(0);
-          const beforeScroll = await page.evaluate(() => document.querySelector<HTMLElement>('.column[data-status="assigned"] .col-body')!.scrollTop);
+          /* The page is the board's one scroller: a column has no scroll to move, and the page is what a script, a key and a reveal scroll. */
+          const beforeScroll = await page.evaluate(() => document.querySelector<HTMLElement>(".kb-page")!.scrollTop);
           if (how === "keyboard") {
             await page.evaluate(() => {
-              const body = document.querySelector<HTMLElement>('.column[data-status="assigned"] .col-body')!;
+              const body = document.querySelector<HTMLElement>(".kb-page")!;
               body.tabIndex = 0; body.focus({ preventScroll: true });
             });
             await page.keyboard.press("ArrowDown");
-            await page.waitForFunction((before) => document.querySelector<HTMLElement>('.column[data-status="assigned"] .col-body')!.scrollTop !== before, beforeScroll, { polling: "raf", timeout: 1000 });
+            await page.waitForFunction((before) => document.querySelector<HTMLElement>(".kb-page")!.scrollTop !== before, beforeScroll, { polling: "raf", timeout: 1000 });
           } else await page.evaluate((kind) => {
             if (kind === "ancestor") {
               const spacer = document.createElement("div");
@@ -15959,10 +15963,10 @@ describe("column dwell smooth", () => {
             else if (kind === "scrollIntoView") {
               const cards = document.querySelectorAll<HTMLElement>('.column[data-status="assigned"] .card[data-id]');
               cards[cards.length - 1]!.scrollIntoView({ block: "end", behavior: "instant" });
-            } else document.querySelector<HTMLElement>('.column[data-status="assigned"] .col-body')!.scrollTop += 80;
+            } else document.querySelector<HTMLElement>(".kb-page")!.scrollTop += 80;
           }, how);
           await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-          const scroll = await page.evaluate(() => ({ top: document.querySelector<HTMLElement>('.column[data-status="assigned"] .col-body')!.scrollTop, pageTop: document.querySelector<HTMLElement>(".kb-page")!.scrollTop, boardLeft: document.querySelector<HTMLElement>('[data-board]')!.scrollLeft, windowTop: window.scrollY, copies: document.querySelectorAll(".kb-layout-copy").length, marked: document.querySelectorAll("[data-layout-animating]").length }));
+          const scroll = await page.evaluate(() => ({ top: document.querySelector<HTMLElement>(".kb-page")!.scrollTop, pageTop: document.querySelector<HTMLElement>(".kb-page")!.scrollTop, boardLeft: document.querySelector<HTMLElement>('[data-board]')!.scrollLeft, windowTop: window.scrollY, copies: document.querySelectorAll(".kb-layout-copy").length, marked: document.querySelectorAll("[data-layout-animating]").length }));
           const moved = how === "ancestor" ? scroll.windowTop > 0 : how === "page" ? scroll.pageTop > 0 : how === "board" ? scroll.boardLeft > 0 : scroll.top !== beforeScroll;
           expect(moved, `${action} ${how} moved`).toBe(true);
           expect(scroll.copies, `${action} ${how}`).toBe(0);
@@ -16022,7 +16026,7 @@ describe("column dwell smooth", () => {
               return { width: 0, height: 0 };
             };
             const labels = [...root.querySelectorAll<HTMLElement>(".divider > span, .divider > button, .empty > strong, .empty > span")].filter((node) => {
-              const rect = node.getBoundingClientRect(), viewport = node.closest(".col-body")!.getBoundingClientRect();
+              const rect = node.getBoundingClientRect(), viewport = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
               return rect.top < viewport.bottom && rect.bottom > viewport.top;
             });
             const naturalLabels = labels.map(labelGlyph);
@@ -16036,7 +16040,7 @@ describe("column dwell smooth", () => {
             }
             const labelGlyphs = labels.map((node, i) => ({ natural: naturalLabels[i]!, during: labelGlyph(node), opacity: Number(getComputedStyle(node).opacity) }));
             const layers = [...root.querySelectorAll<HTMLElement>(".board > .column, .board .col-head, .board .col-body > .card")].filter((node) => {
-              const box = node.getBoundingClientRect(), viewport = node.closest(".col-body")?.getBoundingClientRect();
+              const box = node.getBoundingClientRect(), viewport = node.closest(".col-body") ? document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect() : undefined;
               return !viewport || (box.top < Math.min(viewport.bottom, innerHeight) && box.bottom > Math.max(viewport.top, 0));
             });
             const children = layers.filter((node) => node.matches(".card")).flatMap((node) => [...node.children].filter((child): child is HTMLElement => child instanceof HTMLElement && !child.matches(".label, .saving")));
@@ -16102,16 +16106,18 @@ describe("column dwell smooth", () => {
         const sample = await page.evaluate(async () => {
           const column = document.querySelector<HTMLElement>('.column[data-status="assigned"]')!;
           const body = column.querySelector<HTMLElement>(".col-body")!;
-          body.scrollTop = 0;
+          /* The page is the one scroller: its window is the viewport the cards enter. */
+          const scroller = document.querySelector<HTMLElement>(".kb-page")!;
+          scroller.scrollTop = 0;
           const cards = [...body.querySelectorAll<HTMLElement>(":scope > .card")];
           // A real task title above the viewport boundary supplies enough
           // wrapping difference for a deterministic entering-card regression.
           const title = cards[0]!.querySelector<HTMLElement>(".title");
           if (title) title.textContent = "Review release preparation and verify every pipeline result before publishing ".repeat(3);
           const candidate = cards[Math.min(2, cards.length - 1)]!;
-          body.style.flex = "0 0 auto";
-          body.style.height = `${Math.min(innerHeight - body.getBoundingClientRect().top - 50, Math.max(200, candidate.getBoundingClientRect().top - body.getBoundingClientRect().top - 10))}px`;
-          const viewport = body.getBoundingClientRect();
+          scroller.style.flex = "0 0 auto";
+          scroller.style.height = `${Math.min(innerHeight - scroller.getBoundingClientRect().top - 50, Math.max(200, candidate.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 10))}px`;
+          const viewport = scroller.getBoundingClientRect();
           const glyph = (card: HTMLElement) => {
             const content = [...card.children].find((node) => !node.matches(".label, .saving"))!;
             const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -16223,7 +16229,8 @@ describe("column dwell smooth", () => {
           await page.evaluate(() => {
             const column = document.querySelector<HTMLElement>('[data-board] .column[data-status="inbox"]')!;
             const board = document.querySelector<HTMLElement>('[data-board]')!;
-            const body = document.querySelector<HTMLElement>('[data-board] .column[data-status="assigned"] .col-body')!;
+            /* The page is the one scroller. */
+            const body = document.querySelector<HTMLElement>(".kb-page")!;
             body.scrollTop = 60;
             const samples: { at: number; gap: number; wide: string; animated: boolean; active: boolean; scroll: number }[] = [];
             const marks: { name: string; at: number }[] = [];
@@ -24137,10 +24144,10 @@ describe("launch layout shift rendered evidence", () => {
           await page.waitForTimeout(800);
           const sentAt = await page.evaluate(() => {
             /* A scroll moves the content as visibly as a shift, and the layout-shift metric does not count it: the
-               Assigned column's scroll position is sampled from the send to the turn's end. */
+               board page's scroll position (the columns have none of their own) is sampled from the send to the turn's end. */
             const w = window as unknown as { __scrolls: number[] };
             w.__scrolls = [];
-            const body = document.querySelector<HTMLElement>('.col-body[data-status="assigned"]');
+            const body = document.querySelector<HTMLElement>(".kb-page");
             if (body) {
               w.__scrolls.push(body.scrollTop);
               setInterval(() => w.__scrolls.push(body.scrollTop), 50);
@@ -24158,7 +24165,9 @@ describe("launch layout shift rendered evidence", () => {
             const scrolls = (window as unknown as { __scrolls: number[] }).__scrolls;
             const body = document.querySelector<HTMLElement>('.col-body[data-status="assigned"]')!;
             const head = body.querySelector<HTMLElement>('.card[data-id^="task:"] .head')?.getBoundingClientRect();
-            const view = body.getBoundingClientRect();
+            /* The page's window below the column's own head is what shows of the column. */
+            const pageBox = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
+            const view = { top: Math.max(pageBox.top, body.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom), bottom: Math.min(pageBox.bottom, innerHeight) };
             return {
               scrollFrom: scrolls[0] ?? 0, scrollDrift: Math.max(0, ...scrolls.map((value) => Math.abs(value - (scrolls[0] ?? 0)))),
               headTop: head ? Math.round(head.top) : null, headBottom: head ? Math.round(head.bottom) : null, columnTop: Math.round(view.top), columnBottom: Math.round(view.bottom),
@@ -30268,11 +30277,13 @@ async function installScrollProbe(page: Page) {
         heights.set(element, height);
         const body = element.closest<HTMLElement>(".col-body");
         if (before === undefined || Math.abs(before - height) < 0.5 || !body) continue;
-        const view = body.getBoundingClientRect();
+        /* The page is the one scroller: its window is what a card is above, in or below. */
+        const scroller = document.querySelector<HTMLElement>(".kb .kb-page")!;
+        const view = scroller.getBoundingClientRect();
         const box = element.getBoundingClientRect();
         probe.resizes.push({
           at: performance.now(), card: element.dataset.id ?? "?", column: body.closest<HTMLElement>(".column")?.dataset.status ?? "?", from: Math.round(before), to: Math.round(height),
-          where: box.bottom <= view.top ? "above" : box.top >= view.bottom ? "below" : "in view", scrollTop: Math.round(body.scrollTop),
+          where: box.bottom <= view.top ? "above" : box.top >= Math.min(view.bottom, innerHeight) ? "below" : "in view", scrollTop: Math.round(scroller.scrollTop),
         });
       }
     });
@@ -30285,10 +30296,13 @@ async function installScrollProbe(page: Page) {
   });
 }
 
-/* One wheel notch over a column, sampled on every frame until the page and
-   every column rest. A card that is in the window before the notch and after
-   it may move by the notch and by nothing else: `moved` is how far it went,
-   and `back` is the furthest a single frame carried it against the wheel. */
+/* One wheel notch over a column, sampled on every frame until the page rests.
+   The page is the board's one scroller, so `column` and `columnHeight` read it.
+   A card of the column under the pointer that is in the window before the notch
+   and after it may move by the notch and by nothing else: `moved` is how far it
+   went, and `back` is the furthest a single frame carried it against the wheel.
+   The browser keeps only that column anchored (`.board:hover > .column:not(:hover)`
+   in kanbanBoard.css); the cards of the other columns move with the page. */
 type ScrollStep = {
   step: number; wheel: number; under: string; page: [number, number]; column: [number, number]; columnHeight: [number, number]; atEnd: boolean; still: boolean;
   cards: Array<{ card: string; column: string; moved: number; back: number }>;
@@ -30297,17 +30311,15 @@ async function wheelStep(page: Page, column: string, at: { x: number; y: number 
   await page.evaluate(() => {
     const scroller = document.querySelector<HTMLElement>(".kb .kb-page")!;
     const bodies = [...document.querySelectorAll<HTMLElement>(".kb .column[data-status] > .col-body")];
-    const tracked = bodies.flatMap((body) => {
-      const view = body.getBoundingClientRect();
-      return [...body.querySelectorAll<HTMLElement>(":scope > .card[data-id]")].filter((card) => {
-        const box = card.getBoundingClientRect();
-        return box.bottom > Math.max(view.top, 0) + 1 && box.top < Math.min(view.bottom, innerHeight) - 1;
-      });
-    });
+    const view = scroller.getBoundingClientRect();
+    const tracked = bodies.flatMap((body) => [...body.querySelectorAll<HTMLElement>(":scope > .card[data-id]")].filter((card) => {
+      const box = card.getBoundingClientRect();
+      return box.bottom > Math.max(view.top, 0) + 1 && box.top < Math.min(view.bottom, innerHeight) - 1;
+    }));
     const key = () => [scroller, ...bodies].map((element) => `${element.scrollTop}:${element.scrollHeight}`).join(" ");
     const state = {
       running: true, key, from: key(), rest: { key: "", since: 0 }, page: scroller.scrollTop,
-      bodies: new Map(bodies.map((body) => [body, { top: body.scrollTop, height: body.scrollHeight }])), tracked, frames: [] as Array<Map<HTMLElement, number>>,
+      pageHeight: scroller.scrollHeight, bodies: new Map(bodies.map((body) => [body, { top: body.scrollTop, height: body.scrollHeight }])), tracked, frames: [] as Array<Map<HTMLElement, number>>,
     };
     (window as unknown as { __scrollStep: typeof state }).__scrollStep = state;
     const sample = () => {
@@ -30329,10 +30341,9 @@ async function wheelStep(page: Page, column: string, at: { x: number; y: number 
     return performance.now() - state.rest.since > 200;
   }, undefined, { polling: "raf", timeout: 10_000 });
   return page.evaluate(({ column, wheel, step }) => {
-    const state = (window as unknown as { __scrollStep: { running: boolean; key(): string; from: string; page: number; bodies: Map<HTMLElement, { top: number; height: number }>; tracked: HTMLElement[]; frames: Array<Map<HTMLElement, number>> } }).__scrollStep;
+    const state = (window as unknown as { __scrollStep: { running: boolean; key(): string; from: string; page: number; pageHeight: number; bodies: Map<HTMLElement, { top: number; height: number }>; tracked: HTMLElement[]; frames: Array<Map<HTMLElement, number>> } }).__scrollStep;
     state.running = false;
     const scroller = document.querySelector<HTMLElement>(".kb .kb-page")!;
-    const under = document.querySelector<HTMLElement>(`.kb .column[data-status="${column}"] > .col-body`)!;
     const first = state.frames[0]!;
     const direction = Math.sign(wheel);
     /* A card the step carried out of the window is still read: a jump is what carries it out. */
@@ -30344,11 +30355,10 @@ async function wheelStep(page: Page, column: string, at: { x: number; y: number 
       for (let index = 1; index < state.frames.length; index += 1) back = Math.max(back, direction * (state.frames[index]!.get(card)! - state.frames[index - 1]!.get(card)!));
       return [{ card: card.dataset.id!, column: body.closest<HTMLElement>(".column")!.dataset.status!, moved: Number((box.top - first.get(card)!).toFixed(1)), back: Number(back.toFixed(1)) }];
     });
-    const from = state.bodies.get(under)!;
     const ended = (element: HTMLElement) => direction > 0 ? element.scrollHeight - element.clientHeight - element.scrollTop < 1 : element.scrollTop < 1;
     return {
-      step, wheel, under: column, page: [Math.round(state.page), Math.round(scroller.scrollTop)] as [number, number], column: [Math.round(from.top), Math.round(under.scrollTop)] as [number, number],
-      columnHeight: [from.height, under.scrollHeight] as [number, number], atEnd: ended(under) && (scroller.scrollTop === state.page || ended(scroller)),
+      step, wheel, under: column, page: [Math.round(state.page), Math.round(scroller.scrollTop)] as [number, number], column: [Math.round(state.page), Math.round(scroller.scrollTop)] as [number, number],
+      columnHeight: [state.pageHeight, scroller.scrollHeight] as [number, number], atEnd: ended(scroller),
       still: state.key() === state.from && cards.every((card) => card.moved === 0), cards,
     };
   }, { column, wheel, step });
@@ -30360,9 +30370,8 @@ async function wheelStep(page: Page, column: string, at: { x: number; y: number 
    column moves only when the page does. */
 function scrollJumps(reading: ScrollStep) {
   const pageDelta = reading.page[1] - reading.page[0];
-  const scrolled = reading.column[1] - reading.column[0] + pageDelta;
-  return reading.cards.flatMap((card) => {
-    const expected = card.column !== reading.under ? -pageDelta : reading.atEnd ? -scrolled : -reading.wheel;
+  return reading.cards.filter((card) => card.column === reading.under).flatMap((card) => {
+    const expected = reading.atEnd ? -pageDelta : -reading.wheel;
     return Math.abs(card.moved - expected) > 1.5 || card.back > 1.5
       ? [{ step: reading.step, wheel: reading.wheel, card: card.card, column: card.column, moved: card.moved, expected, back: card.back, scroll: reading.column, height: reading.columnHeight }] : [];
   });
@@ -30388,17 +30397,24 @@ describe("the board holds still under a scroll", () => {
    * Each column is scrolled to its end one wheel notch at a time and back,
    * with the orchestrator's seat open over the board and with it folded.
    * While the long column scrolls, a card above the window is rewritten longer
-   * and another task arrives in the column. The same drive then runs as the
-   * stylesheet was, and with only the anchoring taken away, and has to jump
-   * both times. Readings go to `evidence/board-scroll-steady/scroll.json`.
+   * and another task arrives in the column. The same drive then runs with the
+   * page's anchoring taken away, and with only the rule that hands the anchor to
+   * the column under the pointer taken away, and has to jump both times.
+   *
+   * 2026-11-13, the columns lost their scroll (docs/design/board-single-scroll-brief.md):
+   * the page is the one scroller, a column is as tall as its cards and so no card
+   * can be squeezed, and the browser anchors the page to one column. The wheel
+   * moves the page; the cards of the column under the pointer move by the notch
+   * and by nothing else. Readings go to `evidence/board-scroll-steady/scroll.json`.
    *
    *   CHROME_BIN=google-chrome-stable LLV_KANBAN_BROWSER_TEST=1 \
    *     bun test src/components/kanban/kanbanBoard.browser.test.tsx -t "holds still"
    */
   const WHEEL = 240;
   /* The two rules of kanbanBoard.css this case holds, each taken away in turn below. */
-  const ANCHORLESS = ".kb .board:not(.tabs) .col-body { overflow-anchor: none !important; }";
-  const UNFIXED = `.kb .col-body > .card { flex-shrink: 1 !important; } ${ANCHORLESS}`;
+  const ANCHORLESS = ".kb .kb-page { overflow-anchor: none !important; }";
+  /* The page anchors the first column in view; the rule that hands the anchor to the column under the pointer, taken away. */
+  const UNHOVERED = ".kb .board:hover > .column:not(:hover) { overflow-anchor: auto !important; }";
   const LONG_TITLE = "Investigate why the nightly export of the partner ledger drops rows when the upstream feed arrives after the cut-off window, and why the retry that follows writes the same rows twice into the staging table before the reconciliation job has read them";
   type Evidence = { agentWritesTitle(id: string, title: string): void; setTaskStatus(id: string, status: string): void };
   async function openBoard(browser: Browser, base: string, seat: "open" | "folded") {
@@ -30459,7 +30475,8 @@ describe("the board holds still under a scroll", () => {
      against the window as it is now could be a card the notch itself carried out, and its top
      edge then follows the scroll position that grew to hold the cards under it. */
   const arrivals = (page: Page): Record<number, () => Promise<unknown>> => ({
-    3: () => page.evaluate((title) => {
+    /* The notch is late enough that the page has carried the long column's first cards out of the window, below the seat. */
+    9: () => page.evaluate((title) => {
       const body = document.querySelector<HTMLElement>('.kb .column[data-status="assigned"] > .col-body')!;
       const cards = [...body.querySelectorAll<HTMLElement>(':scope > .card[data-id^="task:"]')];
       const read = (window as unknown as { __scrollStep: { tracked: HTMLElement[] } }).__scrollStep.tracked.find((card) => card.parentElement === body);
@@ -30468,11 +30485,11 @@ describe("the board holds still under a scroll", () => {
       (window as unknown as { evidence: Evidence }).evidence.agentWritesTitle(above.dataset.id!.slice(5), title);
       return { event: "rewrite", card: above.dataset.id, heightBefore: Math.round(above.getBoundingClientRect().height) };
     }, LONG_TITLE),
-    6: () => page.evaluate(() => {
+    12: () => page.evaluate(() => {
       const from = document.querySelector<HTMLElement>('.kb .column[data-status="inbox"] > .col-body > .card[data-id^="task:"]');
       if (!from) return { event: "arrival", card: null };
       (window as unknown as { evidence: Evidence }).evidence.setTaskStatus(from.dataset.id!.slice(5), "assigned");
-      return { event: "arrival", card: from.dataset.id, step: 6, leaves: "inbox" };
+      return { event: "arrival", card: from.dataset.id, step: 12, leaves: "inbox" };
     }),
   });
 
@@ -30516,18 +30533,17 @@ describe("the board holds still under a scroll", () => {
           await context.close();
         }
       }
-      /* The red paths, over the long column: the stylesheet as it was, and then with only the anchoring taken away. */
-      for (const [name, css] of [["as it was", UNFIXED], ["no anchoring", ANCHORLESS]] as const) {
+      /* The red paths, over the long column: the page's anchoring taken away, and then only the rule that hands the anchor to the column under the pointer. */
+      for (const [name, css] of [["no anchoring", ANCHORLESS], ["no pointer anchor", UNHOVERED]] as const) {
         const { context, page } = await openBoard(browser, server.base, "folded");
         try {
           await page.addStyleTag({ content: css });
           await page.waitForTimeout(500);
           const column = (await columnsOf(page)).find((entry) => entry.column === "assigned")!;
           await installScrollProbe(page);
-          const reading = await scrollColumn(page, column, name === "no anchoring" ? arrivals(page) : {});
+          const reading = await scrollColumn(page, column, arrivals(page));
           cases.push({ seat: "folded", unfixed: name, css, column: column.column, cards: column.cards, steps: reading.steps, furthest: reading.furthest, contentHeight: reading.contentHeight, collapsedAbove: reading.collapsedAbove, jumps: reading.jumps.length, firstJump: reading.jumps[0] ?? null, largestJump: Number(Math.max(0, ...reading.jumps.map((jump) => Math.abs(jump.moved - jump.expected))).toFixed(1)) });
           if (!reading.jumps.length) failures.push(`${name}: the column held still, so this check cannot fail`);
-          if (name === "as it was" && !reading.collapsedAbove) failures.push(`${name}: no card collapsed above the window, so this check cannot fail`);
         } finally {
           await context.close();
         }
@@ -30560,13 +30576,15 @@ describe("the board holds still under a scroll", () => {
         /* The wide column cannot widen, so the mouse in it starts nothing. */
         for (let step = 0; step < 4; step += 1) await wheelStep(page, wide.column, wide.at, WHEEL, step);
         for (let step = 0; step < 4; step += 1) await wheelStep(page, narrow.column, narrow.at, WHEEL, step);
+        /* The page is the one scroller, so a column's window is the page's, under the column's own head. */
         const windows = () => page.evaluate(() => Object.fromEntries(["inbox", "assigned"].map((status) => {
           const body = document.querySelector<HTMLElement>(`.kb .column[data-status="${status}"] > .col-body`)!;
-          const view = body.getBoundingClientRect();
+          const scroller = document.querySelector<HTMLElement>(".kb .kb-page")!;
+          const view = { top: Math.max(scroller.getBoundingClientRect().top, body.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom), width: body.getBoundingClientRect().width };
           const cards = [...body.querySelectorAll<HTMLElement>(":scope > .card[data-id]")];
           const first = cards.find((card) => card.getBoundingClientRect().bottom > view.top + 1)!;
           return [status, {
-            width: Math.round(view.width), scrollTop: Math.round(body.scrollTop), first: first.dataset.id!, above: Math.round(first.getBoundingClientRect().top - view.top + body.scrollTop),
+            width: Math.round(view.width), scrollTop: Math.round(scroller.scrollTop), first: first.dataset.id!, above: Math.round(first.getBoundingClientRect().top - view.top + scroller.scrollTop),
             tops: Object.fromEntries(cards.map((card) => [card.dataset.id!, Number((card.getBoundingClientRect().top - view.top).toFixed(1))])),
           }];
         })) as Record<string, { width: number; scrollTop: number; first: string; above: number; tops: Record<string, number> }>);
@@ -30582,8 +30600,10 @@ describe("the board holds still under a scroll", () => {
           heightAbove: [before[status]!.above, after[status]!.tops[before[status]!.first]! + after[status]!.scrollTop],
           moved: Number((after[status]!.tops[before[status]!.first]! - before[status]!.tops[before[status]!.first]!).toFixed(1)),
         }]));
+        /* One page scroller holds one column: the one that widens. The column that gives the width up moves with the page. */
         for (const [status, column] of Object.entries(columnsRead)) {
           if (Math.abs(column.width[1]! - column.width[0]!) < 100) failures.push(`${status}: the column did not change width, ${column.width.join(" → ")}`);
+          if (status !== "inbox") continue;
           if (Math.abs(column.heightAbove[1]! - column.heightAbove[0]!) < 40) failures.push(`${status}: the cards above the window kept their height (${column.heightAbove.join(" → ")}), so this check cannot fail`);
           if (Math.abs(column.moved) > 1.5) failures.push(`${status}: the first card in the window, ${column.first}, moved by ${column.moved} px with no scroll`);
         }
@@ -32224,8 +32244,13 @@ describe("orchestrator wires after a seat action", () => {
     const frames: Record<string, unknown>[] = [];
     /* Every port and ring inside its column's scroller, and no wire point on a column header. */
     const clear = (page: Page, phone: boolean) => page.evaluate((phone) => {
-      const scrollers = [...document.querySelectorAll<HTMLElement>(phone ? "[data-phone-kanban-column]" : "[data-kanban-board] section.column[data-status] .col-body")]
-        .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.left < innerWidth && box.right > 0);
+      /* On the desktop the page is the one scroller: a column shows the page's window below its own head. */
+      const pageBox = document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")?.getBoundingClientRect();
+      const scrollers = (phone ? [...document.querySelectorAll<HTMLElement>("[data-phone-kanban-column]")].map((node) => node.getBoundingClientRect())
+        : [...document.querySelectorAll<HTMLElement>("[data-kanban-board] section.column[data-status]")].map((column) => {
+          const body = column.querySelector<HTMLElement>(".col-body")!.getBoundingClientRect();
+          return { left: body.left, right: body.right, width: body.width, top: Math.max(pageBox!.top, column.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom), bottom: Math.min(pageBox!.bottom, innerHeight) };
+        })).filter((box) => box.width > 0 && box.left < innerWidth && box.right > 0);
       const heads = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .col-head")].map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0);
       const inside = (x: number, top: number, bottom: number) => scrollers.some((box) => x >= box.left - 12 && x <= box.right && top >= box.top && bottom <= box.bottom);
       const ports = [...document.querySelectorAll<SVGCircleElement>("[data-orchestrator-wires] g[data-wire-end] .oa-port")]
@@ -32256,13 +32281,17 @@ describe("orchestrator wires after a seat action", () => {
           await probe(page, "freeze", 900);
           const scrollUnder = (by: number) => page.evaluate(({ phone, by }) => {
             const card = document.querySelector<HTMLElement>(phone ? '[data-phone-card="task:t-upload"]' : '[data-kanban-board] .card[data-id="task:t-upload"]')!;
-            const scroller = (phone ? card.closest<HTMLElement>("[data-phone-kanban-column]") : card.closest<HTMLElement>(".col-body"))!;
+            const column = (phone ? card.closest<HTMLElement>("[data-phone-kanban-column]") : card.closest<HTMLElement>(".col-body"))!;
+            /* The desktop's scroller is the page, and the card's top is read against the bottom of its column's head, which sticks to the page. */
+            const scroller = phone ? column : document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")!;
+            const edge = () => phone ? scroller.getBoundingClientRect().top : Math.max(scroller.getBoundingClientRect().top, card.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom);
             /* A column too short to scroll gets room below its last card, as a long column has. */
-            const spacer = scroller.querySelector<HTMLElement>("[data-test-spacer]") ?? Object.assign(document.createElement("div"), { style: "height: 900px" });
+            const spacer = column.querySelector<HTMLElement>("[data-test-spacer]") ?? Object.assign(document.createElement("div"), { style: "height: 900px" });
             spacer.setAttribute("data-test-spacer", "");
-            (phone ? scroller.firstElementChild! : scroller).append(spacer);
-            scroller.scrollTop += card.getBoundingClientRect().top - scroller.getBoundingClientRect().top + by;
-            return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve({ cardTop: card.getBoundingClientRect().top, scrollerTop: scroller.getBoundingClientRect().top }))));
+            (phone ? column.firstElementChild! : column).append(spacer);
+            /* The head sticks as the page scrolls, so its edge moves until it has stuck: the second pass reads the edge it settled at. */
+            for (let pass = 0; pass < 2; pass += 1) scroller.scrollTop += card.getBoundingClientRect().top - edge() + by;
+            return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve({ cardTop: card.getBoundingClientRect().top, scrollerTop: edge() }))));
           }, { phone, by });
           const geometry = await scrollUnder(50);
           let state = await clear(page, phone);
@@ -32417,7 +32446,7 @@ describe("orchestrator wires after a seat action", () => {
           expect(board.cards).toBeGreaterThan(90);
           /* At rest on the full board: no layer, and scrolling a column mounts none. */
           const scroll = (frames: number) => page.evaluate(async ({ phone, frames }) => {
-            const scroller = document.querySelector<HTMLElement>(phone ? '[data-phone-kanban-column="assigned"]' : '[data-kanban-board] section.column[data-status="assigned"] .col-body')!;
+            const scroller = document.querySelector<HTMLElement>(phone ? '[data-phone-kanban-column="assigned"]' : "[data-kanban-board] .kb-page")!;
             for (let step = 0; step < frames; step++) {
               scroller.scrollTop += 40;
               await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -32493,15 +32522,22 @@ describe("orchestrator wires after a seat action", () => {
   /** The column's visible box and the card's top against it. */
   const where = (page: Page, phone: boolean, taskId: string) => page.evaluate(({ phone, taskId }) => {
     const card = document.querySelector<HTMLElement>(phone ? `[data-phone-card="task:${taskId}"]` : `[data-kanban-board] .card[data-id="task:${taskId}"]`)!;
-    const scroller = (phone ? card.closest<HTMLElement>("[data-phone-kanban-column]") : card.closest<HTMLElement>(".col-body"))!;
-    const view = scroller.getBoundingClientRect();
+    const column = (phone ? card.closest<HTMLElement>("[data-phone-kanban-column]") : card.closest<HTMLElement>(".col-body"))!;
+    /* The desktop's page is the scroller; the column's visible box is the page's window under its head. */
+    const scroller = phone ? column : document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")!;
+    const body = column.getBoundingClientRect();
+    const top = phone ? body.top : Math.max(scroller.getBoundingClientRect().top, column.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom);
+    const bottom = phone ? body.bottom : Math.min(scroller.getBoundingClientRect().bottom, innerHeight);
     const box = card.getBoundingClientRect();
-    return { view: { left: view.left, top: view.top, width: view.width, height: view.height }, card: { left: box.left, top: box.top }, scrollTop: scroller.scrollTop };
+    return { view: { left: body.left, top, width: body.width, height: bottom - top }, card: { left: box.left, top: box.top }, scrollTop: scroller.scrollTop };
   }, { phone, taskId });
   const scrollCardTo = (page: Page, phone: boolean, taskId: string, top: number) => page.evaluate(({ phone, taskId, top }) => {
     const card = document.querySelector<HTMLElement>(phone ? `[data-phone-card="task:${taskId}"]` : `[data-kanban-board] .card[data-id="task:${taskId}"]`)!;
-    const scroller = (phone ? card.closest<HTMLElement>("[data-phone-kanban-column]") : card.closest<HTMLElement>(".col-body"))!;
-    scroller.scrollTop += card.getBoundingClientRect().top - (scroller.getBoundingClientRect().top + top);
+    const scroller = (phone ? card.closest<HTMLElement>("[data-phone-kanban-column]") : document.querySelector<HTMLElement>("[data-kanban-board] .kb-page"))!;
+    const edge = phone ? scroller.getBoundingClientRect().top : Math.max(scroller.getBoundingClientRect().top, card.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom);
+    scroller.scrollTop += card.getBoundingClientRect().top - (edge + top);
+    /* The head sticks as the page scrolls (the desktop), so its edge is read again once it has. */
+    if (!phone) scroller.scrollTop += card.getBoundingClientRect().top - (Math.max(scroller.getBoundingClientRect().top, card.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom) + top);
     return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, { phone, taskId, top });
   /** The bar's and the port's centres in one screenshot of a strip round the card's left edge, or null where either is not painted. */
@@ -32581,7 +32617,7 @@ describe("orchestrator wires after a seat action", () => {
           const scripted = () => samples.filter((sample) => sample.how === "script" && sample.off !== null).length;
           for (let round = 0; round < 24 && scripted() < 150; round++) {
             await during("script", page.evaluate(async ({ phone, distance }) => {
-              const scroller = document.querySelector<HTMLElement>(phone ? '[data-phone-kanban-column="assigned"]' : '[data-kanban-board] section.column[data-status="assigned"] .col-body')!;
+              const scroller = document.querySelector<HTMLElement>(phone ? '[data-phone-kanban-column="assigned"]' : "[data-kanban-board] .kb-page")!;
               for (let step = 0; step < 160; step++) {
                 scroller.scrollTop += (Math.floor(step / 40) % 2 ? -1 : 1) * (distance / 40);
                 await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -32591,7 +32627,7 @@ describe("orchestrator wires after a seat action", () => {
           /* The board's own smooth scroll to a card, as a jump along a wire runs it. */
           await scrollCardTo(page, phone, "t-upload", low);
           await during("smooth", page.evaluate(async ({ phone, distance }) => {
-            const scroller = document.querySelector<HTMLElement>(phone ? '[data-phone-kanban-column="assigned"]' : '[data-kanban-board] section.column[data-status="assigned"] .col-body')!;
+            const scroller = document.querySelector<HTMLElement>(phone ? '[data-phone-kanban-column="assigned"]' : "[data-kanban-board] .kb-page")!;
             scroller.scrollBy({ top: distance, behavior: "smooth" });
             await new Promise((resolve) => setTimeout(resolve, 900));
           }, { phone, distance }));
@@ -32704,7 +32740,8 @@ describe("orchestrator wires after a seat action", () => {
             const clicked = await page.evaluate(() => {
               const card = document.querySelector<HTMLElement>('[data-kanban-board] .card[data-id="task:t-upload"]')!;
               const box = card.getBoundingClientRect();
-              const view = card.closest(".col-body")!.getBoundingClientRect();
+              const pageBox = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
+              const view = { top: Math.max(pageBox.top, card.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom), bottom: Math.min(pageBox.bottom, innerHeight) };
               return { focused: document.activeElement === card, flash: card.classList.contains("flash"), inside: box.top >= view.top - 1 && box.top < view.bottom };
             });
             frames.push({ form: "desktop", lang, frame: "click", ...clicked });
@@ -32817,7 +32854,8 @@ describe("orchestrator wires after a seat action", () => {
     /* Left of the board's visible edge on a 2 px grid: the points the layer takes with its hit strokes, and
        those its drawn wires would take were they as wide as the hit strokes (a stroke the layer draws there). */
     const outside = (page: Page) => page.evaluate(() => {
-      const board = document.querySelector<HTMLElement>("[data-kanban-board] .board")!;
+      /* The board page is the scroller of the row of columns, so its left edge is the board's visible edge. */
+      const board = document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")!;
       const edge = board.getBoundingClientRect().left;
       const scan = () => {
         const taken: Record<string, number> = {};
@@ -32864,7 +32902,7 @@ describe("orchestrator wires after a seat action", () => {
           if (!phone) {
             /* The board scrolled all the way right: the cards it carried out under its left edge have no wire. */
             await page.evaluate(() => {
-              const board = document.querySelector<HTMLElement>("[data-kanban-board] .board")!;
+              const board = document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")!;
               board.scrollLeft = board.scrollWidth;
               return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             });
@@ -33383,7 +33421,10 @@ describe("orchestrator wire routing across the board's layouts", () => {
     const cards = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .card[data-id], [data-phone-card]")].map((node) => {
       const own = box(node);
       const scroller = node.closest(".col-body, [data-phone-kanban-column]");
-      const clip = scroller ? box(scroller) : own;
+      /* On the desktop a card is painted inside the page's window, under its column's head. */
+      const pageBox = scroller?.matches(".col-body") ? document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")?.getBoundingClientRect() : null;
+      const head = pageBox ? scroller!.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect() : null;
+      const clip = scroller ? (pageBox ? { l: box(scroller).l, r: box(scroller).r, t: round(Math.max(box(scroller).t, pageBox.top, head!.bottom)), b: round(Math.min(box(scroller).b, pageBox.bottom)) } : box(scroller)) : own;
       return { id: node.dataset.id ?? node.dataset.phoneCard ?? "", l: Math.max(own.l, clip.l), t: Math.max(own.t, clip.t), r: Math.min(own.r, clip.r), b: Math.min(own.b, clip.b) };
     }).filter(shown);
     const seatNode = document.querySelector<HTMLElement>("[data-kanban-seat], [data-mobile2-seat-card]");
@@ -33394,7 +33435,9 @@ describe("orchestrator wire routing across the board's layouts", () => {
       && getComputedStyle(seatNode.querySelector("[data-orchestrator-panel]") ?? seatNode).borderTopColor === "rgba(0, 0, 0, 0)";
     const seat = !seatNode ? null : quiet ? (() => { const [a, t] = [box(avatar!), box(title!)]; return { l: Math.min(a.l, t.l), t: Math.min(a.t, t.t), r: Math.max(a.r, t.r), b: Math.max(a.b, t.b) }; })() : box(seatNode);
     const stripControls = quiet ? [...seatNode!.querySelector(".seat-head")!.children].filter((child) => child !== avatar && child !== title && !child.classList.contains("grow")).map(box).filter(shown) : [];
-    const text = [...[...document.querySelectorAll("[data-kanban-board] .col-head, [data-kanban-board] .tabs-nav button, [data-phone-kanban-tab], [data-orchestrator-wires] .oa-stub, [data-kanban-board] .open-rail")].map(box).filter(shown), ...stripControls];
+    /* A column's head is one block of text, until the page has scrolled under it: its column then starts above it and the head sticks at the window's top, where a route's bus runs in the band over its label and controls, so each of those stands for it. */
+    const heads = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .col-head")].flatMap((head) => (head.parentElement!.getBoundingClientRect().top < head.getBoundingClientRect().top - 1 ? [...head.children] : [head]));
+    const text = [...[...heads, ...document.querySelectorAll("[data-kanban-board] .tabs-nav button, [data-phone-kanban-tab], [data-orchestrator-wires] .oa-stub, [data-kanban-board] .open-rail")].map(box).filter(shown), ...stripControls];
     const columns = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] section.column[data-status], [data-phone-kanban-column]")].map((node) => ({ status: node.dataset.status ?? node.dataset.phoneKanbanColumn, ...box(node) })).filter(shown);
     /* The whole route of each wire and each count; a card's piece repeats the route's end where the column shows. */
     const paths = [...document.querySelectorAll<SVGPathElement>("[data-orchestrator-wires] path.oa-wire")].filter((path) => !path.closest("g[data-wire-end]"));
@@ -33444,7 +33487,13 @@ describe("orchestrator wire routing across the board's layouts", () => {
     const result: Record<string, string[]> = {};
     for (const column of document.querySelectorAll<HTMLElement>("[data-kanban-board] section.column[data-status], [data-phone-kanban-column]")) {
       const status = column.dataset.status ?? column.dataset.phoneKanbanColumn ?? "";
-      const view = (column.querySelector(".col-body") ?? column).getBoundingClientRect();
+      const view = (() => {
+        /* The desktop's page is the one scroller: a column shows the page's window below its own head. */
+        const body = column.querySelector<HTMLElement>(".col-body"), pageBox = document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")?.getBoundingClientRect();
+        if (!body || !pageBox) return column.getBoundingClientRect();
+        const box = body.getBoundingClientRect();
+        return { left: box.left, right: box.right, width: box.width, top: Math.max(box.top, pageBox.top, column.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom), bottom: Math.min(box.bottom, pageBox.bottom) };
+      })();
       if (!view.width) continue;
       result[status] = [...column.querySelectorAll<HTMLElement>(".card[data-id], [data-phone-card]")]
         .filter((card) => { const r = card.getBoundingClientRect(); return r.width > 0 && r.top + 22 > view.top + 6 && r.top + 22 < Math.min(view.bottom, innerHeight) - 6; })
@@ -33455,7 +33504,13 @@ describe("orchestrator wire routing across the board's layouts", () => {
   const hiddenBelow = (page: Page, status: string) => page.evaluate((status) => {
     const column = document.querySelector<HTMLElement>(`[data-kanban-board] section.column[data-status="${status}"], [data-phone-kanban-column="${status}"]`);
     if (!column) return null;
-    const view = (column.querySelector(".col-body") ?? column).getBoundingClientRect();
+    const view = (() => {
+        /* The desktop's page is the one scroller: a column shows the page's window below its own head. */
+        const body = column.querySelector<HTMLElement>(".col-body"), pageBox = document.querySelector<HTMLElement>("[data-kanban-board] .kb-page")?.getBoundingClientRect();
+        if (!body || !pageBox) return column.getBoundingClientRect();
+        const box = body.getBoundingClientRect();
+        return { left: box.left, right: box.right, width: box.width, top: Math.max(box.top, pageBox.top, column.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect().bottom), bottom: Math.min(box.bottom, pageBox.bottom) };
+      })();
     const card = [...column.querySelectorAll<HTMLElement>(".card[data-id], [data-phone-card]")].find((node) => node.getBoundingClientRect().top + 22 > Math.min(view.bottom, innerHeight) - 6);
     return card ? (card.dataset.id ?? card.dataset.phoneCard ?? "").replace(/^task:/, "") : null;
   }, status);
@@ -33477,7 +33532,8 @@ describe("orchestrator wire routing across the board's layouts", () => {
     return picks.length ? picks : null;
   };
   const scrollColumn = (status: string, by: number) => async (page: Page) => { await page.evaluate(({ status, by }) => {
-    const column = document.querySelector<HTMLElement>(`[data-kanban-board] section.column[data-status="${status}"] .col-body, [data-phone-kanban-column="${status}"]`);
+    /* The desktop's column has no scroll of its own: the page carries it. */
+    const column = document.querySelector<HTMLElement>(`[data-kanban-board] .kb-page, [data-phone-kanban-column="${status}"]`);
     if (column) column.scrollTop += by;
   }, { status, by }); await page.waitForTimeout(150); };
   const tab = (status: string) => async (page: Page) => { const button = page.locator(`[data-phone-kanban-tab="${status}"]`); if (await button.count()) { await button.click(); await page.waitForTimeout(450); } };
@@ -36904,12 +36960,575 @@ describe("stale working status", () => {
   }, 300_000);
 });
 
+describe("board scrolls as one page", () => {
+  /*
+   * docs/design/board-single-scroll-brief.md. Operator, 2026-11-13: "remove columns' scrolls and use
+   * only orange container scroll". On the desktop board the page (`.kb-page`) is the one scroller, in
+   * both axes: a column grows to its cards, its head sticks to the page, the seat and the jump strip
+   * hold still sideways, a jump to a far card and a card dragged to an edge both move the page. The
+   * `drag-board` scene has a long column (the In Progress shelf, 19 cards with long titles).
+   *
+   * The scrollbars are drawn, since the one bar is the reading. Records go to
+   * `evidence/board-single-scroll/desktop.json`, frames to `$LLV_EVIDENCE_DIR`.
+   *
+   *   CHROME_BIN=google-chrome-stable LLV_KANBAN_BROWSER_TEST=1 \
+   *     bun test src/components/kanban/kanbanBoard.browser.test.tsx -t "board scrolls as one page"
+   */
+  const FRAMES = path.resolve(process.env.LLV_EVIDENCE_DIR ?? ".artifacts/board-single-scroll");
+  /* What the record was made from: the commit the stylesheet and the scripts were at, and whether `src` had changes of its own on top of it. */
+  const madeFrom = () => {
+    const git = (...args: string[]) => { try { return execFileSync("git", args, { encoding: "utf8" }).trim(); } catch { return null; } };
+    return { head: git("rev-parse", "HEAD"), srcDirty: Boolean(git("status", "--porcelain", "--", "src")), viewportHeight: 900, driver: "src/components/kanban/kanbanBoard.browser.test.tsx" };
+  };
+  const PAGE = ".kb .kb-page";
+  const LONG = '.kb .column[data-status="assigned"]';
+  type Layout = { name: string; width: number; height: number; rail: "open" | "hidden"; mode: string };
+  const LAYOUTS: Layout[] = [
+    { name: "1440-rail-open", width: 1440, height: 900, rail: "open", mode: "narrow" },
+    { name: "1440-rail-hidden", width: 1440, height: 900, rail: "hidden", mode: "wide" },
+    { name: "1360", width: 1360, height: 900, rail: "open", mode: "scroll" },
+    { name: "1280", width: 1280, height: 900, rail: "open", mode: "scroll" },
+    { name: "1140", width: 1140, height: 900, rail: "open", mode: "scroll" },
+    { name: "1000", width: 1000, height: 900, rail: "open", mode: "tabs" },
+  ];
+  type Seat = "top" | "folded" | "side";
+  type Look = { scheme: "light" | "dark"; lang: "en" | "uk" };
+  const EN_LIGHT: Look = { scheme: "light", lang: "en" };
+
+  async function open(browser: Browser, base: string, layout: Layout, look: Look = EN_LIGHT, seat: Seat = "top") {
+    const context = await browser.newContext({ viewport: { width: layout.width, height: layout.height }, colorScheme: look.scheme, reducedMotion: "reduce" });
+    await context.addInitScript(`try {
+      localStorage.setItem("llv:kanban-seat:v2", JSON.stringify({ height: null, collapsed: ${seat === "folded" ? "{ atlas: true }" : "{}"}, placement: "${seat === "side" ? "side" : "top"}", width: null, topWidths: {}, sideWidths: {}, heightV: 2 }));
+      ${layout.rail === "hidden" ? 'localStorage.setItem("llv:rail-hidden:v1", "hidden");' : ""}
+      localStorage.setItem("llv_lang", ${JSON.stringify(look.lang)});
+    } catch {}`);
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.goto(`${base}?scenario=drag-board`);
+    await page.waitForSelector(`${LONG} .card[data-id]`, { state: "attached", timeout: 30_000 });
+    await page.waitForTimeout(1_200);
+    await page.evaluate(() => { for (const button of document.querySelectorAll<HTMLElement>("[data-attention-toast-dismiss]")) button.click(); });
+    return { context, page, pageErrors };
+  }
+  /* In tabs mode the long column is the active tab; every other mode shows it. */
+  const showLong = async (page: Page, layout: Layout) => {
+    if (layout.mode === "tabs") await page.locator('.tabs-nav [data-tab="assigned"]').click();
+    await page.waitForTimeout(150);
+  };
+
+  /* Everything that scrolls the board area, read from the page itself. */
+  const scrollers = (page: Page) => page.evaluate(() => {
+    const kb = document.querySelector<HTMLElement>(".kb")!;
+    const name = (element: Element) => `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).split(" ")[0]}` : ""}`;
+    const vertical = [...kb.querySelectorAll<HTMLElement>("*")]
+      /* The seat's conversation and what a card holds keep their own scroll; the columns' scrollers are the reading. */
+      .filter((element) => !element.closest(".seat, .card, .agent-window-layer, [data-agent-window]") && /auto|scroll/.test(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight + 1)
+      .map(name);
+    const bodies = [...kb.querySelectorAll<HTMLElement>(".col-body")].map((body) => ({ status: body.dataset.status, overflowY: getComputedStyle(body).overflowY, grows: Math.round(body.scrollHeight - body.clientHeight) }));
+    const page = kb.querySelector<HTMLElement>(".kb-page")!;
+    return { vertical, bodies, page: { scrollHeight: page.scrollHeight, clientHeight: page.clientHeight, scrollWidth: page.scrollWidth, clientWidth: page.clientWidth } };
+  });
+  const pageState = (page: Page) => page.evaluate((selector) => { const element = document.querySelector<HTMLElement>(selector)!; return { top: element.scrollTop, left: element.scrollLeft, maxTop: element.scrollHeight - element.clientHeight, maxLeft: element.scrollWidth - element.clientWidth }; }, PAGE);
+  const setPage = (page: Page, to: { top?: number | "end"; left?: number }) => page.evaluate(({ selector, to }) => {
+    const element = document.querySelector<HTMLElement>(selector)!;
+    element.style.scrollBehavior = "auto";
+    if (to.top !== undefined) element.scrollTop = to.top === "end" ? element.scrollHeight : to.top;
+    if (to.left !== undefined) element.scrollLeft = to.left;
+  }, { selector: PAGE, to });
+  const settle = (page: Page) => page.waitForTimeout(300);
+
+  /* The heads that are drawn: where each stands against the page's top, and whether the strip is there. */
+  const heads = (page: Page) => page.evaluate((selector) => {
+    const pageBox = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+    const strip = document.querySelector(".kb-page > .seat-return") ? 32 : 0;
+    return {
+      strip,
+      heads: [...document.querySelectorAll<HTMLElement>(".kb .column .col-head")].filter((head) => head.getBoundingClientRect().width > 0).map((head) => ({
+        status: head.closest<HTMLElement>(".column")!.dataset.status, offset: Math.round((head.getBoundingClientRect().top - pageBox.top) * 100) / 100,
+      })),
+    };
+  }, PAGE);
+  /* The head's own text, each line of it: inside the page's window, and on top of whatever scrolls under it. */
+  const headText = (page: Page) => page.evaluate((selector) => {
+    const scroller = document.querySelector<HTMLElement>(selector)!;
+    const pageBox = scroller.getBoundingClientRect();
+    /* The vertical scrollbar takes the page's right edge; a label sideways scrolling leaves partly outside is scrolled, not cut. */
+    const right = pageBox.left + scroller.clientWidth;
+    const strip = document.querySelector(".kb-page > .seat-return") ? 32 : 0;
+    const problems: string[] = [];
+    let lines = 0;
+    for (const head of document.querySelectorAll<HTMLElement>(".kb .column .col-head")) {
+      if (!head.getBoundingClientRect().width) continue;
+      const walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+      let text: Node | null;
+      while ((text = walker.nextNode())) {
+        if (!text.textContent?.trim() || getComputedStyle(text.parentElement!).position === "absolute") continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const rect of range.getClientRects()) {
+          if (rect.width < 1 || rect.height < 1 || rect.left < pageBox.left || rect.right > right) continue;
+          lines += 1;
+          if (rect.top < pageBox.top + strip - 0.5 || rect.bottom > pageBox.bottom + 0.5) problems.push(`outside:${text.textContent.trim().slice(0, 20)}`);
+          const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          if (!top || !head.contains(top)) problems.push(`covered:${text.textContent.trim().slice(0, 20)}`);
+        }
+      }
+    }
+    return { lines, problems };
+  }, PAGE);
+  /* The last card of the long column: where the page is when it can be seen whole, and how far it drifts after. */
+  const lastCardId = (page: Page) => page.evaluate((selector) => [...document.querySelectorAll<HTMLElement>(`${selector} .col-body > .card[data-id^="task:"]`)].pop()!.dataset.id!.slice("task:".length), LONG);
+  const cardBox = (page: Page, id: string) => page.evaluate(({ selector, id }) => {
+    const pageBox = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+    const card = document.querySelector<HTMLElement>(`.kb .card[data-id="task:${id}"]`)!.getBoundingClientRect();
+    const head = document.querySelector<HTMLElement>(".kb .column .col-head")!;
+    const headBottom = [...document.querySelectorAll<HTMLElement>(".kb .column .col-head")].filter((node) => node.closest(".column")!.contains(document.querySelector(`.kb .card[data-id="task:${id}"]`))).map((node) => node.getBoundingClientRect().bottom)[0] ?? head.getBoundingClientRect().bottom;
+    return { top: card.top, bottom: card.bottom, headBottom, pageBottom: Math.min(pageBox.bottom, innerHeight), pageTop: pageBox.top };
+  }, { selector: PAGE, id });
+  const shot = (page: Page, name: string) => page.screenshot({ path: path.join(FRAMES, `${name}.png`) });
+  /* Brings an element of the long column to `below` px under its head. A card the browser skipped draws at its real height once it is near, so the
+     distance changes as the page nears it: the page goes on until the element holds still there, as a hand on the scrollbar does. */
+  const bringUnderHead = (page: Page, selector: string, below: number) => page.evaluate(async ({ selector, below, long }) => {
+    const scroller = document.querySelector<HTMLElement>(".kb-page")!;
+    scroller.style.scrollBehavior = "auto";
+    for (let pass = 0; pass < 14; pass += 1) {
+      const node = document.querySelector<HTMLElement>(selector)!;
+      const head = document.querySelector<HTMLElement>(`${long} .col-head`)!.getBoundingClientRect();
+      const delta = node.getBoundingClientRect().top - (Math.max(scroller.getBoundingClientRect().top, head.bottom) + below);
+      if (Math.abs(delta) < 1 && pass > 1) return pass;
+      scroller.scrollTop += delta;
+      await new Promise<void>((resolve) => setTimeout(resolve, 120));
+    }
+    return -1;
+  }, { selector, below, long: LONG });
+  const jump = (page: Page, taskId: string) => page.evaluate(async (taskId) => {
+    const { bus, runFocusTransaction } = (window as unknown as { evidence: { focus: { bus: unknown; runFocusTransaction(request: unknown, bus: unknown, options: unknown): Promise<{ resolution: string }> } } }).evidence.focus;
+    const result = await runFocusTransaction({
+      id: `jump-${taskId}`, target: { kind: "task", taskId },
+      frameAtCreation: { project: "atlas", rect: { x: 0, y: 0, w: 0, h: 0 }, boardRevision: null }, intent: "show", zoom: "inspect",
+    }, bus, { timeoutMs: 8_000 });
+    return result.resolution;
+  }, taskId);
+
+  browserTest("the page is the one scroller: columns grow, heads stick, a jump lands, the foot clears, at every width", async () => {
+    fs.mkdirSync(FRAMES, { recursive: true });
+    const server = await serveEvidenceFixture(FRAMES);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const failures: string[] = [];
+    const readings: Record<string, unknown> = {};
+    try {
+      for (const layout of LAYOUTS) {
+        const { context, page, pageErrors } = await open(browser, server.base, layout);
+        const reading: Record<string, unknown> = { mode: layout.mode };
+        try {
+          await showLong(page, layout);
+          const mode = await page.evaluate(() => document.querySelector<HTMLElement>(".kb")!.dataset.mode);
+          if (mode !== layout.mode) failures.push(`${layout.name}: the board is in ${mode} mode, expected ${layout.mode}`);
+          /* 1. One vertical scrollbar; a long column grows the page. */
+          const one = await scrollers(page);
+          reading.scrollers = one;
+          if (one.vertical.join() !== "div.kb-page") failures.push(`${layout.name}: vertical scrollers ${one.vertical.join(", ")}`);
+          for (const body of one.bodies) if (body.overflowY !== "visible" || body.grows !== 0) failures.push(`${layout.name}: the ${body.status} column body scrolls (${JSON.stringify(body)})`);
+          const state = await pageState(page);
+          if (state.maxTop < 600) failures.push(`${layout.name}: the long column does not make the page taller (${state.maxTop})`);
+          await shot(page, `${layout.name}-1-top-en-light`);
+          /* A wheel over the long column moves the page, never the column. */
+          const over = await page.evaluate((selector) => { const box = document.querySelector<HTMLElement>(`${selector} .col-body > .card`)!.getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(Math.min(box.top + 40, innerHeight - 60)) }; }, LONG);
+          await setPage(page, { top: 0 });
+          await page.mouse.move(over.x, over.y);
+          for (let notch = 0; notch < 3; notch += 1) { await page.mouse.wheel(0, 240); await page.waitForTimeout(120); }
+          await settle(page);
+          const wheeled = await pageState(page);
+          const columnTops = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".kb .col-body")].map((body) => body.scrollTop));
+          reading.wheel = { pageTop: wheeled.top, columnTops };
+          if (wheeled.top < 200 || columnTops.some((top) => top !== 0)) failures.push(`${layout.name}: a wheel over a column moved ${JSON.stringify(reading.wheel)}`);
+          /* 2. Heads stick to the page, under the strip when it shows. */
+          await setPage(page, { top: Math.round(state.maxTop * 0.45) });
+          await settle(page);
+          const stuck = await heads(page);
+          const text = await headText(page);
+          reading.heads = { at: (await pageState(page)).top, ...stuck, text };
+          if (!stuck.heads.length) failures.push(`${layout.name}: no head is drawn`);
+          for (const head of stuck.heads) if (Math.abs(head.offset - stuck.strip) > 1) failures.push(`${layout.name}: the ${head.status} head is ${head.offset}px from the page's top, expected ${stuck.strip}`);
+          if (!text.lines || text.problems.length) failures.push(`${layout.name}: a stuck head's text is cut or covered ${JSON.stringify(text)}`);
+          await shot(page, `${layout.name}-2-mid-en-light`);
+          /* 3. The page's end: the long column's last card clears the 84 px foot. */
+          /* Cards the browser skipped draw at their real height once they are in view, so the end is found by going on until it holds still, as a hand on the scrollbar does. */
+          for (let round = 0, last = -1; round < 20; round += 1) {
+            await setPage(page, { top: "end" });
+            await page.waitForTimeout(200);
+            const now = (await pageState(page)).maxTop;
+            if (now === last) break;
+            last = now;
+          }
+          const end = await cardBox(page, await lastCardId(page));
+          reading.foot = { gap: Math.round((end.pageBottom - end.bottom) * 10) / 10 };
+          if (end.pageBottom - end.bottom < 72) failures.push(`${layout.name}: the last card ends ${end.pageBottom - end.bottom}px above the page's foot`);
+          await shot(page, `${layout.name}-3-end-en-light`);
+          /* 4. A jump to the long column's last card scrolls the page to it, whole and below its head, and holds. */
+          await setPage(page, { top: 0 });
+          await settle(page);
+          const target = await lastCardId(page);
+          const resolution = await jump(page, target);
+          const samples: number[] = [];
+          for (let sample = 0; sample < 10; sample += 1) { await page.waitForTimeout(100); samples.push((await cardBox(page, target)).top); }
+          const landed = await cardBox(page, target);
+          const after = await pageState(page);
+          reading.jump = { resolution, pageTop: after.top, drift: Math.round((Math.max(...samples) - Math.min(...samples)) * 100) / 100, cardTop: landed.top, headBottom: landed.headBottom, cardBottom: landed.bottom, pageBottom: landed.pageBottom };
+          if (after.top < 300) failures.push(`${layout.name}: the jump left the page at ${after.top}`);
+          if (landed.top < landed.headBottom - 1 || landed.bottom > landed.pageBottom + 1) failures.push(`${layout.name}: the jumped-to card is not whole in view ${JSON.stringify(reading.jump)}`);
+          if (Math.max(...samples) - Math.min(...samples) > 1) failures.push(`${layout.name}: the target drifted ${JSON.stringify(samples)}`);
+          await shot(page, `${layout.name}-4-jump-en-light`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+        readings[layout.name] = reading;
+      }
+      fs.mkdirSync("evidence/board-single-scroll", { recursive: true });
+      fs.writeFileSync("evidence/board-single-scroll/desktop.json", JSON.stringify({ madeFrom: madeFrom(), readings: readings, failures }, null, 2) + "\n");
+      expect(failures).toEqual([]);
+    } finally { await browser.close(); server.stop(); }
+  }, 600_000);
+
+  /* Drag: a card held near the page's bottom edge scrolls the page down, near the top edge up, and the drop still lands in the column under the pointer. */
+  browserTest("a card held at the page's bottom or top edge scrolls the page, at every width", async () => {
+    fs.mkdirSync(FRAMES, { recursive: true });
+    const server = await serveEvidenceFixture(FRAMES);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const failures: string[] = [];
+    const readings: Record<string, unknown> = {};
+    try {
+      for (const layout of LAYOUTS) {
+        const { context, page, pageErrors } = await open(browser, server.base, layout);
+        const reading: Record<string, unknown> = {};
+        try {
+          await showLong(page, layout);
+          await setPage(page, { top: 2_000 });
+          await settle(page);
+          const spot = await page.evaluate((selector) => {
+            const pageBox = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
+            const head = document.querySelector<HTMLElement>(`${selector} .col-head`)!.getBoundingClientRect();
+            const card = [...document.querySelectorAll<HTMLElement>(`${selector} .col-body > .card[data-id^="task:"]`)].find((node) => node.getBoundingClientRect().top > head.bottom + 4 && node.getBoundingClientRect().bottom < innerHeight - 20)!;
+            const box = card.getBoundingClientRect();
+            return { x: box.left + 60, y: box.top + 10, bottom: Math.min(pageBox.bottom, innerHeight), top: pageBox.top, columns: Object.fromEntries([...document.querySelectorAll<HTMLElement>(".kb .column[data-status]")].map((column) => { const rect = column.getBoundingClientRect(); return [column.dataset.status!, { x: rect.left + rect.width / 2, shown: rect.width > 0 }]; })) };
+          }, LONG);
+          const top = async () => (await pageState(page)).top;
+          const samples = async (count: number) => { const out: number[] = []; for (let n = 0; n < count; n += 1) { await page.waitForTimeout(100); out.push(await top()); } return out; };
+          await page.mouse.move(spot.x, spot.y);
+          await page.mouse.down();
+          await page.mouse.move(spot.x + 12, spot.y + 12, { steps: 3 });
+          await page.mouse.move(spot.x + 30, spot.y + 40, { steps: 4 });
+          if ((await page.locator(".kb .card.ghost").count()) !== 1) failures.push(`${layout.name}: no ghost`);
+          /* In the middle of the page the card scrolls nothing. */
+          const resting = await samples(3);
+          if (new Set(resting).size !== 1) failures.push(`${layout.name}: the page moved with the card in the middle ${JSON.stringify(resting)}`);
+          /* 20 px above the page's foot: the page scrolls down, every sample, and the pointer has not moved. */
+          const foot = spot.bottom - 20;
+          await page.mouse.move(spot.x + 30, foot, { steps: 6 });
+          const from = await top();
+          const down = await samples(6);
+          await shot(page, `${layout.name}-5-drag-bottom-a`);
+          const downMore = await samples(5);
+          await shot(page, `${layout.name}-5-drag-bottom-b`);
+          reading.bottom = { from, samples: [...down, ...downMore] };
+          if (down.some((value, index) => value <= (index ? down[index - 1]! : from)) || downMore[0]! <= down[down.length - 1]!) failures.push(`${layout.name}: the page does not rise every 100 ms at the bottom edge ${JSON.stringify(reading.bottom)}`);
+          /* Over another column while it scrolls: that column is the target. */
+          const other = layout.mode === "tabs" ? null : spot.columns.blocked?.shown ? "blocked" : spot.columns.done?.shown ? "done" : "inbox";
+          if (other) {
+            await page.mouse.move(spot.columns[other]!.x, foot, { steps: 6 });
+            await page.waitForTimeout(250);
+            const target = await page.evaluate(() => document.querySelector<HTMLElement>(".kb .column[data-drop]")?.dataset.status ?? null);
+            reading.target = { column: other, marked: target };
+            if (target !== other) failures.push(`${layout.name}: over ${other} while scrolling, the drop target is ${target}`);
+            await page.mouse.move(spot.x + 30, foot, { steps: 6 });
+          }
+          /* 20 px under the page's top: the page scrolls up. */
+          await page.mouse.move(spot.x + 30, spot.top + 20, { steps: 8 });
+          const up0 = await top();
+          const up = await samples(6);
+          reading.topEdge = { from: up0, samples: up };
+          if (up.some((value, index) => value >= (index ? up[index - 1]! : up0))) failures.push(`${layout.name}: the page does not fall every 100 ms at the top edge ${JSON.stringify(reading.topEdge)}`);
+          await shot(page, `${layout.name}-5-drag-top`);
+          /* Back in the middle it stops; Escape ends the drag and the scroll with it. */
+          await page.mouse.move(spot.x + 30, spot.y + 40, { steps: 6 });
+          await page.waitForTimeout(150);
+          const still = await samples(3);
+          if (new Set(still).size !== 1) failures.push(`${layout.name}: the page went on after the card left the edge ${JSON.stringify(still)}`);
+          await page.mouse.move(spot.x + 30, foot, { steps: 4 });
+          await page.waitForTimeout(150);
+          await page.keyboard.press("Escape");
+          await page.mouse.up();
+          await page.waitForTimeout(200);
+          const ended = await samples(3);
+          if (new Set(ended).size !== 1 || (await page.locator(".kb .card.ghost").count()) !== 0) failures.push(`${layout.name}: the scroll outlived the drag ${JSON.stringify(ended)}`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+        readings[layout.name] = reading;
+      }
+      fs.mkdirSync("evidence/board-single-scroll", { recursive: true });
+      fs.writeFileSync("evidence/board-single-scroll/drag.json", JSON.stringify({ madeFrom: madeFrom(), readings: readings, failures }, null, 2) + "\n");
+      expect(failures).toEqual([]);
+    } finally { await browser.close(); server.stop(); }
+  }, 600_000);
+
+  /* The page at top, mid-column and scrolled sideways, at every width in both languages and themes: heads whole and on top, the seat and the jump strip held still. */
+  browserTest("page at top, mid-column and sideways, in en and uk, light and dark, at every width", async () => {
+    fs.mkdirSync(FRAMES, { recursive: true });
+    const server = await serveEvidenceFixture(FRAMES);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const failures: string[] = [];
+    const readings: Record<string, unknown> = {};
+    const left = (page: Page, selector: string) => page.evaluate((selector) => { const node = document.querySelector<HTMLElement>(selector); return node ? Math.round(node.getBoundingClientRect().left * 10) / 10 : null; }, selector);
+    try {
+      for (const layout of LAYOUTS) for (const look of [{ scheme: "light", lang: "en" }, { scheme: "dark", lang: "en" }, { scheme: "light", lang: "uk" }, { scheme: "dark", lang: "uk" }] as Look[]) {
+        const name = `${layout.name}-${look.lang}-${look.scheme}`;
+        const { context, page, pageErrors } = await open(browser, server.base, layout, look);
+        const reading: Record<string, unknown> = {};
+        try {
+          await showLong(page, layout);
+          const one = await scrollers(page);
+          if (one.vertical.join() !== "div.kb-page") failures.push(`${name}: vertical scrollers ${one.vertical.join(", ")}`);
+          /* The head's height is the scroll margin the cards keep under it (kanbanBoard.css). */
+          const headHeights = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".kb .column .col-head")].filter((head) => head.getBoundingClientRect().width > 0).map((head) => Math.round(head.getBoundingClientRect().height * 10) / 10));
+          if (headHeights.some((height) => height !== 48)) failures.push(`${name}: a head is not 48 px high ${JSON.stringify(headHeights)}`);
+          /* 1. At the top. */
+          await setPage(page, { top: 0 });
+          const topText = await headText(page);
+          reading.top = { text: topText };
+          await shot(page, `${name}-1-top`);
+          /* 2. Mid-column: heads stuck, whole and on top. */
+          const state = await pageState(page);
+          await setPage(page, { top: Math.round(state.maxTop * 0.45) });
+          await settle(page);
+          const stuck = await heads(page);
+          const midText = await headText(page);
+          reading.mid = { ...stuck, text: midText };
+          for (const head of stuck.heads) if (Math.abs(head.offset - stuck.strip) > 1) failures.push(`${name}: the ${head.status} head is ${head.offset}px from the page's top, expected ${stuck.strip}`);
+          for (const text of [topText, midText]) if (!text.lines || text.problems.length) failures.push(`${name}: head text ${JSON.stringify(text)}`);
+          await shot(page, `${name}-2-mid`);
+          /* 8. Sideways, where the columns are wider than the page: the seat, the jump strip and the return strip stay. */
+          if (state.maxLeft > 0) {
+            const before = { seat: await left(page, ".kb .seat"), jump: await left(page, ".kb .tabs-nav.jump"), strip: await left(page, ".kb-page > .seat-return"), column: await left(page, ".kb .column") };
+            await setPage(page, { left: 99_999 });
+            await settle(page);
+            const after = { seat: await left(page, ".kb .seat"), jump: await left(page, ".kb .tabs-nav.jump"), strip: await left(page, ".kb-page > .seat-return"), column: await left(page, ".kb .column"), scrollLeft: (await pageState(page)).left };
+            const sideText = await headText(page);
+            reading.sideways = { before, after, text: sideText };
+            for (const key of ["seat", "jump", "strip"] as const) if (before[key] !== null && Math.abs(after[key]! - before[key]!) > 1) failures.push(`${name}: the ${key} moved sideways ${before[key]} → ${after[key]}`);
+            if (!(after.scrollLeft > 50) || after.column === before.column) failures.push(`${name}: the columns did not move sideways ${JSON.stringify(after)}`);
+            if (sideText.problems.length) failures.push(`${name}: sideways head text ${JSON.stringify(sideText)}`);
+            await shot(page, `${name}-8-sideways`);
+            /* The jump strip moves the page sideways only: the long column's place in the page is the operator's. */
+            await setPage(page, { left: 0 });
+            await settle(page);
+            /* The strip sits above the columns and scrolls away with the page: it is brought into view first, as the operator would, and the click is read from there. */
+            await page.locator(".kb .tabs-nav.jump button").nth(2).scrollIntoViewIfNeeded();
+            await settle(page);
+            const topBefore = (await pageState(page)).top;
+            await page.locator(".kb .tabs-nav.jump button").nth(2).click();
+            await page.waitForTimeout(900);
+            const jumped = await pageState(page);
+            reading.jumpStrip = { topBefore, topAfter: jumped.top, left: jumped.left };
+            if (Math.abs(jumped.top - topBefore) > 1 || jumped.left < 50) failures.push(`${name}: the jump strip moved the page ${JSON.stringify(reading.jumpStrip)}`);
+          } else reading.sideways = { none: "the columns fit the page" };
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+        readings[name] = reading;
+      }
+      fs.mkdirSync("evidence/board-single-scroll", { recursive: true });
+      fs.writeFileSync("evidence/board-single-scroll/looks.json", JSON.stringify({ madeFrom: madeFrom(), readings: readings, failures }, null, 2) + "\n");
+      expect(failures).toEqual([]);
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
+
+  /* The Stopped divider and Hide idle mid-scroll, a shelf widened mid-scroll, the seat folded and at the side, and the timeline. */
+  browserTest("Stopped and Hide idle under a head, a widened shelf holds its card, the seat folded or at the side, the timeline", async () => {
+    fs.mkdirSync(FRAMES, { recursive: true });
+    const server = await serveEvidenceFixture(FRAMES);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const failures: string[] = [];
+    const readings: Record<string, unknown> = {};
+    try {
+      for (const layout of LAYOUTS.filter((entry) => ["1440-rail-open", "1440-rail-hidden", "1280", "1000"].includes(entry.name))) {
+        const { context, page, pageErrors } = await open(browser, server.base, layout);
+        const reading: Record<string, unknown> = {};
+        try {
+          await showLong(page, layout);
+          /* 6. The Stopped divider and its Hide idle control, brought 160 px under the head. */
+          const passes = await bringUnderHead(page, `${LONG} .divider`, 160);
+          reading.stoppedPasses = passes;
+          if (passes < 0) failures.push(`${layout.name}: the page never held still with the Stopped divider under the head`);
+          await settle(page);
+          const stopped = await page.evaluate((selector) => {
+            const head = document.querySelector<HTMLElement>(`${selector} .col-head`)!.getBoundingClientRect();
+            const pageBox = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
+            const label = document.querySelector<HTMLElement>(`${selector} .divider > span`)!;
+            const button = document.querySelector<HTMLElement>(`${selector} .divider [data-hide-idle]`);
+            const whole = (node: HTMLElement) => { const range = document.createRange(); range.selectNodeContents(node); const rect = range.getBoundingClientRect(); return rect.top >= head.bottom - 0.5 && rect.bottom <= Math.min(pageBox.bottom, innerHeight) + 0.5 && rect.width > 0; };
+            const on = (node: HTMLElement) => { const rect = node.getBoundingClientRect(); const at = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2); return !!at && node.contains(at); };
+            return { label: label.textContent, labelWhole: whole(label), labelOnTop: on(label), button: button?.textContent ?? null, buttonWhole: button ? whole(button) : false, buttonOnTop: button ? on(button) : false };
+          }, LONG);
+          reading.stopped = stopped;
+          if (!stopped.labelWhole || !stopped.labelOnTop || !stopped.buttonWhole || !stopped.buttonOnTop) failures.push(`${layout.name}: the Stopped divider is cut or covered ${JSON.stringify(stopped)}`);
+          await shot(page, `${layout.name}-6-stopped`);
+          /* Hide idle: the control answers, and the page keeps the column in view (no jump to the top or the foot). */
+          const before = await pageState(page);
+          await page.locator(`${LONG} .divider [data-hide-idle]`).click();
+          await page.waitForTimeout(900);
+          const afterHide = await page.evaluate(() => {
+            const active = document.activeElement as HTMLElement | null;
+            const pageBox = document.querySelector<HTMLElement>(".kb-page")!.getBoundingClientRect();
+            const head = document.querySelector<HTMLElement>('.kb .column[data-status="assigned"] .col-head')!.getBoundingClientRect();
+            const rect = active?.getBoundingClientRect();
+            return { tag: active?.tagName ?? null, inColumn: !!active?.closest('.column[data-status="assigned"]'), belowHead: rect ? rect.top >= head.bottom - 1 || rect.bottom <= 0 : null, inWindow: rect ? rect.bottom > pageBox.top && rect.top < Math.min(pageBox.bottom, innerHeight) : null };
+          });
+          reading.hideIdle = { before: before.top, after: (await pageState(page)).top, ...afterHide };
+          if (afterHide.inColumn && afterHide.inWindow === false) failures.push(`${layout.name}: after Hide idle the focused element is out of the window ${JSON.stringify(afterHide)}`);
+          await shot(page, `${layout.name}-6-after-hide-idle`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+        readings[layout.name] = reading;
+      }
+      /* 7. A shelf widened with the page mid-column: its first card in view stays within a pixel. The grid widths. */
+      for (const layout of LAYOUTS.filter((entry) => entry.mode === "narrow" || entry.mode === "wide")) {
+        const { context, page, pageErrors } = await open(browser, server.base, layout);
+        const reading: Record<string, unknown> = readings[layout.name] as Record<string, unknown> ?? {};
+        try {
+          await setPage(page, { top: 2_400 });
+          await settle(page);
+          const card = () => page.evaluate(() => {
+            const head = document.querySelector<HTMLElement>('.kb .column[data-status="inbox"] .col-head')!.getBoundingClientRect();
+            const first = [...document.querySelectorAll<HTMLElement>('.kb .column[data-status="inbox"] .col-body > .card[data-id]')].find((node) => node.getBoundingClientRect().bottom > head.bottom + 1)!;
+            return { id: first.dataset.id!, top: first.getBoundingClientRect().top, width: document.querySelector<HTMLElement>('.kb .column[data-status="inbox"]')!.getBoundingClientRect().width };
+          });
+          const before = await card();
+          await page.locator('[data-col-width="inbox"]').click();
+          await page.waitForTimeout(1_000);
+          await page.waitForFunction(() => !document.querySelector(".kb")!.hasAttribute("data-column-layout"), undefined, { timeout: 5_000 });
+          const after = await page.evaluate((id) => {
+            const node = document.querySelector<HTMLElement>(`.kb .card[data-id="${id}"]`)!;
+            return { top: node.getBoundingClientRect().top, width: document.querySelector<HTMLElement>('.kb .column[data-status="inbox"]')!.getBoundingClientRect().width };
+          }, before.id);
+          reading.widen = { card: before.id, widths: [before.width, after.width], tops: [before.top, after.top] };
+          if (Math.abs(after.width - before.width) < 20) failures.push(`${layout.name}: the shelf did not change width ${JSON.stringify(reading.widen)}`);
+          if (Math.abs(after.top - before.top) > 1.5) failures.push(`${layout.name}: the first card in view moved ${before.top} → ${after.top} when the shelf widened`);
+          await shot(page, `${layout.name}-7-widened`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+        readings[layout.name] = reading;
+      }
+      /* 9. The seat folded, and at the side: the page scrolls the board alone; heads stick at its very top. */
+      for (const layout of LAYOUTS.filter((entry) => ["1440-rail-hidden", "1280"].includes(entry.name))) for (const seat of ["folded", "side"] as const) {
+        const { context, page, pageErrors } = await open(browser, server.base, layout, EN_LIGHT, seat);
+        const name = `${layout.name}-seat-${seat}`;
+        try {
+          const state = await pageState(page);
+          const inside = await page.evaluate(() => ({ seatInPage: !!document.querySelector(".kb-page > .seat"), strip: !!document.querySelector(".kb-page > .seat-return") }));
+          await setPage(page, { top: Math.round(state.maxTop * 0.45) });
+          await settle(page);
+          const stuck = await heads(page);
+          const text = await headText(page);
+          readings[name] = { ...inside, maxTop: state.maxTop, ...stuck, text };
+          if (seat === "side" && inside.seatInPage) failures.push(`${name}: the seat is in the page`);
+          if (inside.strip) failures.push(`${name}: the return strip is drawn without a seat on top`);
+          for (const head of stuck.heads) if (Math.abs(head.offset) > 1) failures.push(`${name}: the ${head.status} head is ${head.offset}px from the page's top`);
+          if (text.problems.length || !text.lines) failures.push(`${name}: head text ${JSON.stringify(text)}`);
+          await shot(page, `${name}-9`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+      }
+      /* The timeline replaces the columns and the page does not scroll sideways under it. */
+      {
+        const layout = LAYOUTS[3]!;
+        const { context, page, pageErrors } = await open(browser, server.base, layout);
+        try {
+          await page.locator("[data-board-timeline-toggle]").click();
+          await page.waitForTimeout(800);
+          const timeline = await page.evaluate(() => { const element = document.querySelector<HTMLElement>(".kb-page")!; return { overflowX: element.scrollWidth - element.clientWidth, timeline: !!document.querySelector(".kb-page [data-board-timeline], .kb-page .board-timeline"), columns: document.querySelectorAll(".kb .column[data-status]").length }; });
+          readings.timeline = timeline;
+          if (timeline.overflowX > 1) failures.push(`the timeline widens the page by ${timeline.overflowX}px`);
+          await shot(page, `${layout.name}-timeline`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/board-single-scroll", { recursive: true });
+      fs.writeFileSync("evidence/board-single-scroll/states.json", JSON.stringify({ madeFrom: madeFrom(), readings: readings, failures }, null, 2) + "\n");
+      expect(failures).toEqual([]);
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
+
+  /* Tabs mode shows one column, so no row of columns can be wider than the page: it scrolls up and down and never sideways, whatever the tab strip's last button reaches (a long uk label). */
+  browserTest("tabs mode: the page does not scroll sideways, in en and uk, seat on top and at the side", async () => {
+    fs.mkdirSync(FRAMES, { recursive: true });
+    const server = await serveEvidenceFixture(FRAMES);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const failures: string[] = [];
+    const readings: Record<string, unknown> = {};
+    /* 1000 px is the named width. The other is a window that leaves the board (the bar and the page together, what the layout mode is read from) between 640 and 767 px; a seat at the side takes its share of that for itself, and the page is what is left (the range is read back, not assumed). */
+    const cases: { layout: Layout; seat: Seat }[] = [
+      { layout: { name: "tabs-1000", width: 1000, height: 900, rail: "open", mode: "tabs" }, seat: "top" },
+      { layout: { name: "tabs-1000", width: 1000, height: 900, rail: "open", mode: "tabs" }, seat: "side" },
+      { layout: { name: "tabs-board-700", width: 960, height: 900, rail: "open", mode: "tabs" }, seat: "top" },
+      { layout: { name: "tabs-board-700", width: 960, height: 900, rail: "open", mode: "tabs" }, seat: "side" },
+    ];
+    try {
+      for (const { layout, seat } of cases) for (const lang of ["en", "uk"] as const) {
+        const name = `${layout.name}-seat-${seat}-${lang}`;
+        const { context, page, pageErrors } = await open(browser, server.base, layout, { scheme: "light", lang }, seat);
+        try {
+          const mode = await page.evaluate(() => document.querySelector<HTMLElement>(".kb")!.dataset.mode);
+          if (mode !== "tabs") { failures.push(`${name}: the board is in ${mode} mode (${await page.evaluate(() => document.querySelector<HTMLElement>(".kb-page")!.clientWidth)}px), expected tabs`); continue; }
+          await showLong(page, layout);
+          const read = () => page.evaluate(() => {
+            const element = document.querySelector<HTMLElement>(".kb-page")!;
+            const style = getComputedStyle(element);
+            const strip = document.querySelector<HTMLElement>(".kb .tabs-nav:not(.jump)");
+            return { scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, overflowX: style.overflowX, overflowY: style.overflowY, stripReach: strip ? Math.round(Math.max(...[...strip.children].map((child) => child.getBoundingClientRect().right)) - element.getBoundingClientRect().right) : null };
+          });
+          const wide = await read();
+          const boardWidth = await page.evaluate(() => Math.round(document.querySelector<HTMLElement>(".kb .kb-body")!.getBoundingClientRect().width));
+          if (layout.name === "tabs-board-700" && (boardWidth < 640 || boardWidth > 767)) failures.push(`${name}: the board is ${boardWidth}px wide, outside 640–767`);
+          if (wide.scrollWidth !== wide.clientWidth) failures.push(`${name}: the page scrolls sideways (${wide.scrollWidth} in ${wide.clientWidth}) ${JSON.stringify(wide)}`);
+          /* Where the page is 640 px or more every tab's text fits inside the page: clipping hides nothing there. */
+          if (wide.clientWidth >= 640) {
+            const cut = await page.evaluate(() => {
+              const element = document.querySelector<HTMLElement>(".kb-page")!;
+              const right = element.getBoundingClientRect().left + element.clientWidth;
+              return [...document.querySelectorAll<HTMLElement>(".kb .tabs-nav:not(.jump) button")].filter((button) => { const range = document.createRange(); range.selectNodeContents(button); return range.getBoundingClientRect().right > right + 0.5; }).map((button) => button.dataset.tab);
+            });
+            if (cut.length) failures.push(`${name}: a tab's text reaches past the page (${cut.join(", ")})`);
+          }
+          /* The same page still has one vertical scroller and heads that stick at its top (or under the strip). */
+          const one = await scrollers(page);
+          if (one.vertical.join() !== "div.kb-page") failures.push(`${name}: vertical scrollers ${one.vertical.join(", ")}`);
+          const state = await pageState(page);
+          if (state.maxLeft > 0) failures.push(`${name}: the page has ${state.maxLeft}px to scroll sideways`);
+          if (state.maxTop < 600) failures.push(`${name}: the long column does not make the page taller (${state.maxTop})`);
+          await setPage(page, { top: Math.round(state.maxTop * 0.45) });
+          await settle(page);
+          const stuck = await heads(page);
+          for (const head of stuck.heads) if (Math.abs(head.offset - stuck.strip) > 1) failures.push(`${name}: the ${head.status} head is ${head.offset}px from the page's top, expected ${stuck.strip}`);
+          if (!stuck.heads.length) failures.push(`${name}: no head is drawn`);
+          readings[name] = { boardWidth, ...wide, vertical: one.vertical, maxTop: state.maxTop, maxLeft: state.maxLeft, heads: stuck };
+          await shot(page, `${name}-tabs-no-sideways`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/board-single-scroll", { recursive: true });
+      fs.writeFileSync("evidence/board-single-scroll/tabs.json", JSON.stringify({ madeFrom: madeFrom(), readings, failures }, null, 2) + "\n");
+      expect(failures).toEqual([]);
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
+});
+
 describe("independent panel scroll", () => {
   /*
-   * docs/design/independent-panel-scroll.md. The desktop board with the
-   * orchestrator's seat on top is a page (`.kb-page`) that holds the seat and a
-   * full page of board, so it always overflows. The seat's conversation and a
-   * column each scroll on their own, and a scroll that reached the end of one
+   * docs/design/independent-panel-scroll.md, as the column half of it was replaced
+   * by docs/design/board-single-scroll-brief.md (2026-11-13): a column is not a
+   * panel any more, the page scrolls it. What is left is the seat's conversation.
+   * The desktop board with the orchestrator's seat on top is a page (`.kb-page`)
+   * that holds the seat and the board, so it always overflows. The seat's
+   * conversation scrolled on its own, as did a column, and a scroll that reached the end of one
    * used to carry the page on: a column at its top and three wheel notches up
    * brought the seat back into view (687 → 207), a conversation at its end and
    * three notches down carried the page onto the board (0 → 480).
@@ -36922,12 +37541,12 @@ describe("independent panel scroll", () => {
    * must hold. The same inputs then run with the rule taken away, and every one
    * of them has to carry the page, so the case is proven able to fail. The
    * scrollbars are drawn, since the page's own bar is one of the places.
-   * Readings go to `evidence/panel-scroll/desktop.json`.
+   * Readings go to `evidence/panel-scroll/single-page.json`; `desktop.json` beside it stays as the record of the column half.
    *
    *   CHROME_BIN=google-chrome-stable LLV_KANBAN_BROWSER_TEST=1 \
    *     bun test src/components/kanban/kanbanBoard.browser.test.tsx -t "independent panel scroll"
    */
-  const CONTAINED_OFF = ".kb .col-body, .kb .seat [data-log-feed-scroller] { overscroll-behavior-y: auto !important }";
+  const CONTAINED_OFF = ".kb .seat [data-log-feed-scroller] { overscroll-behavior-y: auto !important }";
   const PAGE = ".kb .kb-page";
   const COLUMN = '.kb .column[data-status="assigned"]';
   const FEED = ".kb .seat [data-orchestrator-conversation] [data-log-feed-scroller]";
@@ -36941,8 +37560,9 @@ describe("independent panel scroll", () => {
     { name: "seat-folded", width: 1440, height: 900, rail: "open", seat: "folded" },
     { name: "seat-side", width: 1440, height: 900, rail: "hidden", seat: "side" },
   ];
+  /* A seat on top is set open: a project the operator never set starts folded in a window shorter than 820 px (kanbanSeatStore.ts), and the tabs layout is 800 px high. */
   const stored = (layout: Layout) => `try {
-    localStorage.setItem("llv:kanban-seat:v2", JSON.stringify({ height: null, collapsed: ${layout.seat === "folded" ? "{ atlas: true }" : "{}"}, placement: "${layout.seat === "side" ? "side" : "top"}", width: null, topWidths: {}, sideWidths: {}, heightV: 2 }));
+    localStorage.setItem("llv:kanban-seat:v2", JSON.stringify({ height: null, collapsed: ${layout.seat === "folded" ? "{ atlas: true }" : '{ atlas: false }'}, placement: "${layout.seat === "side" ? "side" : "top"}", width: null, topWidths: {}, sideWidths: {}, heightV: 2 }));
     ${layout.rail === "hidden" ? 'localStorage.setItem("llv:rail-hidden:v1", "hidden");' : ""}
   } catch {}`;
   type Input = "wheel" | "gesture" | "key";
@@ -37011,28 +37631,13 @@ describe("independent panel scroll", () => {
      named end and the page where the end's direction leaves it room, and returns the page before and after. */
   async function chainRows(page: Page, layout: Layout): Promise<Reading[]> {
     const readings: Reading[] = [];
-    const room = await maxOf(page, PAGE);
     const record = async (row: string, input: Input, run: () => Promise<void>, page0: number, panel?: string) => {
       const from = await setScroll(page, PAGE, page0);
       const panelFrom = panel ? await topOf(page, panel) : undefined;
       await run();
       readings.push({ layout: layout.name, row, input, from, to: await pageTop(page), ...(panel ? { panelFrom, panelTo: await topOf(page, panel) } : {}) });
     };
-    const column = `${COLUMN} > .col-body`;
-    const columnAt = async () => spotIn(page, column, 0.5);
-    /* A column at its top, the page low: up. */
-    await record("column top, up", "wheel", async () => { await setScroll(page, column, 0); await wheel(page, await columnAt(), -NOTCH); }, room, column);
-    await record("column top, up", "gesture", async () => { await setScroll(page, column, 0); await gesture(page, await columnAt(), 600); }, room, column);
-    await record("column top, up", "key", async () => {
-      await setScroll(page, column, 0);
-      await page.locator(`${COLUMN} .card[data-id]`).first().focus({ preventScroll: true } as never);
-      await page.keyboard.press("PageUp");
-      await settle(page);
-    }, room, column);
-    /* A column at its end, the page at its top: down. */
-    await setScroll(page, PAGE, 0);
-    await record("column end, down", "wheel", async () => { await setScroll(page, column, "end"); await wheel(page, await columnAt(), NOTCH); }, 0, column);
-    await record("column end, down", "gesture", async () => { await setScroll(page, column, "end"); await gesture(page, await columnAt(), -600); }, 0, column);
+    /* A column is not a panel: its wheel, gesture and key carry the page (docs/design/board-single-scroll-brief.md), and the board-scrolls-as-one-page case reads that. */
     if (layout.seat !== "top") return readings;
     const feed = FEED;
     const feedAt = async () => spotIn(page, feed, 0.5);
@@ -37089,31 +37694,32 @@ describe("independent panel scroll", () => {
     await page.mouse.up();
     await settle(page);
     held.thumbDrag = { from: 0, to: await pageTop(page), selected: await page.evaluate(() => getSelection()?.toString() ?? "") };
-    /* The sideways wheel over a column still moves the board in scroll mode, and not the page. */
-    const board = ".kb .board.scroll";
-    if (await page.locator(board).count()) {
+    /* The sideways wheel over a column moves the page sideways, the one scroller of the board's row, and not its height. */
+    if (await page.evaluate((selector) => { const element = document.querySelector<HTMLElement>(selector)!; return element.scrollWidth > element.clientWidth + 1; }, PAGE)) {
       await setScroll(page, PAGE, room);
-      await page.evaluate((selector) => { document.querySelector<HTMLElement>(selector)!.scrollLeft = 0; }, board);
+      await page.evaluate((selector) => { document.querySelector<HTMLElement>(selector)!.scrollLeft = 0; }, PAGE);
       await wheel(page, await spotIn(page, `${COLUMN} > .col-body`), NOTCH, 1, true);
-      held.sideways = { scrollLeft: await page.evaluate((selector) => document.querySelector<HTMLElement>(selector)!.scrollLeft, board), page: [room, await pageTop(page)] };
+      held.sideways = { scrollLeft: await page.evaluate((selector) => document.querySelector<HTMLElement>(selector)!.scrollLeft, PAGE), page: [room, await pageTop(page)] };
     }
-    /* Focus still brings a card below the window into view through the page. */
+    /* Focus brings a card into view through the page, under the column's head. */
     await setScroll(page, PAGE, 0);
     const card = page.locator(`${COLUMN} .card[data-id]`).first();
     await card.focus();
     await settle(page);
-    held.focus = { page: [0, await pageTop(page)] };
+    held.focus = { page: [0, await pageTop(page)], shown: await card.evaluate((node) => {
+      const pageBox = document.querySelector<HTMLElement>(".kb .kb-page")!.getBoundingClientRect();
+      const head = node.closest(".column")!.querySelector<HTMLElement>(".col-head")!.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      return box.top >= head.bottom - 1 && box.bottom <= Math.min(pageBox.bottom, innerHeight) + 1;
+    }) };
     return held;
   }
 
-  /* The frames for the record: the page after three notches up at a column's top (it was low) and after three
-     notches down at the conversation's end (it was at the top). Taken with the rule and with it taken away. */
+  /* The frame for the record: the page after three notches down at the conversation's end (it was at the top). Taken
+     with the rule and with it taken away. */
   async function frames(page: Page, room: number, when: "before" | "after") {
     const out = path.resolve(".artifacts/panel-scroll");
-    const column = `${COLUMN} > .col-body`;
-    await setScroll(page, PAGE, room); await setScroll(page, column, 0);
-    await wheel(page, await spotIn(page, column), -NOTCH);
-    await page.screenshot({ path: path.join(out, `${when}-column-top-up.png`) });
+    void room;
     await setScroll(page, PAGE, 0); await setScroll(page, FEED, "end");
     await wheel(page, await spotIn(page, FEED), NOTCH);
     await page.screenshot({ path: path.join(out, `${when}-conversation-end-down.png`) });
@@ -37139,14 +37745,18 @@ describe("independent panel scroll", () => {
             const room = await maxOf(page, PAGE);
             if (layout.seat === "side") {
               if (variant === "contained") held.push({ layout: layout.name, pageRoom: room });
-              if (room > 1) failures.push(`${layout.name}: the page overflows by ${room} px with the seat at the side`);
+              /* The seat beside the board is not in the page, so the page scrolls the board alone, and a long column makes it taller. */
               continue;
             }
             if (room < 40) { failures.push(`${layout.name}: the page overflows by only ${room} px, so there is nothing to chain into`); continue; }
             const rows = await chainRows(page, layout);
             if (variant === "uncontained") {
               uncontained.push(...rows);
-              for (const row of rows) if (Math.abs(row.to - row.from) < 1) failures.push(`${layout.name}: ${row.row} by ${row.input} did not carry the page with the rule taken away, so the case cannot fail there`);
+              /* Proof that the case can fail: with the rule taken away some input of each row carries the page on. A wheel over a short
+                 pane can miss it by where the pointer lands, so one input per row is enough. */
+              for (const name of new Set(rows.map((row) => row.row))) {
+                if (!rows.some((row) => row.row === name && Math.abs(row.to - row.from) >= 1)) failures.push(`${layout.name}: ${name} carried the page by no input with the rule taken away, so the case cannot fail there`);
+              }
               if (layout.name === "rail-open") await frames(page, room, "before");
               continue;
             }
@@ -37161,34 +37771,35 @@ describe("independent panel scroll", () => {
               const drag = rows.thumbDrag as { to: number; selected: string };
               if (drag.to < 300) failures.push(`${layout.name}: the page's thumb dragged 300 px moved the page only to ${drag.to}`);
               if (drag.selected !== "") failures.push(`${layout.name}: dragging the page's thumb selected text`);
+              /* Where the columns are wider than the page, the sideways wheel moves the page sideways and not its height. */
               const sideways = rows.sideways as { scrollLeft: number; page: [number, number] } | undefined;
-              if (layout.name === "rail-open" && (!sideways || sideways.scrollLeft < 100 || sideways.page[1] !== sideways.page[0])) failures.push(`${layout.name}: the sideways wheel read ${JSON.stringify(sideways)}`);
-              const focus = rows.focus as { page: [number, number] };
-              if (focus.page[1] <= 0) failures.push(`${layout.name}: focusing the first card of a column did not bring it into view through the page`);
+              if (sideways && (sideways.scrollLeft < 100 || sideways.page[1] !== sideways.page[0])) failures.push(`${layout.name}: the sideways wheel read ${JSON.stringify(sideways)}`);
+              const focus = rows.focus as { shown: boolean };
+              if (!focus.shown) failures.push(`${layout.name}: focusing the first card of a column left it out of the page's window`);
             }
             expect(pageErrors).toEqual([]);
           } finally { await context.close(); }
         }
       }
-      /* Touch on the desktop board: a finger on a column head moves the page, one on a column at its top moves nothing. */
+      /* Touch on the desktop board: a finger on a column, or on its head, moves the page. */
       const touchLayout = LAYOUTS[0]!;
       const { context, page } = await open(browser, server.base, touchLayout, true);
       try {
         const room = await maxOf(page, PAGE);
         const column = `${COLUMN} > .col-body`;
-        await setScroll(page, PAGE, room); await setScroll(page, column, 0);
+        await setScroll(page, PAGE, room);
         await finger(page, await spotIn(page, column), 250);
-        const body = { row: "column top, finger down", from: room, to: await pageTop(page) };
+        const body = { row: "column, finger down", from: room, to: await pageTop(page) };
         await setScroll(page, PAGE, room);
         await finger(page, await spotIn(page, `${COLUMN} .col-head`), 250);
         const head = { row: "column head, finger down", from: room, to: await pageTop(page) };
         held.push({ layout: touchLayout.name, touch: { body, head } });
-        if (body.to !== body.from) failures.push(`touch on a column at its top moved the page ${body.from} → ${body.to}`);
+        if (body.from - body.to < 100) failures.push(`touch on a column moved the page only ${body.from} → ${body.to}`);
         if (head.from - head.to < 100) failures.push(`touch on a column head moved the page only ${head.from} → ${head.to}`);
       } finally { await context.close(); }
     } finally { await browser.close(); server.stop(); }
     fs.mkdirSync("evidence/panel-scroll", { recursive: true });
-    fs.writeFileSync("evidence/panel-scroll/desktop.json", JSON.stringify({ contained, uncontained, placed, held, failures }, null, 2) + "\n");
+    fs.writeFileSync("evidence/panel-scroll/single-page.json", JSON.stringify({ contained, uncontained, placed, held, failures }, null, 2) + "\n");
     for (const row of placed) if (Math.abs(row.to - row.from) < Math.min(NOTCH, pageRoom.get(row.layout) ?? 0) - 1) failures.push(`${row.layout}: ${row.row} by ${row.input} moved the page only ${row.from} → ${row.to}`);
     expect(failures).toEqual([]);
   }, 600_000);
@@ -37199,7 +37810,7 @@ describe("independent panel scroll", () => {
    * every later notch. A strip pinned to the top of the page (`.seat-return`, shown while the seat's head is above it)
    * stays under the pointer, so a wheel, a trackpad gesture or a finger over it reaches the top, and a click or Enter
    * does too and leaves the cursor in the composer. The control row hides the strip and reads the old trap, so the case
-   * is proven able to fail. Readings go to `evidence/panel-scroll/return.json`, frames to `LLV_KANBAN_FRAMES` or
+   * is proven able to fail. Readings go to `evidence/panel-scroll/return-single-page.json` (`return.json` stays as the record of the lock), frames to `LLV_KANBAN_FRAMES` or
    * `.artifacts/panel-scroll-return`.
    */
   const RETURN = ".kb .kb-page > .seat-return";
@@ -37263,7 +37874,7 @@ describe("independent panel scroll", () => {
           const top = await stripReading(page);
           row.top = top;
           check(!top.shown && !top.visible, `${layout.name}: the strip shows with the page at its top`);
-          check(Math.abs(top.boardHeight - Math.max(440, top.pageHeight - 32)) <= 1, `${layout.name}: the board is ${top.boardHeight} px, not max(440, ${top.pageHeight} - 32)`);
+          check(top.boardHeight >= Math.max(440, top.pageHeight - 32) - 1, `${layout.name}: the board is ${top.boardHeight} px, under max(440, ${top.pageHeight} - 32)`);
           await setScroll(page, PAGE, 10);
           await settle(page);
           check(!(await stripReading(page)).shown, `${layout.name}: the strip shows with the page 10 px down`);
@@ -37277,7 +37888,8 @@ describe("independent panel scroll", () => {
           check(end.shown && end.visible, `${layout.name}: no strip at the page's end`);
           check(end.top === 0 && end.height === 32, `${layout.name}: the strip is ${end.height} px at ${end.top}`);
           check(end.whole, `${layout.name}: the strip's text is cut: ${JSON.stringify(end.words)}`);
-          check(end.boardTop >= end.top + end.height - 0.5 && headTop >= end.height, `${layout.name}: the strip covers the board (board ${end.boardTop}, column head ${headTop})`);
+          /* The board is as tall as its columns, so its top is far above; what the strip must not cover is the heads, which stick under it. */
+          check(headTop >= end.height, `${layout.name}: the strip covers the column heads (head ${headTop})`);
           check(end.hintShown === (pageWidth > 520), `${layout.name}: the hint is ${end.hintShown ? "shown" : "hidden"} at a page ${pageWidth} px wide`);
           await page.screenshot({ path: path.join(out, `end-${layout.name}-light-en.png`) });
 
@@ -37318,7 +37930,11 @@ describe("independent panel scroll", () => {
             check((await stripReading(page)).focus === "TEXTAREA in the seat", `${layout.name}: after ${key} focus is ${(await stripReading(page)).focus}`);
           }
           row.inputs = inputs;
-          for (const [name, value] of Object.entries(inputs)) check(value === 0, `${layout.name}: ${name} over the strip left the page at ${value}`);
+          /* A click and a key return the page to the seat; a wheel, a gesture and a finger over the strip scroll the page up, which the page's length (the longest column) decides how far. */
+          for (const [name, value] of Object.entries(inputs)) {
+            if (["click", "Enter", "Space"].includes(name)) check(value === 0, `${layout.name}: ${name} over the strip left the page at ${value}`);
+            else check(value < room - 200, `${layout.name}: ${name} over the strip left the page at ${value}, from ${room}`);
+          }
 
           /* 5b. Tab onto the strip moves nothing: the page stays where the operator read, and Enter then returns it. */
           await setScroll(page, PAGE, "end");
@@ -37341,13 +37957,12 @@ describe("independent panel scroll", () => {
           await settle(page);
           check((await pageTop(page)) === 0 && (await stripReading(page)).focus === "TEXTAREA in the seat", `${layout.name}: Enter after Tab left the page at ${await pageTop(page)} with focus ${(await stripReading(page)).focus}`);
 
-          /* 6. The lock holds: a column at its top, wheel up, the page stays. */
+          /* 6. A column holds no lock: a wheel up over it scrolls the page, the board's one scroller. */
           await setScroll(page, PAGE, "end");
-          await setScroll(page, column, 0);
           const lockedFrom = await pageTop(page);
           await wheel(page, await spotIn(page, column), -NOTCH, 3);
           row.lock = { from: lockedFrom, to: await pageTop(page) };
-          check(Math.abs((await pageTop(page)) - lockedFrom) <= 1, `${layout.name}: a column at its top carried the page ${lockedFrom} → ${await pageTop(page)}`);
+          check((await pageTop(page)) < lockedFrom - 100, `${layout.name}: a wheel over a column left the page ${lockedFrom} → ${await pageTop(page)}`);
 
           /* 7. «Fold» still folds, from the head and from O; a folded seat draws no strip. */
           await setScroll(page, PAGE, 0);
@@ -37371,7 +37986,7 @@ describe("independent panel scroll", () => {
           const first = await pageTop(touch.page);
           if (first > 0) await finger(touch.page, await stripAt(touch.page), 400);
           row.finger = { first, second: await pageTop(touch.page) };
-          check((await pageTop(touch.page)) === 0, `${layout.name}: two fingers over the strip left the page at ${await pageTop(touch.page)}`);
+          check((await pageTop(touch.page)) < (await maxOf(touch.page, PAGE)) - 200, `${layout.name}: two fingers over the strip left the page at ${await pageTop(touch.page)}`);
         } finally { await touch.context.close(); }
 
         /* The control: with the strip taken away a wheel from a column head stops at the conversation. */
@@ -37446,7 +38061,7 @@ describe("independent panel scroll", () => {
       } finally { await created.close(); }
     } finally { await browser.close(); server.stop(); }
     fs.mkdirSync("evidence/panel-scroll", { recursive: true });
-    fs.writeFileSync("evidence/panel-scroll/return.json", JSON.stringify({ readings, failures }, null, 2) + "\n");
+    fs.writeFileSync("evidence/panel-scroll/return-single-page.json", JSON.stringify({ readings, failures }, null, 2) + "\n");
     expect(failures).toEqual([]);
   }, 600_000);
 });

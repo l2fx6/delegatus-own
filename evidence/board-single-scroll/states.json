@@ -1,0 +1,222 @@
+{
+  "madeFrom": {
+    "head": "ed65e124d8f6456bed91b7c4ee8df8114e47d4c7",
+    "srcDirty": false,
+    "viewportHeight": 900,
+    "driver": "src/components/kanban/kanbanBoard.browser.test.tsx"
+  },
+  "readings": {
+    "1000": {
+      "stoppedPasses": 2,
+      "stopped": {
+        "label": "Stopped · 22",
+        "labelWhole": true,
+        "labelOnTop": true,
+        "button": "Hide idle",
+        "buttonWhole": true,
+        "buttonOnTop": true
+      },
+      "hideIdle": {
+        "before": 5401,
+        "after": 5401,
+        "tag": "BODY",
+        "inColumn": false,
+        "belowHead": false,
+        "inWindow": true
+      }
+    },
+    "1280": {
+      "stoppedPasses": 2,
+      "stopped": {
+        "label": "Stopped · 22",
+        "labelWhole": true,
+        "labelOnTop": true,
+        "button": "Hide idle",
+        "buttonWhole": true,
+        "buttonOnTop": true
+      },
+      "hideIdle": {
+        "before": 5509,
+        "after": 5509,
+        "tag": "BODY",
+        "inColumn": false,
+        "belowHead": false,
+        "inWindow": true
+      }
+    },
+    "1440-rail-open": {
+      "stoppedPasses": 2,
+      "stopped": {
+        "label": "Stopped · 22",
+        "labelWhole": true,
+        "labelOnTop": true,
+        "button": "Hide idle",
+        "buttonWhole": true,
+        "buttonOnTop": true
+      },
+      "hideIdle": {
+        "before": 5517,
+        "after": 5517,
+        "tag": "BODY",
+        "inColumn": false,
+        "belowHead": false,
+        "inWindow": true
+      },
+      "widen": {
+        "card": "task:t-drag-5",
+        "widths": [
+          196,
+          440
+        ],
+        "tops": [
+          -10.9375,
+          -10.6875
+        ]
+      }
+    },
+    "1440-rail-hidden": {
+      "stoppedPasses": 2,
+      "stopped": {
+        "label": "Stopped · 22",
+        "labelWhole": true,
+        "labelOnTop": true,
+        "button": "Hide idle",
+        "buttonWhole": true,
+        "buttonOnTop": true
+      },
+      "hideIdle": {
+        "before": 5437,
+        "after": 5437,
+        "tag": "BODY",
+        "inColumn": false,
+        "belowHead": false,
+        "inWindow": true
+      },
+      "widen": {
+        "card": "task:t-longtitle",
+        "widths": [
+          261,
+          520
+        ],
+        "tops": [
+          -12.25,
+          -11.875
+        ]
+      }
+    },
+    "1440-rail-hidden-seat-folded": {
+      "seatInPage": true,
+      "strip": 0,
+      "maxTop": 7566,
+      "heads": [
+        {
+          "status": "inbox",
+          "offset": 0
+        },
+        {
+          "status": "assigned",
+          "offset": 0
+        },
+        {
+          "status": "ready",
+          "offset": 0
+        },
+        {
+          "status": "done",
+          "offset": 0
+        }
+      ],
+      "text": {
+        "lines": 14,
+        "problems": []
+      }
+    },
+    "1440-rail-hidden-seat-side": {
+      "seatInPage": false,
+      "strip": 0,
+      "maxTop": 7571,
+      "heads": [
+        {
+          "status": "inbox",
+          "offset": 0
+        },
+        {
+          "status": "assigned",
+          "offset": 0
+        },
+        {
+          "status": "ready",
+          "offset": 0
+        },
+        {
+          "status": "done",
+          "offset": 0
+        }
+      ],
+      "text": {
+        "lines": 9,
+        "problems": []
+      }
+    },
+    "1280-seat-folded": {
+      "seatInPage": true,
+      "strip": 0,
+      "maxTop": 7430,
+      "heads": [
+        {
+          "status": "inbox",
+          "offset": 0
+        },
+        {
+          "status": "assigned",
+          "offset": 0
+        },
+        {
+          "status": "ready",
+          "offset": 0
+        },
+        {
+          "status": "done",
+          "offset": 0
+        }
+      ],
+      "text": {
+        "lines": 9,
+        "problems": []
+      }
+    },
+    "1280-seat-side": {
+      "seatInPage": false,
+      "strip": 0,
+      "maxTop": 7571,
+      "heads": [
+        {
+          "status": "inbox",
+          "offset": 0
+        },
+        {
+          "status": "assigned",
+          "offset": 0
+        },
+        {
+          "status": "ready",
+          "offset": 0
+        },
+        {
+          "status": "done",
+          "offset": 0
+        }
+      ],
+      "text": {
+        "lines": 7,
+        "problems": []
+      }
+    },
+    "timeline": {
+      "overflowX": 0,
+      "timeline": true,
+      "columns": 4
+    }
+  },
+  "failures": []
+}

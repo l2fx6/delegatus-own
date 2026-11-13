@@ -10,11 +10,11 @@
       "seat": "open",
       "column": "inbox",
       "cards": 13,
-      "steps": 26,
-      "furthest": 1941,
+      "steps": 92,
+      "furthest": 10694,
       "contentHeight": [
-        2592,
-        2675
+        8471,
+        11546
       ],
       "collapsedAbove": 0,
       "events": [],
@@ -25,46 +25,96 @@
     {
       "seat": "open",
       "column": "assigned",
-      "cards": 28,
-      "steps": 62,
-      "furthest": 6412,
+      "cards": 39,
+      "steps": 93,
+      "furthest": 10892,
       "contentHeight": [
-        5532,
-        7215
+        11546,
+        11855
       ],
       "collapsedAbove": 0,
       "events": [
         {
           "event": "rewrite",
-          "card": "task:t-drag-12",
-          "heightBefore": 227,
+          "card": "task:t-drag-22",
+          "heightBefore": 270,
           "column": "assigned",
-          "heightAfter": 255,
-          "index": 2
+          "heightAfter": 298,
+          "index": 5
         },
         {
           "event": "arrival",
           "card": "task:t-drag-0",
-          "step": 6,
+          "step": 12,
           "leaves": "inbox",
           "column": "assigned",
-          "heightAfter": 227,
-          "index": 1
+          "heightAfter": 270,
+          "index": 0
         }
       ],
+      "jumps": [],
+      "programmaticScrolls": [],
+      "layoutShifts": [
+        {
+          "at": 30984.60000000149,
+          "value": 0.0055,
+          "recent": false,
+          "sources": [
+            "article.card.work in task:t-drag-36 [assigned]",
+            "article.card.work in task:t-drag-42 [assigned]",
+            "article.card.work in task:t-drag-46 [assigned]",
+            "article.card.work in task:t-drag-32 [assigned]"
+          ]
+        },
+        {
+          "at": 31891.199999999255,
+          "value": 0.2187,
+          "recent": false,
+          "sources": [
+            "article.card.work in task:t-export [assigned]",
+            "article.card.work in task:t-drag-6 [assigned]",
+            "article.card.shelf in task:t-drag-15 [inbox]",
+            "article.card.work in task:t-rounds [assigned]"
+          ]
+        },
+        {
+          "at": 51431.60000000149,
+          "value": 0.0219,
+          "recent": false,
+          "sources": [
+            "article.card.work in task:t-drag-26 [assigned]",
+            "article.card.work in task:t-drag-32 [assigned]",
+            "article.card.work in task:t-drag-22 [assigned]",
+            "article.card.work in task:t-drag-36 [assigned]"
+          ]
+        }
+      ]
+    },
+    {
+      "seat": "open",
+      "column": "ready",
+      "cards": 0,
+      "steps": 94,
+      "furthest": 11003,
+      "contentHeight": [
+        11855,
+        11855
+      ],
+      "collapsedAbove": 0,
+      "events": [],
       "jumps": [],
       "programmaticScrolls": [],
       "layoutShifts": []
     },
     {
       "seat": "open",
-      "column": "blocked",
-      "cards": 11,
-      "steps": 26,
-      "furthest": 2111,
+      "column": "done",
+      "cards": 13,
+      "steps": 94,
+      "furthest": 11003,
       "contentHeight": [
-        2717,
-        2845
+        11855,
+        11855
       ],
       "collapsedAbove": 0,
       "events": [],
@@ -76,11 +126,11 @@
       "seat": "folded",
       "column": "inbox",
       "cards": 13,
-      "steps": 22,
-      "furthest": 1941,
+      "steps": 90,
+      "furthest": 10409,
       "contentHeight": [
-        2675,
-        2675
+        8504,
+        11261
       ],
       "collapsedAbove": 0,
       "events": [],
@@ -91,46 +141,80 @@
     {
       "seat": "folded",
       "column": "assigned",
-      "cards": 28,
-      "steps": 58,
-      "furthest": 6412,
+      "cards": 39,
+      "steps": 91,
+      "furthest": 10607,
       "contentHeight": [
-        5807,
-        7215
+        11261,
+        11570
       ],
       "collapsedAbove": 0,
       "events": [
         {
           "event": "rewrite",
-          "card": "task:t-drag-12",
-          "heightBefore": 227,
+          "card": "task:t-drag-32",
+          "heightBefore": 270,
           "column": "assigned",
-          "heightAfter": 255,
-          "index": 2
+          "heightAfter": 298,
+          "index": 7
         },
         {
           "event": "arrival",
           "card": "task:t-drag-0",
-          "step": 6,
+          "step": 12,
           "leaves": "inbox",
           "column": "assigned",
-          "heightAfter": 227,
-          "index": 1
+          "heightAfter": 270,
+          "index": 0
         }
       ],
       "jumps": [],
       "programmaticScrolls": [],
-      "layoutShifts": []
+      "layoutShifts": [
+        {
+          "at": 29961.70000000298,
+          "value": 0.0055,
+          "recent": false,
+          "sources": [
+            "article.card.work in task:t-drag-42 [assigned]",
+            "article.card.work in task:t-drag-46 [assigned]",
+            "article.card.work in task:t-drag-6 [assigned]",
+            "article.card.work in task:t-drag-36 [assigned]"
+          ]
+        },
+        {
+          "at": 30826.800000000745,
+          "value": 0.2187,
+          "recent": false,
+          "sources": [
+            "article.card.work in task:t-rounds [assigned]",
+            "article.card.work in task:t-export [assigned]",
+            "article.card.shelf in task:t-drag-20 [inbox]",
+            "article.card.shelf in task:t-drag-15 [inbox]"
+          ]
+        },
+        {
+          "at": 50177,
+          "value": 0.0219,
+          "recent": false,
+          "sources": [
+            "article.card.work in task:t-drag-32 [assigned]",
+            "article.card.work in task:t-drag-26 [assigned]",
+            "article.card.work in task:t-drag-22 [assigned]",
+            "article.card.work in task:t-drag-36 [assigned]"
+          ]
+        }
+      ]
     },
     {
       "seat": "folded",
-      "column": "blocked",
-      "cards": 11,
-      "steps": 22,
-      "furthest": 2111,
+      "column": "ready",
+      "cards": 0,
+      "steps": 92,
+      "furthest": 10718,
       "contentHeight": [
-        2845,
-        2845
+        11570,
+        11570
       ],
       "collapsedAbove": 0,
       "events": [],
@@ -140,69 +224,85 @@
     },
     {
       "seat": "folded",
-      "unfixed": "as it was",
-      "css": ".kb .col-body > .card { flex-shrink: 1 !important; } .kb .board:not(.tabs) .col-body { overflow-anchor: none !important; }",
-      "column": "assigned",
-      "cards": 28,
-      "steps": 24,
-      "furthest": 2161,
+      "column": "done",
+      "cards": 13,
+      "steps": 92,
+      "furthest": 10718,
       "contentHeight": [
-        2895,
-        4355
+        11570,
+        11570
       ],
-      "collapsedAbove": 19,
-      "jumps": 30,
-      "firstJump": {
-        "step": 6,
-        "wheel": 240,
-        "card": "task:t-drag-26",
-        "column": "assigned",
-        "moved": -885.4,
-        "expected": -240,
-        "back": 0,
-        "scroll": [
-          1440,
-          1680
-        ],
-        "height": [
-          4320,
-          4355
-        ]
-      },
-      "largestJump": 1496.9
+      "collapsedAbove": 0,
+      "events": [],
+      "jumps": [],
+      "programmaticScrolls": [],
+      "layoutShifts": []
     },
     {
       "seat": "folded",
       "unfixed": "no anchoring",
-      "css": ".kb .board:not(.tabs) .col-body { overflow-anchor: none !important; }",
+      "css": ".kb .kb-page { overflow-anchor: none !important; }",
       "column": "assigned",
-      "cards": 28,
-      "steps": 60,
-      "furthest": 6481,
+      "cards": 39,
+      "steps": 92,
+      "furthest": 10607,
       "contentHeight": [
-        5807,
-        7251
+        8504,
+        11570
       ],
       "collapsedAbove": 0,
-      "jumps": 8,
+      "jumps": 11,
       "firstJump": {
-        "step": 3,
+        "step": 9,
         "wheel": 240,
-        "card": "task:t-drag-16",
+        "card": "task:t-drag-36",
         "column": "assigned",
         "moved": -212,
         "expected": -240,
-        "back": 0,
+        "back": 28,
         "scroll": [
-          720,
-          960
+          2160,
+          2400
         ],
         "height": [
-          5807,
-          5835
+          8796,
+          9203
         ]
       },
-      "largestJump": 238.8
+      "largestJump": 170
+    },
+    {
+      "seat": "folded",
+      "unfixed": "no pointer anchor",
+      "css": ".kb .board:hover > .column:not(:hover) { overflow-anchor: auto !important; }",
+      "column": "assigned",
+      "cards": 39,
+      "steps": 95,
+      "furthest": 10607,
+      "contentHeight": [
+        8504,
+        11570
+      ],
+      "collapsedAbove": 0,
+      "jumps": 11,
+      "firstJump": {
+        "step": 9,
+        "wheel": 240,
+        "card": "task:t-drag-36",
+        "column": "assigned",
+        "moved": -212,
+        "expected": -240,
+        "back": 28,
+        "scroll": [
+          2160,
+          2400
+        ],
+        "height": [
+          8796,
+          9203
+        ]
+      },
+      "largestJump": 963
     }
   ],
   "failures": []
