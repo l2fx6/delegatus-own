@@ -1,12 +1,12 @@
 {
-  "revision": "99ce1f97735b8f24c319f2250471c508e3971495",
-  "recordedAt": "2026-11-09T10:10:08.972Z",
+  "revision": "944d74cc8",
+  "recordedAt": "2026-11-13T17:46:05.892Z",
   "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'task keys on cards'",
   "sources": {
-    "src/components/kanban/KanbanCard.tsx": "127104540dfa8736e3c8a738e177cf81bbb1c586f5a45a6ff382dbf39448af27",
-    "src/components/kanban/kanbanBoard.css": "5645bffad0ef640529d9ab3cdb1e91d425ffec61677d252e341e95af357f2892",
+    "src/components/kanban/KanbanCard.tsx": "fd2e0df87becc5caa7d3ed470dc6adeda7b7faa8ce8c4d07cbcbef61cfa92dd9",
+    "src/components/kanban/kanbanBoard.css": "946eb780e7b0d0b54b3da58e8d52ce9ba8f9ec6a86000586b9b1a9c8c2044d96",
     "src/components/kanban/issue1695Evidence.fixture.tsx": "f90b98f2aa6cb9f20ba07280fecc026c823b3842e493035525156aa312f5c1ba",
-    "src/components/kanban/kanbanBoard.browser.test.tsx": "104aed41beadff1bb28eec7c5f7a8aed87e1d0800da042ac87d0e616730158b1"
+    "src/components/kanban/kanbanBoard.browser.test.tsx": "c7a1ad655833a10057e3ed75d8c4e7c7e0e26d6d54928403d84bc186fff42d70"
   },
   "frames": [
     {
@@ -344,11 +344,11 @@
       "frames": [
         {
           "file": "1440-en-light-board.png",
-          "sha256": "f76d6d90f89e26c079d40485e7a3a8fdeda2e702851efd07a1b4ff9fe6c0276d"
+          "sha256": "650917a1452c436592fba74992378682219bc40ea8c01f23091d6cb8f7afd5e7"
         },
         {
           "file": "1440-en-light-folded.png",
-          "sha256": "ab1ecc4583d2bf5c291f470d930b934f4ae9009d51e34c1c2440c7f2b30f7aae"
+          "sha256": "8296f650e98bbae3ee9ef58ca01180403bff5150374db3fe0c506147f79e85cb"
         }
       ]
     },
@@ -687,11 +687,11 @@
       "frames": [
         {
           "file": "1440-en-dark-board.png",
-          "sha256": "cbebbae9fa5593f3f6f1105a4147bf8117f7b6e6f377f235ada3299322288dea"
+          "sha256": "7b3ad2d5aca0b6f6607c490d95b3bac8ffb4a5ce5cff96741d6aeedec113de0c"
         },
         {
           "file": "1440-en-dark-folded.png",
-          "sha256": "3abe091a99ad0270315070324d89b1f6fbd92f26dbcb603178168b16545e6847"
+          "sha256": "96e79841ee39121d9dfecb2d4389124c27401556457cf054c534d6b80396a53f"
         }
       ]
     },
@@ -1030,11 +1030,11 @@
       "frames": [
         {
           "file": "1440-uk-light-board.png",
-          "sha256": "c7ddaf9b2815baa2f9c3b0d868a17d76c2dbd9d8f92a733cc223a3a6edb5965e"
+          "sha256": "3905f3fc51e39fb5087e2cf3f7e960f40607449575015877349357f92b558b3e"
         },
         {
           "file": "1440-uk-light-folded.png",
-          "sha256": "f88aefbee1d4720ec2e1dc8d5aa63caa838c9123cf1cd00a916220857d51eb24"
+          "sha256": "2419722678b29ef481819228f712632d686bc39f2ade2f498790b4aef3e7f048"
         }
       ]
     },
@@ -1373,11 +1373,11 @@
       "frames": [
         {
           "file": "1440-uk-dark-board.png",
-          "sha256": "a6601f417f9fed91c50a8eeda1f2a5ac0b8c78ee60bc4e9c8220b8179279bcf0"
+          "sha256": "5b85993dac506d858edcb31505adb7852ebe9634b9ebb587e5753acbb4931bdf"
         },
         {
           "file": "1440-uk-dark-folded.png",
-          "sha256": "04c150fff66a3c61568d15927635e9064ea4f7f7cc6b8009f7125179d1cfefd9"
+          "sha256": "f482cf87331b82aa433d69bd3eb0907d1de8feba6e55ee2402495236f7ab471f"
         }
       ]
     },
@@ -1716,11 +1716,11 @@
       "frames": [
         {
           "file": "1232-en-light-board.png",
-          "sha256": "6abf01b9a03ee2aa6b8263982784a0469f593f769339e234ee58a73d5e15c105"
+          "sha256": "dce53e01f1fe0a0a1f321972064711fc5892f311d52d4d7060024869f6d4e065"
         },
         {
           "file": "1232-en-light-folded.png",
-          "sha256": "9aa21877851439c7aacb3ba78b4841e5906ffc7286db8fd59967df9cb4996d0f"
+          "sha256": "aadb952ca55de710aa617c06a703aaed23d44b559ae3da5527f943ed08d2d9f0"
         }
       ]
     },
@@ -2059,11 +2059,11 @@
       "frames": [
         {
           "file": "1232-en-dark-board.png",
-          "sha256": "04564e822a2eeb9bbf8430d465b37fe5e990a58a9d49d7cbe282422bc696931c"
+          "sha256": "032c96d8de81ec2642ba2f9bd87d241f66b4c97e9f89569871371eeacd7ea078"
         },
         {
           "file": "1232-en-dark-folded.png",
-          "sha256": "e87bc5132910cb0ca405bc34ee80c80c3b44241aad14b5739aa2c1ba41216c4e"
+          "sha256": "168c77332642db344725cf0f6c27f25cb148ab6b7c6cba90394ba4840fc59be2"
         }
       ]
     },
@@ -2402,11 +2402,11 @@
       "frames": [
         {
           "file": "1232-uk-light-board.png",
-          "sha256": "f91090949d7ed35ac50d927d4c878bf6e0c4a5c06763085f0ac9836dfb120068"
+          "sha256": "5ec54e04e887966516b3adce97401dfdae37f4cd859d9258ae7371602f6234e4"
         },
         {
           "file": "1232-uk-light-folded.png",
-          "sha256": "c3fe772b3fa379f50413008caeea4be73ee10b44b280112f83a81370325b5cd5"
+          "sha256": "8893e330d4201d3506a4897392d7ece723affb3ad0e3a5257e2eb197a9167e6d"
         }
       ]
     },
@@ -2745,11 +2745,11 @@
       "frames": [
         {
           "file": "1232-uk-dark-board.png",
-          "sha256": "ce14992ba66dbafb9ba6095fac1d48359af5d641328484d4e66045cc899f7cca"
+          "sha256": "5cce1fe96bd400f3887844501517e2e45a0a83bca16b6a1dbcf08f793f36947b"
         },
         {
           "file": "1232-uk-dark-folded.png",
-          "sha256": "a1a2d96e830330fd7167a68d12b87e2b0ee22b4eb15e571019dbc7d53a7eb62f"
+          "sha256": "d09d95f7c7d4b2e61398c53e9181a495c47f7eb84ff56f537d44af63d73b21c5"
         }
       ]
     },
@@ -3088,11 +3088,11 @@
       "frames": [
         {
           "file": "1024-en-light-board.png",
-          "sha256": "698472006a97b888700383d0d6a062c8682a6efd09600522d240728f0f0102c8"
+          "sha256": "5ae9a8208a35058aac79f8d94af59b2ea77cbbebeb550696e1bf9b3075b3748c"
         },
         {
           "file": "1024-en-light-folded.png",
-          "sha256": "3215a75ff5492c68b834039cdf5f369a11cbf94374c35a9876dfce5c8587510d"
+          "sha256": "4436a8c8bf54915f1264fea7797316c0d152000bd93fa48e292c556304be5caa"
         }
       ]
     },
@@ -3431,11 +3431,11 @@
       "frames": [
         {
           "file": "1024-en-dark-board.png",
-          "sha256": "188f7168b737861c3d5ab9e9b618e1fe27b1f79692969caadcce4d0475696cba"
+          "sha256": "71bec912be65deb2ca692723e2d418114fb9269d468fc1eb686b38b9e5d8f952"
         },
         {
           "file": "1024-en-dark-folded.png",
-          "sha256": "32bf2227a5c22f3699c7e7e276c7f01bf3dec5b0dafa22c30e9df3ade8e8eb15"
+          "sha256": "5d27ff463403d268534cbdab8de568712ace9d6540d47019e324532e09abc21e"
         }
       ]
     },
@@ -3774,11 +3774,11 @@
       "frames": [
         {
           "file": "1024-uk-light-board.png",
-          "sha256": "e50d2cb1a22646f2c1cf2058190d0bc64b1e1b3d1da68a3ac641ed8132c6a265"
+          "sha256": "326c13415c6b9d5345485f3fca85c19e6842373107c846516e4e78edc180c40c"
         },
         {
           "file": "1024-uk-light-folded.png",
-          "sha256": "b577d0be7d51183ea5d1a1c18a65baf87600f261565853c39de7dc249d1f3a01"
+          "sha256": "d7b970a2828737c7c0e49059248bca78c37cc28b128f517a0cb037da62b5a7d7"
         }
       ]
     },
@@ -4117,11 +4117,11 @@
       "frames": [
         {
           "file": "1024-uk-dark-board.png",
-          "sha256": "b2a43ae59ad77536b653ee86187df50058b4b609d69e8ef08e8440ead0685654"
+          "sha256": "b111445d9372c45ae621a6f61a64fa11a1575145bf90f064a219b99335737c55"
         },
         {
           "file": "1024-uk-dark-folded.png",
-          "sha256": "6df179246486ace2592fc768a424ba1ee1bec653ce5cf6f23d5db0d460bf9512"
+          "sha256": "26a3644a217d554a833a8561f66113613292b62ecf2a49985579a68b132cf5e4"
         }
       ]
     }

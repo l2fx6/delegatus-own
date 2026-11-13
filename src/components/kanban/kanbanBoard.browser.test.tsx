@@ -45559,7 +45559,7 @@ describe("task keys on cards", () => {
             const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
             const cards = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .card")].filter(card => card.getBoundingClientRect().width > 0);
             return cards.map(card => {
-              const key = card.querySelector<HTMLElement>(":scope > .head > [data-task-key]");
+              const key = card.querySelector<HTMLElement>(":scope > .head > .task-key-wrap > [data-task-key]");
               if (!key) return { id: card.dataset.id ?? "", key: null };
               const rects = textRect(key);
               const box = key.getBoundingClientRect();
@@ -45620,6 +45620,127 @@ describe("task keys on cards", () => {
       const sources = ["src/components/kanban/KanbanCard.tsx", "src/components/kanban/kanbanBoard.css", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx"];
       fs.writeFileSync("evidence/task-keys/cards.json", JSON.stringify({ revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
         command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'task keys on cards'",
+        sources: Object.fromEntries(sources.map(file => [file, createHash("sha256").update(fs.readFileSync(file)).digest("hex")])), frames }, null, 2) + "\n");
+    } finally { await browser.close(); server.stop(); }
+  }), 600_000);
+
+  /* Copying the key (operator, 2026-11-13): a click, Enter and Space each put exactly the key on the
+     clipboard and leave the card as it was; a refused write says so; the confirmation sits on the key's own
+     box, so no other text is under it, the key keeps its width and the title does not move. */
+  browserTest("a click, Enter and Space copy exactly the key, a refused write says so, and the confirmation covers no other text", () => withAppConnectBrowserTemp(async () => {
+    const out = path.resolve(process.env.LLV_EVIDENCE_DIR ? path.join(process.env.LLV_EVIDENCE_DIR, "task-key-copy") : ".artifacts/task-key-copy");
+    fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+    const server = await serveEvidenceFixture(out);
+    const browser = await chromium.launch(LAUNCH);
+    const frames: Record<string, unknown>[] = [];
+    try {
+      for (const width of [1440, 1232, 1024]) for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=task-keys#p=atlas`, { width, height: 900 }, theme, lang, "no-preference");
+        const tag = `${width}-${lang}-${theme}`;
+        try {
+          await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+          const cardSel = '[data-kanban-board] .card[data-id="task:t-export"]';
+          const card = page.locator(cardSel);
+          const key = card.locator("[data-task-key]");
+          const mark = card.locator("[data-task-key-mark]");
+          const status = card.locator("[data-task-key-note], .task-key-note[role=status]").first();
+          await key.waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const keyText = (await key.textContent())!;
+          const cardState = () => page.evaluate((sel) => { const c = document.querySelector<HTMLElement>(sel)!; return { collapsed: c.dataset.collapsed ?? null, column: c.closest<HTMLElement>(".column")?.dataset.status ?? null, dialogs: document.querySelectorAll('[role="dialog"]').length, editing: document.querySelectorAll('[data-kanban-board] textarea, [data-kanban-board] input[type="text"]').length }; }, cardSel);
+          /* Every text range of the page that is not the key's own, against the visible mark's box. */
+          const foreignUnderMark = () => page.evaluate(() => {
+            const m = document.querySelector<HTMLElement>("[data-task-key-mark]");
+            if (!m) return { mark: null as null | number[], foreign: [] as string[] };
+            const box = m.getBoundingClientRect();
+            const foreign: string[] = [];
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const el = node.parentElement;
+              if (!el || el.closest("[data-task-key-mark], [data-task-key], .task-key-note, script, style") || !node.textContent?.trim()) continue;
+              const style = getComputedStyle(el);
+              if (style.visibility === "hidden" || style.display === "none") continue;
+              const range = document.createRange(); range.selectNodeContents(node);
+              for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0 && r.left < box.right - 0.5 && box.left < r.right - 0.5 && r.top < box.bottom - 0.5 && box.top < r.bottom - 0.5) foreign.push((node.textContent ?? "").trim().slice(0, 40));
+            }
+            return { mark: [box.left, box.top, box.width, box.height], foreign };
+          });
+          const layout = () => page.evaluate((sel) => {
+            const c = document.querySelector<HTMLElement>(sel)!;
+            const rect = (e: Element | null) => { const r = e?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; };
+            const title = c.querySelector(".title");
+            const range = document.createRange(); if (title) range.selectNodeContents(title);
+            return { key: rect(c.querySelector("[data-task-key]")), wrap: rect(c.querySelector(".task-key-wrap")), card: rect(c), title: [...range.getClientRects()].map(r => [r.left, r.top, r.width, r.height]) };
+          }, cardSel);
+          const readClipboard = () => page.evaluate(() => navigator.clipboard.readText());
+          const clear = () => page.evaluate(() => navigator.clipboard.writeText(""));
+          const shot = async (state: string) => { const file = `${tag}-${state}.png`; const png = await page.screenshot({ path: path.join(out, file) }); return { file, sha256: createHash("sha256").update(png).digest("hex") }; };
+          const copied = translate(lang, "kanban.taskKeyCopied"), failedText = translate(lang, "kanban.taskKeyNotCopied");
+          const readings: Record<string, unknown>[] = [];
+          /* One activation: the mark appears on the key's box, covers nothing else, and goes on its own. */
+          const activate = async (how: "click" | "Enter" | "Space", folded: boolean) => {
+            const state = `${folded ? "folded" : "open"}-${how}`;
+            await clear();
+            const stateBefore = await cardState(), layoutBefore = await layout();
+            if (how === "click") await key.click();
+            else { await key.focus(); await page.keyboard.press(how === "Space" ? " " : "Enter"); }
+            await mark.waitFor({ state: "visible" });
+            expect(await readClipboard(), `${tag} ${state}: exactly the key`).toBe(keyText);
+            expect(await mark.getAttribute("data-task-key-mark"), `${tag} ${state}`).toBe("copied");
+            expect((await status.textContent())?.trim(), `${tag} ${state}: the status names the copy`).toBe(copied);
+            const under = await foreignUnderMark(), during = await layout();
+            expect(under.foreign, `${tag} ${state}: text under the confirmation`).toEqual([]);
+            const markBox = under.mark!, keyBox = during.key!;
+            for (let i = 0; i < 4; i++) expect(Math.abs(markBox[i]! - keyBox[i]!), `${tag} ${state}: the mark is the key's box`).toBeLessThanOrEqual(1);
+            expect(during, `${tag} ${state}: nothing moved while it shows`).toEqual(layoutBefore);
+            expect(await cardState(), `${tag} ${state}: the card is as it was`).toEqual(stateBefore);
+            const frame = await shot(`${state}-copied`);
+            await mark.waitFor({ state: "detached", timeout: 4000 });
+            expect(await layout(), `${tag} ${state}: nothing moved after it went`).toEqual(layoutBefore);
+            readings.push({ state, clipboard: keyText, markBox, keyBox, foreignUnderMark: under.foreign, frame });
+          };
+          await activate("click", false);
+          await activate("Enter", false);
+          await activate("Space", false);
+          // A refused write and no legacy copy: the failure says so, in its own mark and words.
+          await page.evaluate(() => { Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new Error("denied")) }); document.execCommand = () => false; });
+          const failedBefore = await layout();
+          await key.click();
+          await mark.waitFor({ state: "visible" });
+          expect(await mark.getAttribute("data-task-key-mark"), tag).toBe("failed");
+          expect((await status.textContent())?.trim(), tag).toBe(failedText);
+          expect(failedText).not.toBe(copied);
+          const failedGlyph = await mark.textContent(), underFailed = await foreignUnderMark();
+          expect(underFailed.foreign, `${tag}: text under the failure`).toEqual([]);
+          expect(await layout(), tag).toEqual(failedBefore);
+          const failedFrame = await shot("open-failed");
+          await mark.waitFor({ state: "detached", timeout: 4000 });
+          readings.push({ state: "open-failed", glyph: failedGlyph, foreignUnderMark: underFailed.foreign, frame: failedFrame });
+          // The folded card keeps the same key and the same behaviour (a working write again).
+          await page.evaluate(() => { Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: (t: string) => { (window as unknown as { __copied: string }).__copied = t; return Promise.resolve(); } }); });
+          await card.locator(".icon-btn.fold").click();
+          await page.waitForFunction(() => document.querySelector('[data-kanban-board] .card[data-id="task:t-export"]')?.getAttribute("data-collapsed") === "1");
+          await key.click();
+          await mark.waitFor({ state: "visible" });
+          expect(await page.evaluate(() => (window as unknown as { __copied: string }).__copied), tag).toBe(keyText);
+          expect(await card.getAttribute("data-collapsed"), `${tag}: the click folded or opened nothing`).toBe("1");
+          const underFolded = await foreignUnderMark();
+          expect(underFolded.foreign, `${tag}: text under the confirmation on the folded card`).toEqual([]);
+          await card.scrollIntoViewIfNeeded();
+          const foldedFrame = await shot("folded-copied");
+          await mark.waitFor({ state: "detached", timeout: 4000 });
+          readings.push({ state: "folded-click", foreignUnderMark: underFolded.foreign, frame: foldedFrame });
+          frames.push({ tag, key: keyText, readings });
+          expect(pageErrors).toEqual([]);
+        } catch (error) {
+          await page.screenshot({ path: path.join(out, `${tag}-failed.png`) }).catch(() => {});
+          throw error;
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/task-keys", { recursive: true });
+      const sources = ["src/components/kanban/KanbanCard.tsx", "src/components/kanban/TaskKeyButton.tsx", "src/components/kanban/kanbanBoard.css", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx"];
+      fs.writeFileSync("evidence/task-keys/copy.json", JSON.stringify({ revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(), frameDirectory: "$LLV_EVIDENCE_DIR/task-key-copy",
+        command: "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'a click, Enter and Space copy exactly the key'",
         sources: Object.fromEntries(sources.map(file => [file, createHash("sha256").update(fs.readFileSync(file)).digest("hex")])), frames }, null, 2) + "\n");
     } finally { await browser.close(); server.stop(); }
   }), 600_000);
