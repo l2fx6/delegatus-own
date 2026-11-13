@@ -153,6 +153,10 @@ function append(...lines: Array<Record<string, unknown> | Array<Record<string, u
   fs.appendFileSync(transcript, lines.flat().map((line) => `${JSON.stringify(line)}\n`).join(""));
 }
 
+/* `forge` gives the lane a GitHub delivery remote. A passed stage that moved
+   the head opens its pull request before it settles (#2964), so a case that
+   ends on a new head and expects "passed" needs one; on the default remote,
+   which has no pull request service, it parks at publication instead. */
 function harness(forge = false) {
   let wall = Date.parse("2026-09-19T12:15:00.000Z");
   const requests: string[] = [];
@@ -300,7 +304,7 @@ async function backgroundPark(h: ReturnType<typeof harness>) {
 }
 
 test("a turn that ends on a fenced fail while its background task runs stays open, and the verdict after the notification settles it", async () => {
-  const h = harness();
+  const h = harness(true);
   await runningStage(h);
 
   /* The 14b93cd8 shape: the capture starts in the background and the turn
@@ -550,7 +554,7 @@ test("a persistent monitor the agent keeps answering parks the lane at the whole
 });
 
 test("one orphan notification after a restart ends every task it lists, and the stage reports and settles", async () => {
-  const h = harness();
+  const h = harness(true);
   await runningStage(h);
 
   append(
@@ -610,7 +614,7 @@ test("a background task that already reported inside the turn does not hold it",
 });
 
 test("a monitor holds the stage through its event notices and releases it on its terminal one", async () => {
-  const h = harness();
+  const h = harness(true);
   await runningStage(h);
 
   append(
@@ -693,7 +697,7 @@ test("stage_report's production reader retires only the monitor named by a text-
 });
 
 test("stage_report refuses a verdict while a background task runs, records nothing, and accepts it once the task reports", async () => {
-  const h = harness();
+  const h = harness(true);
   await runningStage(h);
 
   append(records.backgroundStart(h.now() + 2_000));
@@ -807,6 +811,20 @@ async function tickFlowAt(flow: Flow, at: number): Promise<void> {
   await tickFlow(flow, [], entries, () => {});
 }
 
+/* Flows are retired (026855f85, #3181): the flow tick refuses with
+   FLOW_RETIRED before it reads the implementer's turn, so a review flow
+   waiting on a background command neither shows the wait nor parks, and a
+   READY marker after the notification queues no round. Pipelines own both
+   behaviours now (the stage cases above). Each refusal leaves the flow, its
+   rounds and the transcript exactly as they were. */
+async function expectRetiredTick(flow: Flow, at: number): Promise<void> {
+  const before = structuredClone(flow);
+  const transcriptBefore = fs.readFileSync(transcript, "utf8");
+  await expect(tickFlowAt(flow, at)).rejects.toMatchObject({ code: "FLOW_RETIRED", status: 410 });
+  expect(flow).toEqual(before);
+  expect(fs.readFileSync(transcript, "utf8")).toBe(transcriptBefore);
+}
+
 test("a review flow whose implementer holds a background command that never reports shows the wait, then parks naming it", async () => {
   const start = Date.parse("2026-09-19T12:00:00.000Z");
   const flow = waitingFlow(start - 60_000);
@@ -815,26 +833,12 @@ test("a review flow whose implementer holds a background command that never repo
     records.backgroundStart(start + 1_000),
     records.endTurn(start + 2_000, "The suite is running in the background; I'll decide when it completes."),
   );
-  const transcriptBefore = fs.readFileSync(transcript, "utf8");
 
-  await tickFlowAt(flow, start + 5_000);
+  for (const at of [start + 5_000, start + 5_000 + 59 * 60_000, start + 5_000 + 60 * 60_000]) await expectRetiredTick(flow, at);
   expect(flow.state).toBe("waiting_ready");
-  expect(flow.stateDetail).toStartWith("waiting: ");
-  expect(flow.stateDetail).toContain(`background task ${TASK_ID}`);
-
-  await tickFlowAt(flow, start + 5_000 + 59 * 60_000);
-  expect(flow.state).toBe("waiting_ready");
-  expect(flow.stateDetail).toContain(`background task ${TASK_ID}`);
-
-  await tickFlowAt(flow, start + 5_000 + 60 * 60_000);
-  expect(flow.state).toBe("needs_decision");
-  expect(flow.stateDetail).toContain(`background task ${TASK_ID}`);
-  expect(flow.stateDetail).toContain("exceeded 60 min");
-  expect(flow.stateDetail).toContain("left running");
-  expect(flow.decisionRequired).toBe(true);
-  /* Parking stops nothing: no round, no relay, and the transcript untouched. */
+  expect(flow.stateDetail).toBeNull();
+  expect(flow.decisionRequired ?? false).toBe(false);
   expect(flow.rounds).toEqual([]);
-  expect(fs.readFileSync(transcript, "utf8")).toBe(transcriptBefore);
 });
 
 test("a review flow reads the implementer's READY marker on the turn after its background command reports", async () => {
@@ -845,15 +849,11 @@ test("a review flow reads the implementer's READY marker on the turn after its b
     records.backgroundStart(start + 1_000),
     records.endTurn(start + 2_000, "REVIEW_READY: fixed, pending the suite"),
   );
-  await tickFlowAt(flow, start + 5_000);
-  expect(flow.state).toBe("waiting_ready");
-  expect(flow.rounds).toEqual([]);
-  expect(flow.backgroundWait?.tasks).toEqual([{ id: TASK_ID, kind: "command" }]);
+  await expectRetiredTick(flow, start + 5_000);
 
   append(records.notification(start + 30 * 60_000, TASK_ID, "completed"), records.endTurn(start + 30 * 60_000 + 20, "REVIEW_READY: fixed, suite green"));
-  await tickFlowAt(flow, start + 31 * 60_000);
-  expect(flow.state).toBe("spawn_pending");
-  expect(flow.rounds.map((round) => round.readyNote)).toEqual(["fixed, suite green"]);
+  await expectRetiredTick(flow, start + 31 * 60_000);
+  expect(flow.state).toBe("waiting_ready");
+  expect(flow.rounds).toEqual([]);
   expect(flow.backgroundWait ?? null).toBeNull();
-  expect(flow.stateDetail).toBeNull();
 });

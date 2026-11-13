@@ -2319,7 +2319,11 @@ for (const engine of ["codex", "claude"] as const) for (const scenario of ["succ
       return { engine, accountId: id, kind: "managed" as const, home, transcriptRoot, env: { ...process.env } };
     };
     const source = account("default"), targetAccount = account("target");
-    if (scenario === "target-root-0775") fs.chmodSync(targetAccount.transcriptRoot, 0o775);
+    /* A group-writable transcript root is safe behind a private (0700) account
+       home, which is how native Codex creates it (#3522, 50b8734a1). It fails
+       the safety checks once the home is not private as well. */
+    const exposeTargetRoot = () => { fs.chmodSync(targetAccount.home, 0o755); fs.chmodSync(targetAccount.transcriptRoot, 0o775); };
+    if (scenario === "target-root-0775") exposeTargetRoot();
     const sourceId = crypto.randomUUID();
     const transcript = path.join(source.transcriptRoot, `${engine === "codex" ? "rollout-" : ""}${sourceId}.jsonl`);
     const codexMeta = (id: string, parent?: string) => JSON.stringify({ type: "session_meta", timestamp: h.ports.now(), payload: { id, ...(parent ? { forked_from_id: parent } : {}), cwd: lane.worktreeDir } }) + "\n";
@@ -2415,7 +2419,7 @@ for (const engine of ["codex", "claude"] as const) for (const scenario of ["succ
     const requested = await patchPipeline(lane.id, request, h.ports, { kind: "operator" });
     expect(requested.error).toBeUndefined();
     expect(requested.runtimeSwitch).toMatchObject({ mode: "fork", to: { accountId: "target", model } });
-    if (scenario === "target-root-changed") fs.chmodSync(targetAccount.transcriptRoot, 0o775);
+    if (scenario === "target-root-changed") exposeTargetRoot();
     await tickPipelines([], h.ports); await tickPipelines([], h.ports);
     const after = loadPipelines()[0]!;
     const attempt = after.runs[0]!.attempts[0]!;

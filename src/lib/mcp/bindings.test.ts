@@ -21,6 +21,7 @@ import { MessageProvenanceProvider, provenanceLookupFor } from "@/components/fee
 import { createFeedSession } from "@/components/feed/parse";
 import { setLocale } from "@/lib/i18n";
 import { VIEWER_SPAWN_CAPABILITY_ENV, VIEWER_SPAWN_CAPABILITY_HEADER } from "@/lib/agent/spawnPolicy";
+import { launchModelIds } from "@/lib/agent/models";
 import { applyBoardCommand } from "@/lib/board/command";
 import { boardFor, mutateBoard, patchBoard } from "@/lib/board/store";
 import { DeadlineExceededError } from "@/lib/deadline";
@@ -64,6 +65,14 @@ import {
 const sandboxes: string[] = [];
 const originalStateDir = process.env.LLV_STATE_DIR;
 const originalSpawnCapability = process.env[VIEWER_SPAWN_CAPABILITY_ENV];
+/* Hermetic caller: a run inside an agent inherits that agent's own spawn
+   capability, which makes every binding authenticate as it. Each case starts
+   without one and sets its own; the inherited value is put back at the end. */
+delete process.env[VIEWER_SPAWN_CAPABILITY_ENV];
+afterAll(() => {
+  if (originalSpawnCapability === undefined) delete process.env[VIEWER_SPAWN_CAPABILITY_ENV];
+  else process.env[VIEWER_SPAWN_CAPABILITY_ENV] = originalSpawnCapability;
+});
 // Fixture bindings must never wake a serving controller.
 const restorePipelineTick = registerPipelineTick(async () => {});
 afterAll(restorePipelineTick);
@@ -117,8 +126,7 @@ afterEach(() => {
   resetTeamStoreForTests();
   if (originalStateDir === undefined) delete process.env.LLV_STATE_DIR;
   else process.env.LLV_STATE_DIR = originalStateDir;
-  if (originalSpawnCapability === undefined) delete process.env[VIEWER_SPAWN_CAPABILITY_ENV];
-  else process.env[VIEWER_SPAWN_CAPABILITY_ENV] = originalSpawnCapability;
+  delete process.env[VIEWER_SPAWN_CAPABILITY_ENV];
   for (const sandbox of sandboxes.splice(0)) fs.rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -243,14 +251,17 @@ test("spawn_agent rejects an explicit model outside the engine catalog before co
     (error: unknown) => error as Error & { details?: { violations?: Array<{ field: string; message: string; expected: string }> } },
   );
 
-  const message = "invalid codex model id \"gpt-5.6-codex\"; valid codex model ids: gpt-6-astra, gpt-6.1-sol, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna";
+  /* The refusal names every id launch admission accepts (launchModelIds, which
+     gained gpt-6.1-terra in 288ceaedb), not a copy frozen in this test. */
+  const accepted = launchModelIds("codex");
+  expect(accepted).not.toContain("gpt-5.6-codex");
+  const message = `invalid codex model id "gpt-5.6-codex"; valid codex model ids: ${accepted.join(", ")}`;
   expect(refusal?.name).toBe("McpToolRefusal");
   expect(refusal?.message).toBe(message);
-  expect(refusal?.details?.violations).toEqual([{
-    field: "model",
-    message,
-    expected: "one of: gpt-6-astra, gpt-6.1-sol, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna",
-  }]);
+  expect(refusal?.details?.violations).toEqual([{ field: "model", message, expected: expect.stringMatching(/^one of: /) }]);
+  /* The expected shape names the same ids, in catalogue order. */
+  const expectedIds = refusal!.details!.violations![0]!.expected.replace(/^one of: /, "").split(", ");
+  expect([...expectedIds].sort()).toEqual([...accepted].sort());
   expect(requests).toEqual([]);
 });
 

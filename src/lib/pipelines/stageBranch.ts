@@ -1,4 +1,4 @@
-import { isStoredPipeline } from "./store";
+import { forwardPipelineAuthority, isStoredPipeline } from "./store";
 import { statePath } from "@/lib/configDir";
 import { readCompactPipelineEvidence, pipelineAuthorityRevision, stateEvidenceVersion, type CompactEvidenceCache } from "@/lib/state/sqliteStateStore";
 import { waitForStateLock } from "@/lib/state/lockWait";
@@ -60,9 +60,11 @@ export function stageBranchOwnershipReader(ownerId: string) {
       const before = pipelineAuthorityRevision(filename);
       const next = await readCompactPipelineEvidence(filename, branchAuthorityCache, (record, collection) => {
         if (collection !== "pipelines") return { id: "", fence: "" };
-        if (!isStoredPipeline(record))
-          throw new Error("pipeline ownership is unreadable");
-        return { id: record.id, fence: stageBranchOwnershipFence([record], "") };
+        // A newer build's record stays fenced by its branch authority, so it
+        // neither blocks healthy lanes nor counts as absent (#2468).
+        const authority = isStoredPipeline(record) ? record : forwardPipelineAuthority(record);
+        if (!authority) throw new Error("pipeline ownership is unreadable");
+        return { id: authority.id, fence: stageBranchOwnershipFence([authority], "") };
       });
       // A coherent projection remains useful after a freshness race. Retain
       // it so the next admission reads deltas instead of restarting history.
