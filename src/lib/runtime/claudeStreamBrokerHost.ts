@@ -267,6 +267,13 @@ export interface ClaudeStreamBrokerHostOptions {
   readOnly?: boolean;
   /** Confine tools and network to Claude's engine-owned restricted boundary. */
   restricted?: boolean;
+  /** This is a user-created Agent's run (src/lib/agents/engineAccess.ts). Under
+      `restricted` the CLI refuses bypassPermissions, so the run starts in
+      `dontAsk` with its tool list and the Delegatus MCP tools pre-approved;
+      nothing else is asked for, because nobody is there to answer. */
+  agentRun?: boolean;
+  /** Folders the file tools may also reach (`--add-dir`): a run's knowledge copy. */
+  addDirs?: string[];
   binary?: string;
   model?: string;
   effort?: string;
@@ -671,6 +678,16 @@ export function readClaudeTranscriptUsers(filename: string): ClaudeTranscriptUse
 }
 
 /** One durable writer around a long-lived Claude stream-json process. */
+/** `--restricted` refuses bypassPermissions; an unattended agent run takes `dontAsk` instead. */
+export function restrictedAgentPermissionMode(mode: string, restrictedAgent: boolean): string {
+  return restrictedAgent && mode === "bypassPermissions" ? "dontAsk" : mode;
+}
+
+/** What `dontAsk` approves up front: the run's built-in tools and the Delegatus MCP server's tools (the agent tool contract fences those server-side). */
+export function restrictedAgentAllowedTools(options: Pick<ClaudeStreamBrokerHostOptions, "tools" | "mcpServers">): string[] {
+  return [...new Set([...(options.tools ?? []), "mcp__viewer", ...(options.mcpServers ?? []).map(name => `mcp__${name}`)])];
+}
+
 export class ClaudeStreamBrokerHost implements EngineHost {
   readonly supportsSteer = false;
   // Keep follow-ups in Delegatus until idle. Claude can consume several inputs
@@ -931,12 +948,15 @@ export class ClaudeStreamBrokerHost implements EngineHost {
         validateGrant: options.validateTelegramGrant,
       });
     } catch (error) { relay?.close(); options.releaseCleanup?.(); throw error; }
+    const restrictedAgent = options.restricted === true && options.agentRun === true;
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
       "--include-partial-messages", "--replay-user-messages",
       "--permission-prompt-tool", "stdio",
-      "--permission-mode", effectiveClaudePermissionMode(options),
+      "--permission-mode", restrictedAgentPermissionMode(effectiveClaudePermissionMode(options), restrictedAgent),
       ...(options.restricted ? ["--restricted"] : []),
+      ...(restrictedAgent ? ["--allowedTools", restrictedAgentAllowedTools(options).join(",")] : []),
+      ...(options.addDirs ?? []).flatMap(directory => ["--add-dir", directory]),
     ];
     const disallowedTools = [
       ...(!options.allowSubagents ? NATIVE_MULTI_AGENT_TOOLS : []),

@@ -154,6 +154,22 @@ test("an orchestrator's ask at the default level runs in its own worktree, commi
   expect(text).toContain("Nothing was pushed.");
 });
 
+test("a Work ask's start carries the project's instruction files from its base commit, not from the checkout the run writes", async () => {
+  agent();
+  const repo = repository();
+  fs.writeFileSync(path.join(repo, "CLAUDE.md"), `${["@", "AGENTS.md"].join("")}\n`);
+  fs.writeFileSync(path.join(repo, "AGENTS.md"), "FIXTURE-RULE: test by path only.\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "instructions");
+  /* The caller's uncommitted edit is not what the ask starts from. */
+  fs.writeFileSync(path.join(repo, "AGENTS.md"), "UNCOMMITTED-RULE\n");
+  const run = world(repo);
+  await asked(run);
+  const prompt = String(run.spawns[0]!.body.prompt);
+  expect(prompt).toContain("FIXTURE-RULE: test by path only.");
+  expect(prompt).not.toContain("UNCOMMITTED-RULE");
+});
+
 test("two Work asks at once run in two worktrees on two branches", async () => {
   agent({ concurrency: 2 });
   const repo = repository();

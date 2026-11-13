@@ -931,7 +931,7 @@ repository's git config, including a `core.hooksPath` the project set.
 
 | May | May not |
 | --- | --- |
-| Read the checkout; edit files and run commands inside it and inside its scratch folder | Push, open or merge a pull request, tag, deploy, or restart a service |
+| Read the checkout; edit files inside it with the file tools; run commands inside it and its scratch folder only with `sandbox: full` | Push, open or merge a pull request, tag, deploy, or restart a service |
 | Commit to its own `agent/…` branch | Touch the caller's checkout or any other worktree |
 | Use web search when `web` is on | Create tasks or pipelines, spawn agents, or call `ask_agent` |
 | Leave a lesson in its own or the project's scope; add to its own shelf | Change any agent's definition |
@@ -940,10 +940,22 @@ They are enforced in four places:
 
 1. The MCP contract keyed on the `agent` membership refuses every tool outside
    the ask's closed list with `agent_tool_refused` (§7.2).
-2. The launch sandbox: `restricted` by default (§3.2 #20), so the engine
-   confines writes to the worktree and scratch (`docs/pipelines.md:88`).
+2. The launch sandbox: `restricted` by default (§3.2 #20). On Claude it
+   confines only the file tools to the worktree and the run's knowledge copy
+   (`--add-dir`); it does not confine a shell (probed with claude 2.1.322, and
+   the engine's own Bash sandbox needs binaries this host lacks). So a
+   restricted Work ask starts without Bash or any other command tool, in
+   permission mode `dontAsk` with its tools pre-approved (the CLI refuses
+   `bypassPermissions` under `--restricted`), and edits with the file tools;
+   the Viewer commits at settle. `sandbox: full` is the per-agent opt-in for
+   commands. The project's CLAUDE.md and AGENTS.md, which `--restricted`
+   drops, are read from the ask's base commit and composed into its first
+   message (`src/lib/agents/askInstructions.ts`).
 3. The stage git guard hooks, bound to the ask's worktree as they are bound to
-   a stage's, plus a rule that refuses every push from an ask.
+   a stage's, plus a rule that refuses every push from an ask. An agent's run
+   is given no forge write environment (no App credential helper, PATH folder
+   or `pushInsteadOf` rewrites), because those rewrites name each declared
+   repository and Git applies the longest match, which would beat the refusal.
 4. The ask's own receipt: at settle the Viewer commits pending work to the ask
    branch, as it does for a passed read-write stage (`docs/pipelines.md:134`),
    and records the branch, commits and changed files. Anything outside the
@@ -1063,7 +1075,7 @@ stays editable per agent.
 
 | Level | In Chat (agent home) | In an Ask | Delegatus MCP | Network | For |
 | --- | --- | --- | --- | --- | --- |
-| **Work in projects** (default) | As Analyse | Its own worktree of the asking project (§6.3): edit, run commands, commit to its branch | The closed list below | The engine's web search when `web` is on; more only with `sandbox: full` | Agents that contribute to project code and docs |
+| **Work in projects** (default) | As Analyse | Its own worktree of the asking project (§6.3): edit (commands only with `sandbox: full`), commit to its branch | The closed list below | The engine's web search when `web` is on; more only with `sandbox: full` | Agents that contribute to project code and docs |
 | **Analyse** | Read files; commands in the restricted sandbox, writable only inside `home/runs/<run-id>/` | The same, in the agent home; reads nothing of the project beyond the question | The closed list | As above | Spreadsheets and quick scripts over the shelf |
 | **Answer only** | Read files; no shell. Claude: `--tools` naming only read and web-search tools. Codex: the relay profile's disables (`relay.md` §B.6.1) with a read-only sandbox | The same, in the agent home | The closed list | As above | Pure advisers |
 

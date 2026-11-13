@@ -38,6 +38,15 @@ test("the agent's current level narrows every start, so lowering it in Settings 
   expect(effectiveRunLevel({ mode: "chat", launchLevel: null }, { level: "work" })).toBe("analyse");
 });
 
+test("a restricted Work run has no command tool, because Claude's restricted boundary does not confine one; a missing sandbox reads as restricted", () => {
+  for (const sandbox of ["restricted", null, undefined] as const) {
+    const work = agentEngineAccess("work", { web: true }, sandbox);
+    expect(work.level).toBe("work");
+    expect(work.claudeTools).toEqual(["Read", "Grep", "Glob", "ToolSearch", "Edit", "Write", "WebSearch"]);
+  }
+  expect(agentEngineAccess("work", { web: false }, "full").claudeTools).toContain("Bash");
+});
+
 test("each level's engine tool list: Answer only has no command or write tool; Analyse adds them; web search follows the switch", () => {
   const answer = agentEngineAccess("answer", { web: true });
   expect(answer.claudeTools).toEqual(["Read", "Grep", "Glob", "ToolSearch", "WebSearch"]);
@@ -47,8 +56,8 @@ test("each level's engine tool list: Answer only has no command or write tool; A
   const analyse = agentEngineAccess("analyse", { web: false });
   expect(analyse.claudeTools).toEqual(["Read", "Grep", "Glob", "ToolSearch", "Bash", "Edit", "Write"]);
   expect(analyse.codexSandbox).toBeUndefined();
-  /* Work starts with Analyse's built-in tools, never wider; the worktree and its sandbox are what differ (§6.3). */
-  expect(agentEngineAccess("work", { web: false })).toEqual({ ...analyse, level: "work" });
+  /* With `sandbox: full`, Work starts with Analyse's built-in tools, never wider; the worktree is what differs (§6.3). */
+  expect(agentEngineAccess("work", { web: false }, "full")).toEqual({ ...analyse, level: "work" });
   for (const level of ["answer", "analyse", "work"] as const) {
     expect(agentEngineAccess(level, { web: true }).claudeTools).not.toContain("WebFetch");
     expect(agentEngineAccess(level, { web: true }).claudeTools).not.toContain("Agent");

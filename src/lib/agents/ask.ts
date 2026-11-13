@@ -24,6 +24,7 @@ import {
   type AskWorkRecord,
 } from "./asks";
 import { AskAttachmentError, attachAskRun, type AskRunAttachments } from "./askAttachments";
+import { instructionsSection, readProjectInstructions } from "./askInstructions";
 import { AskRunDirectoryError, ensureAskRunDirectory } from "./askRuns";
 import type { AgentDefinition } from "./definition";
 import { agentRunFromMemberships, askLevel, isAgentLevel } from "./levels";
@@ -352,7 +353,15 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
   let conversationId = prior;
   if (!conversationId) {
     const { definition } = agent;
-    const prompt = askPrompt(record, question!, level);
+    let instructions = "";
+    if (work) {
+      /* From the base commit by git in the main checkout, never from the checkout the run writes (askInstructions.ts). */
+      try {
+        const ports = dependencies.work ?? await productionWorkPorts();
+        instructions = instructionsSection(await readProjectInstructions(work.repoDir, work.baseCommit, ports.exec), work.baseCommit);
+      } catch (error) { console.warn(`[agents] a Work ask's project instruction files could not be read (${errorText(error)}); it starts without them`); }
+    }
+    const prompt = askPrompt(record, question!, level, definition.sandbox, instructions);
     const body: Record<string, unknown> = {
       engine: definition.engine,
       model: definition.model,
@@ -383,14 +392,16 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
 }
 
 /** The first message of an Ask run: who asks, from where, what the run may do, and the question. */
-function askPrompt(record: AgentAskRecord, question: string, level: AskLevel): string {
+function askPrompt(record: AgentAskRecord, question: string, level: AskLevel, sandbox: "restricted" | "full", instructions = ""): string {
   const who = record.caller.kind === "gateway" ? "the operator's own session" : record.caller.kind === "manager" ? "the orchestrator of a project" : "an agent working in a project";
   const where = record.project ? `project ${record.project}` : "no project";
   const work = level === "work" ? record.work : null;
   const may = work
     ? [
       `You work in your own git worktree of the project's repository, your working directory ${work.worktreeDir}, on the branch ${work.branch}, started from ${work.baseSource === "caller" ? "the commit the asker's checkout is on" : "the repository's default branch"} (${work.baseCommit.slice(0, 12)}). The asker's uncommitted changes are not in it.`,
-      "You may read the checkout, edit files and run commands inside it and inside your scratch folder. Committing is optional, and your sandbox may not allow it: Delegatus commits what you leave. The project's own instruction files apply to you as to any session there.",
+      sandbox === "full"
+        ? "You may read the checkout, edit files and run commands inside it and inside your scratch folder. Committing is optional, and your sandbox may not allow it: Delegatus commits what you leave. The project's own instruction files apply to you as to any session there."
+        : "You may read the checkout and edit its files with your file tools, which reach only your working directory and your knowledge copy. You have no command tool in this sandbox, so you cannot run tests or git: say in your answer what you did not run. You do not commit; Delegatus commits what you leave. The project's own instruction files apply to you as to any session there.",
       "You may not push, open or merge a pull request, tag, deploy, restart a service, or touch the asker's checkout or any other worktree. When your turn ends Delegatus commits whatever you left uncommitted to your branch and returns the branch, its commits and the changed files to the asker with your answer.",
     ].join("\n")
     : level === "answer"
@@ -400,6 +411,7 @@ function askPrompt(record: AgentAskRecord, question: string, level: AskLevel): s
     `An ask from ${who}, in ${where}. Answer it from who you are and what you know.`,
     may,
     ...(record.note ? [record.note] : []),
+    ...(instructions ? [instructions] : []),
     "Your final message in this turn is returned to the asker as your answer, so make it complete on its own.",
     "",
     "Question:",

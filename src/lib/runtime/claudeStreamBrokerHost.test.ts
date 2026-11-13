@@ -109,6 +109,41 @@ test("an agent's block reaches fresh and resumed Claude after the learned rules,
   }
 });
 
+test("a restricted agent run never pairs --restricted with bypassPermissions, on a fresh start and a resume; a restricted stage still does", async () => {
+  clearTelegramConnection();
+  const workTools = ["Read", "Grep", "Glob", "ToolSearch", "Edit", "Write"];
+  for (const resume of [false, true]) for (const agentRun of [true, false]) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "llv-claude-agent-restricted-"));
+    const knowledge = path.join(directory, "knowledge");
+    const captured: { args?: string[]; options?: SpawnOptionsWithoutStdio } = {};
+    const options = {
+      cwd: directory, mcpServers: ["viewer"], restricted: true, permissionMode: "bypassPermissions",
+      ...(agentRun ? { agentRun: true, tools: workTools, addDirs: [knowledge] } : {}),
+      eventStore: new MemoryEventStore(), readTranscript: () => [],
+      readAuthStatus: () => ({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" }),
+      spawnProcess: fakeSpawn(new FakeClaude(new RecordingDeliveryLedger()), captured),
+    };
+    const host = resume ? await ClaudeStreamBrokerHost.adopt(crypto.randomUUID(), options) : await ClaudeStreamBrokerHost.start(options);
+    try {
+      const args = captured.args!;
+      const mode = args[args.indexOf("--permission-mode") + 1];
+      expect(args).toContain("--restricted");
+      if (agentRun) {
+        expect(mode).toBe("dontAsk");
+        expect(args[args.indexOf("--allowedTools") + 1]).toBe([...workTools, "mcp__viewer"].join(","));
+        expect(args[args.indexOf("--tools") + 1]).toBe(workTools.join(","));
+        expect(args[args.indexOf("--add-dir") + 1]).toBe(knowledge);
+        expect(args.join(" ")).not.toContain("Bash");
+      } else {
+        /* Pipeline stages are left as they were. */
+        expect(mode).toBe("bypassPermissions");
+        expect(args).not.toContain("--allowedTools");
+        expect(args).not.toContain("--add-dir");
+      }
+    } finally { await host.release(); fs.rmSync(directory, { recursive: true, force: true }); }
+  }
+});
+
 test("memory source table reaches fresh and adopted Claude, including settings-free homes", async () => {
   const previousState = process.env.LLV_STATE_DIR;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-source-"));
