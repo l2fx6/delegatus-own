@@ -1,8 +1,17 @@
 import { controllerCommitIdentityEnv } from "./controllerCommitIdentity";
-import { agentHistoryGuardEnv, type AgentEnvironment } from "./agentHistoryGuard";
+import { AGENT_GIT_PUSH_REFUSED_ENV, agentHistoryGuardEnv, type AgentEnvironment } from "./agentHistoryGuard";
 import { agentForgeWriteEnv } from "./agentForgeCredentials";
 import { agentLessonPublicationEnv } from "@/lib/memory/roleStore";
 import { DELEGATUS_COAUTHOR, REPOSITORY_IDENTITY, type RepositoryCommitIdentity } from "./repositoryCommitIdentity";
+
+/** An agent's own run never pushes (askGit.ts), so it is given no forge write
+    arrangement: the App's credential helper, its PATH folder and its
+    `pushInsteadOf` rewrites. Git applies the longest matching rewrite, and
+    those name each declared repository, so beside them the refusal's rewrite
+    would lose and `git -c alias.x='push --no-verify' x` would push as the App. */
+function runForgeWriteEnv(source: AgentEnvironment): Record<string, string | undefined> {
+  return source[AGENT_GIT_PUSH_REFUSED_ENV] ? {} : agentForgeWriteEnv(source);
+}
 
 /** Publication settings belong to the launching process, before child-env
     filtering. Git identity variables from that process never choose an agent's
@@ -18,7 +27,7 @@ export function agentPublicationIdentityEnv(source: AgentEnvironment): Record<st
       || repository.env.GIT_COMMITTER_NAME !== name || repository.env.GIT_COMMITTER_EMAIL !== email) {
       throw new Error("Invalid repository Git identity (values withheld)");
     }
-    const forge = agentForgeWriteEnv(source);
+    const forge = runForgeWriteEnv(source);
     return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email,
       [REPOSITORY_IDENTITY]: source[REPOSITORY_IDENTITY],
       ...agentLessonPublicationEnv(), ...forge,
@@ -37,7 +46,7 @@ export function agentPublicationIdentityEnv(source: AgentEnvironment): Record<st
   /* Writes to a declared App repository go out as the App. Its Git entries
      come first: the history guard appends its own after them and has to stay
      the last one. */
-  const forge = agentForgeWriteEnv(source);
+  const forge = runForgeWriteEnv(source);
   return {
     GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email,
     GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email,

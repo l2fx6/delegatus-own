@@ -20,19 +20,20 @@ import path from "node:path";
 
 export const WORKTREE_PROVENANCE_FILE = "delegatus-provenance.json";
 
-export type WorktreeCreator = "pipeline" | "workflow" | "merge-batch";
+/** `agent-ask`: a Work ask's checkout (docs/design/agents-entity.md §6.3). */
+export type WorktreeCreator = "pipeline" | "workflow" | "merge-batch" | "agent-ask";
 
 export type WorktreeProvenance = {
   version: 1;
   creator: WorktreeCreator;
-  /** The pipeline, workflow or merge batch that added the checkout. */
+  /** The pipeline, workflow, merge batch or ask run that added the checkout. */
   id: string;
   /** The registration's `gitdir` back link as Git wrote it. */
   gitdir: string;
   createdAt: string;
 };
 
-const CREATORS: ReadonlySet<string> = new Set<WorktreeCreator>(["pipeline", "workflow", "merge-batch"]);
+const CREATORS: ReadonlySet<string> = new Set<WorktreeCreator>(["pipeline", "workflow", "merge-batch", "agent-ask"]);
 
 type Access = (file: string) => string;
 const direct: Access = (file) => file;

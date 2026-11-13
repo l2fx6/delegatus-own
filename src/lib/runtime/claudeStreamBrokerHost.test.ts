@@ -36,6 +36,7 @@ import {
   NATIVE_MULTI_AGENT_DENY_FLAG,
   type ClaudeDeliveryLedger,
   type ClaudeDeliveryState,
+  restrictedAgentAllowedTools,
 } from "./claudeStreamBrokerHost";
 
 import { FileRuntimeEventStore, type RuntimeEventStore } from "./eventStore";
@@ -106,6 +107,80 @@ test("an agent's block reaches fresh and resumed Claude after the learned rules,
         cleanMemory ? "Synthetic agent block." : "Synthetic learned rules.\n\nSynthetic agent block.",
       );
     } finally { await host.release(); fs.rmSync(directory, { recursive: true, force: true }); }
+  }
+});
+
+test("a restricted agent run never pairs --restricted with bypassPermissions, on a fresh start and a resume; a restricted stage still does", async () => {
+  clearTelegramConnection();
+  const workTools = ["Read", "Grep", "Glob", "ToolSearch", "Edit", "Write"];
+  for (const resume of [false, true]) for (const agentRun of [true, false]) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "llv-claude-agent-restricted-"));
+    const knowledge = path.join(directory, "knowledge");
+    const captured: { args?: string[]; options?: SpawnOptionsWithoutStdio } = {};
+    const options = {
+      cwd: directory, mcpServers: ["viewer"], restricted: true, permissionMode: "bypassPermissions",
+      ...(agentRun ? { agentRun: true, tools: workTools, addDirs: [knowledge] } : {}),
+      eventStore: new MemoryEventStore(), readTranscript: () => [],
+      readAuthStatus: () => ({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" }),
+      spawnProcess: fakeSpawn(new FakeClaude(new RecordingDeliveryLedger()), captured),
+    };
+    const host = resume ? await ClaudeStreamBrokerHost.adopt(crypto.randomUUID(), options) : await ClaudeStreamBrokerHost.start(options);
+    try {
+      const args = captured.args!;
+      const mode = args[args.indexOf("--permission-mode") + 1];
+      expect(args).toContain("--restricted");
+      if (agentRun) {
+        expect(mode).toBe("dontAsk");
+        expect(args[args.indexOf("--allowedTools") + 1]).toBe([...workTools, "mcp__viewer"].join(","));
+        expect(args[args.indexOf("--tools") + 1]).toBe(workTools.join(","));
+        expect(args[args.indexOf("--add-dir") + 1]).toBe(knowledge);
+        expect(args.join(" ")).not.toContain("Bash");
+      } else {
+        /* Pipeline stages are left as they were. */
+        expect(mode).toBe("bypassPermissions");
+        expect(args).not.toContain("--allowedTools");
+        expect(args).not.toContain("--add-dir");
+      }
+    } finally { await host.release(); fs.rmSync(directory, { recursive: true, force: true }); }
+  }
+});
+
+test("an agent run holds the viewer baseline only: a stored Telegram grant is dropped and dontAsk pre-approves no other server, fresh and resumed", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "llv-claude-agent-viewer-only-"));
+  const previousState = process.env.LLV_STATE_DIR;
+  process.env.LLV_STATE_DIR = path.join(directory, "state");
+  try {
+    const stored = saveTelegramSession(["placeholder", "agent", "grant", "session"].join("-"));
+    writeTelegramConnection({ version: 1, status: "connected", credentialRef: stored.credentialRef,
+      identity: null, lastHealthCheckAt: null, errorCode: null, identityIdUpgradedAt: null });
+    const workTools = ["Read", "Grep", "Glob", "ToolSearch", "Edit", "Write"];
+    expect(restrictedAgentAllowedTools({ tools: workTools })).toEqual([...workTools, "mcp__viewer"]);
+    for (const resume of [false, true]) for (const restricted of [true, false]) {
+      const captured: { args?: string[]; options?: SpawnOptionsWithoutStdio } = {};
+      const options = {
+        cwd: directory, mcpServers: ["viewer", "telegram"], restricted, permissionMode: "bypassPermissions",
+        agentRun: true, tools: workTools,
+        env: { NODE_ENV: "test" as const },
+        eventStore: new MemoryEventStore(), readTranscript: () => [],
+        readAuthStatus: () => ({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" }),
+        spawnProcess: fakeSpawn(new FakeClaude(new RecordingDeliveryLedger()), captured),
+      };
+      const host = resume ? await ClaudeStreamBrokerHost.adopt(crypto.randomUUID(), options) : await ClaudeStreamBrokerHost.start(options);
+      try {
+        const args = captured.args!;
+        if (restricted) {
+          const allowed = args[args.indexOf("--allowedTools") + 1]!.split(",");
+          expect(allowed.filter(name => name.startsWith("mcp__"))).toEqual(["mcp__viewer"]);
+        } else expect(args).not.toContain("--allowedTools");
+        expect(captured.options?.env?.[TELEGRAM_CONNECTOR_TOKEN_ENV]).toBeUndefined();
+        expect(args.join(" ")).not.toContain(TELEGRAM_UNAVAILABLE_THIS_RUN_NOTICE);
+      } finally { await host.release(); }
+    }
+  } finally {
+    clearTelegramConnection();
+    if (previousState === undefined) delete process.env.LLV_STATE_DIR;
+    else process.env.LLV_STATE_DIR = previousState;
+    fs.rmSync(directory, { recursive: true, force: true });
   }
 });
 

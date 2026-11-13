@@ -581,3 +581,54 @@ exec ${quote(realGit)} "$@"
   expect(await ports.checkoutRepositories()).toEqual(["acme/widgets", "acme/gadgets"]);
   expect(await ports.originRepository()).toBe("acme/widgets");
 });
+
+/* An agent's own run never pushes (docs/design/agents-entity.md §6.3). Git
+   applies the longest matching `pushInsteadOf`, and the App's rewrites name each
+   declared repository, so beside them the refusal's short rewrite loses: the
+   run is given no forge write environment at all. */
+describe.skipIf(!posix)("an agent's own run in a declared App repository", () => {
+  const REFUSED = "agent-ask:ask_000000000000000000000001";
+  const remotes: Array<[string, string]> = [
+    ["https", "https://github.com/acme/widgets.git"], ["scp", `${at("git", "github.com")}:acme/widgets.git`],
+    ["ssh", `ssh://${at("git", "github.com")}/acme/widgets.git`],
+  ];
+  const fixture = () => {
+    const dir = fs.mkdtempSync(path.join(root, "agent-run-"));
+    const plain = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: globalConfig };
+    expect(sh(["git", "init", "-q", dir], plain, "", root).exitCode).toBe(0);
+    for (const [name, url] of remotes) expect(sh(["git", "remote", "add", name, url], plain, "", dir).exitCode).toBe(0);
+    return dir;
+  };
+  const withIdentity = (flag: boolean): NodeJS.ProcessEnv => {
+    const base = { ...source, ...(flag ? { LLV_AGENT_GIT_PUSH_REFUSED: REFUSED } : {}) };
+    return { ...base, ...agentPublicationIdentityEnv(base) };
+  };
+
+  test("the flag set: every declared remote resolves to the refused transport and the environment carries no forge helper", () => {
+    declare(["acme/widgets"]);
+    const dir = fixture();
+    const env = withIdentity(true);
+    expect(Object.keys(env).filter(name => name.startsWith("LLV_AGENT_FORGE"))).toEqual([]);
+    /* The history guard's own shim folder is on PATH; the App's is not. */
+    const forgeDirectory = withIdentity(false).LLV_AGENT_FORGE_DIR!;
+    expect(forgeDirectory).toBeTruthy();
+    expect(env.PATH!.split(path.delimiter)).not.toContain(forgeDirectory);
+    const pairs = Array.from({ length: Number(env.GIT_CONFIG_COUNT ?? 0) }, (_, i) => [env[`GIT_CONFIG_KEY_${i}`]!, env[`GIT_CONFIG_VALUE_${i}`]!]);
+    expect(pairs.filter(([key]) => key.startsWith("credential."))).toEqual([]);
+    expect(pairs.filter(([key]) => key.endsWith(".pushInsteadOf")).map(([key]) => key)).toEqual(["url.delegatus-agent-push-refused://.pushInsteadOf"]);
+    for (const [name] of remotes) {
+      const resolved = sh(["git", "remote", "get-url", "--push", name], env, "", dir).stdout.toString().trim();
+      expect(resolved.startsWith("delegatus-agent-push-refused://")).toBe(true);
+    }
+  });
+
+  test("the flag clear: the declared repository's launch is what it was, with the App's helper and rewrites", () => {
+    declare(["acme/widgets"]);
+    const dir = fixture();
+    const env = withIdentity(false);
+    expect(env.LLV_AGENT_FORGE_REPOSITORIES).toBe("acme/widgets");
+    for (const [name] of remotes) {
+      expect(sh(["git", "remote", "get-url", "--push", name], env, "", dir).stdout.toString().trim()).toBe(APP_PUSH_URL);
+    }
+  });
+});
