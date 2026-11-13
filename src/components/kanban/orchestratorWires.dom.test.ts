@@ -578,7 +578,7 @@ describe("route geometry across the board's layouts", () => {
   /* A desktop board: the seat, the columns (each with its scroller from 46 px under its top), the cards, and the row of column links. */
   /* A seat folded on top: its head's avatar, title and the controls at its right, and the state the title shows. */
   type Strip = { avatar: R; title: R; controls: R[]; state?: "working" | "needs" };
-  function layout(spec: { seat: R; placement: "top" | "side"; columns: Record<string, R>; cards: Record<string, [status: string, box: R]>; links?: R[]; strip?: Strip }) {
+  function layout(spec: { seat: R; placement: "top" | "side"; columns: Record<string, R>; heads?: Record<string, R>; cards: Record<string, [status: string, box: R]>; links?: R[]; strip?: Strip }) {
     const root = document.createElement("div");
     root.className = "kb";
     const links = (spec.links ?? []).map((_, index) => `<button data-link="${index}"></button>`).join("");
