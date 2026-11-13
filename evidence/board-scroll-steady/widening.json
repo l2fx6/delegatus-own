@@ -8,51 +8,47 @@
   "columns": {
     "inbox": {
       "width": [
-        278,
-        478
+        194,
+        446
       ],
       "scrollTop": [
-        960,
-        768
+        1920,
+        878
       ],
       "first": "task:t-drag-5",
       "heightAbove": [
-        815,
-        623
+        1930,
+        888.3
       ],
-      "moved": 0
+      "moved": 0.2
     },
     "assigned": {
       "width": [
-        478,
-        278
+        446,
+        194
       ],
       "scrollTop": [
-        960,
-        1244
+        1920,
+        878
       ],
-      "first": "task:t-drag-2",
+      "first": "task:t-drag-32",
       "heightAbove": [
-        763,
-        1047.4
+        1763,
+        2710.3
       ],
-      "moved": 0
+      "moved": 1989.7
     }
   },
   "scrollWrites": [
     {
-      "call": "scrollTop = 768",
-      "target": "div.col-body [inbox]"
-    },
-    {
-      "call": "scrollTop = 1243.9375",
-      "target": "div.col-body [assigned]"
+      "call": "scrollTop = 878.25",
+      "target": "div.kb-page"
     }
   ],
   "nextNotch": {
     "scroll": [
-      768,
-      1008
+      878,
+      1118
     ],
     "jumps": []
   },

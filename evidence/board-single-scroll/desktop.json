@@ -1,0 +1,497 @@
+{
+  "madeFrom": {
+    "head": "73035e223a2d025ceb16c6e755f815ea76f37f99",
+    "srcDirty": false,
+    "viewportHeight": 900,
+    "driver": "src/components/kanban/kanbanBoard.browser.test.tsx"
+  },
+  "readings": {
+    "1000": {
+      "mode": "tabs",
+      "scrollers": {
+        "vertical": [
+          "div.kb-page"
+        ],
+        "bodies": [
+          {
+            "status": "inbox",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "assigned",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "ready",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "done",
+            "overflowY": "visible",
+            "grows": 0
+          }
+        ],
+        "page": {
+          "scrollHeight": 8399,
+          "clientHeight": 804,
+          "scrollWidth": 737,
+          "clientWidth": 737
+        }
+      },
+      "wheel": {
+        "pageTop": 720,
+        "columnTops": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "heads": {
+        "at": 3418,
+        "strip": 32,
+        "heads": [
+          {
+            "status": "assigned",
+            "offset": 32
+          }
+        ],
+        "text": {
+          "lines": 6,
+          "problems": []
+        }
+      },
+      "foot": {
+        "gap": 97.1
+      },
+      "jump": {
+        "resolution": "exact",
+        "pageTop": 10193,
+        "drift": 0,
+        "cardTop": 728,
+        "headBottom": 176,
+        "cardBottom": 899.9375,
+        "pageBottom": 900
+      }
+    },
+    "1140": {
+      "mode": "scroll",
+      "scrollers": {
+        "vertical": [
+          "div.kb-page"
+        ],
+        "bodies": [
+          {
+            "status": "inbox",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "assigned",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "ready",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "done",
+            "overflowY": "visible",
+            "grows": 0
+          }
+        ],
+        "page": {
+          "scrollHeight": 8395,
+          "clientHeight": 837,
+          "scrollWidth": 1388,
+          "clientWidth": 877
+        }
+      },
+      "wheel": {
+        "pageTop": 720,
+        "columnTops": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "heads": {
+        "at": 3401,
+        "strip": 32,
+        "heads": [
+          {
+            "status": "inbox",
+            "offset": 32
+          },
+          {
+            "status": "assigned",
+            "offset": 32
+          },
+          {
+            "status": "ready",
+            "offset": 32
+          },
+          {
+            "status": "done",
+            "offset": 32
+          }
+        ],
+        "text": {
+          "lines": 7,
+          "problems": []
+        }
+      },
+      "foot": {
+        "gap": 116.3
+      },
+      "jump": {
+        "resolution": "exact",
+        "pageTop": 10433,
+        "drift": 0,
+        "cardTop": 704.8125,
+        "headBottom": 128,
+        "cardBottom": 884.75,
+        "pageBottom": 900
+      }
+    },
+    "1280": {
+      "mode": "scroll",
+      "scrollers": {
+        "vertical": [
+          "div.kb-page"
+        ],
+        "bodies": [
+          {
+            "status": "inbox",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "assigned",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "ready",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "done",
+            "overflowY": "visible",
+            "grows": 0
+          }
+        ],
+        "page": {
+          "scrollHeight": 8395,
+          "clientHeight": 837,
+          "scrollWidth": 1388,
+          "clientWidth": 1017
+        }
+      },
+      "wheel": {
+        "pageTop": 720,
+        "columnTops": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "heads": {
+        "at": 3401,
+        "strip": 32,
+        "heads": [
+          {
+            "status": "inbox",
+            "offset": 32
+          },
+          {
+            "status": "assigned",
+            "offset": 32
+          },
+          {
+            "status": "ready",
+            "offset": 32
+          },
+          {
+            "status": "done",
+            "offset": 32
+          }
+        ],
+        "text": {
+          "lines": 9,
+          "problems": []
+        }
+      },
+      "foot": {
+        "gap": 116.3
+      },
+      "jump": {
+        "resolution": "exact",
+        "pageTop": 10433,
+        "drift": 0,
+        "cardTop": 704.8125,
+        "headBottom": 128,
+        "cardBottom": 884.75,
+        "pageBottom": 900
+      }
+    },
+    "1360": {
+      "mode": "scroll",
+      "scrollers": {
+        "vertical": [
+          "div.kb-page"
+        ],
+        "bodies": [
+          {
+            "status": "inbox",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "assigned",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "ready",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "done",
+            "overflowY": "visible",
+            "grows": 0
+          }
+        ],
+        "page": {
+          "scrollHeight": 8395,
+          "clientHeight": 837,
+          "scrollWidth": 1388,
+          "clientWidth": 1097
+        }
+      },
+      "wheel": {
+        "pageTop": 720,
+        "columnTops": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "heads": {
+        "at": 3401,
+        "strip": 32,
+        "heads": [
+          {
+            "status": "inbox",
+            "offset": 32
+          },
+          {
+            "status": "assigned",
+            "offset": 32
+          },
+          {
+            "status": "ready",
+            "offset": 32
+          },
+          {
+            "status": "done",
+            "offset": 32
+          }
+        ],
+        "text": {
+          "lines": 9,
+          "problems": []
+        }
+      },
+      "foot": {
+        "gap": 116.3
+      },
+      "jump": {
+        "resolution": "exact",
+        "pageTop": 10433,
+        "drift": 0,
+        "cardTop": 704.8125,
+        "headBottom": 128,
+        "cardBottom": 884.75,
+        "pageBottom": 900
+      }
+    },
+    "1440-rail-open": {
+      "mode": "narrow",
+      "scrollers": {
+        "vertical": [
+          "div.kb-page"
+        ],
+        "bodies": [
+          {
+            "status": "inbox",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "assigned",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "ready",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "done",
+            "overflowY": "visible",
+            "grows": 0
+          }
+        ],
+        "page": {
+          "scrollHeight": 8471,
+          "clientHeight": 852,
+          "scrollWidth": 1177,
+          "clientWidth": 1177
+        }
+      },
+      "wheel": {
+        "pageTop": 720,
+        "columnTops": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "heads": {
+        "at": 3429,
+        "strip": 32,
+        "heads": [
+          {
+            "status": "inbox",
+            "offset": 32
+          },
+          {
+            "status": "assigned",
+            "offset": 32
+          },
+          {
+            "status": "ready",
+            "offset": 32
+          },
+          {
+            "status": "done",
+            "offset": 32
+          }
+        ],
+        "text": {
+          "lines": 12,
+          "problems": []
+        }
+      },
+      "foot": {
+        "gap": 105.1
+      },
+      "jump": {
+        "resolution": "exact",
+        "pageTop": 10297,
+        "drift": 0,
+        "cardTop": 720,
+        "headBottom": 128,
+        "cardBottom": 899.9375,
+        "pageBottom": 900
+      }
+    },
+    "1440-rail-hidden": {
+      "mode": "wide",
+      "scrollers": {
+        "vertical": [
+          "div.kb-page"
+        ],
+        "bodies": [
+          {
+            "status": "inbox",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "assigned",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "ready",
+            "overflowY": "visible",
+            "grows": 0
+          },
+          {
+            "status": "done",
+            "overflowY": "visible",
+            "grows": 0
+          }
+        ],
+        "page": {
+          "scrollHeight": 8471,
+          "clientHeight": 852,
+          "scrollWidth": 1391,
+          "clientWidth": 1391
+        }
+      },
+      "wheel": {
+        "pageTop": 720,
+        "columnTops": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "heads": {
+        "at": 3429,
+        "strip": 32,
+        "heads": [
+          {
+            "status": "inbox",
+            "offset": 32
+          },
+          {
+            "status": "assigned",
+            "offset": 32
+          },
+          {
+            "status": "ready",
+            "offset": 32
+          },
+          {
+            "status": "done",
+            "offset": 32
+          }
+        ],
+        "text": {
+          "lines": 14,
+          "problems": []
+        }
+      },
+      "foot": {
+        "gap": 105.1
+      },
+      "jump": {
+        "resolution": "exact",
+        "pageTop": 10205,
+        "drift": 0,
+        "cardTop": 720,
+        "headBottom": 128,
+        "cardBottom": 899.9375,
+        "pageBottom": 900
+      }
+    }
+  },
+  "failures": []
+}

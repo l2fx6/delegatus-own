@@ -1,0 +1,478 @@
+{
+  "contained": [
+    {
+      "layout": "rail-open",
+      "row": "conversation end, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation end, down",
+      "input": "gesture",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation end, down",
+      "input": "key",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation top, up",
+      "input": "wheel",
+      "from": 160,
+      "to": 160,
+      "panelFrom": 632,
+      "panelTo": 0
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation top, up",
+      "input": "gesture",
+      "from": 160,
+      "to": 160,
+      "panelFrom": 0,
+      "panelTo": 0
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation end, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation end, down",
+      "input": "gesture",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation end, down",
+      "input": "key",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation top, up",
+      "input": "wheel",
+      "from": 160,
+      "to": 160,
+      "panelFrom": 632,
+      "panelTo": 0
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation top, up",
+      "input": "gesture",
+      "from": 160,
+      "to": 160,
+      "panelFrom": 0,
+      "panelTo": 0
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation end, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 677,
+      "panelTo": 677
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation end, down",
+      "input": "gesture",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 677,
+      "panelTo": 677
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation end, down",
+      "input": "key",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 677,
+      "panelTo": 677
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation top, up",
+      "input": "wheel",
+      "from": 160,
+      "to": 160,
+      "panelFrom": 677,
+      "panelTo": 0
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation top, up",
+      "input": "gesture",
+      "from": 160,
+      "to": 160,
+      "panelFrom": 0,
+      "panelTo": 0
+    }
+  ],
+  "uncontained": [
+    {
+      "layout": "rail-open",
+      "row": "conversation end, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 720,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation end, down",
+      "input": "gesture",
+      "from": 0,
+      "to": 600,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation end, down",
+      "input": "key",
+      "from": 0,
+      "to": 2802,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation top, up",
+      "input": "wheel",
+      "from": 160,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 0
+    },
+    {
+      "layout": "rail-open",
+      "row": "conversation top, up",
+      "input": "gesture",
+      "from": 160,
+      "to": 0,
+      "panelFrom": 0,
+      "panelTo": 0
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation end, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 720,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation end, down",
+      "input": "gesture",
+      "from": 0,
+      "to": 600,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation end, down",
+      "input": "key",
+      "from": 0,
+      "to": 2710,
+      "panelFrom": 632,
+      "panelTo": 632
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation top, up",
+      "input": "wheel",
+      "from": 160,
+      "to": 0,
+      "panelFrom": 632,
+      "panelTo": 0
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "conversation top, up",
+      "input": "gesture",
+      "from": 160,
+      "to": 0,
+      "panelFrom": 0,
+      "panelTo": 0
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation end, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 0,
+      "panelFrom": 677,
+      "panelTo": 677
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation end, down",
+      "input": "gesture",
+      "from": 0,
+      "to": 600,
+      "panelFrom": 677,
+      "panelTo": 677
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation end, down",
+      "input": "key",
+      "from": 0,
+      "to": 2731,
+      "panelFrom": 677,
+      "panelTo": 677
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation top, up",
+      "input": "wheel",
+      "from": 160,
+      "to": 0,
+      "panelFrom": 677,
+      "panelTo": 0
+    },
+    {
+      "layout": "tabs",
+      "row": "conversation top, up",
+      "input": "gesture",
+      "from": 160,
+      "to": 0,
+      "panelFrom": 0,
+      "panelTo": 0
+    }
+  ],
+  "placed": [
+    {
+      "layout": "rail-open",
+      "row": "page scrollbar, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "rail-open",
+      "row": "page scrollbar, up",
+      "input": "wheel",
+      "from": 2802,
+      "to": 2562
+    },
+    {
+      "layout": "rail-open",
+      "row": "column head, up",
+      "input": "wheel",
+      "from": 2802,
+      "to": 2562
+    },
+    {
+      "layout": "rail-open",
+      "row": "column head, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "rail-open",
+      "row": "seat head, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "page scrollbar, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "page scrollbar, up",
+      "input": "wheel",
+      "from": 2710,
+      "to": 2470
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "column head, up",
+      "input": "wheel",
+      "from": 2710,
+      "to": 2470
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "column head, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "rail-hidden",
+      "row": "seat head, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "tabs",
+      "row": "page scrollbar, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "tabs",
+      "row": "page scrollbar, up",
+      "input": "wheel",
+      "from": 2731,
+      "to": 2491
+    },
+    {
+      "layout": "tabs",
+      "row": "column head, up",
+      "input": "wheel",
+      "from": 2731,
+      "to": 2491
+    },
+    {
+      "layout": "tabs",
+      "row": "column head, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "tabs",
+      "row": "seat head, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "seat-folded",
+      "row": "page scrollbar, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    },
+    {
+      "layout": "seat-folded",
+      "row": "page scrollbar, up",
+      "input": "wheel",
+      "from": 2439,
+      "to": 2199
+    },
+    {
+      "layout": "seat-folded",
+      "row": "column head, up",
+      "input": "wheel",
+      "from": 2439,
+      "to": 2199
+    },
+    {
+      "layout": "seat-folded",
+      "row": "column head, down",
+      "input": "wheel",
+      "from": 0,
+      "to": 240
+    }
+  ],
+  "held": [
+    {
+      "layout": "rail-open",
+      "thumbDrag": {
+        "from": 0,
+        "to": 1343,
+        "selected": ""
+      },
+      "focus": {
+        "page": [
+          0,
+          0
+        ],
+        "shown": true
+      }
+    },
+    {
+      "layout": "rail-hidden",
+      "thumbDrag": {
+        "from": 0,
+        "to": 1309,
+        "selected": ""
+      },
+      "focus": {
+        "page": [
+          0,
+          0
+        ],
+        "shown": true
+      }
+    },
+    {
+      "layout": "tabs",
+      "thumbDrag": {
+        "from": 0,
+        "to": 1547,
+        "selected": ""
+      },
+      "focus": {
+        "page": [
+          0,
+          49
+        ],
+        "shown": true
+      }
+    },
+    {
+      "layout": "seat-side",
+      "pageRoom": 2388
+    },
+    {
+      "layout": "rail-open",
+      "touch": {
+        "body": {
+          "row": "column, finger down",
+          "from": 3249,
+          "to": 3014
+        },
+        "head": {
+          "row": "column head, finger down",
+          "from": 3249,
+          "to": 2940
+        }
+      }
+    }
+  ],
+  "failures": []
+}
