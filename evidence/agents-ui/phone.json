@@ -1,7 +1,7 @@
 {
   "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
-  "revision": "452ee626247e5e7d3b82e3c5b0a84dcce9062248",
-  "recordedAt": "2026-11-13T05:16:40.202Z",
+  "revision": "2cf7b4290db46f68af431dbfdb6066965f4b805f",
+  "recordedAt": "2026-11-13T05:30:19.009Z",
   "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
   "viewport": "390x844 touch, en and uk, light and dark",
   "failures": [],
@@ -624,6 +624,22 @@
         "harbor-notes.md"
       ],
       "file": "en-light-390-K6-added.png"
+    },
+    {
+      "tag": "en-light-390",
+      "state": "K6-new-version-targets",
+      "selector": "[data-knowledge-source]:has-text('harbor-notes.md') [data-knowledge-new-version]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "en-light-390",
+      "state": "K6-unchanged",
+      "defining": [
+        "No change: this matches the current version."
+      ],
+      "file": "en-light-390-K6-unchanged.png"
     },
     {
       "tag": "en-light-390",
@@ -1548,6 +1564,22 @@
     },
     {
       "tag": "en-dark-390",
+      "state": "K6-new-version-targets",
+      "selector": "[data-knowledge-source]:has-text('harbor-notes.md') [data-knowledge-new-version]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "en-dark-390",
+      "state": "K6-unchanged",
+      "defining": [
+        "No change: this matches the current version."
+      ],
+      "file": "en-dark-390-K6-unchanged.png"
+    },
+    {
+      "tag": "en-dark-390",
       "state": "K7-type-and-size",
       "defining": [
         "installer.exe: the shelf reads PDF, Markdown and plain text (.pdf .md .txt .csv .tsv .json).",
@@ -2469,6 +2501,22 @@
     },
     {
       "tag": "uk-light-390",
+      "state": "K6-new-version-targets",
+      "selector": "[data-knowledge-source]:has-text('harbor-notes.md') [data-knowledge-new-version]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "uk-light-390",
+      "state": "K6-unchanged",
+      "defining": [
+        "Без змін: це збігається з поточною версією."
+      ],
+      "file": "uk-light-390-K6-unchanged.png"
+    },
+    {
+      "tag": "uk-light-390",
       "state": "K7-type-and-size",
       "defining": [
         "installer.exe: полиця читає PDF, Markdown і звичайний текст (.pdf .md .txt .csv .tsv .json).",
@@ -3387,6 +3435,22 @@
         "harbor-notes.md"
       ],
       "file": "uk-dark-390-K6-added.png"
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "K6-new-version-targets",
+      "selector": "[data-knowledge-source]:has-text('harbor-notes.md') [data-knowledge-new-version]",
+      "heights": [
+        44
+      ]
+    },
+    {
+      "tag": "uk-dark-390",
+      "state": "K6-unchanged",
+      "defining": [
+        "Без змін: це збігається з поточною версією."
+      ],
+      "file": "uk-dark-390-K6-unchanged.png"
     },
     {
       "tag": "uk-dark-390",
