@@ -203,18 +203,48 @@ const NO_RUN_CODE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/nu
 const settleGit = (exec: ExecPort, admin: string, worktreeDir: string, args: string[], env?: Partial<NodeJS.ProcessEnv>): Promise<ExecResult> =>
   git(exec, [...NO_RUN_CODE, ...args], worktreeDir, { ...env, GIT_DIR: admin, GIT_WORK_TREE: worktreeDir });
 
+/** The ask's checkout could not be made; `branchState` says what became of the branch `git worktree add -b` makes before it populates the folder. */
+export class AskWorktreeAddError extends Error {
+  constructor(message: string, readonly branchState: "none" | "deleted" | "present") {
+    super(message);
+    this.name = "AskWorktreeAddError";
+  }
+}
+
+/**
+ * After a failed add, the branch the add made for this ask: deleted by
+ * compare-and-swap against the base commit when no worktree holds it, else
+ * kept and reported `present`, so cleanup and Discard branch still find it.
+ */
+async function dropBranchOfFailedAdd(plan: AskWorkPlan, exec: ExecPort): Promise<"none" | "deleted" | "present"> {
+  const ref = `refs/heads/${plan.branch}`;
+  const tip = await git(exec, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], plan.repoDir);
+  if (tip.code === 1) return "none";
+  if (tip.code !== 0) return "present";
+  let holder: string | null;
+  try { holder = await branchHolder(exec, plan); } catch { return "present"; }
+  if (holder || out(tip) !== plan.baseCommit) return "present";
+  const deleted = await git(exec, ["update-ref", "-d", ref, plan.baseCommit], plan.repoDir);
+  return deleted.code === 0 ? "deleted" : "present";
+}
+
 /**
  * Add the ask's checkout on its new branch at the base commit, and record
  * that this ask created it. A replay after a crash adopts the checkout it
  * made earlier (same path, same branch, this run's provenance); anything else
- * already at that path or holding that branch is refused, never reused.
+ * already at that path or holding that branch is refused, never reused. A
+ * refused add removes the branch it made (never one that was there before).
  */
 export async function createAskWorktree(plan: AskWorkPlan, runId: string, exec: ExecPort): Promise<void> {
+  const ref = `refs/heads/${plan.branch}`;
+  /* 1 is "no such branch"; any other failure is no answer, so nothing is added and nothing later deleted on its word. */
+  const before = await git(exec, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], plan.repoDir);
+  if (before.code !== 0 && before.code !== 1) throw gitError("reading the ask's branch", before);
   const add = await git(exec, ["worktree", "add", "-b", plan.branch, plan.worktreeDir, plan.baseCommit], plan.repoDir);
   if (add.code !== 0) {
     const held = fs.existsSync(plan.worktreeDir) ? await registration(exec, plan) : null;
-    if (!held || held.branch !== `refs/heads/${plan.branch}` || !provenanceIsOurs(plan.worktreeDir, runId)) throw gitError("adding the ask's worktree", add);
-    return;
+    if (held && held.branch === ref && provenanceIsOurs(plan.worktreeDir, runId)) return;
+    throw new AskWorktreeAddError(gitError("adding the ask's worktree", add).message, before.code === 0 ? "none" : await dropBranchOfFailedAdd(plan, exec));
   }
   const head = await git(exec, ["rev-parse", "HEAD"], plan.worktreeDir);
   if (head.code !== 0 || out(head) !== plan.baseCommit) throw new Error("the ask's worktree does not start at its base commit");

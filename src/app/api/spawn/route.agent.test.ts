@@ -280,3 +280,55 @@ test("a Work ask launches in its own worktree under the asking project, refused 
   expect(await refused.json()).toMatchObject({ code: "project_account_refused" });
   expect(fenced.launched).toEqual([]);
 });
+
+test("with Telegram set up, an agent's chat and Work ask hold the viewer baseline only and no plugin, while an operator root still gets the connector", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { saveTelegramSession, writeTelegramConnection, deleteTelegramSession, clearTelegramConnection } = await import("@/lib/telegram/sessionStore");
+  const { telegramSetUp } = await import("@/lib/telegram/launchReadiness");
+  const session = saveTelegramSession(["placeholder", "session", "for", "agent", "grant", "test"].join("-"));
+  writeTelegramConnection({ version: 1, status: "connected", credentialRef: session.credentialRef,
+    identity: null, lastHealthCheckAt: null, errorCode: null, identityIdUpgradedAt: null });
+  try {
+    expect(telegramSetUp()).toBe(true);
+    const id = `agent-${"f".repeat(32)}`;
+    createAgent({ fields: { name: "Grant Probe", sandbox: "restricted" }, now: T0, mintId: () => id });
+    const run = harness();
+
+    /* The control: an operator root launch on this installation carries the connector. */
+    const rootCwd = fs.mkdtempSync(path.join(sandbox, "root-"));
+    const root = await run.post({ title: "Root", engine: "claude", model: "sonnet", prompt: "hello", cwd: rootCwd, clientAttemptId: "grant-root" });
+    expect(root.status).toBeLessThan(400);
+    expect(run.store.spawnReceiptForClientAttempt("grant-root")?.launchProfile.mcpServers).toEqual(["viewer", "telegram"]);
+
+    const chat = await startAgentChat(id, { clientAttemptId: "grant-chat", prompt: "Hello" }, run.chat);
+    if (!chat.ok) throw new Error(`${chat.status} ${chat.error}`);
+    expect(run.store.spawnReceiptForClientAttempt("grant-chat")?.launchProfile).toMatchObject({ mcpServers: ["viewer"], plugins: [] });
+
+    const project = "repo-1123456789abcdef0123456789abcdef";
+    const runId = `ask_${"4".repeat(24)}`;
+    const repo = path.join(sandbox, "grant-repo");
+    const worktree = path.join(sandbox, `grant-repo-agent-${runId}`);
+    const git = (cwd: string, ...args: string[]) => expect(spawnSync("git", args, { cwd, env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "noreply@example.invalid", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "noreply@example.invalid" } }).status).toBe(0);
+    fs.mkdirSync(repo);
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "commit", "-q", "--allow-empty", "-m", "base");
+    git(repo, "worktree", "add", "-q", "-b", `agent/grant-${runId}`, worktree);
+    const launch = { agentId: id, mode: "ask" as const, level: "work" as const, runId, sandbox: "restricted" as const, project, worktreeDir: worktree };
+    const base = { title: "Grant Probe · ask", engine: "claude", model: "sonnet", prompt: "Change it.", cwd: worktree, project };
+    const work = await run.post({ ...base, clientAttemptId: "grant-work" }, { agentLaunch: () => launch });
+    expect(work.status).toBeLessThan(400);
+    expect(run.store.spawnReceiptForClientAttempt("grant-work")?.launchProfile).toMatchObject({ mcpServers: ["viewer"], plugins: [] });
+
+    /* Asking for more is refused, not trimmed: no receipt, no start. */
+    const launchedBefore = run.launched.length;
+    for (const [name, extra] of Object.entries({ telegram: { mcpServers: ["viewer", "telegram"] }, plugin: { plugins: ["computer-use"] } })) {
+      const refused = await run.post({ ...base, ...extra, clientAttemptId: `grant-work-${name}` }, { agentLaunch: () => launch });
+      expect({ name, status: refused.status }).toEqual({ name, status: 400 });
+      expect(run.store.spawnReceiptForClientAttempt(`grant-work-${name}`)).toBeNull();
+    }
+    expect(run.launched.length).toBe(launchedBefore);
+  } finally {
+    deleteTelegramSession();
+    clearTelegramConnection();
+  }
+});

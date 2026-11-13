@@ -10,6 +10,7 @@ import { realExec } from "@/lib/workflows/provision";
 
 import {
   AskBranchHeldError,
+  AskWorktreeAddError,
   askWorktreeFromPath,
   askWorktreeIdentity,
   createAskWorktree,
@@ -132,6 +133,65 @@ test("the checkout is created on its branch at the base with this ask's provenan
   git(repo, "worktree", "add", "-q", "-b", "hand/made", second.worktreeDir);
   await expect(createAskWorktree(second, OTHER_RUN, realExec)).rejects.toThrow();
   expect(readWorktreeProvenance(second.worktreeDir)).toBeNull();
+});
+
+test("a refused add deletes the branch it made, by compare-and-swap; a branch that was there before, one a worktree took meanwhile, or one that moved stays and is reported", async () => {
+  const exists = (repo: string, ref: string) => spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: repo }).status === 0;
+  const refusal = async (promise: Promise<void>) => {
+    try { await promise; } catch (error) { return error; }
+    throw new Error("the add was not refused");
+  };
+
+  /* The planned folder is taken: git makes the branch, then refuses the folder. */
+  const repo = repository();
+  const blocked = await plan(repo);
+  fs.mkdirSync(blocked.worktreeDir);
+  fs.writeFileSync(path.join(blocked.worktreeDir, "someone.txt"), "theirs\n");
+  const error = await refusal(createAskWorktree(blocked, RUN, realExec));
+  expect(error).toBeInstanceOf(AskWorktreeAddError);
+  expect((error as InstanceType<typeof AskWorktreeAddError>).branchState).toBe("deleted");
+  expect(exists(repo, `refs/heads/${blocked.branch}`)).toBe(false);
+  expect(fs.readFileSync(path.join(blocked.worktreeDir, "someone.txt"), "utf8")).toBe("theirs\n");
+
+  /* A hand-made branch of the ask's very name, at the base, was there first: it stays. */
+  const named = await plan(repo, OTHER_RUN);
+  git(repo, "branch", named.branch, named.baseCommit);
+  const existed = await refusal(createAskWorktree(named, OTHER_RUN, realExec));
+  expect((existed as InstanceType<typeof AskWorktreeAddError>).branchState).toBe("none");
+  expect(git(repo, "rev-parse", `refs/heads/${named.branch}`)).toBe(named.baseCommit);
+
+  /* After the add made it and failed, a worktree takes the branch, or the branch moves: kept, reported present. */
+  for (const after of ["held", "moved"] as const) {
+    const other = repository();
+    const work = await plan(other);
+    fs.mkdirSync(work.worktreeDir);
+    fs.writeFileSync(path.join(work.worktreeDir, "someone.txt"), "theirs\n");
+    const holder = path.join(sandbox, `holder-${repoCount}`);
+    const racing: typeof realExec = async (command, args, cwd, env, options) => {
+      const result = await realExec(command, args, cwd, env, options);
+      if (args[0] === "worktree" && args[1] === "add" && result.code !== 0) {
+        if (after === "held") git(other, "worktree", "add", "-q", holder, work.branch);
+        else git(other, "update-ref", `refs/heads/${work.branch}`, git(other, "commit-tree", `${work.baseCommit}^{tree}`, "-p", work.baseCommit, "-m", "moved"));
+      }
+      return result;
+    };
+    const kept = await refusal(createAskWorktree(work, RUN, racing));
+    expect({ after, state: (kept as InstanceType<typeof AskWorktreeAddError>).branchState }).toEqual({ after, state: "present" });
+    expect(exists(other, `refs/heads/${work.branch}`)).toBe(true);
+  }
+
+  /* No answer on whether the branch was there: nothing is added, nothing deleted. */
+  const unread = repository();
+  const quiet = await plan(unread);
+  const calls: string[][] = [];
+  const unreadable: typeof realExec = async (command, args, cwd, env, options) => {
+    calls.push(args);
+    if (args[0] === "rev-parse") return { code: 128, stdout: "", stderr: "fatal: unreadable" };
+    return realExec(command, args, cwd, env, options);
+  };
+  await expect(createAskWorktree(quiet, RUN, unreadable)).rejects.toThrow("reading the ask's branch");
+  expect(calls.some(args => args[0] === "worktree")).toBe(false);
+  expect(exists(unread, `refs/heads/${quiet.branch}`)).toBe(false);
 });
 
 test("settle commits pending work to the ask's branch under the repository identity, and lists commits and files from the base", async () => {

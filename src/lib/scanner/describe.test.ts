@@ -307,6 +307,23 @@ test("a deleted ask worktree still groups under its parent repo", () => {
   expect(projectForCwd(worktree)).toBe(projectForCwd(repo));
   expect(projectRootForCwd(below)).toBe(repo);
 
+  /* Another ask's checkout, deleted before anything resolved it, under a
+     state with no recorded resolution: only the path recognizer can name the
+     repo, and it must. */
+  const unseenRun = `ask_${"fedcba9876543210fedcba98"}`;
+  const unseen = path.join(SANDBOX, `ask-main-agent-${unseenRun}`);
+  git(repo, "worktree", "add", "-q", "-b", `agent/game-designer-${unseenRun}`, unseen);
+  fs.rmSync(unseen, { recursive: true, force: true });
+  useStateDirectory("deleted-ask-worktree-unseen-state");
+  globalCache("project-info-cwd-v2").clear();
+  globalCache("worktree-git").clear();
+  const unseenBelow = path.join(unseen, "docs", "levels");
+  expect(projectForCwd(unseen)).toBe(identity.project);
+  expect(projectForCwd(unseenBelow)).toBe(identity.project);
+  expect(projectRootForCwd(unseen)).toBe(repo);
+  expect(projectRootForCwd(unseenBelow)).toBe(repo);
+  expect(projectInfoFromCwd(unseen)).toMatchObject({ project: identity.project, worktree: `ask-main-agent-${unseenRun}`, repo });
+
   /* A folder that only looks like one is not read as an ask's checkout. */
   for (const lookalike of [`ask-main-agent-ask_123`, `ask-main-agent-${runId}x`, `ask-main-agent-ASK_${"0".repeat(24)}`]) {
     expect(projectForCwd(path.join(SANDBOX, lookalike))).not.toBe(identity.project);

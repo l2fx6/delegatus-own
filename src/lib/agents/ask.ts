@@ -34,6 +34,7 @@ import {
   ASK_ANSWER_COMMITS_MAX,
   ASK_ANSWER_FILES_MAX,
   AskBranchHeldError,
+  AskWorktreeAddError,
   createAskWorktree,
   deleteAskBranch,
   removeAskWorktree,
@@ -345,7 +346,9 @@ export async function launchAsk(record: AgentAskRecord, dependencies: AskDepende
     const ports = dependencies.work ?? await productionWorkPorts();
     try { await createAskWorktree(work, record.runId, ports.exec); }
     catch (error) {
-      updateAskWork(record.runId, current => ({ ...current, state: "unused", error: errorText(error) }));
+      /* What became of the branch the failed add made: deleted, gone, or kept (a worktree holds it) for cleanup and Discard branch. */
+      const branchState = error instanceof AskWorktreeAddError ? error.branchState : "none";
+      updateAskWork(record.runId, current => ({ ...current, state: "unused", branchState, error: errorText(error) }));
       return failLaunch(getAsk(record.runId) ?? record, "agent_worktree_failed", `the ask's worktree could not be made: ${errorText(error)}`, dependencies.now(), notify);
     }
     record = updateAskWork(record.runId, current => ({ ...current, state: "created", checkout: "present", branchState: "present", head: current.baseCommit, createdAt: dependencies.now() })) ?? record;

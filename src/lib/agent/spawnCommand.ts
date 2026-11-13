@@ -620,6 +620,12 @@ async function executeParsedSpawnRequest(req: NextRequest, body: SpawnCommandBod
   if (agentLaunch && transport !== "structured") {
     return NextResponse.json({ error: "an agent run needs the structured transport (a runtime host): the tmux transport would start it without the agent's instructions", code: "agent_needs_structured_transport" }, { status: 409 });
   }
+  /* An agent run holds the Viewer baseline and no plugin (agents-entity.md
+     §7.2), whatever session class its launch would otherwise take: a request
+     for more is refused rather than trimmed, like any ungranted name. */
+  if (agentLaunch && (requestedMcpServers?.some(name => name !== "viewer") || (requestedPlugins.value?.length ?? 0) > 0)) {
+    return NextResponse.json({ error: "an agent run holds the viewer MCP baseline only, with no plugins" }, { status: 400 });
+  }
   if (!agentLaunch && explicitProject && isAgentProjectKey(explicitProject)) {
     /* An agent's key is never borrowed by an ordinary launch: only the agent's
        own launcher starts conversations under it. */
@@ -767,7 +773,7 @@ async function executeParsedSpawnRequest(req: NextRequest, body: SpawnCommandBod
       parentConversationId,
       agentRole: role.value?.role ?? null,
     });
-    const implicitRootTelegram = requestedMcpServers === null && sessionOrigin === "operator-root";
+    const implicitRootTelegram = !agentLaunch && requestedMcpServers === null && sessionOrigin === "operator-root";
     /* Whether Telegram is set up on this installation decides the grant. A
        connection that is down this minute changes nothing here: the launch
        repairs it, or the host starts without the tool and gets it back on a
@@ -813,7 +819,9 @@ async function executeParsedSpawnRequest(req: NextRequest, body: SpawnCommandBod
        delegated launch carries none, and the request can only narrow that. The
        report class carries none either: it names an exact capability surface,
        and a plugin is a channel outside it. */
-    const plugins = reportClassGrant
+    const plugins = agentLaunch
+      ? []
+      : reportClassGrant
       ? [...SCHEDULED_REPORT_PLUGINS]
       : pluginAllowlistForSession({
         engine,
@@ -825,7 +833,9 @@ async function executeParsedSpawnRequest(req: NextRequest, body: SpawnCommandBod
        keep the Viewer baseline. This is the request as it was asked, which is
        what an attempt is matched by when it is replayed; the launch itself
        takes {@link grantedServers}. */
-    const requestedServers = requestedTelegram && (existingAttempt || (telegramLeftOut && !reportClassGrant))
+    const requestedServers = agentLaunch
+      ? grantedMcpServers([])
+      : requestedTelegram && (existingAttempt || (telegramLeftOut && !reportClassGrant))
       ? grantedMcpServers(requestedMcpServers ?? [])
       : existingAttempt && implicitRootTelegram && !reportClassGrant
       ? existingAttempt.launchProfile.mcpServers

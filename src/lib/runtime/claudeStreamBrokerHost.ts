@@ -683,9 +683,16 @@ export function restrictedAgentPermissionMode(mode: string, restrictedAgent: boo
   return restrictedAgent && mode === "bypassPermissions" ? "dontAsk" : mode;
 }
 
-/** What `dontAsk` approves up front: the run's built-in tools and the Delegatus MCP server's tools (the agent tool contract fences those server-side). */
-export function restrictedAgentAllowedTools(options: Pick<ClaudeStreamBrokerHostOptions, "tools" | "mcpServers">): string[] {
-  return [...new Set([...(options.tools ?? []), "mcp__viewer", ...(options.mcpServers ?? []).map(name => `mcp__${name}`)])];
+/** What `dontAsk` approves up front: the run's built-in tools and the Delegatus MCP server's tools (the agent tool contract fences those server-side). No other server is named: an agent run holds the viewer baseline only (agents-entity.md §7.2). */
+export function restrictedAgentAllowedTools(options: Pick<ClaudeStreamBrokerHostOptions, "tools">): string[] {
+  return [...new Set([...(options.tools ?? []), "mcp__viewer"])];
+}
+
+/** The MCP servers a start materializes. An agent run gets the viewer baseline
+    whatever its stored profile says, so a run recorded before the spawn grant
+    was narrowed does not regain the operator's connector on a later start. */
+export function launchMcpServers(options: Pick<ClaudeStreamBrokerHostOptions, "agentRun" | "mcpServers">): string[] | undefined {
+  return options.agentRun === true ? ["viewer"] : options.mcpServers;
 }
 
 export class ClaudeStreamBrokerHost implements EngineHost {
@@ -944,7 +951,7 @@ export class ClaudeStreamBrokerHost implements EngineHost {
     }
     let telegram: TelegramLaunchGrant;
     try {
-      telegram = await resolveTelegramLaunchGrant(env, options.mcpServers, {
+      telegram = await resolveTelegramLaunchGrant(env, launchMcpServers(options), {
         validateGrant: options.validateTelegramGrant,
       });
     } catch (error) { relay?.close(); options.releaseCleanup?.(); throw error; }

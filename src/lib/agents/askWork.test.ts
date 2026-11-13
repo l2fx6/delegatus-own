@@ -316,6 +316,11 @@ test("a checkout that cannot be made fails the ask by name and launches nothing;
   expect(refused).toMatchObject({ ok: false, code: "agent_worktree_failed", ask: { state: "failed", work: { state: "unused" } } });
   expect(run.spawns).toHaveLength(0);
   expect(git(blocked, "symbolic-ref", "HEAD")).toBe("refs/heads/hand/made");
+  /* `git worktree add -b` made the ask's branch before it found the folder taken: it is deleted and recorded so; the hand-made one stays. */
+  const blockedRecord = getAsk(refused.ok ? "" : refused.ask!.runId)!;
+  expect(blockedRecord.work).toMatchObject({ checkout: "none", branchState: "deleted" });
+  expect(exists(repo, `refs/heads/${blockedRecord.work!.branch}`)).toBe(false);
+  expect(exists(repo, "refs/heads/hand/made")).toBe(true);
 
   run.setSpawnOutcome(() => ({ status: 409, body: { ok: false, code: "agent_needs_structured_transport", error: "no runtime host" } }));
   const failed = await askAgent(ask(), seat, run.dependencies);

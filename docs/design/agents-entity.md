@@ -912,13 +912,21 @@ agent needs, or the caller commits first.
 | W3. A one-stage pipeline per ask | Rejected for asks: a lane, a PR and a merge per question is heavier than the problem, and a stage cannot create a pipeline (nesting is forbidden). It is what "attach to a stage" becomes in lane 2. |
 
 **Grouping.** The ask is recorded in an `agent_asks` collection with its
-`worktreeDir` and project. The scanner reads it the way it reads pipeline
-records (`describe.ts:777-784`), so the ask's conversation groups under the
-asking project, live or after its worktree is deleted. The worktree's
+`worktreeDir` and project, but the scanner does not read that record: the
+checkout's path names its repository. A pure path recognizer
+(`askWorktreeFromPath` in `src/lib/agents/askWorktreePath.ts`, wired into
+`projectInfoFromCwd` and `projectRootForCwd` in `src/lib/scanner/describe.ts`
+beside the other worktree recognizers) strips `-agent-<run id>` from the
+folder's name, and the rest is the main checkout beside it; the run id's exact
+shape keeps an ordinary folder containing `-agent-` from matching. Its slug
+twin (`askWorktreeFromSlug`) does the same for Claude's encoded transcript
+folders. So the ask's conversation groups under the asking project, live or
+after its worktree is deleted, with nothing read from disk. The worktree's
 provenance gets a fourth creator kind, `agent-ask`
-(`worktreeProvenance.ts:23`). `describe.test.ts` gains a "deleted ask worktree
-still groups under its project" case. The `agent` membership lists the run on
-the agent page too.
+(`worktreeProvenance.ts:23`), which removal checks. `describe.test.ts` has a
+"deleted ask worktree still groups under its parent repo" case that resolves a
+deleted checkout never seen live, under a fresh state. The `agent` membership
+lists the run on the agent page too.
 
 **The project's own rules apply.** The engine runs in the project's checkout,
 so it loads the project's instruction files as any session there does, and
@@ -984,12 +992,23 @@ into its own branch, start a lane from it, or drop it. A read-only stage reads
 the diff and applies what it needs to its declared outputs. The agent never
 publishes anything itself.
 
-**Cleanup.** An ask that committed nothing has its worktree and branch removed
-when it settles. One with commits keeps its worktree for 4 days after it
-settles, the pipelines' retention (`worktreeSweep.ts:158`), and the existing
-sweep, extended to the `-agent-` layout, removes it. The branch stays until
-the caller merges it or someone chooses **Discard branch**, so committed work
-is never lost to a sweep.
+**Cleanup.** The ask pump removes checkouts, not the pipelines' sweep
+(`removeDueCheckouts` in `src/lib/agents/ask.ts`, reading only the due entries
+of the open asks' index). At settle the Viewer commits pending work to the
+branch and records when the checkout is due: an ask that committed nothing is
+due at once, one with commits 4 days after it settles
+(`ASK_CHECKOUT_RETENTION_MS`, the pipelines' retention). A pass skips an ask
+whose run may still be working and tries again later. Removal commits anything
+a follow-up turn left, then removes the folder only when its provenance is this
+ask's (or git still registers exactly that path on the ask's branch once the
+folder is gone); the branch goes with it only when it holds no commit of the
+ask's, and only by compare-and-swap against the tip just read. A launch that
+fails after the checkout was made removes it the same way; one whose checkout
+could not be made deletes the branch `git worktree add -b` had already
+created, unless a worktree holds it. A branch with commits stays until the
+caller merges it or someone chooses **Discard branch**, which is refused while
+the run may still work and never deletes a branch some worktree has checked
+out, so committed work is never lost to a sweep.
 
 **When there is no repository.** A `dir-` project has no git checkout to branch
 from. A Work ask from it runs in the agent home at the Analyse level and says
@@ -1423,7 +1442,7 @@ three review rounds AGENTS.md requires.
 | **1b. Sidebar section, agent page, New conversation** | Rail section, rows, crown and archive; `#a=` links; the agent page header and tabs (Chat, Knowledge, Memory, Activity, Settings); the phone sheet switch and agent screen; en and uk strings; the New conversation rename (§9.4); evidence through the two drivers. | M | **Low to medium.** UI only, but the rail is on every screen. Visual-critic stage last, per the UI lane order. |
 | **1c. Knowledge shelf v1 with provenance** | Files and text; versions, dedupe, "as of", pinning and the budget meter; the extraction worker (PDF through `pdfjs-dist`); size limits; per-run snapshots; provenance on every version; Make current, remove, remove-by-caller, lock, keep-out-of-project-work, feeding switch; the detector scan; trash. | M | **Medium.** File intake and private data; the extraction worker needs time and size bounds. |
 | **1d. Asking from projects and orchestrators** | `list_agents`, `get_agent`, `ask_agent`, `feed_agent` with its quotas and refusals; Ask runs, a fresh session per ask, the concurrency cap and queue; the `agent_tool_refused` contract and the engine tool lists for each level; home asks at Analyse and Answer only; the mandate line; the workspace-fence entries. | M–L | **High.** MCP authority and the orchestrator mandate change, and `feed_agent` opens a write path to callers. The fence needs hostile-input tests against every path that answers: a forged caller, another agent's id, an archived agent, a looping caller. |
-| **1e. Work asks in project worktrees** | The ask worktree and branch from the caller's commit (§6.3); the `agent_asks` record and its scanner grouping with the deleted-worktree test; the `agent-ask` provenance kind; stage-style isolation and git guard with the push refusal; restricted sandbox by default; commit at settle and the result in the answer; cleanup and Discard branch; the `dir-` project fallback. | M | **High.** Runs that edit project code, a new worktree creator beside the pipelines', and the operator's repositories gain branches. Depends on 1d. |
+| **1e. Work asks in project worktrees** | The ask worktree and branch from the caller's commit (§6.3); the `agent_asks` record; grouping by a path recognizer, with the deleted-worktree test; the `agent-ask` provenance kind; stage-style isolation and git guard with the push refusal; restricted sandbox by default; commit at settle and the result in the answer; cleanup and Discard branch; the `dir-` project fallback. | M | **High.** Runs that edit project code, a new worktree creator beside the pipelines', and the operator's repositories gain branches. Depends on 1d. |
 | **1f. Agent memory** | The agent's scope `project:agent-<id>` on chat and home asks; the agent scope added to Work asks; the `agent` level of `leave_lesson`; the Memory tab. | S | **Low to medium.** Reuses the store; the only new contract is one `leave_lesson` level. |
 
 Order: 1a first; 1b and 1c in parallel after it; then 1d; then 1e and 1f in
@@ -1577,8 +1596,9 @@ orchestrators already gives every project access in the first release.
   here. Lane 1e confirms that web search still works for a restricted Work ask
   before relying on it.
 - **The recorder that groups pipeline worktrees** was read at
-  `describe.ts:777-784` for workflow records; lane 1e confirms the exact
-  record shape the scanner needs for `agent_asks`.
+  `describe.ts:777-784` for workflow records. Lane 1e settled it otherwise:
+  the scanner needs no `agent_asks` record, because the ask checkout's path
+  names its repository (§6.3, "Grouping").
 - **Codex's read reach from a restricted sandbox to the run's scratch:** not
   tested. The snapshot is placed inside the run's own scratch or working
   directory, which every sandbox mode reads.
