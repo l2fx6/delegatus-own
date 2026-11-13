@@ -257,6 +257,11 @@
 .kb .board.scroll .column[data-status="assigned"] { --kb-column-width: 480px; }
 /* Tabs (640–767 px): one column at a time under a segmented strip. */
 .kb .board.tabs { display: flex; flex-direction: column; padding: 0 12px 12px; overflow: clip; }
+/* One column shows, so no row of columns can be wider than the page: it scrolls up and down here and never sideways. `overflow: auto` on both axes made the page scroll sideways, with a bar, by what a tab
+   button's label reaches past the strip (a long uk label, a narrow board). The strip clips that itself, which keeps it out of the page's scrollable width (a hidden axis still counts it), and the
+   page's x axis is closed as well; `clip` there computes to hidden beside `overflow-y: auto`, so the heads still stick. */
+.kb[data-mode="tabs"] .kb-page { overflow-x: clip; }
+.kb[data-mode="tabs"] .scroll-wrap > .tabs-nav { overflow-x: clip; }
 .kb .board.tabs .column { display: none; }
 .kb .board.tabs .column.active { display: flex; flex: 1 1 auto; min-height: 0; }
 

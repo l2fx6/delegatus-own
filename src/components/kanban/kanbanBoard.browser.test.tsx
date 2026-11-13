@@ -37454,6 +37454,69 @@ describe("board scrolls as one page", () => {
       expect(failures).toEqual([]);
     } finally { await browser.close(); server.stop(); }
   }, 900_000);
+
+  /* Tabs mode shows one column, so no row of columns can be wider than the page: it scrolls up and down and never sideways, whatever the tab strip's last button reaches (a long uk label). */
+  browserTest("tabs mode: the page does not scroll sideways, in en and uk, seat on top and at the side", async () => {
+    fs.mkdirSync(FRAMES, { recursive: true });
+    const server = await serveEvidenceFixture(FRAMES);
+    const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    const failures: string[] = [];
+    const readings: Record<string, unknown> = {};
+    /* 1000 px is the named width. The other is a window that leaves the board (the bar and the page together, what the layout mode is read from) between 640 and 767 px; a seat at the side takes its share of that for itself, and the page is what is left (the range is read back, not assumed). */
+    const cases: { layout: Layout; seat: Seat }[] = [
+      { layout: { name: "tabs-1000", width: 1000, height: 900, rail: "open", mode: "tabs" }, seat: "top" },
+      { layout: { name: "tabs-1000", width: 1000, height: 900, rail: "open", mode: "tabs" }, seat: "side" },
+      { layout: { name: "tabs-board-700", width: 960, height: 900, rail: "open", mode: "tabs" }, seat: "top" },
+      { layout: { name: "tabs-board-700", width: 960, height: 900, rail: "open", mode: "tabs" }, seat: "side" },
+    ];
+    try {
+      for (const { layout, seat } of cases) for (const lang of ["en", "uk"] as const) {
+        const name = `${layout.name}-seat-${seat}-${lang}`;
+        const { context, page, pageErrors } = await open(browser, server.base, layout, { scheme: "light", lang }, seat);
+        try {
+          const mode = await page.evaluate(() => document.querySelector<HTMLElement>(".kb")!.dataset.mode);
+          if (mode !== "tabs") { failures.push(`${name}: the board is in ${mode} mode (${await page.evaluate(() => document.querySelector<HTMLElement>(".kb-page")!.clientWidth)}px), expected tabs`); continue; }
+          await showLong(page, layout);
+          const read = () => page.evaluate(() => {
+            const element = document.querySelector<HTMLElement>(".kb-page")!;
+            const style = getComputedStyle(element);
+            const strip = document.querySelector<HTMLElement>(".kb .tabs-nav:not(.jump)");
+            return { scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, overflowX: style.overflowX, overflowY: style.overflowY, stripReach: strip ? Math.round(Math.max(...[...strip.children].map((child) => child.getBoundingClientRect().right)) - element.getBoundingClientRect().right) : null };
+          });
+          const wide = await read();
+          const boardWidth = await page.evaluate(() => Math.round(document.querySelector<HTMLElement>(".kb .kb-body")!.getBoundingClientRect().width));
+          if (layout.name === "tabs-board-700" && (boardWidth < 640 || boardWidth > 767)) failures.push(`${name}: the board is ${boardWidth}px wide, outside 640–767`);
+          if (wide.scrollWidth !== wide.clientWidth) failures.push(`${name}: the page scrolls sideways (${wide.scrollWidth} in ${wide.clientWidth}) ${JSON.stringify(wide)}`);
+          /* Where the page is 640 px or more every tab's text fits inside the page: clipping hides nothing there. */
+          if (wide.clientWidth >= 640) {
+            const cut = await page.evaluate(() => {
+              const element = document.querySelector<HTMLElement>(".kb-page")!;
+              const right = element.getBoundingClientRect().left + element.clientWidth;
+              return [...document.querySelectorAll<HTMLElement>(".kb .tabs-nav:not(.jump) button")].filter((button) => { const range = document.createRange(); range.selectNodeContents(button); return range.getBoundingClientRect().right > right + 0.5; }).map((button) => button.dataset.tab);
+            });
+            if (cut.length) failures.push(`${name}: a tab's text reaches past the page (${cut.join(", ")})`);
+          }
+          /* The same page still has one vertical scroller and heads that stick at its top (or under the strip). */
+          const one = await scrollers(page);
+          if (one.vertical.join() !== "div.kb-page") failures.push(`${name}: vertical scrollers ${one.vertical.join(", ")}`);
+          const state = await pageState(page);
+          if (state.maxLeft > 0) failures.push(`${name}: the page has ${state.maxLeft}px to scroll sideways`);
+          if (state.maxTop < 600) failures.push(`${name}: the long column does not make the page taller (${state.maxTop})`);
+          await setPage(page, { top: Math.round(state.maxTop * 0.45) });
+          await settle(page);
+          const stuck = await heads(page);
+          for (const head of stuck.heads) if (Math.abs(head.offset - stuck.strip) > 1) failures.push(`${name}: the ${head.status} head is ${head.offset}px from the page's top, expected ${stuck.strip}`);
+          if (!stuck.heads.length) failures.push(`${name}: no head is drawn`);
+          readings[name] = { boardWidth, ...wide, vertical: one.vertical, maxTop: state.maxTop, maxLeft: state.maxLeft, heads: stuck };
+          await shot(page, `${name}-tabs-no-sideways`);
+          expect(pageErrors).toEqual([]);
+        } finally { await context.close(); }
+      }
+      fs.mkdirSync("evidence/board-single-scroll", { recursive: true });
+      fs.writeFileSync("evidence/board-single-scroll/tabs.json", JSON.stringify({ madeFrom: madeFrom(), readings, failures }, null, 2) + "\n");
+      expect(failures).toEqual([]);
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
 });
 
 describe("independent panel scroll", () => {
