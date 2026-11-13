@@ -15107,6 +15107,14 @@ describe("agents on the phone", () => {
             await page.locator("[data-knowledge-source]", { hasText: "harbor-notes.md" }).waitFor();
             await show(page, "[data-knowledge-source]:has-text('harbor-notes.md')");
             await frame(page, tag, "K6-added", [["[data-knowledge-source]", "harbor-notes.md"]]);
+            /* K6, unchanged: New version on the same source, the same bytes. */
+            await targets(page, tag, "K6-new-version", "[data-knowledge-source]:has-text('harbor-notes.md') [data-knowledge-new-version]");
+            const chooser = page.waitForEvent("filechooser");
+            await page.locator("[data-knowledge-source]:has-text('harbor-notes.md') [data-knowledge-new-version]").tap();
+            await (await chooser).setFiles(file("harbor-notes.md", "text/markdown", "# Harbor notes\nBerths and fees."));
+            await page.locator("[data-knowledge-shelf-note]").waitFor();
+            await show(page, "[data-knowledge-shelf-note]");
+            await frame(page, tag, "K6-unchanged", [["[data-knowledge-shelf-note]", t("agent.knowledge.unchanged")]]);
             /* K7: refusals. */
             await page.locator("[data-knowledge-add]").tap();
             await page.locator("[data-knowledge-add-item=file]").tap().catch(() => undefined);
