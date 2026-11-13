@@ -668,3 +668,58 @@ test.each(["missing", "self symlink"])("a self-configured guard tolerates a %s f
     expect(f.ok(["rev-parse", "HEAD"])).toBe(before);
   } finally { f.close(); }
 });
+
+/* An agent's own run never pushes (docs/design/agents-entity.md §6.3): the
+   launch source carries the flag, and every way a cooperating run would push
+   is refused while fetches, commits and ordinary sessions are untouched. */
+function agentRunFixture(refused: boolean) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agent-push-refusal-")));
+  const source: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(root, "absent"),
+    ...(refused ? { LLV_AGENT_GIT_PUSH_REFUSED: "agent-ask:ask_000000000000000000000001" } : {}) };
+  const env = withAgentConfigSandbox({ ...source }, source);
+  const repo = path.join(root, "work");
+  const origin = path.join(root, "origin.git");
+  const plain = { ...process.env, ...controllerCommitIdentityEnv(), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(root, "absent") };
+  const run = (args: string[], child: NodeJS.ProcessEnv = env, binary = "git") => Bun.spawnSync([binary, ...args], { cwd: repo, env: child, stdout: "pipe", stderr: "pipe" });
+  for (const args of [["init", "-q", "--bare", origin], ["init", "-q", "-b", "main", repo]]) expect(Bun.spawnSync(["git", ...args], { cwd: root, env: plain }).exitCode).toBe(0);
+  expect(run(["commit", "-q", "--allow-empty", "-m", "base"], plain).exitCode).toBe(0);
+  expect(run(["remote", "add", "origin", origin], plain).exitCode).toBe(0);
+  const remoteRefs = () => Bun.spawnSync(["git", "--git-dir", origin, "for-each-ref", "--format=%(refname)"], { env: plain, stdout: "pipe" }).stdout.toString().trim();
+  return { root, repo, origin, env, plain, run, remoteRefs, close: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+test.each(["shim", "shim --no-verify", "binary", "binary --no-verify", "binary pushurl", "url", "send-pack"])("an agent's run is refused a push: %s", (kind) => {
+  const f = agentRunFixture(true);
+  try {
+    const binary = kind.startsWith("binary") || kind === "url" ? Bun.which("git", { PATH: f.plain.PATH })! : "git";
+    if (kind === "binary pushurl") expect(f.run(["config", "remote.origin.pushurl", f.origin], f.plain).exitCode).toBe(0);
+    const args = kind === "url" ? ["push", "--no-verify", f.origin, "HEAD:refs/heads/by-url"]
+      : kind === "send-pack" ? ["send-pack", f.origin, "HEAD:refs/heads/by-send-pack"]
+        : ["push", ...(kind.endsWith("--no-verify") ? ["--no-verify"] : []), "origin", "HEAD:refs/heads/result"];
+    const pushed = f.run(args, f.env, binary);
+    expect(pushed.exitCode).not.toBe(0);
+    if (kind.startsWith("shim") || kind === "binary pushurl" || kind === "send-pack") expect(pushed.stderr.toString()).toContain("an agent's run cannot push");
+    expect(f.remoteRefs()).toBe("");
+  } finally { f.close(); }
+});
+
+test("the push refusal leaves commits and fetches working, and an ordinary session's push untouched", () => {
+  const refused = agentRunFixture(true);
+  try {
+    expect(refused.run(["commit", "-q", "--allow-empty", "-m", "agent work"]).exitCode).toBe(0);
+    expect(refused.run(["push", "origin", "HEAD:refs/heads/seed"], refused.plain).exitCode).toBe(0);
+    const fetched = refused.run(["fetch", "-q", "origin"]);
+    expect(fetched.exitCode, fetched.stderr.toString()).toBe(0);
+    /* A successor process that inherits the guarded environment does not stack the rewrite. */
+    const again = withAgentConfigSandbox({ ...refused.env }, refused.env);
+    const keys = Array.from({ length: Number(again.GIT_CONFIG_COUNT) }, (_, i) => again[`GIT_CONFIG_KEY_${i}`]);
+    expect(keys.filter(key => key?.endsWith(".pushInsteadOf"))).toHaveLength(1);
+    expect(keys.at(-1)).toBe("core.hooksPath");
+  } finally { refused.close(); }
+  const ordinary = agentRunFixture(false);
+  try {
+    const pushed = ordinary.run(["push", "origin", "HEAD:refs/heads/result"]);
+    expect(pushed.exitCode, pushed.stderr.toString()).toBe(0);
+    expect(ordinary.remoteRefs()).toBe("refs/heads/result");
+  } finally { ordinary.close(); }
+});

@@ -110,10 +110,12 @@ export interface AgentEngineAccess {
 }
 
 /**
- * The engine tool list of one level (§7.2). Work runs only in a project
- * worktree, which lane 1e adds; a Work level reaching an engine start here (a
- * chat never does) is started as Analyse, so this function never hands an
- * agent run wider tools than Analyse.
+ * The engine tool list of one level (§7.2). Work and Analyse start with the
+ * same built-in tools (read, commands, file edits); what differs is where the
+ * run starts: a Work ask in its own worktree of the asking project (§6.3),
+ * whose writes the launch sandbox confines to that checkout and its scratch,
+ * an Analyse run in its folder of the agent home. A chat never reaches Work
+ * (`chatLevel`).
  */
 export function agentEngineAccess(level: AgentLevel, definition: Pick<AgentDefinition, "web">): AgentEngineAccess {
   const web = definition.web ? ["WebSearch"] : [];
@@ -125,5 +127,5 @@ export function agentEngineAccess(level: AgentLevel, definition: Pick<AgentDefin
       codexDisabledFeatures: [...CODEX_ANSWER_DISABLED_FEATURES],
     };
   }
-  return { level: "analyse", claudeTools: [...CLAUDE_READ_TOOLS, ...CLAUDE_ANALYSE_TOOLS, ...web] };
+  return { level: level === "work" ? "work" : "analyse", claudeTools: [...CLAUDE_READ_TOOLS, ...CLAUDE_ANALYSE_TOOLS, ...web] };
 }

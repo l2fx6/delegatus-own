@@ -47,8 +47,8 @@ test("each level's engine tool list: Answer only has no command or write tool; A
   const analyse = agentEngineAccess("analyse", { web: false });
   expect(analyse.claudeTools).toEqual(["Read", "Grep", "Glob", "ToolSearch", "Bash", "Edit", "Write"]);
   expect(analyse.codexSandbox).toBeUndefined();
-  /* Work reaching an engine start outside a worktree starts as Analyse, never wider. */
-  expect(agentEngineAccess("work", { web: false })).toEqual(analyse);
+  /* Work starts with Analyse's built-in tools, never wider; the worktree and its sandbox are what differ (§6.3). */
+  expect(agentEngineAccess("work", { web: false })).toEqual({ ...analyse, level: "work" });
   for (const level of ["answer", "analyse", "work"] as const) {
     expect(agentEngineAccess(level, { web: true }).claudeTools).not.toContain("WebFetch");
     expect(agentEngineAccess(level, { web: true }).claudeTools).not.toContain("Agent");
