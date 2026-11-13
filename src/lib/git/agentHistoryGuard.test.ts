@@ -691,7 +691,7 @@ function agentRunFixture(refused: boolean) {
 test.each(["shim", "shim --no-verify", "binary", "binary --no-verify", "binary pushurl", "url", "send-pack"])("an agent's run is refused a push: %s", (kind) => {
   const f = agentRunFixture(true);
   try {
-    const binary = kind.startsWith("binary") || kind === "url" ? Bun.which("git", { PATH: f.plain.PATH })! : "git";
+    const binary = kind.startsWith("binary") || kind === "url" ? Bun.which("git", { PATH: process.env.PATH ?? "" })! : "git";
     if (kind === "binary pushurl") expect(f.run(["config", "remote.origin.pushurl", f.origin], f.plain).exitCode).toBe(0);
     const args = kind === "url" ? ["push", "--no-verify", f.origin, "HEAD:refs/heads/by-url"]
       : kind === "send-pack" ? ["send-pack", f.origin, "HEAD:refs/heads/by-send-pack"]
