@@ -265,7 +265,7 @@ in uk, as the existing plural keys do.
 | `agent.knowledge.stored` | Stored: {original} of 500 MiB · text {text} of 50 MB · {sources} of 200 sources | Збережено: {original} з 500 МіБ · текст {text} з 50 МБ · джерел {sources} з 200 |
 | `agent.knowledge.leftOut.otherAdder` | {title} is pinned, but its current version was not added by you, so runs read it from the file | {title} закріплено, але поточну версію додали не ви, тож запуски читають її з файлу |
 | `agent.knowledge.leftOut.overBudget` | {title} is pinned, but does not fit the budget | {title} закріплено, але воно не вміщається в бюджет |
-| `agent.knowledge.unchanged` | No change: this matches the current version. | Без змін: це збігається з поточною версією. |
+| `agent.knowledge.unchanged` | No change: {title} matches its current version. | Без змін: {title} збігається з поточною версією. |
 | `agent.knowledge.added` | `{ one: "Added {count} to {name}'s knowledge", other: "Added {count} to {name}'s knowledge" }` | `{ one: "Додано {count} до знань {name}", few: "Додано {count} до знань {name}", many: "Додано {count} до знань {name}", other: "Додано {count} до знань {name}" }` |
 | `agent.knowledge.open` | Open | Відкрити |
 | `agent.knowledge.dismiss` | Dismiss | Закрити |
