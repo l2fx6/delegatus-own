@@ -1,5 +1,6 @@
 import type { CodexPinnedProtocol } from "@/lib/accounts/codexPinnedProtocol";
-import type { ServerRequest } from "@/lib/accounts/protocol/0.162.1/types/ServerRequest";
+import type { ServerRequest as ServerRequest0162 } from "@/lib/accounts/protocol/0.162.1/types/ServerRequest";
+import type { ServerRequest as ServerRequest0167 } from "@/lib/accounts/protocol/0.167.0/types/ServerRequest";
 import type { CommandExecutionRequestApprovalResponse } from "@/lib/accounts/protocol/0.162.1/types/v2/CommandExecutionRequestApprovalResponse";
 import type { FileChangeRequestApprovalResponse } from "@/lib/accounts/protocol/0.162.1/types/v2/FileChangeRequestApprovalResponse";
 import type { PermissionsRequestApprovalResponse } from "@/lib/accounts/protocol/0.162.1/types/v2/PermissionsRequestApprovalResponse";
@@ -12,7 +13,15 @@ import type { CurrentTimeReadResponse } from "@/lib/accounts/protocol/0.162.1/ty
 import type { ApplyPatchApprovalResponse } from "@/lib/accounts/protocol/0.162.1/types/ApplyPatchApprovalResponse";
 import type { ExecCommandApprovalResponse } from "@/lib/accounts/protocol/0.162.1/types/ExecCommandApprovalResponse";
 import { isDeepStrictEqual } from "node:util";
-import { codexAttentionActions } from "./codexAttentionActions";
+import { codexAttentionActions, HUMAN_COMMAND_DECISIONS } from "./codexAttentionActions";
+
+/* Each closure is the generated type of the server requests one range of pins
+ * sends: 0.162.1 for 0.154.0 through 0.166.0, 0.167.0 for 0.167.0, which adds
+ * the `humanCommand` command approval kind. Every response type is identical
+ * across them, so responses keep the 0.162.1 imports. The decode below checks
+ * each request against the connection's own pin, so an older connection still
+ * refuses a 0.167.0-only value. */
+type ServerRequest = ServerRequest0162 | ServerRequest0167;
 
 export type CodexServerRequestMethod = ServerRequest["method"];
 export type CodexServerResponses = {
@@ -139,6 +148,10 @@ export function encodeCodexServerResponse(protocol: CodexPinnedProtocol, method:
     if (request.method === "item/commandExecution/requestApproval") {
       const offered = request.params.availableDecisions;
       const decision = result.decision;
+      // 0.167.0: a managed checkpoint takes one fresh decision and nothing broader.
+      if (request.params.kind === "humanCommand" && !HUMAN_COMMAND_DECISIONS.some(option => option === decision)) {
+        throw new Error("Codex human command approval accepts only accept, decline or cancel");
+      }
       if (offered && !offered.some(option => isDeepStrictEqual(option, decision))) throw new Error("Codex approval decision was not offered");
       const amendment = object(decision);
       if (!offered && amendment.acceptWithExecpolicyAmendment && !isDeepStrictEqual(object(amendment.acceptWithExecpolicyAmendment).execpolicy_amendment, request.params.proposedExecpolicyAmendment)) {

@@ -1,15 +1,19 @@
 # Pinned Codex app-server boundary
 
 Delegatus pins the generated app-server schemas for Codex 0.154.0, 0.159.0,
-0.162.1, 0.163.0, 0.164.0, 0.165.0 and 0.166.0. Each version has the CLI's stable and experimental
+0.162.1, 0.163.0, 0.164.0, 0.165.0, 0.166.0 and 0.167.0. Each version has the CLI's stable and experimental
 bundles and their SHA-256 digests under `src/lib/accounts/protocol/`. Each
 schema is read and checked against its digest when a protocol check first
 needs it, then cached for the process. Production server bundles retain the
 small manifests. Next traces the JSON files into standalone releases, and
 `build:mcp` copies them beside its bundle in `dist/codex-protocol/` for managed
 MCP releases. The generated TypeScript closure for the server-request union and its response
-types sits beside 0.162.1; the 0.163.0, 0.164.0, 0.165.0 and 0.166.0 closures are byte-identical, so the
-router keeps importing it from there.
+types sits beside 0.162.1, and the 0.163.0 through 0.166.0 closures are byte-identical to it. 0.167.0
+changes one file of that closure (`CommandExecutionApprovalKind` gains `humanCommand`), so its closure
+sits beside 0.167.0. The router types a request as the union of both closures, and
+each request is decoded against its connection's own pin. Response types are identical in both, so they
+keep the 0.162.1 imports. The generator writes a closure for exactly those two versions; a new
+version whose closure differs from the newest retained one adds itself there.
 
 Regenerate with the exact executable being reviewed:
 
@@ -26,13 +30,15 @@ contract.
 
 ## CI coverage
 
-Installed CLI pin: `0.162.1`.
+Installed CLI pin: `0.167.0`.
 
-Verified with `codex --version` on 2026-10-26. The shared
+Verified with `codex --version` on 2026-11-13. The shared
 `native-codex-versions` YAML anchor in `.github/workflows/bun-runtime.yml`
 declares the versions for the native runtime job, the manual queue campaign
 and the local pre-push native phase. It includes every retained pin: 0.154.0,
-0.159.0, 0.162.1, 0.163.0, 0.164.0, 0.165.0 and 0.166.0.
+0.159.0, 0.162.1, 0.163.0, 0.164.0, 0.165.0, 0.166.0 and 0.167.0. In this fork, which has no
+hosted workflow, the list is `codexVersions` in `scripts/gate-suites.json`, which
+`scripts/local-gate.test.ts` checks against the local gate.
 `scripts/bun-runtime-workflow.test.ts` requires that matrix to match the
 schema directories. Workflow publication uses the GitHub App credential path,
 which requests `workflows: write` only when the installation grants it.
@@ -98,6 +104,61 @@ is unchanged, and all 80 generated server-request type files match 0.162.1, so
 the router keeps its imports. Tests record the three breaks, show that 0.166.0
 is refused under 0.165.0 and admitted under its own pin, and exercise a
 synthetic 0.167.0 launch under the 0.166.0 pin.
+
+## 0.167.0 compatibility review
+
+Generated on 2026-11-13 with the installed `codex-cli 0.167.0`, using the
+command above, with an empty isolated `CODEX_HOME`. Both bundles regenerate to
+the recorded digests. The change is not additive. Under the 0.166.0 pin every
+0.167.0 launch was refused with `stable CommandExecutionApprovalKind.enum:
+removed; stable CommandExecutionApprovalKind: type changed`. The exact 0.167.0
+pin admits it.
+
+The checker reports nine breaks in each bundle, in three definitions:
+
+- `CommandExecutionApprovalKind` changes from one string enum
+  (`command`, `writeStdin`) to a `oneOf` of that enum and a new `humanCommand`
+  value. This is a widening: every old kind stays valid. It sits inside the
+  server-request closure, as `CommandExecutionRequestApprovalParams.kind`, so the
+  host must decode it. The schema describes `humanCommand` as a managed
+  checkpoint that needs a fresh human decision. Only `accept`, `decline` and
+  `cancel` are valid answers, and it is sent only to a client that declares the
+  new `InitializeCapabilities.requiredHumanApproval` (which needs
+  `experimentalApi`). The CLI's own strings match this: "Managed command policy
+  requires a one-time human approval." Delegatus does not declare the
+  capability. If a `humanCommand` request does arrive, the operator is offered
+  only accept, decline and cancel, even when the request lists more decisions.
+  The response codec refuses session grants and policy amendments for it, and
+  under any older pin the request is refused at decode.
+- `v2.UserInput` `audio` and `v2.ContentItem` `input_audio` no longer require
+  `url` / `audio_url`. Instead an `anyOf` requires either that field or a new
+  `fileId` / `file_id`. Delegatus sends no audio input. Two readers still
+  required the URL: canonical history (`codexHistoryReader.ts`) and the native
+  queue boundary (`nativeCodexQueue.ts`). Under 0.167.0 they would have treated a
+  file-backed audio input as malformed. Both now accept either form and still
+  refuse an audio input that carries neither.
+
+The remaining changes are additive:
+
+- the `thread/section/changed` notification and its definition; the host
+  ignores notifications it does not consume
+- `InitializeCapabilities.requiredHumanApproval`
+- `OtelRequirements.log_sse_deltas`
+- experimental only: the `thread/guardianReview` client request and its
+  `Guardian*` definitions, and `ThreadSampleParams.interruptOnCancel`
+
+No method or definition was removed, and no server request was added.
+Delegatus's calls keep their contracts. Tests:
+
+- they record the first three breaks
+- they show that 0.167.0 is refused under 0.166.0 with the operator's error and
+  admitted under its own pin
+- they exercise the router with both closures
+- they round-trip command and stdin approvals on 0.166.0 and 0.167.0, and
+  `humanCommand` approvals on 0.167.0 only
+
+The native queue fixture and the native engine files ran against the installed
+0.167.0.
 
 ## Requested CLI checks
 

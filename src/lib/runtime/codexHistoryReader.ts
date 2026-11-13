@@ -140,7 +140,9 @@ function validContent(value: unknown): value is ObjectValue[] {
         }));
       }
       case "image": return nonempty(row.url) && (row.detail === undefined || row.detail === null || ["auto", "low", "high", "original"].includes(String(row.detail)));
-      case "audio": return nonempty(row.url);
+      // 0.167.0 may name an uploaded file in place of the URL; one is required.
+      case "audio": return (nonempty(row.url) || nonempty(row.fileId))
+        && (row.url === undefined || typeof row.url === "string") && (row.fileId === undefined || typeof row.fileId === "string");
       case "localImage": return nonempty(row.path) && (row.detail === undefined || row.detail === null || ["auto", "low", "high", "original"].includes(String(row.detail)));
       case "localAudio": return nonempty(row.path);
       case "skill": case "mention": return nonempty(row.path) && nonempty(row.name);

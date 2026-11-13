@@ -11,7 +11,9 @@ const inputSchema = z.discriminatedUnion("type", [
   }).passthrough()).optional() }).passthrough(),
   z.object({ type: z.literal("image"), url: z.string(), detail }).passthrough(),
   z.object({ type: z.literal("localImage"), path: z.string(), detail }).passthrough(),
-  z.object({ type: z.literal("audio"), url: z.string() }).passthrough(),
+  // 0.167.0 may name an uploaded file (fileId) in place of the URL; one is required.
+  z.object({ type: z.literal("audio"), url: z.string().optional(), fileId: z.string().optional() }).passthrough()
+    .refine(input => input.url !== undefined || input.fileId !== undefined, { message: "audio input needs url or fileId" }),
   z.object({ type: z.literal("localAudio"), path: z.string() }).passthrough(),
   z.object({ type: z.literal("skill"), name: z.string(), path: z.string() }).passthrough(),
   z.object({ type: z.literal("mention"), name: z.string(), path: z.string() }).passthrough(),
