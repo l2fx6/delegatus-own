@@ -112,7 +112,7 @@ test("a later change to the shelf does not touch a running copy; the next start 
   expect(knowledge.listKnowledgeRuns(designer.id).map(run => run.conversationId)).toEqual(["conversation_run01"]);
 });
 
-test("only the newest 20 runs keep their snapshot folder; an older run that starts again gets a fresh copy", async () => {
+test.skipIf(process.platform !== "linux")("only the newest 20 runs keep their snapshot folder; an older run that starts again gets a fresh copy", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const conversation = (index: number) => `conversation_run${String(index).padStart(3, "0")}`;
@@ -128,7 +128,7 @@ test("only the newest 20 runs keep their snapshot folder; an older run that star
   expect(fs.existsSync(folder(1))).toBe(false);
 });
 
-test("a run that may still be running keeps its copy past the newest 20; the release is offered again and happens once it is not live", async () => {
+test.skipIf(process.platform !== "linux")("a run that may still be running keeps its copy past the newest 20; the release is offered again and happens once it is not live", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const conversation = (index: number) => `conversation_live${String(index).padStart(3, "0")}`;
@@ -185,7 +185,7 @@ function deadSignalDomain(): AgentSignalDomain {
     pidNamespace: "pid:[4026000001]", userNamespace: "user:[4026000002]", scope: "/isolated/agent.scope", directory: "/scratch/invocation" };
 }
 
-test("with a real registry, runs ended by the terminal checkpoint and by terminateStructuredHost read as not running and their copies go past the newest 20; a live process or an unsettled receipt keeps the copy", async () => {
+test.skipIf(process.platform !== "linux")("with a real registry, runs ended by the terminal checkpoint and by terminateStructuredHost read as not running and their copies go past the newest 20; a live process or an unsettled receipt keeps the copy", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const { registry, directory, conversation } = hostRegistry();
@@ -247,7 +247,7 @@ test("with a real registry, runs ended by the terminal checkpoint and by termina
   } finally { registry.close(); }
 }, 120_000);
 
-test("a copy no id list owes is still released: the run folders are listed at each start, and a live one stays", async () => {
+test.skipIf(process.platform !== "linux")("a copy no id list owes is still released: the run folders are listed at each start, and a live one stays", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const folder = (id: string) => path.join(runScratchDirectory(designer.id, id), "knowledge");
@@ -274,7 +274,7 @@ test("a copy no id list owes is still released: the run folders are listed at ea
   expect(fs.existsSync(folder("conversation_orphan02"))).toBeFalse();
 });
 
-test("a liveness read that fails keeps the copy; a run that starts again leaves the pending release", async () => {
+test.skipIf(process.platform !== "linux")("a liveness read that fails keeps the copy; a run that starts again leaves the pending release", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const conversation = (index: number) => `conversation_fail${String(index).padStart(3, "0")}`;
@@ -517,7 +517,7 @@ function homeEntries(agentId: string) {
   return fs.readdirSync(path.dirname(path.dirname(runScratchDirectory(agentId, "conversation_x")))).sort();
 }
 
-test("a sibling run that swaps an old run's folder for a link while its liveness is read cannot make the release delete outside it; a real old copy is still released", async () => {
+test.skipIf(process.platform !== "linux")("a sibling run that swaps an old run's folder for a link while its liveness is read cannot make the release delete outside it; a real old copy is still released", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const { outside, untouched } = outsideFolder("swap-live");
@@ -542,7 +542,7 @@ test("a sibling run that swaps an old run's folder for a link while its liveness
   expect(fs.existsSync(path.join(runScratchDirectory(designer.id, "conversation_new001"), "knowledge", "INDEX.md"))).toBeTrue();
 });
 
-test("a swap between the check and the identity read: the folder is refused at the open and never touched; the next start releases the real copy once it is back", async () => {
+test.skipIf(process.platform !== "linux")("a swap between the check and the identity read: the folder is refused at the open and never touched; the next start releases the real copy once it is back", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const { outside, untouched } = outsideFolder("swap-open");
@@ -570,7 +570,7 @@ test("a swap between the check and the identity read: the folder is refused at t
   untouched();
 });
 
-test("a swap after the folders are open: the removal lands in the folder that was opened, the outside folder never moves or changes", async () => {
+test.skipIf(process.platform !== "linux")("a swap after the folders are open: the removal lands in the folder that was opened, the outside folder never moves or changes", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const { outside, untouched } = outsideFolder("swap-after");
@@ -595,7 +595,7 @@ test("a swap after the folders are open: the removal lands in the folder that wa
   expect(homeEntries(designer.id)).not.toContain(".released");
 });
 
-test("a start whose own earlier copy's folder is swapped for a link right before the open leaves the outside folder in place and names the refused snapshot", async () => {
+test.skipIf(process.platform !== "linux")("a start whose own earlier copy's folder is swapped for a link right before the open leaves the outside folder in place and names the refused snapshot", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const { outside, untouched } = outsideFolder("swap-own");
@@ -613,7 +613,7 @@ test("a start whose own earlier copy's folder is swapped for a link right before
   expect(homeEntries(designer.id)).not.toContain(".released");
 });
 
-test("a link a run planted inside its old copy, or as the copy's own name, is removed itself, not followed", async () => {
+test.skipIf(process.platform !== "linux")("a link a run planted inside its old copy, or as the copy's own name, is removed itself, not followed", async () => {
   const designer = agent();
   addText(designer.id, "Notes", "kept");
   const { outside, untouched } = outsideFolder("inner-link");
@@ -630,4 +630,29 @@ test("a link a run planted inside its old copy, or as the copy's own name, is re
   expect(fs.lstatSync(named, { throwIfNoEntry: false })).toBeUndefined();
   untouched();
   expect(fs.readdirSync(outside)).toEqual(["knowledge"]);
+});
+
+test("a platform without descriptor paths leaves older copies in place with one warning, and the run's own copy is rebuilt", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  await prepareRunKnowledge(designer, "conversation_new001", { now: at(2) });
+  plantOldCopies(designer.id, ["conversation_old001", "conversation_old002"]);
+  const older = path.join(runScratchDirectory(designer.id, "conversation_old001"), "knowledge");
+  const newer = path.join(runScratchDirectory(designer.id, "conversation_old002"), "knowledge");
+  const own = path.join(runScratchDirectory(designer.id, "conversation_new001"), "knowledge");
+  fs.writeFileSync(path.join(own, "stale.txt"), "left by the run's earlier start");
+  const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+  let again;
+  try { again = await prepareRunKnowledge(designer, "conversation_new001", { now: at(3), isLive: () => false }); }
+  finally { Object.defineProperty(process, "platform", platform); }
+  const warnings = warn.mock.calls.map(call => String(call[0]));
+  warn.mockRestore();
+  expect(fs.existsSync(path.join(older, "INDEX.md"))).toBeTrue();
+  expect(fs.existsSync(path.join(newer, "INDEX.md"))).toBeTrue();
+  expect(warnings.filter(line => line.includes("older knowledge copies are released only on Linux"))).toHaveLength(1);
+  expect(again.start.error).toBeNull();
+  expect(fs.existsSync(path.join(own, "stale.txt"))).toBeFalse();
+  expect(fs.readdirSync(own).length).toBeGreaterThan(0);
 });
