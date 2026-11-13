@@ -140,20 +140,30 @@ test("the click reaches no React handler on a parent of the card", async () => {
   expect(parentClicks).toBe(1);
 });
 
-test("the code is a focusable button named for what it does, and Enter and Space copy it", async () => {
+/* Enter and Space activating a button is the browser's own, which happy-dom does not do:
+   the keyboard copies are pressed in real Chromium (kanbanBoard.browser.test.tsx, "task keys on cards"). */
+test("the code is a focusable native button named for what it does, and a key press on it renames nothing", async () => {
   const host = mount();
   const button = code(host);
   expect(button.tagName).toBe("BUTTON");
   expect(button.tabIndex).toBeGreaterThanOrEqual(0);
   expect(button.getAttribute("aria-label")).toBe(translate("en", "kanban.copyTaskKey", { key: "DLG-4" }));
   expect(button.getAttribute("aria-label")).toContain("DLG-4");
-  /* Enter and Space on a native button end in a click; the board's own Enter (rename) is the card's, not the code's. */
-  press(button, "Enter");
   press(button, "Enter");
   expect(editing(host)).toBeNull();
-  await click(button);
-  expect(written).toEqual(["DLG-4"]);
-  expect(note(host)?.dataset.taskKeyNote).toBe("copied");
+  expect(written).toEqual([]);
+});
+
+test("the confirmation is a mark on the key's own box and its words are in the status", async () => {
+  const host = mount();
+  await click(code(host));
+  expect(host.querySelector('.task-key-wrap > [data-task-key-mark="copied"]')).not.toBeNull();
+  expect(note(host)?.getAttribute("role")).toBe("status");
+  runNoteTimer();
+  expect(host.querySelector("[data-task-key-mark]")).toBeNull();
+  writeResult = "reject";
+  await click(code(host));
+  expect(host.querySelector('.task-key-wrap > [data-task-key-mark="failed"]')).not.toBeNull();
 });
 
 test("a refused clipboard write shows the failure text, which goes too, and the next click can succeed", async () => {

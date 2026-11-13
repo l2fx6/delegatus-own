@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { copyText } from "@/components/feed/CopyButton";
 import { useLocale } from "@/lib/i18n";
 
-/** How long the confirmation stays beside the key. */
+/** How long the confirmation stays on the key. */
 export const TASK_KEY_NOTE_MS = 1500;
 
 /** The task's key on its card as a button that copies exactly the key
@@ -47,8 +47,11 @@ export function TaskKeyButton({ taskKey }: { taskKey: string }) {
       >
         {taskKey}
       </button>
+      {/* The confirmation sits on the key's own box, so it covers no other text
+          and the key keeps its width; the words are the title and the status. */}
+      {note && <span className="task-key-mark" data-task-key-mark={note} aria-hidden="true">{note === "copied" ? "\u2713" : "\u2715"}</span>}
       {/* Always mounted so assistive tech announces the text when it fills in. */}
-      <span className="task-key-note" role="status" data-task-key-note={note ?? undefined} hidden={!note}>{noteText}</span>
+      <span className="task-key-note" role="status" data-task-key-note={note ?? undefined}>{noteText}</span>
     </span>
   );
 }
