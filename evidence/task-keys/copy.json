@@ -1,0 +1,1047 @@
+{
+  "revision": "944d74cc8",
+  "recordedAt": "2026-11-13T17:45:47.845Z",
+  "frameDirectory": "$LLV_EVIDENCE_DIR/task-key-copy",
+  "command": "LLV_KANBAN_BROWSER_TEST=1 bun test src/components/kanban/kanbanBoard.browser.test.tsx -t 'a click, Enter and Space copy exactly the key'",
+  "sources": {
+    "src/components/kanban/KanbanCard.tsx": "fd2e0df87becc5caa7d3ed470dc6adeda7b7faa8ce8c4d07cbcbef61cfa92dd9",
+    "src/components/kanban/TaskKeyButton.tsx": "f57c8b93f64f2e983536294eeab7d8ba82a1dc0fdd42621d4802a6fc527dd572",
+    "src/components/kanban/kanbanBoard.css": "946eb780e7b0d0b54b3da58e8d52ce9ba8f9ec6a86000586b9b1a9c8c2044d96",
+    "src/components/kanban/issue1695Evidence.fixture.tsx": "f90b98f2aa6cb9f20ba07280fecc026c823b3842e493035525156aa312f5c1ba",
+    "src/components/kanban/kanbanBoard.browser.test.tsx": "c7a1ad655833a10057e3ed75d8c4e7c7e0e26d6d54928403d84bc186fff42d70"
+  },
+  "frames": [
+    {
+      "tag": "1440-en-light",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-light-open-click-copied.png",
+            "sha256": "3693b13fadb808cabf1dec9d79f4352b6995238694419c2d6367483a50485599"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-light-open-Enter-copied.png",
+            "sha256": "22df38f3bee0fc1fb5eab5ef1debaf61268b81fd41e82da84620ee311960c43a"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-light-open-Space-copied.png",
+            "sha256": "e7546ce8f29ab87232102ea7190d0e6bee312ce6a1f81aec39936cddc8ee8350"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-light-open-failed.png",
+            "sha256": "dd78f03031be512e43b95e840996a40ea6ad28d74b5c1f8908fb47bd407faee3"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-light-folded-copied.png",
+            "sha256": "e5ede7611546e5c02fe0cd50df1991be2818aadf06358e393c0af05c45179cfb"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1440-en-dark",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-dark-open-click-copied.png",
+            "sha256": "31b9cf988f6f1f2a4256897ac102dc9befb7cef70bfe8bc6268c48cca3a46ba4"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-dark-open-Enter-copied.png",
+            "sha256": "2955ecccbe281881b136e62f924a06e2e82d775634ec63ad0065e55d0bc44614"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-dark-open-Space-copied.png",
+            "sha256": "8ee7e39ccb139faf14a5a33762a462c67ef435eb07a04066c2b08568a076d23a"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-dark-open-failed.png",
+            "sha256": "f15f21fb56bdb2932f2c80ade77cdb7de63c8fdb20d3dd73122efe1619f88085"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-en-dark-folded-copied.png",
+            "sha256": "994b30ad424b4edb00d0222b222d735c0a798c067212cd93c43db76973bf4ae3"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1440-uk-light",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-light-open-click-copied.png",
+            "sha256": "e020bb7324c586cecd69eb6db8cceff8c7a758f2948dbaca5ec52e30620fc026"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-light-open-Enter-copied.png",
+            "sha256": "04b1c95c96d4b124f5755f47d35f3d3d986c3078e5cf49a27f82c5d2676fe1e5"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-light-open-Space-copied.png",
+            "sha256": "dbfe8d80915433b16ac8ebb771a8a84c28fd47f1b5db8b6745eb14e31ba19024"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-light-open-failed.png",
+            "sha256": "371bc4f8af67c33c87b70056e6fc840e0a9cc32fde390d59c57311720969f0c1"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-light-folded-copied.png",
+            "sha256": "8f9f3169b640716417f689f6e79cc77bab54d5a314206f7d27c075393be5e55a"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1440-uk-dark",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-dark-open-click-copied.png",
+            "sha256": "0b3664fe43fe09108cf1b2832b878e70001128371f042ae8c04d060e49875c80"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-dark-open-Enter-copied.png",
+            "sha256": "b0617d26a63cd8eb4587ecdef9daa7801a74d3291306e84e37b706ffb2b4ee63"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            530,
+            544,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-dark-open-Space-copied.png",
+            "sha256": "912f07e309f79d1e1c0ea840fb328cfd3b31754fe56b031f27fdc4c69c537412"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-dark-open-failed.png",
+            "sha256": "aaddebcdbbf978e73db45138c0820a980b1e63aac1f364859f28aff98f21c46d"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1440-uk-dark-folded-copied.png",
+            "sha256": "afd137111074ba239fa7dd7d0ea3320c838e5ea6b3f60d3e37aa7a1ebe2d69de"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1232-en-light",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-light-open-click-copied.png",
+            "sha256": "c3b25689f289c9b00384592f82133ceecf9d24a1d6b5d19f6adeef217e1f7495"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-light-open-Enter-copied.png",
+            "sha256": "5a6c65f3fede1dbd1a860a9662449d2f1bfc58d6c6d3c9159a8c492feadc1345"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-light-open-Space-copied.png",
+            "sha256": "57b35d4f657dbe7972452e84912eabddbb0e62908eaa00255f4cc6ecd573a1f6"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-light-open-failed.png",
+            "sha256": "918a0c83583931cdc5e2783dac0ca168135b8e073622fa04027b56630c5229b2"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-light-folded-copied.png",
+            "sha256": "03482f8d912f7e21a7ae82d104ba4d7181426113c00f7460b1d027da21db31e9"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1232-en-dark",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-dark-open-click-copied.png",
+            "sha256": "faf12110a72440f8a8317f2e9ecb754b9ccdb85ddaae8b31f7835264ad46ec83"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-dark-open-Enter-copied.png",
+            "sha256": "3a82b217d682d8dd6c03484c210c51253d3b41e36e23eb723f52e85fdec7bfe8"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-dark-open-Space-copied.png",
+            "sha256": "68035a68092a9a9dc4229609829d89ce8a1a514fb316a4bbfddd89ae531b79a6"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-dark-open-failed.png",
+            "sha256": "b98d73097d6b192f62500c9e20aace3fac7dea8603f6232b73b01f1b3aad2e92"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-en-dark-folded-copied.png",
+            "sha256": "a90849e6f8037a4b7d34bc0ad8abb825787af24da5bac66290bd4c87c051aa63"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1232-uk-light",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-light-open-click-copied.png",
+            "sha256": "c4c81de82b20f919b19aaf0805f10d781eb4c993cdddcd76736dd6c4bca4f9c5"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-light-open-Enter-copied.png",
+            "sha256": "bd6f2b1c4cb45006087695925775df2c82211d03b6a20949d8324cce45827c02"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-light-open-Space-copied.png",
+            "sha256": "1bde4d4e96324ab5e678d63ea1a80c1ba0d967ac0eecefbb8248b1b37002a78f"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-light-open-failed.png",
+            "sha256": "8aa2101e19efb55ec90d35529336706e078153db8abc672189e9be7665e755a9"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-light-folded-copied.png",
+            "sha256": "f40ef8a5ac07fd363ef0f145cad321f006aa5f4d1fbe0f27836316acfccdbd91"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1232-uk-dark",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-dark-open-click-copied.png",
+            "sha256": "8ad1027f40f214e440b3bddc057000a146c4ffe2e201ae52a68446ee9f281c00"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-dark-open-Enter-copied.png",
+            "sha256": "18a0fccbc64a73ceb168640c0ad959b44e2aa5284cecd466f3e8412bc35b2dbc"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-dark-open-Space-copied.png",
+            "sha256": "669140ac5b598d72463d66017f88fb2eead9d99ea3789109a889f5738ec6544c"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-dark-open-failed.png",
+            "sha256": "2a4a70bff6d576975f807689ba0220f8a17a1c410d5445cd6b1ab76a1c70b2a7"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1232-uk-dark-folded-copied.png",
+            "sha256": "07459740bbcadd81667657519b8d21857cc7f50252437294058fc59b22e1bbd5"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1024-en-light",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-light-open-click-copied.png",
+            "sha256": "74644df9309168396a2d5d7c2035610b9c22747017c4071514effe9d3bec34a0"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-light-open-Enter-copied.png",
+            "sha256": "22455dd81f1918cc94bbe140b989611404b958d68b5ea5e79905514bf6f74e2b"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-light-open-Space-copied.png",
+            "sha256": "79b2122f0f6856a3e99101c108f7803d15a59fefccc1dd7eb223334450034c59"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-light-open-failed.png",
+            "sha256": "7de76fb646bb15d2ed57b0cde63ca4893d19604c58edfab7dfee8ac797919dfc"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-light-folded-copied.png",
+            "sha256": "2abb286624f4cafe17680127696891db6fbf920f9efcee37ee0e8e612e5540c4"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1024-en-dark",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-dark-open-click-copied.png",
+            "sha256": "f857ee24f6e7f7fe56e246ea82b382f0a8dedf8b036c2c4ae31a509d80c96033"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-dark-open-Enter-copied.png",
+            "sha256": "75ecdc48f18ff86ed8254cb5008de7fe7fff3e3937d6e7c3564f4190d7f40633"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-dark-open-Space-copied.png",
+            "sha256": "ca73b9665653af612aee0049456b547dcaf96411576b5365b4e30c24808df900"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-dark-open-failed.png",
+            "sha256": "5d5b859ebb1830b57c9e301eb5daf770b81231cd32289e5f068c4869b6c58ad6"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-en-dark-folded-copied.png",
+            "sha256": "54d01722c2d1e1562c4f302de2bfb413071bc1a57207b2b9a8b95a93ebf7d329"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1024-uk-light",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-light-open-click-copied.png",
+            "sha256": "d54dee7a0c0e7722e5cc3c76fcce46af342df595440a96bb19ba7dca6745c1fa"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-light-open-Enter-copied.png",
+            "sha256": "12e89aeb6a1ed919df1e5b9c6f2438172026e0c2990262577e8ec8f1722cfc47"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-light-open-Space-copied.png",
+            "sha256": "f39509ed4e7f36212b93b7c2986641e1b32efcbd142a19f7d3a8d0b0ed573e8b"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-light-open-failed.png",
+            "sha256": "e993143a2efcd37a00948898ede17e32ab70eeed0b5ae2ca2a6a662a84c3b4a8"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-light-folded-copied.png",
+            "sha256": "a59150936c9c68b92dd3d4921e9eef8fe2f3f3d06454ffc71cc74b8e5ef26afa"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "1024-uk-dark",
+      "key": "ATL-22",
+      "readings": [
+        {
+          "state": "open-click",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-dark-open-click-copied.png",
+            "sha256": "9d56410113b9c45ddc58f60c8b88265d921122f9f88b10077a474ab58ae47188"
+          }
+        },
+        {
+          "state": "open-Enter",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-dark-open-Enter-copied.png",
+            "sha256": "fec3b2ae83fe94b605e2fb9221648eab37a0b7898b82dff6f891c328f6de55f4"
+          }
+        },
+        {
+          "state": "open-Space",
+          "clipboard": "ATL-22",
+          "markBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "keyBox": [
+            606,
+            584,
+            37.296875,
+            18
+          ],
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-dark-open-Space-copied.png",
+            "sha256": "c0f0c8daf872c600d4a67a04bd0eed9948eafdac36e25875dbaa828f5f8e61ee"
+          }
+        },
+        {
+          "state": "open-failed",
+          "glyph": "✕",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-dark-open-failed.png",
+            "sha256": "c7a8261c83c19d6b9405a213adc9bf2b85b95b213c5741c943ba515c660631d5"
+          }
+        },
+        {
+          "state": "folded-click",
+          "foreignUnderMark": [],
+          "frame": {
+            "file": "1024-uk-dark-folded-copied.png",
+            "sha256": "366a0b7a862406fd03605bf09be8c1581eb8aacc53aed062927eb9f654b0645b"
+          }
+        }
+      ]
+    }
+  ]
+}
