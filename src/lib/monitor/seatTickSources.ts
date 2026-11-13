@@ -1939,7 +1939,10 @@ function laneWorkHandled(pipeline: Pipeline, cache: ForgeCacheView): boolean {
   if (merge && (PIPELINE_MERGE_LIVE_STATES.has(merge.state) || merge.state === "refreshing"
     || (merge.state === "merged" && (merge.reviewedHead === pipeline.lastPassedCommit
       || merge.chain.includes(pipeline.lastPassedCommit) || merge.mergedHead === pipeline.lastPassedCommit)))) return true;
-  const prs = pipelineWorkLinks(pipeline, cache).links.filter(link => link.kind === "pr");
+  // An unresolved attachment can still be a PR. Count it when deciding whether
+  // the fallback identifies one unambiguous delivery, but never let its
+  // unknown state discharge the lane.
+  const prs = pipelineWorkLinks(pipeline, cache).links.filter(link => link.kind !== "issue");
   const delivery = pipeline.delivery?.target.pr
     ? prs.find(link => link.via.includes("delivery-pr"))
     : prs.length === 1 ? prs[0] : undefined;

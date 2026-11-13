@@ -1303,6 +1303,38 @@ for (const namedDelivery of [false, true]) {
   });
 }
 
+test("recorded delivery: an unresolved attachment makes the fallback ambiguous during scan", async () => {
+  const { observe } = localLaneRepo();
+  const pr = await lanePrFixture();
+  pr.record("merged");
+  try {
+    const input = await observe({ workLinks: [
+      { repository: LANE_PR_REPOSITORY, number: LANE_PR_NUMBER, kind: "pr", addedAt: new Date(NOW).toISOString(), addedBy: "agent" },
+      { repository: LANE_PR_REPOSITORY, number: LANE_PR_NUMBER + 1, kind: null, addedAt: new Date(NOW).toISOString(), addedBy: "agent" },
+    ] });
+    expect(input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toHaveLength(1);
+  } finally { pr.cleanup(); }
+});
+
+test("recorded delivery: refresh keeps the signal while an unresolved attachment makes the fallback ambiguous", async () => {
+  const { refreshSeatTickEvidence } = await import("./seatTickSources");
+  const { repo, tip } = localLaneRepo();
+  const pr = await lanePrFixture();
+  const finished = finishedLane({ repoDir: repo, branch: "finished-lane", lastPassedCommit: tip,
+    workLinks: [
+      { repository: LANE_PR_REPOSITORY, number: LANE_PR_NUMBER, kind: "pr", addedAt: new Date(NOW).toISOString(), addedBy: "agent" },
+      { repository: LANE_PR_REPOSITORY, number: LANE_PR_NUMBER + 1, kind: null, addedAt: new Date(NOW).toISOString(), addedBy: "agent" },
+    ] });
+  const ports = sources({ pipelines: [finished] });
+  pr.record("merged");
+  try {
+    const input = await gatherSeatTickInput(PROJECT, { ...emptySeatTickState(), ...OVERDUE }, DEFAULT_SEAT_TICK_POLICY, ports);
+    expect(input.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toHaveLength(1);
+    const refreshed = await refreshSeatTickEvidence(input, ports);
+    expect(refreshed.signals.filter(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toHaveLength(1);
+  } finally { pr.cleanup(); }
+});
+
 for (const failure of ["unsupported", "failed", "timeout", "invalid output", "target unreadable"] as const) {
   test(`local lane content scan keeps the signal when ${failure}`, async () => {
     const { repo, git, first, tip, observe } = localLaneRepo();
