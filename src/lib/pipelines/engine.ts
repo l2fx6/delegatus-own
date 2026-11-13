@@ -4320,7 +4320,8 @@ function tasksForBinding(): readonly BoardTask[] {
  */
 export function adoptPipelineFallbackTask(pipeline: Pipeline, tasks: readonly BoardTask[]): boolean {
   if (pipeline.taskIds.length) return false;
-  const fallback = tasks.find((task) => task.origin?.kind === "pipeline" && task.origin.key === pipeline.id);
+  const fallback = tasks.find((task) => canonicalOrchestratorProject(task.project) === canonicalOrchestratorProject(pipeline.project)
+    && task.origin?.kind === "pipeline" && task.origin.key === pipeline.id);
   /* Keep historical fallback cards intact. A new admission may instead have
      joined the source's work; retain that binding before any later stage runs
      without a source of its own. */
