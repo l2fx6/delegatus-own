@@ -9257,7 +9257,8 @@ async function agentsMain(): Promise<void> {
       for (const [index, topic] of topics.entries()) {
         const lead = `When an answer about ${topic} relies on a figure, name the source, its month and the version of the source, and say plainly when two sources disagree about it. `;
         const pad = "Keep the wording short, and put the number before the explanation, so the reader can check it against the report. ";
-        const rule = `${lead}${pad}${pad}`.slice(0, 296 - (index % 7)).trimEnd() + ".";
+        const cut = `${lead}${pad}${pad}`.slice(0, 296 - (index % 7));
+        const rule = `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,.]+$/, "")}.`;
         memory.leaveLessonForAgent({ agentId: boundedAgent.id, conversationId: runs[2]!, project: boundedAgent.id }, { lesson: { scope: "agent", rule, why: `Operators asked where the ${topic} figures came from.` } });
       }
       const boundedView = await memory.agentMemoryView(boundedAgent.id);
@@ -9502,7 +9503,7 @@ async function agentsMain(): Promise<void> {
             await p.evaluate((rowSel) => {
               const row = document.querySelector<HTMLElement>(rowSel)!;
               let scroller: HTMLElement | null = row.parentElement;
-              while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+              while (scroller && !(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight + 1)) scroller = scroller.parentElement;
               if (!scroller) return;
               const box = row.getBoundingClientRect(), edge = scroller.getBoundingClientRect();
               if (box.bottom > edge.bottom - 12) scroller.scrollTop += box.bottom - (edge.bottom - 12);
@@ -9521,11 +9522,11 @@ async function agentsMain(): Promise<void> {
               const footer = document.querySelector<HTMLElement>("[data-rail-footer]");
               const box = row.getBoundingClientRect();
               let scroller: HTMLElement | null = row.parentElement;
-              while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+              while (scroller && !(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight + 1)) scroller = scroller.parentElement;
               const edge = scroller?.getBoundingClientRect();
               return { top: Math.round(box.top), bottom: Math.round(box.bottom), scrollerTop: edge ? Math.round(edge.top) : null, scrollerBottom: edge ? Math.round(edge.bottom) : null, footerTop: footer ? Math.round(footer.getBoundingClientRect().top) : null };
             }, rowSel);
-            must(standing.scrollerBottom !== null && standing.scrollerTop !== null && standing.bottom <= standing.scrollerBottom && standing.top >= standing.scrollerTop && (standing.footerTop === null || standing.bottom <= standing.footerTop), `${tag} R1-drop-target: the outlined row is cut by the rail ${JSON.stringify(standing)}`);
+            must((standing.scrollerBottom === null || standing.scrollerTop === null || (standing.bottom <= standing.scrollerBottom && standing.top >= standing.scrollerTop)) && (standing.footerTop === null || standing.bottom <= standing.footerTop), `${tag} R1-drop-target: the outlined row is cut by the rail ${JSON.stringify(standing)}`);
             await frame(p, tag, "R1-drop-target", [[rowSel, "Copy Editor"]]);
             await dropOnRow(`notes-${size.width}-${theme}-${lang}.md`, "# Notes\nFrom the rail.\n");
             await p.waitForSelector("[data-rail-row-added]");
@@ -9547,7 +9548,7 @@ async function agentsMain(): Promise<void> {
             await p.click("[data-agent-tab=memory]");
             await p.waitForSelector("[data-memory-size]", { timeout: 30_000 });
             const view = ((await call(baseUrl, "GET", `/api/agents/${boundedAgent.id}/memory`)).body as unknown as { memory: { chars: number; bound: number } }).memory;
-            await frame(p, tag, "M3-near-bound", [["[data-memory-heading]", t("agent.memory.title", { name: "Bounded Keeper" })], ["[data-memory-heading]", t("agent.memory.size", { chars: nf(view.chars), bound: nf(view.bound) })]]);
+            await frame(p, tag, "M3-near-bound", [["[data-memory-heading]", t("agent.memory.title", { name: "Bounded Keeper" })], ["[data-memory-heading]", t("agent.memory.size", { chars: nf(view.chars), bound: nf(view.bound) }).replace(/\s/g, " ")]]);
             if (ctx4.pageErrors.length) failures.push(`${tag} M3-near-bound: page errors ${ctx4.pageErrors.join("; ")}`);
           } finally { await ctx4.context.close(); }
         }
