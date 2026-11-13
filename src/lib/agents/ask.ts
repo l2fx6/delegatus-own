@@ -406,7 +406,9 @@ function askPrompt(record: AgentAskRecord, question: string, level: AskLevel, sa
     ].join("\n")
     : level === "answer"
       ? "You may read files and use web search; you cannot run commands or change files."
-      : "You may read files, use web search, and run commands and write files inside your run folder (your working directory).";
+      : sandbox === "full"
+        ? "You may read files, use web search, and run commands and write files inside your run folder (your working directory)."
+        : "You may read files, use web search, and create and edit files inside your run folder (your working directory). You have no command tool in this sandbox, so you cannot run scripts: say in your answer what you did not run.";
   return [
     `An ask from ${who}, in ${where}. Answer it from who you are and what you know.`,
     may,

@@ -398,7 +398,7 @@ conversation, started from the definition, with membership kind `agent`.
 
 | Mode | Started by | Runs where | Groups under | What it may do | When |
 | --- | --- | --- | --- | --- | --- |
-| **Chat** | you, from the agent page | the agent home | the agent | its level, without a project: at Work or Analyse, commands in its scratch folder; it may add to its own shelf | first release |
+| **Chat** | you, from the agent page | the agent home | the agent | its level, without a project: at Work or Analyse, file edits in its scratch folder (commands only with `sandbox: full`); it may add to its own shelf | first release |
 | **Ask** | an orchestrator, any conversation in a project (a pipeline stage too), or you from a project conversation | **Work in projects:** a fresh worktree of the asking project (§6.3). **Analyse or Answer only:** the agent home | the asking project (Work); the agent (home) | its level; a caller may ask for a narrower one, never a wider one | first release |
 | **Work on a task or stage** | a task card, `spawn_agent` or a pipeline stage that names the agent | the lane's own worktree | the project | the stage's access and contract; the agent brings who it is, what it knows and what it learned | lane 2 |
 
@@ -944,7 +944,9 @@ They are enforced in four places:
    confines only the file tools to the worktree and the run's knowledge copy
    (`--add-dir`); it does not confine a shell (probed with claude 2.1.322, and
    the engine's own Bash sandbox needs binaries this host lacks). So a
-   restricted Work ask starts without Bash or any other command tool, in
+   restricted run of any level (Work or Analyse, ask or chat) starts without
+   Bash or any other command tool, and narrowing a Work agent never adds a
+   tool its Work list lacks. An agent run starts in
    permission mode `dontAsk` with its tools pre-approved (the CLI refuses
    `bypassPermissions` under `--restricted`), and edits with the file tools;
    the Viewer commits at settle. `sandbox: full` is the per-agent opt-in for
@@ -1076,7 +1078,7 @@ stays editable per agent.
 | Level | In Chat (agent home) | In an Ask | Delegatus MCP | Network | For |
 | --- | --- | --- | --- | --- | --- |
 | **Work in projects** (default) | As Analyse | Its own worktree of the asking project (§6.3): edit (commands only with `sandbox: full`), commit to its branch | The closed list below | The engine's web search when `web` is on; more only with `sandbox: full` | Agents that contribute to project code and docs |
-| **Analyse** | Read files; commands in the restricted sandbox, writable only inside `home/runs/<run-id>/` | The same, in the agent home; reads nothing of the project beyond the question | The closed list | As above | Spreadsheets and quick scripts over the shelf |
+| **Analyse** | Read files; edit and write files, confined to the agent home (the run folder in an ask); commands only with `sandbox: full` | The same, in the agent home; reads nothing of the project beyond the question | The closed list | As above | Writing files and notes over the shelf; scripts only with `sandbox: full` |
 | **Answer only** | Read files; no shell. Claude: `--tools` naming only read and web-search tools. Codex: the relay profile's disables (`relay.md` §B.6.1) with a read-only sandbox | The same, in the agent home | The closed list | As above | Pure advisers |
 
 The closed list, for every level: `leave_lesson` for its own scopes,

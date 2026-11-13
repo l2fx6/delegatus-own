@@ -77,3 +77,26 @@ test("a restricted Work ask starts without Bash on a fresh start and on every re
   expect(claudeAgentRunOptions(registry(rows), CONVERSATION, undefined).tools).not.toContain("Bash");
   expect(claudeAgentRunOptions(registry(rows), CONVERSATION, "full").tools).toContain("Bash");
 });
+
+test("a restricted Analyse ask, an Analyse chat and a Work ask lowered to Analyse start without Bash, on a fresh start and on every resume", () => {
+  createAgent({ fields: { name: "Builder", level: "work", web: false, sandbox: "restricted" }, now: T0, mintId: () => AGENT });
+  const workAsk = [{ kind: "agent", containerId: AGENT, role: "ask", slot: askMembershipSlot("work", "ask_0123456789abcdef01234567") }];
+  const analyseAsk = [{ kind: "agent", containerId: AGENT, role: "ask", slot: askMembershipSlot("analyse", "ask_0123456789abcdef01234568") }];
+  const chat = [{ kind: "agent", containerId: AGENT, role: "chat", slot: "chat:abc" }];
+  const workTools = claudeAgentRunOptions(registry(workAsk), CONVERSATION, "restricted").tools!;
+  for (const rows of [analyseAsk, chat]) {
+    for (const sandbox of ["restricted", null, undefined] as const) {
+      const tools = claudeAgentRunOptions(registry(rows), CONVERSATION, sandbox).tools!;
+      expect(tools).not.toContain("Bash");
+      for (const tool of tools) expect(workTools).toContain(tool);
+    }
+    expect(claudeAgentRunOptions(registry(rows), CONVERSATION, "full").tools).toContain("Bash");
+  }
+  /* The operator lowers the agent to Analyse while the Work ask is live: the resume narrows, and still has no shell. */
+  updateAgent(AGENT, 1, { level: "analyse" }, T0);
+  for (const sandbox of ["restricted", null, undefined] as const) {
+    const lowered = claudeAgentRunOptions(registry(workAsk), CONVERSATION, sandbox).tools!;
+    expect(lowered).not.toContain("Bash");
+    for (const tool of lowered) expect(workTools).toContain(tool);
+  }
+});
