@@ -15,10 +15,13 @@ interface Shot {
   glyphs?: { node: HTMLElement; rect: DOMRect }[];
   paint?: { backgroundColor: string; backgroundImage: string; borderColor: string };
 }
-/** The first card in a scrolled column's window, and where it stood in it. */
+/** The first card in a column's place in the page's window, and where it stood in it. `body` is the scroller that holds it: the board's page. */
 interface Reading { body: HTMLElement; node: HTMLElement; offset: number; top: number }
 interface Snapshot { key: string; shots: Shot[]; navigation?: boolean; reading?: Reading[] }
 interface Pose { rect: DOMRect; next: DOMRect }
+/** The page's window over a column: the region of the one scroller that holds it. */
+const pageWindow = (column: HTMLElement) => column.closest(".kb-page")?.getBoundingClientRect();
+const headBottom = (column: HTMLElement) => column.querySelector(":scope > .col-head")?.getBoundingClientRect().bottom ?? Number.NEGATIVE_INFINITY;
 const keyOf = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(COLUMN)].map((node) => `${node.dataset.status}:${node.dataset.wide}`).join("|");
 /** The same ease as the compositor, for its inverse font-size keyframes. */
 function ease(t: number): number {
@@ -118,7 +121,7 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
   const scrollContainers = () => {
     const nodes = new Set<HTMLElement>();
     for (const column of root.querySelectorAll<HTMLElement>(COLUMN)) {
-      for (const node of column.querySelectorAll<HTMLElement>(".col-body, [data-log-feed-scroller]")) nodes.add(node);
+      for (const node of column.querySelectorAll<HTMLElement>("[data-log-feed-scroller]")) nodes.add(node);
       for (let node: HTMLElement | null = column.parentElement; node; node = node.parentElement) nodes.add(node);
     }
     return nodes;
@@ -266,9 +269,17 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
     holdReading(snapshot);
     recordScroll();
     const destinations = snapshot.shots.filter(({ node }) => node.isConnected).map((shot) => ({ shot, next: shot.node.getBoundingClientRect() }));
+    /* The columns are as tall as the tallest of them, and the page grows with it, so a width change that rewraps the cards moves that height too. The
+       helper animates widths: a column's frame takes its new height at once rather than scaling to it, which would squash the text of a column whose
+       width stays (it carries no text effects) for the length of the transition. */
+    for (const { shot, next } of destinations) {
+      if (shot.node !== shot.column || Math.abs(shot.rect.height - next.height) <= 0.5) continue;
+      const { x, y, left, top, width } = shot.rect;
+      shot.rect = { x, y, left, top, right: left + width, bottom: top + next.height, width, height: next.height, toJSON: () => ({}) } as DOMRect;
+    }
     const widths = new Map(destinations.filter(({ shot }) => shot.node === shot.column).map(({ shot, next }) => [shot.node, next.width]));
     const targetWidth = (node: HTMLElement) => widths.get(node)!;
-    const viewports = new Map([...widths.keys()].map((node) => [node, node.querySelector(".col-body")?.getBoundingClientRect()]));
+    const viewports = new Map([...widths.keys()].map((node) => [node, pageWindow(node)]));
     const visibleAtDestination = (shot: Shot, next: DOMRect) => {
       const viewport = viewports.get(shot.column);
       return viewport && next.bottom > Math.max(viewport.top, 0) && next.top < Math.min(viewport.bottom, window.innerHeight);
@@ -349,22 +360,26 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
     }
     return node.getBoundingClientRect();
   };
-  /* Cards above a scrolled column's window rewrap to other heights when its
+  /* Cards above the page's window rewrap to other heights when a column's
      width changes, and scroll anchoring is off for the change, so the cards in
-     the window moved by the sum of those differences. The first card in the
-     window is read with the source boxes and put back where it stood once the
-     final layout exists. A scroll position that changed in between is someone
-     else's: a reader revealed by navigation, or the end of a shorter list. */
-  const readingOf = (shots: Shot[]): Reading[] => {
-    const reading: Reading[] = [];
-    for (const { node: column } of shots.filter((shot) => shot.node === shot.column)) {
-      const body = column.querySelector<HTMLElement>(":scope > .col-body");
-      if (!body || !(body.scrollTop > 0)) continue;
-      const viewport = body.getBoundingClientRect();
-      const first = shots.find((shot) => shot.column === column && shot.node.parentElement === body && shot.rect.bottom > viewport.top + 1);
-      if (first) reading.push({ body, node: first.node, offset: first.rect.top - viewport.top, top: body.scrollTop });
-    }
-    return reading;
+     the window moved by the sum of those differences. The page is the one
+     scroller and holds one column: the one whose width changes, else the
+     leftmost column in view (a breakpoint change moves them all). Its first
+     card in the window is read with the source boxes and put back where it
+     stood once the final layout exists. A scroll position that changed in
+     between is someone else's: a reader revealed by navigation, or the end of
+     a shorter board. */
+  const readingOf = (shots: Shot[], status?: string): Reading[] => {
+    const columns = shots.filter((shot) => shot.node === shot.column).map((shot) => shot.node);
+    const page = columns[0]?.closest<HTMLElement>(".kb-page");
+    if (!page || !(page.scrollTop > 0)) return [];
+    const viewport = page.getBoundingClientRect();
+    const inView = columns.filter((column) => { const rect = column.getBoundingClientRect(); return rect.width > 0 && rect.right > viewport.left && rect.left < viewport.right; });
+    const column = inView.find((node) => status && node.dataset.status === status) ?? inView.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
+    if (!column) return [];
+    const windowTop = Math.max(viewport.top, headBottom(column));
+    const first = shots.find((shot) => shot.column === column && shot.node.parentElement === column.querySelector(":scope > .col-body") && shot.rect.bottom > windowTop + 1);
+    return first ? [{ body: page, node: first.node, offset: first.rect.top - viewport.top, top: page.scrollTop }] : [];
   };
   const holdReading = (snapshot: Snapshot) => {
     for (const { body, node, offset, top } of snapshot.reading ?? []) {
@@ -377,7 +392,7 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
   const capture = () => {
     const shots: Shot[] = [];
     for (const column of root.querySelectorAll<HTMLElement>(COLUMN)) {
-      const viewport = column.querySelector(".col-body")?.getBoundingClientRect();
+      const viewport = pageWindow(column);
       for (const node of [column, ...column.querySelectorAll<HTMLElement>(".col-head, .col-body > .card, .col-body > .divider, .col-body > .empty, .col-body > .remote-unbound")]) {
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
@@ -444,7 +459,7 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
         Object.assign(shot.node.style, shot.paint);
       }
     }
-    pending = { key: keyOf(root), shots, navigation, reading: readingOf(shots) };
+    pending = { key: keyOf(root), shots, navigation, reading: readingOf(shots, status) };
     sourceDirty = false;
     // Keep the styling marker stable while diagnostic phases change. A CSS
     // selector on that attribute invalidated descendant styles at every phase.
