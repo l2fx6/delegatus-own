@@ -37085,6 +37085,21 @@ describe("board scrolls as one page", () => {
     return { top: card.top, bottom: card.bottom, headBottom, pageBottom: Math.min(pageBox.bottom, innerHeight), pageTop: pageBox.top };
   }, { selector: PAGE, id });
   const shot = (page: Page, name: string) => page.screenshot({ path: path.join(FRAMES, `${name}.png`) });
+  /* Brings an element of the long column to `below` px under its head. A card the browser skipped draws at its real height once it is near, so the
+     distance changes as the page nears it: the page goes on until the element holds still there, as a hand on the scrollbar does. */
+  const bringUnderHead = (page: Page, selector: string, below: number) => page.evaluate(async ({ selector, below, long }) => {
+    const scroller = document.querySelector<HTMLElement>(".kb-page")!;
+    scroller.style.scrollBehavior = "auto";
+    for (let pass = 0; pass < 14; pass += 1) {
+      const node = document.querySelector<HTMLElement>(selector)!;
+      const head = document.querySelector<HTMLElement>(`${long} .col-head`)!.getBoundingClientRect();
+      const delta = node.getBoundingClientRect().top - (Math.max(scroller.getBoundingClientRect().top, head.bottom) + below);
+      if (Math.abs(delta) < 1 && pass > 1) return pass;
+      scroller.scrollTop += delta;
+      await new Promise<void>((resolve) => setTimeout(resolve, 120));
+    }
+    return -1;
+  }, { selector, below, long: LONG });
   const jump = (page: Page, taskId: string) => page.evaluate(async (taskId) => {
     const { bus, runFocusTransaction } = (window as unknown as { evidence: { focus: { bus: unknown; runFocusTransaction(request: unknown, bus: unknown, options: unknown): Promise<{ resolution: string }> } } }).evidence.focus;
     const result = await runFocusTransaction({
@@ -37304,6 +37319,9 @@ describe("board scrolls as one page", () => {
             /* The jump strip moves the page sideways only: the long column's place in the page is the operator's. */
             await setPage(page, { left: 0 });
             await settle(page);
+            /* The strip sits above the columns and scrolls away with the page: it is brought into view first, as the operator would, and the click is read from there. */
+            await page.locator(".kb .tabs-nav.jump button").nth(2).scrollIntoViewIfNeeded();
+            await settle(page);
             const topBefore = (await pageState(page)).top;
             await page.locator(".kb .tabs-nav.jump button").nth(2).click();
             await page.waitForTimeout(900);
@@ -37335,17 +37353,9 @@ describe("board scrolls as one page", () => {
         try {
           await showLong(page, layout);
           /* 6. The Stopped divider and its Hide idle control, brought 160 px under the head. */
-          const divider = await page.evaluate(({ selector }) => {
-            const scroller = document.querySelector<HTMLElement>(".kb-page")!;
-            const node = document.querySelector<HTMLElement>(`${selector} .divider`)!;
-            const head = document.querySelector<HTMLElement>(`${selector} .col-head`)!.getBoundingClientRect();
-            scroller.style.scrollBehavior = "auto";
-            /* The head sticks as the page scrolls: the second pass reads the edge it settled at. */
-            for (let pass = 0; pass < 2; pass += 1) scroller.scrollTop += node.getBoundingClientRect().top - Math.max(scroller.getBoundingClientRect().top, document.querySelector<HTMLElement>(`${selector} .col-head`)!.getBoundingClientRect().bottom) - 160;
-            void head;
-            return true;
-          }, { selector: LONG });
-          void divider;
+          const passes = await bringUnderHead(page, `${LONG} .divider`, 160);
+          reading.stoppedPasses = passes;
+          if (passes < 0) failures.push(`${layout.name}: the page never held still with the Stopped divider under the head`);
           await settle(page);
           const stopped = await page.evaluate((selector) => {
             const head = document.querySelector<HTMLElement>(`${selector} .col-head`)!.getBoundingClientRect();

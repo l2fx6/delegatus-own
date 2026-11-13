@@ -115,6 +115,15 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
     if (frozenGrid) frozenGrid.node.style.gridTemplateColumns = frozenGrid.template;
     frozenGrid = null;
   };
+  /* The columns are as tall as the tallest of them and the page is as tall as the board, so a width change that rewraps the cards moves the
+     row's height too: every column's frame would scale in height, a four-thousand-pixel layer on each, and the text of the columns whose width
+     stays would need the counter-scale a resized column's has. The board keeps its height for the length of the motion (the height the columns
+     moved from, as when each had a scroller of its own) and takes the final one when it ends. */
+  let frozenHeight: { node: HTMLElement; height: string; flex: string } | null = null;
+  const thawHeight = () => {
+    if (frozenHeight) { frozenHeight.node.style.height = frozenHeight.height; frozenHeight.node.style.flex = frozenHeight.flex; }
+    frozenHeight = null;
+  };
 
   const scrollPositions = new Map<HTMLElement, { top: number; left: number }>();
   const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -160,7 +169,7 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
     warmPrepared = false;
     clearPending(); stopClock(); clearAnimations(); plans.length = 0;
     active = null;
-    thawGrid(); [...frozen.keys()].forEach(thaw); contentBase.clear(); scrollPositions.clear();
+    thawGrid(); thawHeight(); [...frozen.keys()].forEach(thaw); contentBase.clear(); scrollPositions.clear();
     [...frozenPaint.keys()].forEach(restorePaint);
     const wasActive = root.hasAttribute("data-column-layout");
     root.removeAttribute("data-column-layout");
@@ -269,14 +278,6 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
     holdReading(snapshot);
     recordScroll();
     const destinations = snapshot.shots.filter(({ node }) => node.isConnected).map((shot) => ({ shot, next: shot.node.getBoundingClientRect() }));
-    /* The columns are as tall as the tallest of them, and the page grows with it, so a width change that rewraps the cards moves that height too. The
-       helper animates widths: a column's frame takes its new height at once rather than scaling to it, which would squash the text of a column whose
-       width stays (it carries no text effects) for the length of the transition. */
-    for (const { shot, next } of destinations) {
-      if (shot.node !== shot.column || Math.abs(shot.rect.height - next.height) <= 0.5) continue;
-      const { x, y, left, top, width } = shot.rect;
-      shot.rect = { x, y, left, top, right: left + width, bottom: top + next.height, width, height: next.height, toJSON: () => ({}) } as DOMRect;
-    }
     const widths = new Map(destinations.filter(({ shot }) => shot.node === shot.column).map(({ shot, next }) => [shot.node, next.width]));
     const targetWidth = (node: HTMLElement) => widths.get(node)!;
     const viewports = new Map([...widths.keys()].map((node) => [node, pageWindow(node)]));
@@ -449,6 +450,11 @@ export function installColumnLayoutAnimation(root: HTMLElement): { prepare(): vo
     if (board && grid && !frozenGrid) {
       frozenGrid = { node: board, template: board.style.gridTemplateColumns };
       board.style.gridTemplateColumns = grid;
+    }
+    if (board && !frozenHeight && board.closest(".kb-page") && !board.classList.contains("tabs")) {
+      frozenHeight = { node: board, height: board.style.height, flex: board.style.flex };
+      board.style.height = `${board.getBoundingClientRect().height}px`;
+      board.style.flex = "0 0 auto";
     }
     // Source rects/styles are complete before any width/height write.
     for (const shot of shots) if (shot.node === shot.column && (!status || shot.column.dataset.status === status || shot.column.dataset.wide === "1" || shot.column.dataset.status === "assigned")) {
