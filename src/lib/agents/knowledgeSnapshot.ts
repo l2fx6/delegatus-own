@@ -1,6 +1,5 @@
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-import fsp from "node:fs/promises";
+import fsp, { type FileHandle } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -87,10 +86,10 @@ async function trustedSnapshotDirectory(agentId: string, conversationId: string,
 }
 
 /** Test seam: called after each await, right before a file in the run's copy
-    is created ("before-write"), once the copy step ended ("after-copy"), and
-    right before a checked copy is moved into the release trash
-    ("before-release", with the copy's path). */
-type SnapshotProbe = (event: "before-write" | "after-copy" | "before-release", file: string) => void | Promise<void>;
+    is created ("before-write"), once the copy step ended ("after-copy"), right
+    before a copy's folders are opened for removal ("before-open"), and after
+    they are open, right before the removal ("before-release"). */
+type SnapshotProbe = (event: "before-write" | "after-copy" | "before-open" | "before-release", file: string) => void | Promise<void>;
 let probe: SnapshotProbe | null = null;
 export function setSnapshotProbeForTests(next: SnapshotProbe | null): void { probe = next; }
 
@@ -124,89 +123,61 @@ async function copyPrivate(from: string, root: string, name: string): Promise<vo
   await createPrivateFile(path.join(root, name), await fsp.readFile(from));
 }
 
-/** `<home>/.released`: the private trash a copy is moved into before it is deleted. */
-const RELEASE_TRASH = ".released";
-/** A moved copy's name: `<conversation>.<device>-<inode>.<nonce>`, the device
-    and inode it had when it was checked, so a leftover is verified by its name. */
-const RELEASED_ENTRY = /^(conversation_[A-Za-z0-9_-]{1,128})\.(\d+)-(\d+)\.[0-9a-f]{32}$/;
+const OPEN_DIRECTORY = fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW;
 
-function lstatOrNull(target: string): Promise<fs.BigIntStats | null> {
-  return fsp.lstat(target, { bigint: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return null; throw error; });
-}
+/** `removed`: the run's folder holds no copy afterwards. `refused`: a link, a
+    file or another filesystem was in the way, and nothing was removed.
+    `unsupported`: this platform cannot anchor the removal; nothing was removed. */
+type CopyRemoval = "removed" | "refused" | "unsupported";
 
-/** The trash folder: a plain folder (never a link) directly under the agent home. */
-async function trustedReleaseTrash(agentId: string): Promise<string> {
+/**
+ * Remove a run's knowledge copy without ever following a link. A run with a
+ * shell can swap any folder on the copy's path for a link between any two
+ * steps, so no folder is looked up by name again once it has been checked:
+ *
+ * 1. the agent home, then `runs`, then the run's folder are each opened with
+ *    `O_DIRECTORY | O_NOFOLLOW`, every one through `/proc/self/fd/<parent>`,
+ *    so a link at any level fails the open (a refusal) and the descriptor
+ *    names the real folder from then on;
+ * 2. each opened folder must be on the agent home's own filesystem (`fstat`);
+ * 3. `knowledge` is removed through `/proc/self/fd/<run folder>/knowledge`.
+ *    A swap of `runs/<run>` after step 1 changes only the name; the removal
+ *    still lands in the folder that was opened. Bun's recursive `rm` unlinks a
+ *    link at the top, or inside the tree, without following it.
+ *
+ * Nothing is moved, so nothing is ever put back and no trash lives in the
+ * run-writable home. The same descriptor pattern as the account removal. Other
+ * platforms have no descriptor paths: the copy is left in place.
+ */
+async function removeRunCopy(agentId: string, conversationId: string): Promise<CopyRemoval> {
+  if (process.platform !== "linux") return "unsupported";
+  if (!RUN_CONVERSATION_ID.test(conversationId)) return "refused";
   const home = agentHomeDirectory(agentId);
-  if (!(await fsp.lstat(home)).isDirectory()) throw new Error("the agent home is not a folder");
-  const trash = path.join(home, RELEASE_TRASH);
-  await ensurePlainDirectory(trash);
-  if (await fsp.realpath(trash) !== path.join(await fsp.realpath(home), RELEASE_TRASH)) throw new Error("the release trash is not under the agent home");
-  return trash;
-}
-
-/**
- * Delete one entry of the release trash only when it is still what was moved
- * there: the device and inode its name carries. Anything else (a folder an
- * intermediate link swapped in during the move, a link, a file) is never
- * deleted: it is put back at `origin` when one is given, and otherwise kept
- * under a `kept.` name the sweep does not match. Bun's recursive `rm` unlinks
- * a link inside the tree, or at the top, without following it.
- */
-async function removeReleasedEntry(trash: string, name: string, origin: string | null): Promise<boolean> {
-  const match = RELEASED_ENTRY.exec(name);
-  const entry = path.join(trash, name);
-  const found = await lstatOrNull(entry);
-  if (!found) return true;
-  if (match && found.dev === BigInt(match[2]!) && found.ino === BigInt(match[3]!)) {
-    await fsp.rm(entry, { recursive: true, force: true });
-    return true;
-  }
-  if (origin) {
-    try { await fsp.rename(entry, origin); return false; } catch { /* Kept below. */ }
-  }
-  await fsp.rename(entry, path.join(trash, `kept.${name}`));
-  return false;
-}
-
-/**
- * Remove a run's knowledge copy without following a link at any level. A run
- * with a shell can swap any folder on the copy's path for a link between a
- * check and an act, and this runtime has no directory-relative calls
- * (`openat`, `renameat`), so no check on a path is trusted on its own:
- *
- * 1. every folder from the agent home down to the run's folder is checked with
- *    `lstat` and must resolve under the home, and the copy's own device and
- *    inode are read;
- * 2. the copy is renamed into the private trash `<home>/.released` under a
- *    fresh name that carries that device and inode (a rename moves a link
- *    itself, never what it points at);
- * 3. the moved entry is deleted only when it is that same entry. A folder on
- *    the path swapped after step 1 makes the rename move something else, which
- *    is put back where the rename found it and never deleted.
- *
- * Returns whether the run's folder holds no copy afterwards.
- */
-async function removeRunCopy(agentId: string, conversationId: string): Promise<boolean> {
-  const copy = await trustedSnapshotDirectory(agentId, conversationId, false);
-  if (!copy) return false;
-  const checked = await lstatOrNull(copy);
-  if (!checked) return true;
-  const trash = await trustedReleaseTrash(agentId);
-  const name = `${conversationId}.${checked.dev}-${checked.ino}.${randomBytes(16).toString("hex")}`;
-  await probe?.("before-release", copy);
-  try { await fsp.rename(copy, path.join(trash, name)); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return true; throw error; }
-  return removeReleasedEntry(trash, name, copy);
-}
-
-/** A copy moved into the trash whose deletion did not happen (the Viewer
-    stopped between the move and the delete) is found by listing the trash. */
-async function sweepReleaseTrash(agentId: string): Promise<void> {
-  const trash = path.join(agentHomeDirectory(agentId), RELEASE_TRASH);
-  if (!(await lstatOrNull(trash))) return;
-  const verified = await trustedReleaseTrash(agentId);
-  for (const name of (await fsp.readdir(verified)).filter(entry => RELEASED_ENTRY.test(entry)).sort()) {
-    if (!(await removeReleasedEntry(verified, name, null))) console.warn("[agents] a release trash entry was not the copy moved there; it was kept, not deleted");
+  const handles: FileHandle[] = [];
+  try {
+    await probe?.("before-open", path.join(home, "runs", conversationId, "knowledge"));
+    let device: bigint | null = null;
+    let anchor = home;
+    for (const name of [null, "runs", conversationId]) {
+      let handle: FileHandle;
+      try { handle = await fsp.open(name === null ? anchor : path.join(anchor, name), OPEN_DIRECTORY); }
+      catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT") return "removed";
+        if (code === "ENOTDIR" || code === "ELOOP") return "refused";
+        throw error;
+      }
+      handles.push(handle);
+      const stat = await handle.stat({ bigint: true });
+      if (!stat.isDirectory() || (device !== null && stat.dev !== device)) return "refused";
+      device ??= stat.dev;
+      anchor = `/proc/self/fd/${handle.fd}`;
+    }
+    await probe?.("before-release", path.join(home, "runs", conversationId, "knowledge"));
+    await fsp.rm(path.join(anchor, "knowledge"), { recursive: true, force: true });
+    return "removed";
+  } finally {
+    for (const handle of handles.reverse()) await handle.close().catch(() => undefined);
   }
 }
 
@@ -234,18 +205,18 @@ async function releaseOlderCopies(agentId: string, kept: ReadonlySet<string>, is
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`[agents] the agent's run folders could not be listed (${errorClass(error)}); older copies stay until the next start`);
     return;
   }
-  try { await sweepReleaseTrash(agentId); }
-  catch (error) { console.warn(`[agents] the agent's release trash could not be swept (${errorClass(error)}); it is swept again at the next start`); }
   for (const old of names) {
     try {
       /* A folder whose copy is already gone costs one lstat per start and is
          never asked about. This only narrows; it is not the trust check. */
       if (!(await fsp.lstat(path.join(runs, old, "knowledge")).catch(() => null))) continue;
-      /* A run that may still be running keeps its copy. Asked before the
-         folders are checked, so the liveness read no longer sits between the
-         check and the move; the move itself is verified once it landed. */
+      /* A run that may still be running keeps its copy. Asked first: the
+         removal itself anchors on descriptors, so no wait can sit between a
+         check and the act. */
       if (await isLive(old)) continue;
-      if (!(await removeRunCopy(agentId, old))) console.warn("[agents] an older run's knowledge copy was not a plain folder under the agent home; it was left in place");
+      const removal = await removeRunCopy(agentId, old);
+      if (removal === "refused") console.warn("[agents] an older run's knowledge copy was not a plain folder under the agent home; it was left in place");
+      else if (removal === "unsupported") { console.warn("[agents] older knowledge copies are released only on Linux; they were left in place"); return; }
     } catch (error) {
       console.warn(`[agents] an older run's knowledge copy was kept (${errorClass(error)}); it is offered again at the next start`);
     }
@@ -276,7 +247,10 @@ export async function prepareRunKnowledge(agent: Pick<AgentRecord, "id" | "defin
   try {
     await trustedSnapshotDirectory(agent.id, conversationId, true);
     /* The run's earlier copy goes the same way as a released one: never through a link. */
-    if (!(await removeRunCopy(agent.id, conversationId))) throw new Error("the run's earlier copy was not a plain folder under the agent home");
+    const removal = await removeRunCopy(agent.id, conversationId);
+    if (removal === "refused") throw new Error("the run's earlier copy was not a plain folder under the agent home");
+    /* No descriptor paths here: the folders were just checked by name, and the copy is its own run's. */
+    if (removal === "unsupported") await fsp.rm(snapshotDir, { recursive: true, force: true });
     await fsp.mkdir(snapshotDir, { mode: 0o700 });
     for (const source of live) {
       const current = currentVersion(source)!;
