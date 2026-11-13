@@ -8717,10 +8717,11 @@ const agentSession = (serial: number) => [String(serial).padStart(8, "0"), "1b00
 /** Runs inside the page: where the defining text sits, from its text ranges, and whether a scroll edge, a clipping box or the window cuts it. */
 function readDefiningText(args: { selector: string; text: string }): { found: boolean; cut: boolean; boxes: number[][] } {
   const words = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ");
-  const root = [...document.querySelectorAll<HTMLElement>(args.selector)].find((element) => element.getClientRects().length > 0 && words(element).includes(args.text));
+  const wanted = args.text.replace(/\s+/g, " ");
+  const root = [...document.querySelectorAll<HTMLElement>(args.selector)].find((element) => element.getClientRects().length > 0 && words(element).includes(wanted));
   if (!root) return { found: false, cut: false, boxes: [] };
   let holder: Element = root;
-  for (let child = [...holder.children].find((candidate) => words(candidate).includes(args.text)); child; child = [...holder.children].find((candidate) => words(candidate).includes(args.text))) holder = child;
+  for (let child = [...holder.children].find((candidate) => words(candidate).includes(wanted)); child; child = [...holder.children].find((candidate) => words(candidate).includes(wanted))) holder = child;
   holder.scrollIntoView({ block: "nearest", inline: "nearest" });
   const boxes: number[][] = [];
   let cut = false;
@@ -8747,7 +8748,8 @@ function readDefiningText(args: { selector: string; text: string }): { found: bo
 /** Runs inside the page, scrolling nothing: whether the text in the first matching element is whole inside the window and inside every scroll box above it, where it stands right now. */
 function readTextAsStanding(args: { selector: string; text: string }): { found: boolean; whole: boolean; boxes: number[][] } {
   const words = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ");
-  const holder = [...document.querySelectorAll<HTMLElement>(args.selector)].find((element) => element.getClientRects().length > 0 && words(element).includes(args.text));
+  const wanted = args.text.replace(/\s+/g, " ");
+  const holder = [...document.querySelectorAll<HTMLElement>(args.selector)].find((element) => element.getClientRects().length > 0 && words(element).includes(wanted));
   if (!holder) return { found: false, whole: false, boxes: [] };
   const boxes: number[][] = [];
   let whole = true;

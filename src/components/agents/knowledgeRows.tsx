@@ -1,7 +1,7 @@
 "use client";
 
 import { AlignLeft } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { formatArchiveBytes } from "@/components/AccountRemovalSummary";
 import { ChevronRight, FileText, Loader2, MoreHorizontal } from "@/components/icons";
@@ -91,6 +91,12 @@ export interface SourceRowProps {
 export function SourceRow(props: SourceRowProps) {
   const { source, agentId, readOnly, expanded, sources, note, renaming, busy } = props;
   const { t, locale } = useLocale();
+  /* A note answers a press on this row: it is brought on screen when it appears, since the row may stand at the window's foot. */
+  const noteEl = useRef<HTMLParagraphElement>(null);
+  const noteText = note?.text ?? null;
+  useEffect(() => {
+    if (noteText) noteEl.current?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  }, [noteText]);
   const current = source.versions.find((version) => version.current && !version.removed) ?? source.versions.find((version) => !version.removed);
   if (!current) return null;
   const live = source.versions.filter((version) => !version.removed).sort((a, b) => b.version - a.version);
@@ -154,7 +160,7 @@ export function SourceRow(props: SourceRowProps) {
         )}
       </div>
       {note ? (
-        <p role={note.tone === "error" ? "alert" : "status"} data-knowledge-note={note.budget ? "budget" : note.tone} className={`break-words text-caption font-semibold ${note.tone === "error" ? "text-danger" : "text-secondary"}`}>{note.text}</p>
+        <p ref={noteEl} role={note.tone === "error" ? "alert" : "status"} data-knowledge-note={note.budget ? "budget" : note.tone} className={`break-words text-caption font-semibold ${note.tone === "error" ? "text-danger" : "text-secondary"}`}>{note.text}</p>
       ) : null}
       {expanded ? (
         <ul data-knowledge-versions="" aria-label={t("agent.knowledge.versions")} className="mt-1 flex flex-col divide-y divide-border border-t border-border">
