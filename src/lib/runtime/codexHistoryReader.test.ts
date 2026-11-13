@@ -271,7 +271,21 @@ describe("bounded canonical history", () => {
       [{ type: "text", text: "text", text_elements: [{ byteRange: { start: 3, end: 1 } }] }],
       [{ type: "image", url: "fixture", detail: "invalid" }],
       [{ type: "localImage", path: 3 }],
+      [{ type: "audio" }],
+      [{ type: "audio", url: "", fileId: "" }],
+      [{ type: "audio", fileId: 3 }],
+      [{ type: "audio", url: 3, fileId: "file-audio" }],
     ]) expect((await lookup([metadata, page([turn([{ ...user, content: malformed }])])])).history.state).toBe("unknown");
+  });
+
+  test("audio input by URL (0.166.0) or by uploaded file (0.167.0) is canonical content", async () => {
+    const byUrl = [{ type: "audio", url: "data:audio/wav;base64,AA==" }], byFile = [{ type: "audio", fileId: "file-audio" }];
+    for (const [audio, other] of [[byUrl, byFile], [byFile, byUrl]]) {
+      const responses = [metadata, page([turn([{ ...user, content: audio }])])];
+      expect((await lookup(responses, { ...target, content: audio })).delivery.state).toBe("found");
+      // The two forms name different audio: neither stands in for the other.
+      expect((await lookup(responses, { ...target, content: other })).delivery).toEqual({ state: "unknown", reason: "conflicting-record" });
+    }
   });
 
   test("repeated cursors, duplicate records and empty continuation pages fail closed", async () => {

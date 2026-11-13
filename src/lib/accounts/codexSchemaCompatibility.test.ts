@@ -46,6 +46,33 @@ describe("reviewed pins", () => {
     expect(compile(current, "ReviewDelivery")("detached")).toBeFalse();
     expect(compile(current, "ReviewDelivery")("inline")).toBeTrue();
   });
+  test.each(["stable", "experimental"])("0.167.0 adds humanCommand approvals and file-backed audio, reviewed under its own pin (%s)", name => {
+    const previous = read("0.166.0", name), current = read("0.167.0", name);
+    // The first three of the breaks; ContentItem and UserInput audio follow (see the protocol doc).
+    expect(codexSchemaBreaks(previous, current)).toEqual([
+      "CommandExecutionApprovalKind.enum: removed",
+      "CommandExecutionApprovalKind: type changed",
+      "CommandExecutionApprovalKind.oneOf: added",
+    ]);
+    const compile = (schema: typeof current, definition: string) => new Ajv({ strict: false }).compile({
+      $ref: `#/definitions/${definition}`, definitions: schema.definitions,
+    });
+    // Every older kind is still a valid kind; humanCommand is new.
+    for (const schema of [previous, current]) for (const kind of ["command", "writeStdin"]) expect(compile(schema, "CommandExecutionApprovalKind")(kind)).toBeTrue();
+    expect(compile(previous, "CommandExecutionApprovalKind")("humanCommand")).toBeFalse();
+    expect(compile(current, "CommandExecutionApprovalKind")("humanCommand")).toBeTrue();
+    expect(compile(current, "CommandExecutionApprovalKind")("unknownKind")).toBeFalse();
+    // Audio names a URL or an uploaded file; it needs one of them.
+    for (const [definition, type, url, file] of [["v2/UserInput", "audio", "url", "fileId"], ["v2/ContentItem", "input_audio", "audio_url", "file_id"]] as const) {
+      for (const schema of [previous, current]) expect(compile(schema, definition)({ type, [url]: "data:audio/wav;base64,AA==" })).toBeTrue();
+      expect(compile(previous, definition)({ type, [file]: "file-1" })).toBeFalse();
+      expect(compile(current, definition)({ type, [file]: "file-1" })).toBeTrue();
+      expect(compile(current, definition)({ type })).toBeFalse();
+    }
+    // The managed-checkpoint opt-in is optional, and Delegatus does not send it.
+    expect(current.definitions.InitializeCapabilities.properties.requiredHumanApproval).toMatchObject({ type: "boolean" });
+    expect(current.definitions.InitializeCapabilities.required).toBeUndefined();
+  });
   test.each(["stable", "experimental"])("0.164.0 reviews file-backed images while retaining inline results (%s)", name => {
     const previous = read("0.163.0", name), current = read("0.164.0", name);
     expect(codexSchemaBreaks(previous, current)).toEqual([

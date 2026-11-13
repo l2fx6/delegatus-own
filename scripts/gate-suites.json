@@ -27,7 +27,7 @@
     "bin/server-runtime.test.ts",
     "bin/bind-guard.test.ts"
   ],
-  "codexVersions": ["0.154.0", "0.159.0", "0.162.1", "0.163.0", "0.164.0", "0.165.0", "0.166.0"],
+  "codexVersions": ["0.154.0", "0.159.0", "0.162.1", "0.163.0", "0.164.0", "0.165.0", "0.166.0", "0.167.0"],
   "manualSuites": {
     "engine-slow": [
       "src/lib/pipelines/engine.recovery.test.ts",

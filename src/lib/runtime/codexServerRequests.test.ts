@@ -1,4 +1,4 @@
-import { codexAttentionActions } from "./codexAttentionActions";
+import { codexAttentionActions, projectCodexAttentionActions } from "./codexAttentionActions";
 import { describe, expect, test } from "bun:test";
 import { CodexPinnedProtocol } from "@/lib/accounts/codexPinnedProtocol";
 import { decodeCodexServerRequest, encodeCodexServerResponse, resolveCodexAttentionResponse } from "./codexServerRequests";
@@ -13,7 +13,7 @@ const questions = { ...identity, isBlocking: true, questions: [
   { id: "second", header: "Second", question: "Why?", isOther: true, isSecret: false, options: null },
 ] };
 
-describe.each(["0.154.0", "0.159.0", "0.162.1", "0.163.0", "0.164.0", "0.165.0", "0.166.0"])("Codex %s request boundary", version => {
+describe.each(["0.154.0", "0.159.0", "0.162.1", "0.163.0", "0.164.0", "0.165.0", "0.166.0", "0.167.0"])("Codex %s request boundary", version => {
   const protocol = new CodexPinnedProtocol(version);
   test("decodes the complete request and refuses missing identity or malformed ingress", () => {
     expect(decodeCodexServerRequest(protocol, 7, command, approval)).toMatchObject({ id: 7, params: identity });
@@ -121,5 +121,58 @@ describe.each(["0.154.0", "0.159.0", "0.162.1", "0.163.0", "0.164.0", "0.165.0",
     }
     const forbidden = resolveCodexAttentionResponse(question, questions, reference({ answers: [{ custom: "not offered" }, { custom: "x" }] }), digest);
     expect(() => encodeCodexServerResponse(protocol, question, forbidden, questions)).toThrow("not offered");
+  });
+});
+
+/* An approval reaches the operator as projected actions and returns as a
+ * selection; the callback owner expands it and the codec checks it against the
+ * request before it is written. Same path as the host, without a process. */
+function roundTrip(protocol: CodexPinnedProtocol, params: Record<string, unknown>, kind: string) {
+  const request = decodeCodexServerRequest(protocol, 41, command, params);
+  const projected = projectCodexAttentionActions(command, request.params as Record<string, unknown>, "digest");
+  const index = projected.findIndex(action => action.kind === kind);
+  if (index < 0) throw new Error(`${kind} was not offered`);
+  const answer = resolveCodexAttentionResponse(command, request.params as Record<string, unknown>, projected[index]!.response, "digest");
+  return encodeCodexServerResponse(protocol, command, answer, request.params);
+}
+
+describe("command approval kinds across the 0.166.0 and 0.167.0 shapes", () => {
+  const older = new CodexPinnedProtocol("0.166.0"), current = new CodexPinnedProtocol("0.167.0");
+  const human = { ...approval, kind: "humanCommand", environmentId: null };
+
+  test("command and stdin approvals round-trip every offered answer on both pins", () => {
+    for (const protocol of [older, current]) {
+      for (const kind of ["command", "writeStdin"]) {
+        const params = { ...approval, kind, environmentId: null };
+        expect(codexAttentionActions(command, params).map(action => action.kind)).toEqual(["accept", "acceptForSession", "decline", "cancel"]);
+        for (const decision of ["accept", "acceptForSession", "decline", "cancel"]) expect(roundTrip(protocol, params, decision)).toEqual({ decision });
+      }
+    }
+  });
+
+  test("0.166.0 refuses a humanCommand request before it can be answered", () => {
+    expect(() => decodeCodexServerRequest(older, 41, command, human)).toThrow("CLI 0.166.0 item/commandExecution/requestApproval server-params.kind");
+    expect(() => encodeCodexServerResponse(older, command, { decision: "accept" }, human)).toThrow("server-params.kind");
+  });
+
+  test("0.167.0 offers a humanCommand only accept, decline and cancel, and round-trips each", () => {
+    const proposals = { ...human, proposedExecpolicyAmendment: ["echo"], proposedNetworkPolicyAmendments: [{ host: "example.test", action: "allow" }] };
+    for (const params of [human, proposals]) {
+      expect(codexAttentionActions(command, params).map(action => action.kind)).toEqual(["accept", "decline", "cancel"]);
+      for (const decision of ["accept", "decline", "cancel"]) expect(roundTrip(current, params, decision)).toEqual({ decision });
+      expect(() => roundTrip(current, params, "acceptForSession")).toThrow("acceptForSession was not offered");
+    }
+  });
+
+  test("0.167.0 refuses a broader answer to a humanCommand even when the request lists it", () => {
+    const listed = { ...human, availableDecisions: ["accept", "acceptForSession", "decline", "cancel"] };
+    expect(codexAttentionActions(command, listed).map(action => action.kind)).toEqual(["accept", "decline", "cancel"]);
+    const only = "Codex human command approval accepts only accept, decline or cancel";
+    expect(() => encodeCodexServerResponse(current, command, { decision: "acceptForSession" }, listed)).toThrow(only);
+    expect(() => encodeCodexServerResponse(current, command, { decision: "acceptForSession" }, human)).toThrow(only);
+    const amendment = { acceptWithExecpolicyAmendment: { execpolicy_amendment: ["echo"] } };
+    expect(() => encodeCodexServerResponse(current, command, { decision: amendment }, { ...human, proposedExecpolicyAmendment: ["echo"] })).toThrow(only);
+    // The narrowing keys on the kind: a command approval keeps its session grant.
+    expect(encodeCodexServerResponse(current, command, { decision: "acceptForSession" }, { ...listed, kind: "command" })).toEqual({ decision: "acceptForSession" });
   });
 });

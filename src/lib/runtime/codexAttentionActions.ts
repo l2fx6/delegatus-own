@@ -14,15 +14,21 @@ export function projectCodexAttentionActions(method: string, params: Record<stri
   }));
 }
 
+/** Codex 0.167.0 `humanCommand` approvals: a managed checkpoint that takes a
+ * one-time human decision. Session grants and policy amendments are invalid. */
+export const HUMAN_COMMAND_DECISIONS = ["accept", "decline", "cancel"] as const;
+
 export function codexAttentionActions(method: string, params: Record<string, unknown>): CodexAttentionAction[] {
   if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval") {
-    const decisions = Array.isArray(params.availableDecisions) ? params.availableDecisions : [
+    const offered: unknown[] = Array.isArray(params.availableDecisions) ? params.availableDecisions : [
       "accept", "acceptForSession", "decline", "cancel",
       ...(method === "item/commandExecution/requestApproval" && Array.isArray(params.proposedExecpolicyAmendment)
         ? [{ acceptWithExecpolicyAmendment: { execpolicy_amendment: params.proposedExecpolicyAmendment } }] : []),
       ...(method === "item/commandExecution/requestApproval" && Array.isArray(params.proposedNetworkPolicyAmendments)
         ? params.proposedNetworkPolicyAmendments.map(amendment => ({ applyNetworkPolicyAmendment: { network_policy_amendment: amendment } })) : []),
     ];
+    const humanCommand = method === "item/commandExecution/requestApproval" && params.kind === "humanCommand";
+    const decisions = humanCommand ? offered.filter(decision => HUMAN_COMMAND_DECISIONS.some(option => option === decision)) : offered;
     return decisions.flatMap((decision): CodexAttentionAction[] => {
       if (decision === "accept" || decision === "acceptForSession" || decision === "decline" || decision === "cancel") return [{ kind: decision, response: { decision } }];
       if (decision && typeof decision === "object") {

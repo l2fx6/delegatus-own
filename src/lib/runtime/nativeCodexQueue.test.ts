@@ -328,6 +328,8 @@ describe("native queue mutations", () => {
       { type: "image", url: "data:image/png;base64,AA==", detail: "original" },
       { type: "localImage", path: "fixtures/image.png", detail: null },
       { type: "audio", url: "data:audio/wav;base64,AA==" },
+      // 0.167.0 names an uploaded file in place of the URL.
+      { type: "audio", fileId: "file-audio" },
       { type: "localAudio", path: "fixtures/audio.wav" },
       { type: "skill", name: "example", path: "fixtures/SKILL.md" },
       { type: "mention", name: "document", path: "fixtures/document.md" },
@@ -452,6 +454,7 @@ describe("native queue mutations", () => {
     const { queue, calls } = fixture();
     await expect(queue.add("", input)).rejects.toThrow();
     await expect(queue.update(submission(), [{ type: "audio" }] as never)).rejects.toThrow();
+    await expect(queue.update(submission(), [{ type: "audio", fileId: 3 }] as never)).rejects.toThrow();
     await expect(queue.reorder(["duplicate", "duplicate"])).rejects.toThrow();
     queue.dispose();
     await expect(queue.start()).rejects.toBeInstanceOf(NativeQueueNotSubmittedError);
