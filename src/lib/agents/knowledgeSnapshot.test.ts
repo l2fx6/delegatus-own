@@ -488,3 +488,166 @@ test("text another process writes into the run's copy never reaches the pinned s
   expect(block).toContain("Genuine operator text.");
   expect(block).not.toContain("INJECTED BY A SIBLING RUN");
 });
+
+/* An outside folder a sibling run aims a link at, with a knowledge/ folder of its own. */
+function outsideFolder(label: string) {
+  const outside = path.join(sandbox, `outside-${label}-${n}`);
+  fs.mkdirSync(path.join(outside, "knowledge"), { recursive: true });
+  fs.writeFileSync(path.join(outside, "knowledge", "operator-file.txt"), "not yours");
+  const inode = fs.lstatSync(path.join(outside, "knowledge")).ino;
+  const untouched = () => {
+    expect(fs.readdirSync(path.join(outside, "knowledge"))).toEqual(["operator-file.txt"]);
+    expect(fs.readFileSync(path.join(outside, "knowledge", "operator-file.txt"), "utf8")).toBe("not yours");
+    expect(fs.lstatSync(path.join(outside, "knowledge")).ino).toBe(inode);
+  };
+  return { outside, untouched };
+}
+
+/* Copies whose run records are gone, so the next start owes their release. */
+function plantOldCopies(agentId: string, ids: string[]) {
+  for (const id of ids) {
+    const folder = path.join(runScratchDirectory(agentId, id), "knowledge");
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "INDEX.md"), `old copy of ${id}`);
+  }
+}
+
+function releaseTrash(agentId: string) {
+  return path.join(path.dirname(path.dirname(runScratchDirectory(agentId, "conversation_x"))), ".released");
+}
+
+test("a sibling run that swaps an old run's folder for a link while its liveness is read cannot make the release delete outside it; a real old copy is still released", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const { outside, untouched } = outsideFolder("swap-live");
+  plantOldCopies(designer.id, ["conversation_old001", "conversation_old002"]);
+  const swapped = runScratchDirectory(designer.id, "conversation_old001");
+  const asked: string[] = [];
+  const isLive = (id: string) => {
+    asked.push(id);
+    if (id === "conversation_old001") { fs.rmSync(swapped, { recursive: true }); fs.symlinkSync(outside, swapped); }
+    return false;
+  };
+  const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    await prepareRunKnowledge(designer, "conversation_new001", { now: at(10), isLive });
+  } finally { warn.mockRestore(); }
+  expect(asked).toEqual(["conversation_old001", "conversation_old002"]);
+  untouched();
+  expect(fs.lstatSync(swapped).isSymbolicLink()).toBeTrue();
+  expect(fs.existsSync(path.join(runScratchDirectory(designer.id, "conversation_old002"), "knowledge"))).toBeFalse();
+  expect(fs.lstatSync(runScratchDirectory(designer.id, "conversation_old002")).isDirectory()).toBeTrue();
+  expect(fs.readdirSync(releaseTrash(designer.id))).toEqual([]);
+  expect(fs.existsSync(path.join(runScratchDirectory(designer.id, "conversation_new001"), "knowledge", "INDEX.md"))).toBeTrue();
+});
+
+test("a folder swapped for a link after the checks and right before the move is put back where it was, never deleted; the next start releases the real copy", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const { outside, untouched } = outsideFolder("swap-move");
+  plantOldCopies(designer.id, ["conversation_old001"]);
+  const swapped = runScratchDirectory(designer.id, "conversation_old001");
+  const aside = `${swapped}.aside`;
+  setSnapshotProbeForTests((event, file) => {
+    if (event !== "before-release" || !file.startsWith(swapped + path.sep)) return;
+    fs.renameSync(swapped, aside);
+    fs.symlinkSync(outside, swapped);
+  });
+  const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    await prepareRunKnowledge(designer, "conversation_new001", { now: at(10), isLive: () => false });
+    expect(warn.mock.calls.flat().join("\n")).toContain("left in place");
+  } finally { warn.mockRestore(); }
+  untouched();
+  expect(fs.readdirSync(releaseTrash(designer.id))).toEqual([]);
+  expect(fs.readFileSync(path.join(aside, "knowledge", "INDEX.md"), "utf8")).toBe("old copy of conversation_old001");
+  /* The sibling puts the real folder back; the next start releases it. */
+  setSnapshotProbeForTests(null);
+  fs.unlinkSync(swapped);
+  fs.renameSync(aside, swapped);
+  await prepareRunKnowledge(designer, "conversation_new002", { now: at(11), isLive: () => false });
+  expect(fs.existsSync(path.join(swapped, "knowledge"))).toBeFalse();
+  untouched();
+});
+
+test("a start whose own earlier copy's folder is swapped for a link right before the move leaves the outside folder in place and names the refused snapshot", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const { outside, untouched } = outsideFolder("swap-own");
+  await prepareRunKnowledge(designer, "conversation_own001", { now: at(2) });
+  const scratch = runScratchDirectory(designer.id, "conversation_own001");
+  setSnapshotProbeForTests((event, file) => {
+    if (event !== "before-release" || !file.startsWith(scratch + path.sep)) return;
+    fs.renameSync(scratch, `${scratch}.aside`);
+    fs.symlinkSync(outside, scratch);
+  });
+  const again = await prepareRunKnowledge(designer, "conversation_own001", { now: at(3) });
+  untouched();
+  expect(again.start.snapshotDir).toBeNull();
+  expect(again.start.error).toStartWith("snapshot:");
+  expect(fs.readdirSync(releaseTrash(designer.id))).toEqual([]);
+});
+
+test("a link a run planted inside its old copy is removed with the copy, not followed", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const { outside, untouched } = outsideFolder("inner-link");
+  plantOldCopies(designer.id, ["conversation_old001"]);
+  const copy = path.join(runScratchDirectory(designer.id, "conversation_old001"), "knowledge");
+  fs.symlinkSync(outside, path.join(copy, "escape"));
+  fs.mkdirSync(path.join(copy, "nested"));
+  fs.symlinkSync(path.join(outside, "knowledge"), path.join(copy, "nested", "escape"));
+  await prepareRunKnowledge(designer, "conversation_new001", { now: at(10), isLive: () => false });
+  expect(fs.existsSync(copy)).toBeFalse();
+  untouched();
+  expect(fs.readdirSync(outside)).toEqual(["knowledge"]);
+});
+
+test("a copy left in the release trash by an interrupted release is deleted at the next start; an entry that is not what its name records is kept, not followed", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const { outside, untouched } = outsideFolder("trash");
+  await prepareRunKnowledge(designer, "conversation_first01", { now: at(2) });
+  const trash = releaseTrash(designer.id);
+  fs.mkdirSync(trash, { recursive: true });
+  const nonce = "0123456789abcdef0123456789abcdef";
+  const interrupted = path.join(trash, "moving");
+  fs.mkdirSync(interrupted);
+  fs.writeFileSync(path.join(interrupted, "INDEX.md"), "old copy");
+  const { dev, ino } = fs.lstatSync(interrupted, { bigint: true });
+  fs.renameSync(interrupted, path.join(trash, `conversation_old001.${dev}-${ino}.${nonce}`));
+  /* A sibling run plants a link under a name the sweep matches. */
+  const planted = `conversation_old002.0-0.${nonce}`;
+  fs.symlinkSync(outside, path.join(trash, planted));
+  /* Names the sweep does not match are left alone. */
+  fs.writeFileSync(path.join(trash, "unrelated.txt"), "x");
+  const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    await prepareRunKnowledge(designer, "conversation_next01", { now: at(3), isLive: () => false });
+    expect(warn.mock.calls.flat().join("\n")).toContain("kept, not deleted");
+  } finally { warn.mockRestore(); }
+  expect(fs.readdirSync(trash).sort()).toEqual([`kept.${planted}`, "unrelated.txt"]);
+  expect(fs.lstatSync(path.join(trash, `kept.${planted}`)).isSymbolicLink()).toBeTrue();
+  untouched();
+  /* A kept entry is not offered again. */
+  const quiet = spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    await prepareRunKnowledge(designer, "conversation_next02", { now: at(4), isLive: () => false });
+    expect(quiet).not.toHaveBeenCalled();
+  } finally { quiet.mockRestore(); }
+});
+
+test("a release trash replaced by a link is never used: the old copy stays and the start still gets its own copy", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "kept");
+  const { outside, untouched } = outsideFolder("trash-link");
+  plantOldCopies(designer.id, ["conversation_old001"]);
+  fs.symlinkSync(outside, releaseTrash(designer.id));
+  const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+  const prepared = await prepareRunKnowledge(designer, "conversation_new001", { now: at(10), isLive: () => false }).finally(() => warn.mockRestore());
+  untouched();
+  expect(fs.readdirSync(outside)).toEqual(["knowledge"]);
+  expect(fs.readFileSync(path.join(runScratchDirectory(designer.id, "conversation_old001"), "knowledge", "INDEX.md"), "utf8")).toBe("old copy of conversation_old001");
+  expect(prepared.start.error).toBeNull();
+  expect(fs.existsSync(path.join(prepared.start.snapshotDir!, "INDEX.md"))).toBeTrue();
+});
