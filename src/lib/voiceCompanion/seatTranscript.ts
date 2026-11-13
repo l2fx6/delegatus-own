@@ -238,6 +238,8 @@ export const ACTION_LINES: Record<string, ActionLine> = {
   telegram_bot_send_media: () => "Sent Telegram media", telegram_bot_send_document: () => "Sent a Telegram document",
   ask_orchestrator_in_parallel: () => "Asked a parallel orchestrator",
   ask_agent: input => `Asked an agent${input.agent ? ` (${text(input.agent)})` : ""}:${quoted(input.question)}`,
+  /* The title and text stay out: a source's title shows only in the operator's own interface (agents-entity.md §8). */
+  feed_agent: input => `Added knowledge to an agent${input.agent ? ` (${text(input.agent)})` : ""}${input.source ? " as a new version" : ""}`,
 };
 export const NOT_SEAT_ACTIONS = new Set(["lifecycle_events", "agent_activity", "stage_report", "backfill_worktree_projects"]);
 export interface SeatActionRead {

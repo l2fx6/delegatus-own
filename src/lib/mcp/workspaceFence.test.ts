@@ -835,10 +835,11 @@ test("parallel request keys cannot expose another workspace's in-flight or saved
   } finally { release.resolve(); recorded.resolve(); await Promise.allSettled([first, collision].filter(Boolean)); factory.mockRestore(); setAgentRegistryForTests(null); registry.close(); }
 });
 
-test("a workspace member reaches no agent: list, read and ask are refused by name before any read or dispatch", async () => {
+test("a workspace member reaches no agent: list, read, ask and feed are refused by name before any read or dispatch", async () => {
   /* Agents belong to the installation, in no workspace (ADR 0003, agents-entity.md §6.4). */
   for (const [tool, args] of [["list_agents", {}], ["get_agent", { agent: `agent-${"1".repeat(32)}` }],
-    ["ask_agent", { agent: `agent-${"1".repeat(32)}`, question: "Which mechanic?" }]] as const) {
+    ["ask_agent", { agent: `agent-${"1".repeat(32)}`, question: "Which mechanic?" }],
+    ["feed_agent", { agent: `agent-${"1".repeat(32)}`, title: "Market notes", text: "Cozy puzzles grew." }]] as const) {
     expect(await call(tool, args)).toMatchObject({ ok: false, code: "agent_scope_refused", retryable: false });
   }
   expect(dispatched).toEqual([]);
