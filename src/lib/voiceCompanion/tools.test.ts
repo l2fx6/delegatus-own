@@ -310,6 +310,13 @@ test("orchestrator reads expose bounded continuation and every mutating tool has
   expect(ACTION_LINES.pipeline_action({action:"preview-legacy-review"}, () => "")).toBeNull();
 });
 
+test("a seat's feed_agent reads as an addition naming the agent, never the source's title or text", async () => {
+  const { ACTION_LINES } = await import("./seatTranscript");
+  const input = { agent: "Game Designer", title: "Q3 numbers for a client", text: "private figures" };
+  expect(ACTION_LINES.feed_agent(input, () => "")).toBe("Added knowledge to an agent (Game Designer)");
+  expect(ACTION_LINES.feed_agent({ ...input, source: "ks-0123456789abcdef" }, () => "")).toBe("Added knowledge to an agent (Game Designer) as a new version");
+});
+
 test("workspace, recorded-check, voice-tool and cloud actions distinguish changes from reads", async () => {
   const { ACTION_LINES } = await import("./seatTranscript");
   const title = () => "";
