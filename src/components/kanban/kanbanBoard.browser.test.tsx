@@ -45559,7 +45559,7 @@ describe("task keys on cards", () => {
             const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
             const cards = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .card")].filter(card => card.getBoundingClientRect().width > 0);
             return cards.map(card => {
-              const key = card.querySelector<HTMLElement>(":scope > .head > [data-task-key]");
+              const key = card.querySelector<HTMLElement>(":scope > .head > .task-key-wrap > [data-task-key]");
               if (!key) return { id: card.dataset.id ?? "", key: null };
               const rects = textRect(key);
               const box = key.getBoundingClientRect();

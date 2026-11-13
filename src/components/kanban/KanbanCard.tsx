@@ -53,6 +53,7 @@ import { CardStateLine, PriorityMark } from "./CardStateLine";
 import { TaskSpendMarks } from "./TaskSpend";
 import { TaskChronology } from "./TaskChronology";
 import { hasTaskMeta, TaskMeta } from "./TaskMeta";
+import { TaskKeyButton } from "./TaskKeyButton";
 import { taskChronology } from "./taskChronologyModel";
 import type { KanbanCard as KanbanCardModel, KanbanMember, KanbanPipeline, KanbanUnstartedLaunch } from "./kanbanModel";
 import { cardWaitsForCpu, PastAttempts, stageNames } from "./PipelineSection";
@@ -673,7 +674,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
         )}
         {/* The key keeps its whole width beside the title, through a rename
             too; the title wraps and clamps in the room that is left. */}
-        {taskKey ? <span className="task-key" data-task-key={taskKey}>{taskKey}</span> : null}
+        {taskKey ? <TaskKeyButton taskKey={taskKey} /> : null}
         {editing?.field === "title" ? (
           <CardInlineText
             field="title"
