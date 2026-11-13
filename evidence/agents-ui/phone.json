@@ -1,7 +1,7 @@
 {
   "driver": "src/components/mobile/issue1671Evidence.browser.test.tsx",
-  "revision": "2cf7b4290db46f68af431dbfdb6066965f4b805f",
-  "recordedAt": "2026-11-13T05:30:19.009Z",
+  "revision": "ad32a416f6c7dac3509919beb59dc14f9b519b69",
+  "recordedAt": "2026-11-13T07:13:17.249Z",
   "command": "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
   "viewport": "390x844 touch, en and uk, light and dark",
   "failures": [],
@@ -637,7 +637,7 @@
       "tag": "en-light-390",
       "state": "K6-unchanged",
       "defining": [
-        "No change: this matches the current version."
+        "No change: harbor-notes.md matches its current version."
       ],
       "file": "en-light-390-K6-unchanged.png"
     },
@@ -1574,7 +1574,7 @@
       "tag": "en-dark-390",
       "state": "K6-unchanged",
       "defining": [
-        "No change: this matches the current version."
+        "No change: harbor-notes.md matches its current version."
       ],
       "file": "en-dark-390-K6-unchanged.png"
     },
@@ -2511,7 +2511,7 @@
       "tag": "uk-light-390",
       "state": "K6-unchanged",
       "defining": [
-        "Без змін: це збігається з поточною версією."
+        "Без змін: harbor-notes.md збігається з поточною версією."
       ],
       "file": "uk-light-390-K6-unchanged.png"
     },
@@ -2595,7 +2595,7 @@
       "tag": "uk-light-390",
       "state": "K9-budget-refusal",
       "defining": [
-        "Закріплений текст перевищить бюджет контексту в 16 000 символів. Відкріпіть інше джерело або залиште це на вимогу."
+        "Закріплений текст перевищить бюджет контексту в 16 000 символів. Відкріпіть інше джерело або залиште це на вимогу."
       ],
       "file": "uk-light-390-K9-budget-refusal.png"
     },
@@ -3448,7 +3448,7 @@
       "tag": "uk-dark-390",
       "state": "K6-unchanged",
       "defining": [
-        "Без змін: це збігається з поточною версією."
+        "Без змін: harbor-notes.md збігається з поточною версією."
       ],
       "file": "uk-dark-390-K6-unchanged.png"
     },
@@ -3532,7 +3532,7 @@
       "tag": "uk-dark-390",
       "state": "K9-budget-refusal",
       "defining": [
-        "Закріплений текст перевищить бюджет контексту в 16 000 символів. Відкріпіть інше джерело або залиште це на вимогу."
+        "Закріплений текст перевищить бюджет контексту в 16 000 символів. Відкріпіть інше джерело або залиште це на вимогу."
       ],
       "file": "uk-dark-390-K9-budget-refusal.png"
     },
