@@ -40,6 +40,8 @@ const MIN_VIEW = 38;
 const PORT_GAP = 8;
 /** The rounded corner of every bend. */
 const CORNER = 6;
+/** The bus runs this far above the column it serves. */
+const BUS_GAP = 9;
 /** How far a card's box reaches left of the column over the gutter: the hit stroke's half width past the trunk. */
 const GUTTER_REACH = 16;
 /** Half the hit stroke's width (`.oa-hit` in kanbanBoard.css). */
@@ -276,13 +278,14 @@ export function createOrchestratorWires(host: WiresHost): OrchestratorWires {
   /* Which boxes clip the columns, kept as `scrollable` is; and where they stand, read once a pass. */
   const clipping = new Map<Element, { node: Element; x: boolean; y: boolean }[]>();
   const passBounds = new Map<Element, Box>();
-  /* Where a column's head ends, read once a pass: the head sticks to the page's top, and a card above that edge is under it. */
-  const passHeads = new Map<Element, number>();
-  function headBottomOf(column: HTMLElement): number {
+  /* Where a column's head stands, read once a pass: the head sticks to the page's top, and a card above its bottom edge is under it. */
+  const passHeads = new Map<Element, { top: number; bottom: number }>();
+  function headOf(column: HTMLElement): { top: number; bottom: number } {
     let found = passHeads.get(column);
-    if (found === undefined) {
+    if (!found) {
       const head = column.querySelector(":scope > .col-head");
-      passHeads.set(column, found = head ? rect(head).bottom : Number.NEGATIVE_INFINITY);
+      const box = head ? rect(head) : null;
+      passHeads.set(column, found = box ? { top: box.top, bottom: box.bottom } : { top: Number.NEGATIVE_INFINITY, bottom: Number.NEGATIVE_INFINITY });
     }
     return found;
   }
@@ -627,10 +630,12 @@ export function createOrchestratorWires(host: WiresHost): OrchestratorWires {
     /* A column that is not displayed (a narrow board's other tabs) has no box. */
     if (!card.width || !body) return { wire, hidden: "away", status };
     const view = rect(body);
-    const columnRect = phone ? view : rect(column);
     const bounds = boundsOf(column);
+    /* A column spans the whole page, so on a scrolled page its box starts far above the window. Routes meet the column where it shows: at its head, which sticks to the page's top, and the bus above it runs inside the window, a corner and its gap under the window's edge. */
+    const whole = phone ? view : rect(column);
+    const columnRect = phone ? whole : boxOf(whole.left, Math.max(whole.top, headOf(column).top, bounds.top + CORNER + BUS_GAP), whole.right, whole.bottom);
     /* The page is the one scroller, so a column's body spans the whole column and the visible part is the page's window (`bounds`) under the head that sticks to its top. */
-    const top = Math.max(view.top, bounds.top, phone ? Number.NEGATIVE_INFINITY : headBottomOf(column));
+    const top = Math.max(view.top, bounds.top, phone ? Number.NEGATIVE_INFINITY : headOf(column).bottom);
     const bottom = Math.min(view.bottom, bounds.bottom);
     /* A port the board has scrolled sideways out of view: a wire to it would cross the seat or the sidebar. */
     if (card.left < bounds.left + PORT_CLEARANCE || card.left > bounds.right - 8) return { wire, hidden: "away", status };
@@ -690,7 +695,7 @@ export function createOrchestratorWires(host: WiresHost): OrchestratorWires {
     /* The last corner never runs past the port: on the phone the port is 3.5 px from the gutter. */
     const last = Math.max(1, Math.min(r, into - trunk));
     const turn = `V${y - last} Q${trunk},${y} ${trunk + last},${y} H${into}`;
-    const bus = column.top - 9;
+    const bus = column.top - BUS_GAP;
     if (side) {
       /* The column beside the seat: nothing stands between them. */
       if (column.left - seat.right <= 24 && y >= seat.top + r && y <= seat.bottom - r) return { d: `M${seat.right},${y} H${into}`, exit: { x: seat.right, y } };

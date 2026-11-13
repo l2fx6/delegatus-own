@@ -33435,7 +33435,9 @@ describe("orchestrator wire routing across the board's layouts", () => {
       && getComputedStyle(seatNode.querySelector("[data-orchestrator-panel]") ?? seatNode).borderTopColor === "rgba(0, 0, 0, 0)";
     const seat = !seatNode ? null : quiet ? (() => { const [a, t] = [box(avatar!), box(title!)]; return { l: Math.min(a.l, t.l), t: Math.min(a.t, t.t), r: Math.max(a.r, t.r), b: Math.max(a.b, t.b) }; })() : box(seatNode);
     const stripControls = quiet ? [...seatNode!.querySelector(".seat-head")!.children].filter((child) => child !== avatar && child !== title && !child.classList.contains("grow")).map(box).filter(shown) : [];
-    const text = [...[...document.querySelectorAll("[data-kanban-board] .col-head, [data-kanban-board] .tabs-nav button, [data-phone-kanban-tab], [data-orchestrator-wires] .oa-stub, [data-kanban-board] .open-rail")].map(box).filter(shown), ...stripControls];
+    /* A column's head is one block of text, until the page has scrolled under it: its column then starts above it and the head sticks at the window's top, where a route's bus runs in the band over its label and controls, so each of those stands for it. */
+    const heads = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] .col-head")].flatMap((head) => (head.parentElement!.getBoundingClientRect().top < head.getBoundingClientRect().top - 1 ? [...head.children] : [head]));
+    const text = [...[...heads, ...document.querySelectorAll("[data-kanban-board] .tabs-nav button, [data-phone-kanban-tab], [data-orchestrator-wires] .oa-stub, [data-kanban-board] .open-rail")].map(box).filter(shown), ...stripControls];
     const columns = [...document.querySelectorAll<HTMLElement>("[data-kanban-board] section.column[data-status], [data-phone-kanban-column]")].map((node) => ({ status: node.dataset.status ?? node.dataset.phoneKanbanColumn, ...box(node) })).filter(shown);
     /* The whole route of each wire and each count; a card's piece repeats the route's end where the column shows. */
     const paths = [...document.querySelectorAll<SVGPathElement>("[data-orchestrator-wires] path.oa-wire")].filter((path) => !path.closest("g[data-wire-end]"));
