@@ -9,10 +9,11 @@ import { spawnResponseForReceipt } from "@/lib/agent/spawnResponse";
 import { setProjectAgentMemoryMax, projectAgentMemoryMax } from "@/lib/projects/settings";
 import { loadRoleOverrides, saveRoleOverrides, ROLE_OVERRIDES_SCHEMA_VERSION } from "@/lib/roles/store";
 import { agentMemoryScopes, agentMemoryCapForPlan } from "./agentMemorySettings";
-import { GIB, agentMemoryHeadroom, planAgentMemory, invalidateAgentScopeProbe } from "./agentMemory";
+import { GIB, agentMemoryCeiling, agentMemoryHeadroom, planAgentMemory, invalidateAgentScopeProbe, wrapAgentCommand } from "./agentMemory";
 import { assertAgentMemoryMax } from "./agentMemoryConfig";
 import { normalizeStages } from "@/lib/pipelines/engine";
 import { pipelineStageRuntimeProfile } from "@/lib/pipelines/stageSandbox";
+import { listRoles } from "@/lib/roles/registry";
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "memory-settings-"));
 const previousState = process.env.LLV_STATE_DIR;
@@ -32,7 +33,7 @@ test.skipIf(process.platform === "win32")("scoped settings survive a fresh proce
   expect(ROLE_OVERRIDES_SCHEMA_VERSION).toBe(6);
   const profile = emptyLaunchProfile({ cwd: directory, agentMemoryMaxBytes: 12 * GIB, agentMemoryRoleParams: { domain: "frontend" } });
   const scopes = agentMemoryScopes({ cwd: directory, project: "project-memory", role: "builder", profile });
-  expect(scopes).toEqual({ project: 5 * GIB, role: 6 * GIB, stage: 12 * GIB });
+  expect(scopes).toEqual({ automatic: 8 * GIB, project: 5 * GIB, role: 6 * GIB, stage: 12 * GIB });
   const plan = planAgentMemory({ engine: "codex", sessionKey: "memory-fixture", liveAgents: 2, memoryScopes: scopes }, env, ports);
   const cap = agentMemoryCapForPlan(plan);
   expect(cap).toMatchObject({ limitBytes: 8 * GIB, requestedBytes: 12 * GIB, source: "stage", clamped: true, enforced: true });
@@ -64,6 +65,75 @@ test.skipIf(process.platform === "win32")("scoped settings survive a fresh proce
   saveRoleOverrides({});
   expect(agentMemoryScopes({ cwd: directory, project: "project-memory", role: "builder" }).project).toBe(7 * GIB);
   expect(spawnResponseForReceipt(registry.spawnReceipt(begun.receipt.launchId)!).memoryCap).toEqual(cap);
+});
+
+test("only resource-heavy roles and builder modes receive the automatic cap", () => {
+  saveRoleOverrides({});
+  for (const { id: role } of listRoles()) {
+    const scopes = agentMemoryScopes({ cwd: directory, project: "workload-project", role });
+    expect(scopes.automatic ?? null).toBe(["merger", "visual-critic"].includes(role) ? 8 * GIB : null);
+    if (scopes.automatic === undefined) {
+      expect(agentMemoryCeiling(16 * GIB, 20, {}, scopes).limitBytes).toBe(agentMemoryCeiling(16 * GIB, 20).limitBytes);
+    }
+  }
+  const heavyParams: Record<string, string | number>[] = [{ domain: "frontend" }, { mode: "prototype" }, { mode: "merge-resolve" },
+    { domain: "frontend", mode: "apply-fixes", size: "trivial" }];
+  for (const params of heavyParams) {
+    expect(agentMemoryScopes({ cwd: directory, project: "workload-project", role: "builder", profile: { agentMemoryRoleParams: params } }).automatic).toBe(8 * GIB);
+  }
+  const standardParams: Record<string, string | number>[] = [{}, { domain: "docs" }, { mode: "apply-fixes" }];
+  for (const params of standardParams) {
+    const scopes = agentMemoryScopes({ cwd: directory, project: "workload-project", role: "builder", profile: { agentMemoryRoleParams: params } });
+    expect(scopes.automatic).toBeUndefined();
+  }
+});
+
+test.skipIf(process.platform !== "linux")("heavy agent scopes keep the shared aggregate budget", () => {
+  invalidateAgentScopeProbe();
+  const calls: { command: string; args: string[] }[] = [];
+  try {
+    const plan = planAgentMemory({ engine: "codex", sessionKey: "heavy-scope", liveAgents: 20,
+      memoryScopes: agentMemoryScopes({ cwd: directory, project: "workload-project", role: "merger" }) },
+    { NODE_ENV: "test", DELEGATUS_AGENT_MEMORY: "scope" }, { totalBytes: 16 * GIB, probe: () => 255,
+      runner: (command, args) => { calls.push({ command, args }); return ""; } })!;
+    expect(calls).toEqual([{ command: "systemctl", args: ["--user", "set-property", "--runtime", "delegatus-agents.slice", `MemoryMax=${12 * GIB}`] }]);
+    expect(wrapAgentCommand(plan, "fixture-command", []).args).toContain(`MemoryMax=${8 * GIB}`);
+    expect(plan.cap).toMatchObject({ source: "automatic", limitBytes: 8 * GIB });
+  } finally { invalidateAgentScopeProbe(); }
+});
+
+test.skipIf(process.platform === "win32")("a frontend builder survives resume and restart, and its retry waits for the same cap", async () => {
+  saveRoleOverrides({});
+  const registryFile = path.join(directory, "workload-registry.json");
+  const registry = new AgentRegistry(registryFile, undefined, undefined, { sqliteMode: "off" });
+  const profile = emptyLaunchProfile({ cwd: directory, agentMemoryRoleParams: { domain: "frontend" } });
+  const begun = beginLegacySpawnFixture(registry, { engine: "codex", cwd: directory, transport: "structured", role: "builder", launchProfile: profile });
+  if (begun.kind !== "created") throw new Error("expected a fresh receipt");
+  expect(registry.settleSpawn(begun.receipt.launchId, { key: { engine: "codex", sessionId: "019f4906-3f67-\x37b72-9fbc-9ec3b5ad1403" },
+    artifactPath: path.join(directory, "workload.jsonl"), cwd: directory, accountId: "default", status: "live", host: null,
+    claimEpoch: 0, claimOwner: null, pendingAction: null }).kind).toBe("settled");
+  const resumed = registry.beginSpawnRequest({ engine: "codex", cwd: directory, transport: "structured", conversationId: begun.receipt.conversationId,
+    purpose: "resume-successor", origin: { kind: "successor" }, launchProfile: emptyLaunchProfile({ cwd: directory }) });
+  if (resumed.kind !== "created") throw new Error("expected a resume receipt");
+  const child = Bun.spawn([process.execPath, "-e", `
+    import { AgentRegistry } from './src/lib/agent/registry';
+    import { agentMemoryScopes, agentMemoryCapForPlan } from './src/lib/runtime/agentMemorySettings';
+    import { planAgentMemory, agentMemoryHeadroom, GIB } from './src/lib/runtime/agentMemory';
+    const registry = new AgentRegistry(process.argv[1], undefined, undefined, { sqliteMode: 'off' });
+    const receipt = registry.spawnReceipt(process.argv[2]);
+    const scopes = agentMemoryScopes({ cwd: receipt.cwd, project: 'workload-project', role: receipt.agentRole, profile: receipt.launchProfile });
+    const env = { NODE_ENV: 'test', DELEGATUS_AGENT_MEMORY: 'watchdog' };
+    const plan = planAgentMemory({ engine: 'codex', sessionKey: 'workload-restart', liveAgents: 20, memoryScopes: scopes }, env,
+      { totalBytes: 16 * GIB, probe: () => null, runner: () => { throw new Error('unexpected systemd action'); } });
+    console.log(JSON.stringify({ cap: agentMemoryCapForPlan(plan), headroom: agentMemoryHeadroom(20, 4 * GIB, scopes, env,
+      { totalBytes: 16 * GIB, availableBytes: 10 * GIB }) }));
+  `, registryFile, resumed.receipt.launchId], { stdout: "pipe", stderr: "pipe" });
+  try {
+    const output = await new Response(child.stdout).text();
+    expect(await child.exited).toBe(0);
+    expect(JSON.parse(output)).toMatchObject({ cap: { limitBytes: 8 * GIB, requestedBytes: 8 * GIB, source: "automatic", clamped: false },
+      headroom: { availableBytes: 6 * GIB, requiredBytes: 8 * GIB } });
+  } finally { if (child.exitCode === null) child.kill(); await child.exited; }
 });
 
 test.skipIf(process.platform === "win32")("a resume successor keeps the stage cap and role variant selector its conversation launched with", () => {
