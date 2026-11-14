@@ -147,6 +147,7 @@ test("an architect stage without workspace membership reads only its registry pr
   rebuild();
 
   const ownList = await call("list_pipelines");
+  if (!ownList.ok) throw new Error("the architect could not list its own project's pipelines");
   expect(ownList).toMatchObject({ ok: true, pipelines: [{ id: "pipe_0" }] });
   expect((ownList.pipelines as Array<{ id: string }>).map(row => row.id)).toEqual(["pipe_0"]);
   expect(await call("list_pipelines", { project: other })).toMatchObject({ ok: false, code: "cross_project_refused" });
