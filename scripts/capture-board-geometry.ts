@@ -256,6 +256,8 @@ import { SEAT_TRANSCRIPT_FLOOR_PX } from "../src/lib/composerScroll";
 import { nestProcessTempUnder } from "../src/lib/tempDirs";
 import { createTailscaleStub, STUB_DNS_NAME } from "../src/test-helpers/tailscaleStub";
 
+import { parseEvidenceSelection } from "../src/test-helpers/evidenceSelection";
+import { AGENTS_DESKTOP_STATES } from "../src/test-helpers/agentsCaptureStates";
 import { createCaptureDirectory } from "./capture-directory";
 import { idleCheck, idleUpdate, stoppedProcess, MANAGED_STEPS, pendingSteps, type Snapshot } from "../src/lib/selfUpdate/types";
 import { clearRoleOverrides, loadRoleOverrides, saveRoleOverrides } from "../src/lib/roles/store";
@@ -8819,6 +8821,8 @@ function readAgentsFrame(): {
 }
 
 async function agentsMain(): Promise<void> {
+  const selection = parseEvidenceSelection(process.env, { states: AGENTS_DESKTOP_STATES, viewports: AGENTS_SIZES });
+  const sizes = AGENTS_SIZES.filter(size => selection.viewports.includes(`${size.width}x${size.height}`));
   for (const dir of [OUT_DIR, path.join(BASE, "tmp"), path.join(BASE, "tmux"), path.join(HOME, ".claude/projects")]) fs.mkdirSync(dir, { recursive: true });
   /* One project with one finished conversation, so the rail has a Projects section above the Agents. No repository and no task: the case is about the Agents. */
   for (const dir of [REPO_DIR, STATE_DIR, path.join(BASE, "tmp"), path.join(BASE, "tmux"), path.join(HOME, ".codex/sessions")]) fs.mkdirSync(dir, { recursive: true });
@@ -8887,19 +8891,21 @@ async function agentsMain(): Promise<void> {
     must(reading.agentKeysInProjectRows.length === 0, `${tag} ${state}: an agent key is held by a project row ${JSON.stringify(reading.agentKeysInProjectRows)}`);
     if (options.ratios !== false) must(reading.ratios.every((ratio) => ratio >= 4.5), `${tag} ${state}: a monogram's contrast is under 4.5:1 ${JSON.stringify(reading.ratios)}`);
     if (options.menu) must(reading.menu !== null && reading.menu.inside, `${tag} ${state}: the menu ${JSON.stringify(reading.menu)} leaves the viewport`);
+    const viewport = `${page.viewportSize()!.width}x${page.viewportSize()!.height}`;
+    if (!selection.wants(state, viewport, tag.includes("-uk") ? "uk" : "en", tag.includes("-dark") ? "dark" : "light")) return reading;
     const file = path.join(OUT_DIR, `${tag}-${state}.png`);
     await page.screenshot({ path: file });
     shots.push(file);
-    readings.push({ tag, state, defining: defining.map(([, text]) => text), ratios: reading.ratios, railAgents: reading.railAgents.length, marks: reading.marks, menu: reading.menu, file: path.basename(file) });
+    readings.push({ tag, state, viewport, language: tag.includes("-uk") ? "uk" : "en", theme: tag.includes("-dark") ? "dark" : "light", defining: defining.map(([, text]) => text), ratios: reading.ratios, railAgents: reading.railAgents.length, marks: reading.marks, menu: reading.menu, file: path.basename(file) });
     return reading;
   };
 
   let baseUrl = "";
-  try {
+  campaign: try {
     browser = await launch();
     /* Phase A, a fresh home: the empty section, and «Game Designer» created through the rail's + in both languages. */
     baseUrl = await startFresh();
-    for (const size of AGENTS_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+    for (const size of selection.wantsAny(["R1-empty"]) ? sizes : []) for (const theme of selection.themes) for (const lang of selection.languages) {
       const tag = `${size.width}-${theme}-${lang}`;
       const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
       const { context, page, pageErrors } = await open(baseUrl, size, theme, lang);
@@ -8909,6 +8915,7 @@ async function agentsMain(): Promise<void> {
         if (pageErrors.length) failures.push(`${tag} R1: page errors ${pageErrors.join("; ")}`);
       } finally { await context.close(); }
     }
+    if (!selection.wantsAny(AGENTS_DESKTOP_STATES.filter(state => state !== "R1-empty"))) break campaign;
     for (const lang of ["en", "uk"] as const) {
       const tag = `1440-light-${lang}-create`;
       const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
@@ -8940,6 +8947,8 @@ async function agentsMain(): Promise<void> {
     }
     await stop(server);
     server = null;
+
+    if (!selection.wantsAny(AGENTS_DESKTOP_STATES.filter(state => !["R1-empty", "R6-typed", "created"].includes(state)))) break campaign;
 
     /* Phase B: the rest of the worked agents, written through the store while no server runs, then the matrix. */
     const store = await import("../src/lib/agents/store");
@@ -8999,7 +9008,7 @@ async function agentsMain(): Promise<void> {
       must(seen === 3, `the files list carries ${seen} of the 3 agent chats after the restart`);
     }
 
-    for (const size of AGENTS_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+    for (const size of selection.wantsAny(["R2-rows", "R4-archived-open", "R7-archived-menu", "R7-menu", "R6-name-taken", "R9-filter", "C3-chat", "K0-knowledge", "M0-memory", "V1-activity", "S1-settings", "S2-dirty", "S3-saved", "S4-name-taken", "S5-conflict", "C1-chat-empty", "V0-activity-empty", "A1-archived", "A1-page-menu", "D-dialog", "A2-not-found", "N2-board-menu", "N2-board-more", "R8-unavailable"]) ? sizes : []) for (const theme of selection.themes) for (const lang of selection.languages) {
       const tag = `${size.width}-${theme}-${lang}`;
       const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
       const row = (id: string) => `[data-rail-agent='${id}']`;
@@ -9194,7 +9203,7 @@ async function agentsMain(): Promise<void> {
     }
 
     /* The lifecycle through the UI, once: create, archive, restore, archive, delete with the typed name. */
-    {
+    if (selection.wants("deleted-lands-on-overview", "1440x900", "en", "light")) {
       const tag = "1440-light-en-lifecycle";
       const { context, page, pageErrors } = await open(baseUrl, AGENTS_SIZES[0], "light", "en");
       try {
@@ -9235,7 +9244,7 @@ async function agentsMain(): Promise<void> {
     }
 
     /* Phase K (docs/design/agents-tabs-ui-brief.md §5): the Knowledge and Memory tabs and the rail's drop target. No server runs while each size, theme and language gets its own keeper, seeded through the store with all four kinds of adder; every press after that goes through the real routes. */
-    {
+    if (selection.wantsAny(["T1-tabs", "K3-header", "K3-you", "K3-orchestrator", "K3-project-ask", "K3-truncated", "K3-agent", "K3-foot", "K4-filter-agent", "K4-filter-empty", "K5-add-menu", "K5-text-form", "K6-reading", "K6-added", "K6-unchanged", "K7-type-and-size", "K7-credential", "K7-no-text", "K7-full", "K9-source-menu", "K9-budget-refusal", "K8-versions", "K11-conflict", "K8-made-current", "K10-remove-by-confirm", "K10-undo", "K10-trash", "K12-feeding", "K13-drop-overlay", "M3-list", "M4-edit", "M4-edit-refused", "M5-conflict", "M3-earlier", "M6-undo", "M6-left", "M7-paused", "K1-load-failed", "M1-load-failed", "K2-empty", "M2-empty", "R1-drop-target", "R1-dropped", "R1-refused", "M3-near-bound", "K14-archived"])) {
       await stop(server);
       server = null;
       const ks = await import("../src/lib/agents/knowledgeStore");
@@ -9250,10 +9259,10 @@ async function agentsMain(): Promise<void> {
       /* Three conversations the additions name, so «run ›» opens a real one. */
       const homeFolder = path.join(HOME, ".claude/projects", projectSlug(REPO_DIR));
       const runs = [4, 5, 6].map((serial) => agentRegistry().ensureConversation("claude", writeConversation(homeFolder, agentSession(900 + serial), `Run ${serial}`, "Added to the shelf.", false, new Date(Date.now() - serial * 3_600_000).toISOString()), null).id);
-      const KEEPER_SIZES = AGENTS_SIZES;
+      const KEEPER_SIZES = sizes;
       const keepers: Record<string, { id: string; project: string; runs: string[] }> = {};
       const pdfPages = (n: number) => Array.from({ length: n }, (_, index) => `Page ${index + 1}: new games, retention by genre and level.`);
-      for (const size of KEEPER_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+      for (const size of KEEPER_SIZES) for (const theme of selection.themes) for (const lang of selection.languages) {
         const tag = `${size.width}-${theme}-${lang}`;
         const keeper = keeperStore.createAgent({ fields: { name: `Keeper ${tag}`, colour: "series-6" } }).agent;
         const project = "harbor-market-notes";
@@ -9294,7 +9303,7 @@ async function agentsMain(): Promise<void> {
       must(boundedView.chars >= 0.8 * boundedView.bound && boundedView.chars < boundedView.bound, `the bounded keeper's memory holds ${boundedView.chars} of ${boundedView.bound} characters, not near the bound`);
 
       baseUrl = await startFresh();
-      for (const size of KEEPER_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
+      for (const size of KEEPER_SIZES) for (const theme of selection.themes) for (const lang of selection.languages) {
         const tag = `${size.width}-${theme}-${lang}`;
         const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
         const { id: kid, project } = keepers[tag]!;
@@ -9620,14 +9629,16 @@ async function agentsMain(): Promise<void> {
     await stop(server);
     for (const holder of holders) if (holder.pid && holder.exitCode === null) holder.kill("SIGTERM");
   }
+  selection.assertCaptured(readings.map(row => String(row.state)));
   const record = {
+    coverage: selection.coverage,
     driver: "scripts/capture-board-geometry.ts", case: "agents", commit: captureCommit(), recordedAt: new Date().toISOString(),
-    command: "BOARD_CAPTURE_CASE=agents bun scripts/capture-board-geometry.ts", viewports: AGENTS_SIZES.map((size) => `${size.width}x${size.height}`), languages: ["en", "uk"], themes: ["light", "dark"],
+    command: "BOARD_CAPTURE_CASE=agents bun scripts/capture-board-geometry.ts", viewports: selection.viewports, languages: selection.languages, themes: selection.themes,
     frames: shots.length, failures, readings,
   };
   const scrub = (value: unknown) => JSON.parse(JSON.stringify(value).split(HOME).join("$HOME"));
   fs.writeFileSync(path.join(OUT_DIR, "agents-desktop.json"), JSON.stringify(scrub(record), null, 2) + "\n", "utf8");
-  const target = process.env.AGENTS_RENDER_DIR?.trim();
+  const target = process.env.AGENTS_RENDER_DIR?.trim() || (process.env.LLV_EVIDENCE_DIR ? path.join(process.env.LLV_EVIDENCE_DIR, "agents-desktop") : undefined);
   if (target) {
     fs.mkdirSync(target, { recursive: true });
     for (const file of [...shots, path.join(OUT_DIR, "agents-desktop.json")]) fs.copyFileSync(file, path.join(target, path.basename(file)));
