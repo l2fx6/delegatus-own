@@ -13,7 +13,7 @@ import { setWorkspaceDefaults } from "@/lib/team/workspaceDefaults";
 import type { Member } from "@/lib/team/contract";
 import { projectForCwd } from "@/lib/scanner/describe";
 import { shortId } from "@/lib/shortIds";
-import { buildPipeline } from "@/lib/pipelines/store";
+import { archiveSettledPipelines, buildPipeline, pipelineSelectionSource, savePipelines } from "@/lib/pipelines/store";
 import { conversationWorkspacePrincipal } from "@/lib/team/workspacePrincipal";
 import { createPipelineFromRequest, defaultPipelinePorts, patchPipeline } from "@/lib/pipelines/engine";
 import { findPipelineRecord } from "@/lib/pipelines/store";
@@ -135,6 +135,162 @@ test("browser access cannot write a membership after its project moves during th
     }
   }
 });
+
+test("an architect stage without workspace membership reads only its registry project pipelines", async () => {
+  const architectId = "conversation_architect";
+  snapshot.conversations[architectId] = {
+    id: architectId, engine: "codex", continuityPaths: [], projectOwnership: { project: own },
+    generations: [{ path: `${architectId}.jsonl`, launchProfile: emptyLaunchProfile({ cwd: root, project: own }) }],
+  } as never;
+  dependencies.attentionAuthority = () => ({ kind: "worker", conversationId: architectId, role: "architect" });
+  dependencies.callerAttribution = () => ({ kind: "agent", conversationId: architectId, role: "architect" });
+  rebuild();
+
+  const ownList = await call("list_pipelines");
+  if (!ownList.ok) throw new Error("the architect could not list its own project's pipelines");
+  expect(ownList).toMatchObject({ ok: true, pipelines: [{ id: "pipe_0" }] });
+  expect((ownList.pipelines as Array<{ id: string }>).map(row => row.id)).toEqual(["pipe_0"]);
+  expect(await call("list_pipelines", { project: other })).toMatchObject({ ok: false, code: "cross_project_refused" });
+  expect(await call("list_pipelines", { ids: ["pipe_1"] })).toMatchObject({ ok: false, code: "cross_project_refused" });
+  expect((await call("get_pipeline", { pipelineId: "pipe_0" })).ok).toBe(true);
+  expect(await call("get_pipeline", { pipelineId: "pipe_1" })).toMatchObject({ ok: false, code: "cross_project_refused" });
+});
+
+// The retained review probes used this member role and the real archive store.
+function useArchitect(binding: "direct" | "parent" | "installation" = "direct") {
+  const id = "conversation_architect";
+  const row = conversation(id, own, binding === "direct");
+  if (binding === "parent") row.generations[0]!.launchProfile.parentConversationId = "conversation_member";
+  snapshot.conversations[id] = row as never;
+  dependencies.attentionAuthority = () => ({ kind: "worker", conversationId: id, role: "architect" });
+  dependencies.callerAttribution = () => ({ kind: "agent", conversationId: id, role: "architect" });
+  rebuild();
+}
+const PIPELINE_READS = [
+  ["list_pipelines", {}], ["get_pipeline", { pipelineId: "pipe_0" }],
+] as const;
+
+test("architect pipeline reads preserve solo installation access in every answer format", async () => {
+  useArchitect("installation");
+  resetTeamStoreForTests();
+  process.env.LLV_STATE_DIR = path.join(root, "solo-state");
+  for (const format of [{}, { compact: false }, { full: true }]) {
+    expect(await service.callTool("get_pipeline", { pipelineId: "pipe_0", ...format })).toMatchObject({ ok: true });
+    const list = await service.callTool("list_pipelines", format);
+    expect(list).toMatchObject({ ok: true, pipelines: [{ id: "pipe_0" }] });
+    if (!list.ok) throw new Error(list.error);
+    expect((list.pipelines as unknown[]).length).toBe(1);
+  }
+  expect(fs.existsSync(teamStoreFile())).toBe(false);
+});
+
+for (const binding of ["direct", "parent"] as const) {
+  test(`architect pipeline reads retain authorized ${binding} workspace access and the own-project restriction`, async () => {
+    useArchitect(binding);
+    // A sibling is permitted by the workspace but outside the architect's scope.
+    const sibling = dependencies.getPipelines().pipelines[1]!;
+    sibling.project = "project-sibling";
+    for (const [tool, args] of PIPELINE_READS) expect((await call(tool, args)).ok).toBe(true);
+    expect(await call("list_pipelines", { project: sibling.project })).toMatchObject({ ok: false, code: "cross_project_refused" });
+    expect(await call("list_pipelines", { ids: [sibling.id] })).toMatchObject({ ok: false, code: "cross_project_refused" });
+    expect(await call("get_pipeline", { pipelineId: sibling.id })).toMatchObject({ ok: false, code: "cross_project_refused" });
+  });
+
+  for (const change of ["remove-membership", "revoke-member", "move-project"] as const) {
+    for (const phase of ["before-dispatch", "binding", "raw-result", "return"] as const) {
+      for (const [tool, args] of PIPELINE_READS) {
+        test(`architect pipeline ${tool} refuses ${change} at ${phase} with ${binding} workspace binding`, async () => {
+          useArchitect(binding);
+          expect((await call(tool, args)).ok).toBe(true);
+          const revoke = () => {
+            if (change === "remove-membership") store.removeWorkspaceMember(W1, member.id);
+            if (change === "revoke-member") store.updateMember({ ...member, status: "revoked", revokedAt: AT });
+            if (change === "move-project") placeProject(store, owner, own, W2);
+          };
+          const bindings = viewerMcpBindings(undefined, undefined, dependencies);
+          const read = bindings[tool]!;
+          let dispatches = 0, results = 0;
+          bindings[tool] = Object.assign(async (...parameters: Parameters<typeof read>) => {
+            dispatches++;
+            await Promise.resolve();
+            if (phase === "binding") revoke();
+            return read(...parameters);
+          }, read);
+          service = withWorkspaceMcpFence(createMcpToolService(bindings, new MemoryMcpReceiptStore()), dependencies);
+          if (phase === "before-dispatch") revoke();
+          const result = await service.callTool(tool, args, { assertResult(answer) {
+            if (!answer.ok) return;
+            results++;
+            if (phase === "raw-result") revoke();
+            if (phase === "return") queueMicrotask(revoke);
+          } });
+          expect(result).toMatchObject(REFUSED);
+          expect(dispatches).toBe(phase === "before-dispatch" ? 0 : 1);
+          expect(results).toBe(phase === "raw-result" || phase === "return" ? 1 : 0);
+          expect(result).not.toHaveProperty("pipelines");
+          expect(result).not.toHaveProperty("pipeline");
+        });
+      }
+    }
+  }
+}
+
+for (const binding of ["direct", "installation"] as const) {
+  test(`architect pipeline archive reads use production selection with ${binding} authority`, async () => {
+    useArchitect(binding);
+    const archived = [own, other].map((project, index) => {
+      const row = buildPipeline({ id: `pipe_archived_${index}`, project, task: index ? "Foreign archived audit" : "Our archived audit",
+        repoDir: root, stages: [], srcPath: null, srcConversationId: null, now: AT });
+      row.state = "closed"; row.closedAt = AT;
+      return row;
+    });
+    savePipelines(archived);
+    expect(await archiveSettledPipelines(Date.parse("2026-11-01T00:00:00.000Z"))).toBe(2);
+    for (const row of archived) {
+      expect(pipelineSelectionSource().read(row.id)).toBeNull();
+      expect(findPipelineRecord(row.id)?.project).toBe(row.project);
+    }
+    dependencies.pipelineSelectionSource = pipelineSelectionSource;
+    dependencies.readPipelineRecord = findPipelineRecord;
+    rebuild();
+    const read = (tool: string, args: McpToolArgs) => service.callTool(tool, args);
+    for (const full of [false, true]) {
+      expect(await read("get_pipeline", { pipelineId: archived[0]!.id, full })).toMatchObject({ ok: true });
+      const ownList = await read("list_pipelines", { ids: [archived[0]!.id], includeClosed: true, full });
+      expect(ownList).toMatchObject({ ok: true, pipelines: [{ id: archived[0]!.id }] });
+      if (!ownList.ok) throw new Error(ownList.error);
+      expect((ownList.pipelines as unknown[]).length).toBe(1);
+      for (const id of [archived[1]!.id, "pipe_unknown"]) {
+        expect(await read("get_pipeline", { pipelineId: id, full })).toMatchObject({ ok: false, code: "cross_project_refused" });
+        expect(await read("list_pipelines", { ids: [id], includeClosed: true, full })).toMatchObject({ ok: false, code: "cross_project_refused" });
+      }
+      expect(await read("list_pipelines", { ids: archived.map(row => row.id), includeClosed: true, full }))
+        .toMatchObject({ ok: false, code: "cross_project_refused" });
+    }
+  });
+
+  for (const [tool, args] of PIPELINE_READS) {
+    for (const change of ["caller-project", "pipeline-project", "unknown-owner"] as const) {
+      test(`architect pipeline ${tool} rechecks ${change} after reading with ${binding} authority`, async () => {
+        useArchitect(binding);
+        let checked = 0;
+        const targeted = tool === "list_pipelines" ? { ids: ["pipe_0"] } : args;
+        const result = await service.callTool(tool, targeted, { assertResult(answer) {
+          if (!answer.ok) return;
+          checked++;
+          queueMicrotask(() => {
+            if (change === "caller-project") snapshot.conversations.conversation_architect!.projectOwnership = { project: other } as never;
+            else dependencies.getPipelines().pipelines[0]!.project = change === "pipeline-project" ? other : "";
+          });
+        } });
+        expect(checked).toBe(1);
+        expect(result.ok).toBe(false);
+        expect(result).not.toHaveProperty("pipelines");
+        expect(result).not.toHaveProperty("pipeline");
+      });
+    }
+  }
+}
 
 test("real MCP bindings refuse foreign reads and writes across each project tool family before dispatch", async () => {
   for (const [tool, args] of [
