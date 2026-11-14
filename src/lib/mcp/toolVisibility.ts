@@ -39,7 +39,9 @@ const BUILDER: readonly McpToolName[] = [
 const ROLE_TOOLS: Readonly<Record<string, readonly McpToolName[]>> = {
   builder: BUILDER,
   cleaner: BUILDER,
-  architect: [...COMMON, "update_task", "get_pipeline", "list_tasks", "get_conversation"],
+  /* An audit measures lanes, so the architect lists them as well as reading one.
+     Both are reads; the call-time project fences are untouched. */
+  architect: [...COMMON, "update_task", "get_pipeline", "list_pipelines", "list_tasks", "get_conversation"],
   reviewer: COMMON,
   verifier: COMMON,
   "visual-critic": [...COMMON, "get_pipeline", "read_prototype_review"],
