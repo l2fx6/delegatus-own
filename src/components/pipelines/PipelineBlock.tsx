@@ -42,7 +42,8 @@ import {
   type ChainItem, type PipelineAnswers, type PipelineBlockDensity, type ReviewStop,
 } from "./pipelineBlockModel";
 import { currentProviderWait } from "@/lib/pipelines/stageChip";
-import { laneState } from "@/components/kanban/cardState";
+import { laneState, type MergeBy } from "@/components/kanban/cardState";
+import { useMergeBy } from "@/components/kanban/useMergeBy";
 
 /*
  * One pipeline, drawn by one component everywhere it appears (#2072 slice 3;
@@ -360,13 +361,17 @@ function ReviewStopReport({ pipeline, stop, nameOf }: {
 
 /** What the lane stopped on: why it stopped on a review, the review heads of
     a spent review budget, or the parked stage's report. */
-function AnswerReport({ pipeline, answers, names, nameOf }: {
+function AnswerReport({ pipeline, answers, names, nameOf, nowMs, by }: {
   pipeline: Pipeline;
   answers: PipelineAnswers;
   names: ReadonlyMap<string, string>;
   nameOf: (stage: PipelineStage) => string;
+  nowMs: number;
+  by?: MergeBy;
 }) {
   const { t } = useLocale();
+  /* The runner's stop for a head with no checks asks nobody: the PR is ready, and the line says who merges it. */
+  if (answers.kind === "merge" && laneHasNoChecks(pipeline, nowMs)) return <ReadyNote pipeline={pipeline} by={by} className="pb-merge-note" />;
   if (answers.kind === "merge") return <p className="stage-report" data-merge-stop={pipeline.id}>{t("pipelineBlock.merge.reason", { reason: mergeReasonText(t, pipeline.merge?.reason ?? null) })}</p>;
   if (answers.stop) return <ReviewStopReport pipeline={pipeline} stop={answers.stop} nameOf={nameOf} />;
   return answers.kind === "review"
@@ -446,8 +451,8 @@ function FinishWaitNote({ pipeline, taskId }: { pipeline: Pipeline; taskId: stri
 export function laneMergeText(t: TFunction, pipeline: Pipeline, nowMs: number): string | null {
   const word = laneMergeWord(pipeline);
   if (!word) return null;
-  if (word !== "waiting") return t(`pipelineBlock.merge.${word}`);
   if (laneHasNoChecks(pipeline, nowMs)) return t("pipelineBlock.merge.ready");
+  if (word !== "waiting") return t(`pipelineBlock.merge.${word}`);
   const since = Date.parse(pipeline.merge?.requestedAt ?? "");
   const age = Number.isFinite(since) ? humanizeDuration(blockAgeSeconds((nowMs - since) / 1000)) : "";
   return t("pipelineBlock.merge.waiting", { age }).replace(/ · $/, "");
@@ -469,11 +474,18 @@ function MergeWord({ pipeline, nowMs }: { pipeline: Pipeline; nowMs: number }) {
     waiting hint, who merged it, or a stopped merge someone already answered
     with "Leave the PR open", in muted ink. A stop still asking is the answer
     panel's. */
-function MergeNote({ pipeline, nowMs }: { pipeline: Pipeline; nowMs: number }) {
+/** A head with no checks: who merges it, in the lane's note. The card's own reading of who wins; a surface that has none reads the project's setting itself. */
+function ReadyNote({ pipeline, by, className }: { pipeline: Pipeline; by?: MergeBy; className: string }) {
+  const { t } = useLocale();
+  const own = useMergeBy(pipeline.project, !by);
+  return <p className={className} data-merge-note="ready">{t(`pipelineBlock.merge.readyHint.${by ?? own}`)}</p>;
+}
+
+function MergeNote({ pipeline, nowMs, by }: { pipeline: Pipeline; nowMs: number; by?: MergeBy }) {
   const { t } = useLocale();
   const word = laneMergeWord(pipeline);
   if (!word || mergeNeedsYou(pipeline)) return null;
-  if (word === "waiting" && laneHasNoChecks(pipeline, nowMs)) return <p className="pb-merge-note" data-merge-note="ready">{t("pipelineBlock.merge.readyHint")}</p>;
+  if (word === "waiting" && laneHasNoChecks(pipeline, nowMs)) return <ReadyNote pipeline={pipeline} by={by} className="pb-merge-note" />;
   if (word === "waiting" || word === "updating") return <p className="pb-merge-note" data-merge-note="waiting">{t("pipelineBlock.merge.waitingHint")}</p>;
   if (word === "merged" && pipeline.merge?.by === "auto-merge") return <p className="pb-merge-note" data-merge-note="merged">{t("pipelineBlock.merge.byDelegatus")}</p>;
   if (word === "stopped") return <p className="pb-merge-note" data-merge-note="stopped">{t("pipelineBlock.merge.reason", { reason: mergeReasonText(t, pipeline.merge?.reason ?? null) })}</p>;
@@ -484,15 +496,17 @@ function MergeNote({ pipeline, nowMs }: { pipeline: Pipeline; nowMs: number }) {
     reason or the review's heads. The answers themselves are the lane's ⋯
     (docs/design/calm-task-cards-build.md §6.2): the orchestrator gives them
     by itself, and the operator overrides it there. */
-function AnswerPanel({ pipeline, answers, names, nameOf }: {
+function AnswerPanel({ pipeline, answers, names, nameOf, nowMs, by }: {
   pipeline: Pipeline;
   answers: PipelineAnswers;
   names: ReadonlyMap<string, string>;
   nameOf: (stage: PipelineStage) => string;
+  nowMs: number;
+  by?: MergeBy;
 }) {
   return (
     <div className="pb-answer" data-answer={answers.kind}>
-      <AnswerReport pipeline={pipeline} answers={answers} names={names} nameOf={nameOf} />
+      <AnswerReport pipeline={pipeline} answers={answers} names={names} nameOf={nameOf} nowMs={nowMs} by={by} />
     </div>
   );
 }
@@ -538,6 +552,8 @@ export interface PipelineBlockProps {
       stage has an agent opens that agent, on the closed card as on the open one
       (a lane managed elsewhere has none to open). */
   onOpenStage?: (pipeline: Pipeline, stage: PipelineStage) => void;
+  /** Who merges a PR that has no checks to wait for, as the card reads it; absent, the block reads the project's setting itself. */
+  mergeBy?: MergeBy;
   /** Card density inside one button (the phone card's face): the pills cannot be
       buttons there, so the face reads which one a tap landed on (`stageAt`). */
   stagesInFace?: boolean;
@@ -610,7 +626,7 @@ export function PipelineBlock(props: PipelineBlockProps) {
   const suffixes = loopSuffixes(t, summary, nameOf);
   /* Amber is the operator's alone: a stop the orchestrator handles, or one
      someone cleared, takes no warning tone (§5.1). */
-  const owner = laneState(pipeline).owner;
+  const owner = laneState(pipeline, { nowMs, by: props.mergeBy ?? "you" }).owner;
   const needs = pipelineNeedsYou(pipeline);
   const seatStop = owner === "seat";
   const moved = pipelineMovedAtMs(pipeline);
@@ -778,7 +794,7 @@ export function PipelineBlock(props: PipelineBlockProps) {
       ) : (
         <>
           {answers ? (
-            <AnswerPanel pipeline={pipeline} answers={answers} names={names} nameOf={nameOf} />
+            <AnswerPanel pipeline={pipeline} answers={answers} names={names} nameOf={nameOf} nowMs={nowMs} by={props.mergeBy} />
           ) : needs ? (
             <div className="pb-answer">
               {pipeline.state === "needs_review"
@@ -788,7 +804,7 @@ export function PipelineBlock(props: PipelineBlockProps) {
           ) : null}
           <FinishWaitNote pipeline={pipeline} taskId={props.taskId} />
           <UnreviewedNote pipeline={pipeline} />
-          <MergeNote pipeline={pipeline} nowMs={nowMs} />
+          <MergeNote pipeline={pipeline} nowMs={nowMs} by={props.mergeBy} />
         </>
       )}
       {report ? <div className="pb-note"><StageReportLine pipeline={pipeline} entry={report} names={names} /></div> : null}
@@ -866,7 +882,7 @@ function ScreenBlock(props: PipelineBlockProps & {
   answers: PipelineAnswers | null;
   root: Record<string, string | undefined>;
 }) {
-  const { summary, nowMs, names, nameOf, suffixes, answers, afterStages } = props;
+  const { summary, nowMs, names, nameOf, suffixes, answers, afterStages, mergeBy } = props;
   const { t } = useLocale();
   const { pipeline } = summary;
   const links = useWorkLinks().of({ kind: "pipeline", id: pipeline.id });
@@ -1025,7 +1041,7 @@ function ScreenBlock(props: PipelineBlockProps & {
             {agent.question ? <p className="pb-latest whitespace-pre-wrap" data-stage-question={stage.id}>{agent.question}</p> : null}
             {isCurrent && answers ? (
               <div className="pb-answer" data-answer={answers.kind}>
-                <AnswerReport pipeline={pipeline} answers={answers} names={names} nameOf={nameOf} />
+                <AnswerReport pipeline={pipeline} answers={answers} names={names} nameOf={nameOf} nowMs={nowMs} by={mergeBy} />
                 {edges.map((edge) => <p key={edge.id} className="pb-edge" data-stage-edge={edge.id}>{`↺ ${edge.text}`}</p>)}
                 {answers.kind === "review" && answers.stage && !answers.stop ? <FindingList findings={stageFindings(pipeline, answers.stage.id)} shown={ANSWER_FINDINGS} /> : null}
               </div>
@@ -1080,9 +1096,9 @@ function ScreenBlock(props: PipelineBlockProps & {
       ) : null}
       <FinishWaitNote pipeline={pipeline} taskId={props.taskId} />
       <UnreviewedNote pipeline={pipeline} />
-      <MergeNote pipeline={pipeline} nowMs={nowMs} />
+      <MergeNote pipeline={pipeline} nowMs={nowMs} by={mergeBy} />
       {props.answers?.kind === "merge" ? (
-        <AnswerPanel pipeline={pipeline} answers={props.answers} names={names} nameOf={nameOf} />
+        <AnswerPanel pipeline={pipeline} answers={props.answers} names={names} nameOf={nameOf} nowMs={nowMs} by={mergeBy} />
       ) : null}
       {lastReport ? <div className="pb-note"><StageReportLine pipeline={pipeline} entry={lastReport} names={names} shown={ANSWER_FINDINGS} /></div> : null}
       {props.embedded ? (

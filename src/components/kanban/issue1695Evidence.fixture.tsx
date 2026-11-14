@@ -1380,6 +1380,9 @@ const mergeStatePipelines: Pipeline[] = MERGE_STATES ? (() => {
     /* A repository with no hosted checks: the head reported none and the settle window has passed. */
     lane("ready", L("Card says ready to merge when no checks exist", "Картка каже «готово до мерджу», коли перевірок немає"), "t-merge-ready", 12 * MIN,
       merge("waiting-checks", 12 * MIN, { prNumber: 74, seenChecks: [], lastChecks: [], reason: "waiting for checks to settle" })),
+    /* The same head after the runner's next read: it stopped the merge with the zero-checks reason, and that record stands until someone merges. */
+    lane("readystop", L("Task card reads ready to merge after the merge stop", "Картка каже «готово до мерджу» після зупинки мерджу"), "t-merge-ready-stop", 25 * MIN,
+      merge("blocked", 25 * MIN, { prNumber: 74, seenChecks: [], lastChecks: [], reason: "no checks configured; merge through the project's merge gate", blockedAt: iso(20 * MIN) })),
     lane("update", L("Composer model pills: one width at 390", "Кнопки моделі в композері: одна ширина на 390"), "t-merge-update", 20 * MIN,
       merge("updating", 20 * MIN, { updates: [{ requestedAt: iso(2 * MIN), head: null }] })),
     lane("stop", L("Per-feature screenshot catalog and one capture command", "Каталог скриншотів по фічах і одна команда зйомки"), "t-merge-stop", 45 * MIN,
@@ -2222,6 +2225,7 @@ const tasks: BoardTask[] = [
   ...(MERGE_STATES ? [
     task("t-merge-wait", "assigned", L("Deploy failure notifies the seat and the phone", "Сповіщення, коли деплой падає"), "", 12 * MIN),
     task("t-merge-ready", "assigned", L("Card says ready to merge when no checks exist", "Картка каже «готово до мерджу», коли перевірок немає"), "", 12 * MIN),
+    task("t-merge-ready-stop", "assigned", L("Task card reads ready to merge after the merge stop", "Картка каже «готово до мерджу» після зупинки мерджу"), "", 25 * MIN),
     task("t-merge-update", "assigned", L("Composer model pills: one width at 390", "Кнопки моделі в композері однієї ширини"), "", 20 * MIN),
     task("t-merge-stop", "assigned", L("Per-feature screenshot catalog and one capture command", "Каталог скриншотів по фічах і одна команда зйомки"), "", 30 * MIN),
     task("t-merge-done", AUTO_REFRESH ? "assigned" : "done", L("Conversation: wider agent replies", "Ширші відповіді агентів"), "", 70 * MIN),

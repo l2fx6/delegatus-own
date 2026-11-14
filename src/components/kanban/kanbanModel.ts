@@ -12,6 +12,7 @@ import { deriveTaskSteps, type TaskStepsSummary } from "@/lib/tasks/steps";
 import { priorityRank } from "@/lib/tasks/priority";
 import type { FileEntry } from "@/lib/types";
 import { byNeedAge, conversationNeed, laneNeed, type ClearedNeed, type NeedReason } from "@/components/attention/needReason";
+import { laneHasNoChecks } from "@/components/pipelines/pipelineBlockModel";
 import { mobileRowState, nowFragment, type MobileRowState, type MobileRowStateKey } from "@/components/mobile/mobileBoardModel";
 import { latestAttempt, stageAttempts, type StageChipState } from "@/components/pipelines/pipelineModel";
 import { deckKey } from "@/components/scheme/agentLinks";
@@ -938,6 +939,8 @@ function deriveKanbanModel(input: KanbanModelInput, cache?: ModelCache): KanbanM
     const cleared: ClearedNeed[] = [];
     for (const found of [...members.map((member) => conversationNeed(member.file, now)), ...summaries.map((summary) => laneNeed(summary.pipeline))]) {
       if (!found) continue;
+      /* A head with no checks asks nothing: its merge record may be the runner's stop, but the PR is ready, and the card's line says who merges it. */
+      if (found.need.subject === "pipeline" && found.need.kind === "lane-merge" && laneHasNoChecks(found.need.pipeline, now * 1000)) continue;
       if (found.cleared) cleared.push(found.cleared);
       else reasons.push(found.need);
     }

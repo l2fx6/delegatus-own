@@ -205,3 +205,42 @@ test("the zero-checks stop reads as a plain instruction in both languages, and a
   expect(mergeReasonText(uk, MERGE_REASONS.noChecks)).toBe("перевірок не налаштовано; мерджте через merge gate проєкту");
   expect(mergeReasonText(en, "no checks reported on this head")).toBe(mergeReasonText(en, MERGE_REASONS.noChecks));
 });
+
+/* The runner's next read after the settle window stops the merge with the zero-checks reason; that record stands until someone merges. */
+const stoppedNoChecks = (reason: string, extra: Record<string, unknown> = {}, over: Partial<Pipeline> = {}, routeTo: "seat" | "you" = "seat") => {
+  const pipeline = noCheckLane(8, { state: "blocked", reason, blockedAt: iso(4), ...extra });
+  Object.assign(pipeline, over);
+  return routeTo === "seat" ? routed(pipeline, "seat") : pipeline;
+};
+
+test("the zero-checks stop reads as ready to merge in both wordings, whoever the stop is routed to, and names who merges", () => {
+  for (const reason of [MERGE_REASONS.noChecks, "no checks reported on this head"]) {
+    for (const route of ["seat", "you"] as const) {
+      for (const by of ["you", "seat"] as const) {
+        const state = stateOf(stoppedNoChecks(reason, {}, {}, route), by);
+        expect(state.owner).toBe("waiting");
+        expect(state.lanes[0]!.mergeReady).toBe(by);
+        expect(cardStateText(en, state, clock)).toBe(by === "seat" ? "PR #74 is ready to merge: the orchestrator merges it" : "PR #74 is ready to merge: you merge it");
+        expect(cardAnswers(state)).toBe(false);
+      }
+    }
+  }
+  expect(cardStateText(uk, stateOf(stoppedNoChecks(MERGE_REASONS.noChecks), "seat"), clock, false)).toBe("Готово до мерджу: мерджить оркестратор");
+});
+
+test("another merge stop, or one the operator already cleared, is not the ready state", () => {
+  const checkFailed = stateOf(stoppedNoChecks('check "build" failed'));
+  expect(checkFailed.lanes[0]!.mergeReady).toBeNull();
+  expect(checkFailed.owner).toBe("seat");
+  expect(cardStateText(en, checkFailed, clock)).toContain("merge stopped");
+  const cleared = stateOf(stoppedNoChecks(MERGE_REASONS.noChecks, {}, { dismissedAt: iso(1), dismissedBy: "operator" } as unknown as Partial<Pipeline>));
+  expect(cleared.lanes[0]!.mergeReady).toBeNull();
+});
+
+test("another question on the card still asks the operator while the PR is ready to merge", () => {
+  const ready = stoppedNoChecks(MERGE_REASONS.noChecks, {}, {}, "you");
+  const asking = lane("asks", "needs_decision");
+  const state = cardState(card([ready, asking]), NOW / 1000, "seat")!;
+  expect(state.owner).toBe("you");
+  expect(state.subject.kind === "lane" && state.subject.lane.pipeline.id).toBe("asks");
+});

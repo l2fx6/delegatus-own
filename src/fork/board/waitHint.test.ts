@@ -86,6 +86,17 @@ describe("waitHint", () => {
     expect(ready("you", record(12, { lastChecks: ["build"], seenChecks: ["build"], reason: "waiting for build" }))).toBe("Merges when the checks pass");
   });
 
+  test("the runner's zero-checks stop reads as ready to merge in both wordings, and names who merges", () => {
+    const stopped = (reason: string, extra: Record<string, unknown> = {}) => lane("m3", "completed", { merge: { state: "blocked", prNumber: 74, repository: "o/r", requestedAt: iso(12), chain: [], seenChecks: [], head: "a", headSeenAt: iso(12), lastChecks: [], reason, blockedAt: iso(4), updatedAt: iso(4), ...extra } as unknown as Pipeline["merge"] });
+    const ready = (by: "seat" | "you", pipeline: Pipeline) => waitHint(en, card({ motion: motion("done") }, [pipeline]), { column: "ready", nowMs: NOW, clock, by });
+    for (const reason of ["no checks configured; merge through the project's merge gate", "no checks reported on this head"]) {
+      expect(ready("you", stopped(reason))).toBe("No checks to wait for · merge it through the merge gate");
+      expect(ready("seat", stopped(reason))).toBe("No checks to wait for · the orchestrator merges it through the merge gate");
+    }
+    /* Any other stop is still a question for someone. */
+    expect(ready("you", stopped('check "build" failed'))).not.toContain("No checks to wait for");
+  });
+
   test("the form wins over a hold: the operator's answer comes first", () => {
     const task = { id: "t1", status: "blocked", hold: hold("pr", "", "31"), prototypeReview: { latestReviewId: "r1", waitingReviewId: "r1", title: "Pick one", rounds: 1, createdAt: iso(10) } } as unknown as BoardTask;
     expect(hint(en, card({ task, needsYou: true, motion: motion("needs-you", hold("pr", "", "31")) }))).toBe("Continues after your answer · Pick one");

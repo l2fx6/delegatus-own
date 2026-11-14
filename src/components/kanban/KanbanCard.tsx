@@ -557,6 +557,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
       summary={summary}
       density="task"
       nowMs={nowMs}
+      mergeBy={by}
       taskTitle={card.titlePending ? null : card.title}
       taskId={card.task?.id ?? null}
       selected={selectedStages(summary.pipeline, readerKeys, openDrafts)}
@@ -786,6 +787,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
             summary={topLane}
             density="card"
             nowMs={nowMs}
+            mergeBy={by}
             taskTitle={card.titlePending ? null : card.title}
             reasonLine={false}
             mergeInLine={status === "ready" || status === "done"}

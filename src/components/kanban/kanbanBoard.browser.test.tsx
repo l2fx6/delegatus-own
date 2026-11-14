@@ -14632,12 +14632,9 @@ describe("a PR with no hosted checks reads as ready to merge, not as waiting for
           /* The footer badge of some cards names the PR, so the line may leave its number out. */
           const wants = [t(`cardState.waiting.ready.${by}`, { pr: 74 }), t(`cardState.waiting.readyNoPr.${by}`)];
           /* The setting and the seat answer after the first paint; the state line follows them. */
-          await page.waitForFunction(({ selector, texts }) => texts.some((text) => document.querySelector(selector)?.querySelector("[data-card-state-text]")?.textContent?.startsWith(text) === true),
-            { selector: phone ? '[data-phone-card="task:t-merge-ready"]' : '.card[data-id="task:t-merge-ready"]', texts: wants }, { timeout: 15_000 })
+          const settle = (task: string) => page.waitForFunction(({ selector, texts }) => texts.some((text) => document.querySelector(selector)?.querySelector("[data-card-state-text]")?.textContent?.startsWith(text) === true),
+            { selector: phone ? `[data-phone-card="task:${task}"]` : `.card[data-id="task:${task}"]`, texts: wants }, { timeout: 15_000 })
             .catch(() => undefined);
-          await page.waitForTimeout(400);
-          const ready = cardOf("t-merge-ready");
-          await ready.scrollIntoViewIfNeeded();
           const read = (task: string) => page.evaluate(({ selector }) => {
             type Box = { top: number; left: number; right: number; bottom: number };
             const el = document.querySelector(selector);
@@ -14681,18 +14678,32 @@ describe("a PR with no hosted checks reads as ready to merge, not as waiting for
               fullText: (el as HTMLElement).innerText.replace(/\s+/g, " ").trim(),
             };
           }, { selector: phone ? `[data-phone-card="task:${task}"]` : `.card[data-id="task:${task}"]` });
-          const got = await read("t-merge-ready");
-          if (!got) { fail("the zero-checks card or its state line is not drawn"); continue; }
-          if (!wants.some((text) => got.text.startsWith(text))) fail(`state line ${JSON.stringify(got.text)}, expected it to start with ${JSON.stringify(wants)}`);
-          const waitsWords = [t("cardState.waiting.checks", { pr: 74 }), t("cardState.waiting.checksNoPr"), t("pipelineBlock.merge.waitingHint")];
-          for (const words of waitsWords) if (got.fullText.includes(words)) fail(`the card still says ${JSON.stringify(words)}`);
-          if (!got.inWindow) fail("the state line is outside the first screen");
-          if (!got.insideCard) fail("the state line paints outside its card");
-          if (got.cut.length) fail(`the state line is cut by ${got.cut.join(", ")}`);
-          if (got.overlaps.length) fail(`the state line meets other text: ${got.overlaps.join(" | ")}`);
-          if (!phone && got.laneWord !== null && got.laneWord !== t("pipelineBlock.merge.ready")) fail(`lane word ${JSON.stringify(got.laneWord)}`);
-          if (!phone && got.laneNote !== null && got.laneNote !== t("pipelineBlock.merge.readyHint")) fail(`lane note ${JSON.stringify(got.laneNote)}`);
-          await ready.screenshot({ path: path.join(OUT, `ready-${label}.png`) });
+          /* Both records of a head with no checks: the runner's wait past the settle window, and the stop it writes at its next read. */
+          const readyReadings: Record<string, unknown> = {};
+          for (const task of ["t-merge-ready", "t-merge-ready-stop"] as const) {
+            const kind = task === "t-merge-ready" ? "ready" : "ready-stop";
+            await cardOf(task).waitFor({ state: "attached", timeout: 30_000 });
+            await settle(task);
+            await page.waitForTimeout(400);
+            const ready = cardOf(task);
+            await ready.scrollIntoViewIfNeeded();
+            const got = await read(task);
+            if (!got) { fail(`${kind}: the zero-checks card or its state line is not drawn`); continue; }
+            if (!wants.some((text) => got.text.startsWith(text))) fail(`${kind}: state line ${JSON.stringify(got.text)}, expected it to start with ${JSON.stringify(wants)}`);
+            const refused = [t("cardState.waiting.checks", { pr: 74 }), t("cardState.waiting.checksNoPr"), t("pipelineBlock.merge.waitingHint"), t("pipelineBlock.merge.stopped"), t("cardState.you.lane", { why: "" }).trim()];
+            for (const words of refused) if (words && got.fullText.includes(words)) fail(`${kind}: the card still says ${JSON.stringify(words)}`);
+            /* One hand merges: the note on an expanded lane names the same actor as the state line. */
+            const other = by === "seat" ? "you" : "seat";
+            if (got.fullText.includes(t(`pipelineBlock.merge.readyHint.${other}`))) fail(`${kind}: the lane note names the other actor than the state line`);
+            if (!got.inWindow) fail(`${kind}: the state line is outside the first screen`);
+            if (!got.insideCard) fail(`${kind}: the state line paints outside its card`);
+            if (got.cut.length) fail(`${kind}: the state line is cut by ${got.cut.join(", ")}`);
+            if (got.overlaps.length) fail(`${kind}: the state line meets other text: ${got.overlaps.join(" | ")}`);
+            if (!phone && got.laneWord !== null && got.laneWord !== t("pipelineBlock.merge.ready")) fail(`${kind}: lane word ${JSON.stringify(got.laneWord)}`);
+            if (!phone && got.laneNote !== null && got.laneNote !== t(`pipelineBlock.merge.readyHint.${by}`)) fail(`${kind}: lane note ${JSON.stringify(got.laneNote)}`);
+            await ready.screenshot({ path: path.join(OUT, `${kind}-${label}.png`) });
+            readyReadings[kind] = got;
+          }
           /* The lane whose check is really pending keeps its wait. */
           const pending = cardOf("t-merge-wait");
           await pending.scrollIntoViewIfNeeded();
@@ -14703,7 +14714,7 @@ describe("a PR with no hosted checks reads as ready to merge, not as waiting for
           const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
           if (sideways > 0) fail(`the page scrolls sideways by ${sideways}px`);
           if (pageErrors.length) fail(`page errors ${pageErrors.join(" | ")}`);
-          readings[label] = { ready: got, pending: wait };
+          readings[label] = { ...readyReadings, pending: wait };
         } finally {
           await context.close();
         }
@@ -24728,7 +24739,7 @@ describe("passive task status note", () => {
           if (width === 390) await page.locator('[data-phone-kanban-tab="inbox"]').click();
           const surface = page.locator(width === 390 ? '[data-phone-card="task:t-note"]' : card("t-note"));
           const note = surface.locator('[data-task-note="compact"] [data-task-note-text]');
-          await page.waitForFunction(({ selector, texts }) => document.querySelector(selector)?.textContent === text,
+          await page.waitForFunction(({ selector, text }) => document.querySelector(selector)?.textContent === text,
             { selector: `${width === 390 ? '[data-phone-card="task:t-note"]' : card("t-note")} [data-task-note="compact"] [data-task-note-text]`, text });
           await surface.scrollIntoViewIfNeeded();
           const geometry = await note.evaluate(element => ({ height: element.clientHeight, fullHeight: element.scrollHeight }));
@@ -39288,7 +39299,7 @@ describe("overlays opened from a conversation draw above the full-screen view th
           await frame("runtime-models");
           /* A real click on a model that is not the current one changes the chip. */
           await page.locator('[data-runtime-popover] [data-runtime-row="model"]', { hasText: /^Sonnet$/ }).click();
-          await page.waitForFunction(({ selector, texts }) => {
+          await page.waitForFunction(({ selector, text }) => {
             const chip = [...document.querySelectorAll<HTMLElement>(selector)].find((element) => element.offsetParent !== null);
             return chip !== undefined && chip.textContent?.replace(/\s+/g, " ").trim() !== text;
           }, { selector: `${hostSelector} [data-runtime-pill]`, text: before }, { timeout: 5_000 });

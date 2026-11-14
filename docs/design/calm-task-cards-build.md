@@ -543,7 +543,12 @@ and give its step:
   The card says so too: past the settle window a lane that waits on zero
   checks reads "ready to merge" and names who merges it (the orchestrator when
   the project's merge setting is off and a seat holds the project, otherwise
-  the operator) instead of "Waiting for checks";
+  the operator) instead of "Waiting for checks". The runner turns that wait
+  into this `noChecks` stop at its next read, about a minute later, and the
+  stop stands until someone merges: the card, the lane word and note, and the
+  wait hint read the same for both records, and the stop asks nobody a
+  question (it is not among the card's reasons). A stop the operator cleared
+  with «Leave the PR open» is theirs and is not this state;
 - anything else → today's text.
 
 For a parked lane the label also prefixes `laneStopKind` («[commit]»,

@@ -1,6 +1,6 @@
 import type { TFunction } from "@/lib/i18n";
 import { failEdgeBudgetSpent, failEdgeExhaustion, failEdgeRoundsUsed, pipelineReviewSummary, terminalReviewContinuationAvailable } from "@/lib/pipelines/failEdgeBudget";
-import { LEGACY_MERGE_REASONS, MERGE_REASON_PATTERNS, MERGE_REASONS, MERGE_SETTLE_MS, type MergeReasonKey } from "@/lib/forge/mergeReasons";
+import { isMergeReason, LEGACY_MERGE_REASONS, MERGE_REASON_PATTERNS, MERGE_REASONS, MERGE_SETTLE_MS, type MergeReasonKey } from "@/lib/forge/mergeReasons";
 import type { Pipeline, PipelineStage, StageFinding } from "@/lib/pipelines/types";
 
 import type { KanbanPipeline, KanbanStageChip } from "@/components/kanban/kanbanModel";
@@ -392,15 +392,21 @@ export function laneMergeWord(pipeline: Pick<Pipeline, "state" | "merge">): Lane
 }
 
 /**
- * A completed lane whose merge record still says "waiting for checks" while
- * the PR's head has reported none, past the runner's settle window: nothing is
- * running and none will start, so the card says the PR is ready to merge. A
- * named wait ("waiting for <check>") is a required check that really is
- * pending, and a head the runner has not read yet has no verdict.
+ * A completed lane whose PR's head has reported no checks, past the runner's
+ * settle window: nothing is running and none will start, so the card says the
+ * PR is ready to merge. Two records mean it. The runner's wait, "waiting for
+ * checks", while the head's check list is empty past the window; and the stop
+ * the runner writes at its next read (about a minute later), blocked with the
+ * zero-checks reason, which stands until someone merges. A named wait
+ * ("waiting for <check>") is a required check that really is pending, and a
+ * head the runner has not read yet has no verdict. A stop someone cleared
+ * ("Leave the PR open") is the operator's own word and is not this state.
  */
-export function laneHasNoChecks(pipeline: Pick<Pipeline, "state" | "merge">, nowMs: number): boolean {
+export function laneHasNoChecks(pipeline: Pick<Pipeline, "state" | "merge" | "dismissedAt">, nowMs: number): boolean {
   const merge = pipeline.merge;
-  if (pipeline.state !== "completed" || merge?.state !== "waiting-checks") return false;
+  if (pipeline.state !== "completed" || !merge) return false;
+  if (merge.state === "blocked") return isMergeReason(merge.reason, "noChecks") && mergeNeedsYou(pipeline);
+  if (merge.state !== "waiting-checks") return false;
   if (!merge.lastChecks || merge.lastChecks.length > 0) return false;
   if (merge.reason !== null && merge.reason !== "waiting for checks to settle") return false;
   const seen = Date.parse(merge.headSeenAt ?? "");
