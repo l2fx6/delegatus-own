@@ -2,6 +2,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 
@@ -639,6 +640,92 @@ for (const failure of ["identity read", "file write", "old copy listing"] as con
     expect(retried.start.knowledge).toHaveLength(1);
     expect(fs.readFileSync(path.join(retried.start.snapshotDir!, "INDEX.md"), "utf8")).toContain("Notes");
     expect(fs.fstatSync).toBe(stat);
+  });
+}
+
+/* A fresh module instance, so a primitive cached by an earlier test cannot
+   answer for the platform or loader this test sets up. */
+async function freshSnapshotModule(tag: string, platform?: NodeJS.Platform): Promise<typeof import("./knowledgeSnapshot")> {
+  const original = Object.getOwnPropertyDescriptor(process, "platform")!;
+  if (platform) Object.defineProperty(process, "platform", { ...original, value: platform });
+  try { return await import(`./knowledgeSnapshot.ts?${tag}`); }
+  finally { Object.defineProperty(process, "platform", original); }
+}
+
+test.skipIf(process.platform !== "linux")("a Linux start never loads libc through bun:ffi: with dlopen refusing, it still snapshots and every swap test path stays anchored", async () => {
+  const ffi = createRequire(import.meta.url)(`bun:${"ffi"}`) as typeof import("bun:ffi");
+  const dlopen = spyOn(ffi, "dlopen").mockImplementation(() => { throw new Error("fixture: libc.so.6 is not here"); });
+  try {
+    const fresh = await freshSnapshotModule("linux-no-libc");
+    const designer = agent();
+    const source = addText(designer.id, "Notes", "snapshot text");
+    const prepared = await fresh.prepareRunKnowledge(designer, "conversation_nolibc01", { now: at(2) });
+    expect(prepared.start.error).toBeNull();
+    expect(fs.readFileSync(path.join(prepared.start.snapshotDir!, source.source.id, "v1.md"), "utf8")).toBe("snapshot text");
+    expect(fs.statSync(path.join(prepared.start.snapshotDir!, source.source.id, "v1.md")).mode & 0o777).toBe(0o600);
+    expect(dlopen).not.toHaveBeenCalled();
+  } finally { dlopen.mockRestore(); }
+});
+
+for (const where of ["opening the run folders", "reopening a checked folder before a write"] as const) {
+  test.skipIf(process.getuid?.() === 0)(`an unreadable folder while ${where} refuses the copy with its EACCES code, not as a folder swap, and a later start recovers`, async () => {
+    const designer = agent();
+    const source = addText(designer.id, "Notes", "snapshot text");
+    const conversation = "conversation_eacces01";
+    const run = runScratchDirectory(designer.id, conversation);
+    await prepareRunKnowledge(designer, conversation, { now: at(2) });
+    const locked = where === "opening the run folders" ? path.dirname(run) : run;
+    const destination = path.join(run, "knowledge", source.source.id, "v1.md");
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    let failed;
+    try {
+      if (where === "opening the run folders") fs.chmodSync(locked, 0o000);
+      else setSnapshotProbeForTests((event, file) => { if (event === "before-write" && file === destination) fs.chmodSync(locked, 0o000); });
+      failed = await prepareRunKnowledge(designer, conversation, { now: at(3) });
+    } finally {
+      warn.mockRestore();
+      setSnapshotProbeForTests(null);
+      fs.chmodSync(locked, 0o700);
+    }
+    expect(failed.start.error).not.toContain("SnapshotPathChangedError");
+    expect(failed.start.knowledge).toEqual([]);
+    if (where === "opening the run folders") {
+      expect(failed.start.error).toBe("snapshot: Error: EACCES");
+      expect(failed.start.snapshotDir).toBeNull();
+      expect(failed.section.notes).toContain("Your knowledge snapshot could not be written for this run (Error: EACCES); the shelf is unavailable until the next start.");
+    } else {
+      expect(failed.start.error).toBe(`${source.source.id}: Error: EACCES; INDEX.md: Error: EACCES`);
+      expect(failed.section.notes).toContain(`Source ${source.source.id} could not be copied into this run (Error: EACCES); it is not in your snapshot.`);
+      expect(fs.readdirSync(path.join(run, "knowledge", source.source.id))).toEqual([]);
+    }
+    expect(failed.run.starts.at(-1)!.error).toBe(failed.start.error);
+    const retried = await prepareRunKnowledge(designer, conversation, { now: at(4) });
+    expect(retried.start.error).toBeNull();
+    expect(retried.start.knowledge).toHaveLength(1);
+  });
+}
+
+for (const platform of ["win32", ...(process.platform === "darwin" ? [] : ["darwin" as const])] as const) {
+  test(`a host that cannot anchor snapshot writes (${platform === "win32" ? "native Windows" : "macOS primitives that will not load"}) refuses the copy as SnapshotUnsupportedError and logs why`, async () => {
+    const fresh = await freshSnapshotModule(`unsupported-${platform}`, platform);
+    const designer = agent();
+    addText(designer.id, "Notes", "snapshot text");
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    let refused;
+    let warnings: string[];
+    try { refused = await fresh.prepareRunKnowledge(designer, "conversation_unsupported01", { now: at(2) }); }
+    finally { warnings = warn.mock.calls.map(call => String(call[0])); warn.mockRestore(); }
+    const snapshot = path.join(runScratchDirectory(designer.id, "conversation_unsupported01"), "knowledge");
+    expect(refused.start.error).toBe("snapshot: SnapshotUnsupportedError");
+    expect(refused.run.startedWith.error).toBe("snapshot: SnapshotUnsupportedError");
+    expect(refused.start.snapshotDir).toBeNull();
+    expect(refused.start.knowledge).toEqual([]);
+    expect(refused.section.notes).toContain("Your knowledge snapshot could not be written for this run (SnapshotUnsupportedError); the shelf is unavailable until the next start.");
+    expect(fs.existsSync(snapshot)).toBeFalse();
+    const why = warnings.filter(line => line.includes("knowledge snapshot was refused"));
+    expect(why).toEqual([platform === "win32"
+      ? "[agents] a run's knowledge snapshot was refused (descriptor-anchored knowledge snapshots are unavailable here: win32 has no descriptor-relative file creation; Linux and macOS do)"
+      : expect.stringContaining("libSystem's openat, mkdirat and unlinkat would not load")]);
   });
 }
 
