@@ -1,0 +1,1590 @@
+{
+  "coverage": {
+    "kind": "full",
+    "finalEvidence": true,
+    "states": [
+      "R1-list",
+      "R2-empty",
+      "R3-html-open",
+      "R4-md-open",
+      "R5-menu"
+    ],
+    "viewports": [
+      "1440x900",
+      "390x844"
+    ],
+    "languages": [
+      "en",
+      "uk"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ]
+  },
+  "driver": "scripts/capture-board-geometry.ts",
+  "case": "reports",
+  "commit": "24f5ed70ab7c5eb796ffdefa459704aacefb0fcf",
+  "recordedAt": "2026-11-14T15:58:09.380Z",
+  "command": "BOARD_CAPTURE_CASE=reports bun scripts/capture-board-geometry.ts",
+  "viewports": [
+    "1440x900",
+    "390x844"
+  ],
+  "languages": [
+    "en",
+    "uk"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "frames": 40,
+  "failures": [],
+  "readings": [
+    {
+      "tag": "reports-R1-list-en-light-1440",
+      "state": "R1-list",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-en-light-1440",
+      "state": "R2-empty",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.No reports yetA project's reports are the .html and .md files in its top-level reports folder.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-en-light-1440",
+      "state": "R3-html-open",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-en-light-1440",
+      "state": "R4-md-open",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-en-light-1440",
+      "state": "R5-menu",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 1440,
+      "cells": [
+        {
+          "text": "Activity",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Team",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Reports",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Updates",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R1-list-en-dark-1440",
+      "state": "R1-list",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-en-dark-1440",
+      "state": "R2-empty",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.No reports yetA project's reports are the .html and .md files in its top-level reports folder.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-en-dark-1440",
+      "state": "R3-html-open",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-en-dark-1440",
+      "state": "R4-md-open",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-en-dark-1440",
+      "state": "R5-menu",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 1440,
+      "cells": [
+        {
+          "text": "Activity",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Team",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Reports",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Updates",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R1-list-uk-light-1440",
+      "state": "R1-list",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-uk-light-1440",
+      "state": "R2-empty",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.Звітів поки немаєЗвіти проєкту — це файли .html і .md у теці reports на верхньому рівні проєкту.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-uk-light-1440",
+      "state": "R3-html-open",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-uk-light-1440",
+      "state": "R4-md-open",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-uk-light-1440",
+      "state": "R5-menu",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 1440,
+      "cells": [
+        {
+          "text": "Активність",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Команда",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Звіти",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Оновлення",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R1-list-uk-dark-1440",
+      "state": "R1-list",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-uk-dark-1440",
+      "state": "R2-empty",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.Звітів поки немаєЗвіти проєкту — це файли .html і .md у теці reports на верхньому рівні проєкту.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-uk-dark-1440",
+      "state": "R3-html-open",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-uk-dark-1440",
+      "state": "R4-md-open",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 1440,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 53
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 53
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 53
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 880,
+        "right": 1440,
+        "top": 0,
+        "bottom": 900
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-uk-dark-1440",
+      "state": "R5-menu",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 1440,
+      "cells": [
+        {
+          "text": "Активність",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Команда",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Звіти",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Оновлення",
+          "clipped": false,
+          "width": 110,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R1-list-en-light-390",
+      "state": "R1-list",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 71
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-en-light-390",
+      "state": "R2-empty",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.No reports yetA project's reports are the .html and .md files in its top-level reports folder.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-en-light-390",
+      "state": "R3-html-open",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 71
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-en-light-390",
+      "state": "R4-md-open",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 71
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-en-light-390",
+      "state": "R5-menu",
+      "lang": "en",
+      "colorScheme": "light",
+      "width": 390,
+      "cells": [
+        {
+          "text": "Activity",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Team",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Reports",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Updates",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R1-list-en-dark-390",
+      "state": "R1-list",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 71
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-en-dark-390",
+      "state": "R2-empty",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.No reports yetA project's reports are the .html and .md files in its top-level reports folder.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-en-dark-390",
+      "state": "R3-html-open",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 71
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-en-dark-390",
+      "state": "R4-md-open",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "BoardReportsHTML and Markdown reports from each project's reports folder, newest first.play-market-tracker · 3Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.mdPlay Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·Nov 14, 2026, 8:30 AM·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·Nov 13, 2026, 8:30 AM·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·Nov 7, 2026, 8:30 AM·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·Nov 12, 2026, 8:30 AM·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·Nov 10, 2026, 8:30 AM·reports/latency-audit.html",
+          "height": 71
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-en-dark-390",
+      "state": "R5-menu",
+      "lang": "en",
+      "colorScheme": "dark",
+      "width": 390,
+      "cells": [
+        {
+          "text": "Activity",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Team",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Reports",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Updates",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R1-list-uk-light-390",
+      "state": "R1-list",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 87
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-uk-light-390",
+      "state": "R2-empty",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.Звітів поки немаєЗвіти проєкту — це файли .html і .md у теці reports на верхньому рівні проєкту.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-uk-light-390",
+      "state": "R3-html-open",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 87
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-uk-light-390",
+      "state": "R4-md-open",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 87
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-uk-light-390",
+      "state": "R5-menu",
+      "lang": "uk",
+      "colorScheme": "light",
+      "width": 390,
+      "cells": [
+        {
+          "text": "Активність",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Команда",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Звіти",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Оновлення",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R1-list-uk-dark-390",
+      "state": "R1-list",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 87
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R2-empty-uk-dark-390",
+      "state": "R2-empty",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.Звітів поки немаєЗвіти проєкту — це файли .html і .md у теці reports на верхньому рівні проєкту.",
+      "groups": [],
+      "rows": [],
+      "overflowX": 0,
+      "cut": 0,
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R3-html-open-uk-dark-390",
+      "state": "R3-html-open",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 87
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "frameTitle": "Play Market chart movers, week 46",
+      "frameRows": 4,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R4-md-open-uk-dark-390",
+      "state": "R4-md-open",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 390,
+      "text": "ДошкаЗвітиHTML- і Markdown-звіти з теки reports кожного проєкту, найновіші зверху.play-market-tracker · 3Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.htmlWeek 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.mdPlay Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.htmlharbor · 2Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.mdHarbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+      "groups": [
+        "play-market-tracker · 3",
+        "harbor · 2"
+      ],
+      "rows": [
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 46HTML·14 лист. 2026 р., 08:30·reports/2026-W46/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Week 46 summaryMarkdown·13 лист. 2026 р., 08:30·reports/2026-W46.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Play Market chart movers, week 45HTML·7 лист. 2026 р., 08:30·reports/2026-W45/index.html",
+          "height": 69
+        },
+        {
+          "kind": "md",
+          "text": "Release readiness: harbor 0.9Markdown·12 лист. 2026 р., 08:30·reports/release-readiness.md",
+          "height": 69
+        },
+        {
+          "kind": "html",
+          "text": "Harbor latency audit, a deliberately long title to wrap on a narrow phone screenHTML·10 лист. 2026 р., 08:30·reports/latency-audit.html",
+          "height": 87
+        }
+      ],
+      "overflowX": 0,
+      "cut": 0,
+      "heading": "Week 46 summary",
+      "tables": 1,
+      "sheet": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844
+      },
+      "pageErrors": []
+    },
+    {
+      "tag": "reports-R5-menu-uk-dark-390",
+      "state": "R5-menu",
+      "lang": "uk",
+      "colorScheme": "dark",
+      "width": 390,
+      "cells": [
+        {
+          "text": "Активність",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Команда",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Звіти",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        },
+        {
+          "text": "Оновлення",
+          "clipped": false,
+          "width": 89,
+          "height": 60,
+          "inside": true
+        }
+      ],
+      "pageErrors": []
+    }
+  ]
+}
