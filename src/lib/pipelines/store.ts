@@ -1057,6 +1057,12 @@ function isPipelineShape(value: unknown): value is Pipeline {
     (pipeline.activationCloseRequested === undefined || typeof pipeline.activationCloseRequested === "boolean") &&
     (pipeline.delivery === undefined || (isDelivery(pipeline.delivery) && (!pipeline.delivery.active || pipeline.delivery.ownerId === pipeline.id))) &&
     isPublicationRecovery(pipeline.publicationRecovery) &&
+    (pipeline.repositoryInitialization === undefined || (pipeline.repositoryInitialization !== null
+      && typeof pipeline.repositoryInitialization.message === "string"
+      && typeof pipeline.repositoryInitialization.project === "string"
+      && typeof pipeline.repositoryInitialization.commit === "string" && /^[a-f0-9]{40}$/.test(pipeline.repositoryInitialization.commit)
+      && [pipeline.repositoryInitialization.committedFiles, pipeline.repositoryInitialization.ignoredPaths,
+        pipeline.repositoryInitialization.defaultIgnorePatterns].every(items => Array.isArray(items) && items.every(item => typeof item === "string")))) &&
     (pipeline.creationRequest === undefined || (typeof pipeline.creationRequest.key === "string" && !!pipeline.creationRequest.key && typeof pipeline.creationRequest.digest === "string")) &&
     (pipeline.refreshOf === undefined || isRefreshOf(pipeline.refreshOf)) &&
     typeof pipeline.task === "string" &&

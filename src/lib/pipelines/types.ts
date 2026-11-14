@@ -1225,6 +1225,8 @@ export type Pipeline = {
   /** Per-head publication recovery survives a takeover and a new stage attempt. */
   publicationRecovery?: Record<string, PipelinePublicationRecovery>;
   creationRequest?: { key: string; digest: string };
+  /** Original creation answer, present only on the lane that initialized its repository. */
+  repositoryInitialization?: RepositoryInitialization;
   id: string;
   task: string;
   /** Durable board-task membership. The legacy `task` field remains the title. */

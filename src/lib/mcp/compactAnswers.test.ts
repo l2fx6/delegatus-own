@@ -11,8 +11,10 @@ import type { Pipeline } from "@/lib/pipelines/types";
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-mcp-compact-answers-"));
 const previousStateDir = process.env.LLV_STATE_DIR;
 const previousCodexHome = process.env.LLV_CODEX_HOME;
+const previousPublicCodexHome = process.env.DELEGATUS_CODEX_HOME;
 process.env.LLV_STATE_DIR = path.join(sandbox, "state");
 process.env.LLV_CODEX_HOME = path.join(sandbox, "codex");
+process.env.DELEGATUS_CODEX_HOME = process.env.LLV_CODEX_HOME;
 const creatorPath = path.join(process.env.LLV_CODEX_HOME, "sessions", "creator.jsonl");
 fs.mkdirSync(path.dirname(creatorPath), { recursive: true });
 fs.writeFileSync(creatorPath, "{}\n");
@@ -22,10 +24,12 @@ afterAll(() => {
   else process.env.LLV_STATE_DIR = previousStateDir;
   if (previousCodexHome === undefined) delete process.env.LLV_CODEX_HOME;
   else process.env.LLV_CODEX_HOME = previousCodexHome;
+  if (previousPublicCodexHome === undefined) delete process.env.DELEGATUS_CODEX_HOME;
+  else process.env.DELEGATUS_CODEX_HOME = previousPublicCodexHome;
   fs.rmSync(sandbox, { recursive: true, force: true });
 });
 
-const { viewerMcpBindings, viewerMcpToolPolicy } = await import("./bindings");
+const { productionDomainDependencies, viewerMcpBindings, viewerMcpToolPolicy } = await import("./bindings");
 const { compactLiveness, pipelineStageRead, stageReportAcknowledgement } = await import("./compactAnswers");
 const { agentRegistry } = await import("@/lib/agent/registry");
 const { CORPUS_BODY_MARKERS, pipelineCorpus } = await import("@/lib/pipelines/fixtures/corpus");
@@ -36,7 +40,14 @@ let requestedTicks = 0;
 // Bind all controller signals in this suite to its own in-process controller.
 const restorePipelineTick = registerPipelineTick(async () => { requestedTicks += 1; });
 afterAll(restorePipelineTick);
-agentRegistry().ensureConversation("codex", creatorPath, null);
+const creator = agentRegistry().ensureConversation("codex", creatorPath, null);
+function creatorBindings() {
+  return viewerMcpBindings(undefined, undefined, {
+    ...productionDomainDependencies,
+    callerAttribution: undefined,
+    attentionAuthority: () => ({ kind: "worker", role: "builder", conversationId: creator.id }),
+  });
+}
 
 const CURRENT_HEAD = execFileSync("git", ["rev-parse", "HEAD"], { cwd: process.cwd(), encoding: "utf8" }).trim();
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
@@ -45,7 +56,7 @@ test("create_pipeline states local-only delivery and documents remote adoption",
   const repo = fs.mkdtempSync(path.join(sandbox, "local-repo-"));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=noreply@example.invalid", ...args], { cwd: repo, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main"); git("commit", "-q", "--allow-empty", "-m", "base");
-  const bindings = viewerMcpBindings();
+  const bindings = creatorBindings();
   const args = { task: "Local lane", src: creatorPath, repoDir: repo, baseRef: git("rev-parse", "HEAD"), autoStart: false,
     stages: [{ id: "build", kind: "run", engine: "codex", prompt: "Build", next: null }] };
   const local = await bindings.create_pipeline({ ...args, clientRequestId: "local-delivery-create" }) as { delivery: { publishes: boolean; note: string } };
@@ -143,7 +154,7 @@ test("stage_report acknowledgement is compact, while one stage read retains ever
 });
 
 test("create_pipeline answers an acknowledgement, and get_pipeline still reads the whole record (#1845)", async () => {
-  const bindings = viewerMcpBindings();
+  const bindings = creatorBindings();
   const created = await bindings.create_pipeline({
     clientRequestId: "compact-create",
     task: "Compact create answer\nwith a body the acknowledgement must not echo",
@@ -747,10 +758,16 @@ test("create_pipeline initializes a plain folder and acknowledges the committed 
   fs.writeFileSync(path.join(folder, "readme.txt"), "Project\n");
   fs.writeFileSync(path.join(folder, ".env.local"), "private fixture\n");
   const args = { clientRequestId: "plain-folder-create", task: "Create local project", src: creatorPath, repoDir: folder, autoStart: false, stages: [] };
-  const result = await viewerMcpBindings().create_pipeline(args) as { repositoryInitialization: { committedFiles: string[]; ignoredPaths: string[] }; delivery: { publishes: boolean } };
+  const bindings = creatorBindings();
+  const result = await bindings.create_pipeline(args) as { repositoryInitialization: { committedFiles: string[]; ignoredPaths: string[] }; delivery: { publishes: boolean } };
   expect(result.repositoryInitialization.committedFiles).toEqual([".gitignore", "readme.txt"]);
   expect(result.repositoryInitialization.ignoredPaths).toContain(".env.local");
   expect(result.delivery.publishes).toBe(false);
-  const replay = await viewerMcpBindings().create_pipeline(args) as typeof result;
+  const replay = await bindings.create_pipeline(args) as typeof result;
   expect(replay.repositoryInitialization).toEqual(result.repositoryInitialization);
+  const laterArgs = { ...args, clientRequestId: "plain-folder-later-create" };
+  const later = await bindings.create_pipeline(laterArgs);
+  expect(later).not.toHaveProperty("repositoryInitialization");
+  const laterReplay = await bindings.create_pipeline(laterArgs);
+  expect(laterReplay).not.toHaveProperty("repositoryInitialization");
 });
