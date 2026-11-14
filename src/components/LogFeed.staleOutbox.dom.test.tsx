@@ -167,3 +167,19 @@ test("a send older than every row stays at the tail, which is also its true plac
   const rows = feedRows();
   expect(rows.at(-1)?.key).toBe("submission");
 });
+
+test("a send parked for the turn boundary or by the account-switch fence stays at the tail however long it waits", async () => {
+  const sentAt = T0 + 15.6 * HOUR + 500;
+  for (const parked of [{ awaitingTurn: true }, { heldForSwitch: true }] as const) {
+    clock.mockReturnValue(sentAt + 11 * 60_000);
+    await mount(WINDOW_START, (path) => {
+      enqueueOutbox(path, { id: "sub-parked", text: "parked message", images: 0, at: sentAt, echoBaseline: 0 });
+      updateOutbox(path, "sub-parked", { state: "delivering", dispatchedAt: sentAt, ...parked });
+    });
+    const rows = feedRows();
+    expect(submissionRows()).toHaveLength(1);
+    expect(rows.at(-1)!.key).toBe("submission");
+    expect(rows.at(-1)!.text).toContain("parked message");
+    flushSync(() => root!.unmount()); host.remove(); root = undefined;
+  }
+});

@@ -2189,11 +2189,16 @@ export function visibleOutbox(
  *
  * Only an entry the wire has seen can be stale: `queued` has not been sent and
  * `failed` is known not to have been, so both still belong at the tail, and a
- * launch's prompt belongs to the launch section.
+ * launch's prompt belongs to the launch section. A wait the server named is
+ * not an unknown one: a send parked for the turn boundary (`awaitingTurn`) or
+ * by the account-switch fence (`heldForSwitch`) is in flight however long the
+ * turn or the hold lasts, and its record lands at the release, so it stays at
+ * the tail unless its delivery became uncertain.
  */
 export function outboxEntryIsStale(entry: OutboxEntry, nowMs: number): boolean {
   if (entry.launchOwned) return false;
   if (entry.state !== "delivering" && entry.state !== "delivered") return false;
+  if ((entry.awaitingTurn || entry.heldForSwitch) && !entry.deliveryUncertain) return false;
   return Number.isFinite(entry.at) && nowMs - entry.at >= OUTBOX_DELIVERED_TTL_MS;
 }
 

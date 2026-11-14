@@ -206,6 +206,11 @@ test("only a send the wire has seen can be stale, and only past the tail's bound
   expect(outboxEntryIsStale(entry("failed"), bound * 100)).toBe(false);
   expect(outboxEntryIsStale(entry("delivering", { launchOwned: true }), bound * 100)).toBe(false);
   expect(outboxEntryIsStale(entry("delivering", { at: Number.NaN }), bound * 100)).toBe(false);
+  /* A wait the server named — parked for the turn boundary or held by the
+     account-switch fence — is in flight however long it lasts. */
+  expect(outboxEntryIsStale(entry("delivering", { awaitingTurn: true }), bound * 100)).toBe(false);
+  expect(outboxEntryIsStale(entry("delivering", { heldForSwitch: true }), bound * 100)).toBe(false);
+  expect(outboxEntryIsStale(entry("delivering", { awaitingTurn: true, deliveryUncertain: true }), bound)).toBe(true);
 });
 
 test("assistant reply evidence settles and retires its delivering outbox bubble", () => {
