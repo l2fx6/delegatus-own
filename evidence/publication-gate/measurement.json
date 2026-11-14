@@ -1,9 +1,9 @@
 {
   "baseRevision": "565b6c338",
   "captured": {
-    "head": "6649fc5a1acacae23acda1ec3941980c8b1c49d6",
-    "base": "8e480040d54a2ce909b27fd38e95497fafe86995",
-    "tree": "cd5dd17d7bd20efa0c2bbe317b1a255bd4320b95"
+    "head": "fb44635e9667277ea6a0adc43ce05b8cecdfb6d8",
+    "base": "98cb9c9cd25309f45469ba6e04b2c964380cc575",
+    "tree": "e09da984db6e09ee79001de90c4cc47c542ea0e7"
   },
   "bun": "1.4.4",
   "platform": "linux",
@@ -12,182 +12,183 @@
     {
       "trial": 1,
       "variant": "before",
-      "preparationMs": 4878.359957,
-      "transportHookMs": 805.8181610000001,
-      "totalMs": 5684.178118,
-      "privacyMs": 122.87250700000001,
-      "heavyMs": 1388.2010160000002,
+      "preparationMs": 4496.133386,
+      "transportHookMs": 729.3199189999996,
+      "totalMs": 5225.453305,
+      "privacyMs": 113.19289899999998,
+      "heavyMs": 1412.272954,
       "spans": [
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 68.927396
+          "ms": 63.727045999999994
         },
         {
           "step": "scripts/local-gate-tests.ts",
-          "ms": 10.760391000000002
+          "ms": 8.827035
         },
         {
           "step": "scripts/verify-platform-backend.ts",
-          "ms": 8.701792999999999
+          "ms": 9.763793999999999
         },
         {
           "step": "scripts/local-gate-tests.ts",
-          "ms": 8.077452999999998
+          "ms": 7.983981999999999
         },
         {
           "step": "tsc",
-          "ms": 1353.611562
+          "ms": 1378.346365
         },
         {
           "step": "scripts/eslint-changes.ts",
-          "ms": 7.049817
+          "ms": 7.351778
         },
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 53.945111000000004
+          "ms": 49.465852999999996
         }
       ]
     },
     {
       "trial": 1,
       "variant": "after",
-      "preparationMs": 1190.647962,
-      "transportHookMs": 841.719349,
-      "totalMs": 2032.367311,
-      "privacyMs": 136.537658,
+      "preparationMs": 1159.2123650000003,
+      "transportHookMs": 760.2704219999996,
+      "totalMs": 1919.482787,
+      "privacyMs": 102.857729,
       "heavyMs": 0,
       "spans": [
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 54.503301
+          "ms": 50.695753
         },
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 82.034357
+          "ms": 52.161976
         }
       ]
     },
     {
       "trial": 2,
       "variant": "before",
-      "preparationMs": 4991.321136999999,
-      "transportHookMs": 911.8490930000007,
-      "totalMs": 5903.17023,
-      "privacyMs": 202.006038,
-      "heavyMs": 1402.7532359999998,
+      "preparationMs": 4640.670039,
+      "transportHookMs": 762.3120429999999,
+      "totalMs": 5402.9820819999995,
+      "privacyMs": 108.154931,
+      "heavyMs": 1431.872447,
       "spans": [
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 115.074617
+          "ms": 56.45850900000001
         },
         {
           "step": "scripts/local-gate-tests.ts",
-          "ms": 8.504362
+          "ms": 7.512697
         },
         {
           "step": "scripts/verify-platform-backend.ts",
-          "ms": 80.368138
+          "ms": 6.994214
         },
         {
           "step": "scripts/local-gate-tests.ts",
-          "ms": 13.391510999999998
+          "ms": 11.749149000000003
         },
         {
           "step": "tsc",
-          "ms": 1293.0752479999999
+          "ms": 1398.730841
         },
         {
           "step": "scripts/eslint-changes.ts",
-          "ms": 7.413977
+          "ms": 6.885546
         },
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 86.931421
+          "ms": 51.696422
         }
       ]
     },
     {
       "trial": 2,
       "variant": "after",
-      "preparationMs": 1300.754986,
-      "transportHookMs": 869.1007219999992,
-      "totalMs": 2169.855707999999,
-      "privacyMs": 157.587444,
+      "preparationMs": 1155.4197800000002,
+      "transportHookMs": 820.4789520000013,
+      "totalMs": 1975.8987320000015,
+      "privacyMs": 102.132364,
       "heavyMs": 0,
       "spans": [
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 74.673719
+          "ms": 50.207212
         },
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 82.913725
+          "ms": 51.925152
         }
       ]
     },
     {
       "trial": 3,
       "variant": "before",
-      "preparationMs": 5421.593347,
-      "transportHookMs": 864.7145039999996,
-      "totalMs": 6286.307851,
-      "privacyMs": 166.408025,
-      "heavyMs": 1703.3811349999999,
+      "preparationMs": 4436.1778650000015,
+      "transportHookMs": 787.2233799999995,
+      "totalMs": 5223.401245000001,
+      "privacyMs": 101.142506,
+      "heavyMs": 1297.12497,
       "spans": [
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 92.462773
+          "ms": 52.137692
         },
         {
           "step": "scripts/local-gate-tests.ts",
-          "ms": 9.567436999999998
+          "ms": 7.319297000000001
         },
         {
           "step": "scripts/verify-platform-backend.ts",
-          "ms": 17.815697999999998
+          "ms": 8.218689000000001
         },
         {
           "step": "scripts/local-gate-tests.ts",
-          "ms": 35.846976999999995
+          "ms": 8.195081
         },
         {
           "step": "tsc",
-          "ms": 1632.649048
+          "ms": 1265.7313620000002
         },
         {
           "step": "scripts/eslint-changes.ts",
-          "ms": 7.501975
+          "ms": 7.660540999999999
         },
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 73.945252
+          "ms": 49.004813999999996
         }
       ]
     },
     {
       "trial": 3,
       "variant": "after",
-      "preparationMs": 1289.5823170000003,
-      "transportHookMs": 786.2498229999983,
-      "totalMs": 2075.8321399999986,
-      "privacyMs": 115.54320100000001,
+      "preparationMs": 1295.6028460000016,
+      "transportHookMs": 816.6421349999982,
+      "totalMs": 2112.244981,
+      "privacyMs": 139.867529,
       "heavyMs": 0,
       "spans": [
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 58.177232000000004
+          "ms": 81.83472400000001
         },
         {
           "step": "scripts/privacy-publication-gate.ts",
-          "ms": 57.365969
+          "ms": 58.032804999999996
         }
       ]
     }
   ],
+  "revision": "a5b83b10b59c596a728a098231cff109aa24d013",
   "gateSourceSha256": {
     "before": "2420fbc1dd4c1849217430dac063ec27825db6bd4e22ba9c6426d7fb06e1423c",
-    "after": "cc1a53af0e67edc3bc3bc4ae2e2a52b74f99e1ed7d5a1de1f25381c5fc3f7dff"
+    "after": "d8e6926cf0bd20abab23001adf54d96d50638490314c7d460dd1ff599c4658f7"
   },
   "command": "bash scripts/gate-slot.sh --record \"$TMPDIR/measurement.log\" bun run test \"$comparison/measure.test.ts\"",
-  "recordedAt": "2026-11-14T11:25:11Z"
+  "recordedAt": "2026-11-14T11:58:41.423755Z"
 }
