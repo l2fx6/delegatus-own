@@ -738,6 +738,37 @@ test("a restored terminal turn without a report gets another continuation before
   } finally { await r.f.end(); }
 });
 
+test("a final verdict revealed by delivery reconciliation settles before the continuation limit", async () => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    for (let count = 2; count <= 3; count++) {
+      r.advance(WAIT);
+      await tickPipelines([], r.ports);
+      expect(loadPipelines()[0]!.runs[0]!.attempts[0]!.restoreContinuation?.count).toBe(count);
+    }
+
+    let injected = false;
+    r.ports.conversationDeliveryCompleted = () => {
+      if (!injected) {
+        injected = true;
+        r.records.push({ type: "assistant", timestamp: new Date(Date.parse(r.ports.now()) + 1).toISOString(),
+          message: { role: "assistant", model: "claude-test", stop_reason: "end_turn",
+            content: [{ type: "text", text: '```json\n{"status":"pass","findings":[]}\n```' }] } });
+        r.write();
+      }
+      return true;
+    };
+    r.advance(WAIT);
+    await tickPipelines([], r.ports);
+
+    const lane = loadPipelines()[0]!;
+    expect(injected).toBe(true);
+    expect(lane.state).toBe("completed");
+    expect(lane.runs[0]!.attempts[0]!.verdict?.status).toBe("pass");
+  } finally { await r.f.end(); }
+});
+
 test.each(["prompt", "stop", "pending", "active", "native tool work", "account", "restart hold", "deploy hold"] as const)
 ("restore delivery rechecks %s at the final admission callback", async change => {
   const r = await restoredStage();

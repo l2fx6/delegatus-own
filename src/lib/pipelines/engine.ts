@@ -7236,13 +7236,17 @@ async function continueRestoredClaudeStage(
     return matches ? owner : null;
   };
   const read = () => ports.durableTurnEvidence("claude", transcriptPath, undefined, attempt.startedAt, undefined, 0);
+  const hasFinalVerdict = (evidence: StageTurnEvidence | null | undefined) => {
+    const verdict = evidence?.turn === "terminal" && evidence.message
+      && evidence.message.ts > unixMs(attemptEvidenceFloor(attempt))
+      && parsePipelineStageVerdict(evidence.message.text);
+    return !!verdict && "verdict" in verdict;
+  };
   let durable = await read();
   if (attempt.report || attempt.verdict) return false;
   if (!liveOwner()) return true;
   // Positive final evidence keeps ordinary settlement, including stale live ledgers.
-  const final = durable?.turn === "terminal" && durable.message && durable.message.ts > unixMs(attemptEvidenceFloor(attempt))
-    && parsePipelineStageVerdict(durable.message.text);
-  if (final && "verdict" in final) return false;
+  if (hasFinalVerdict(durable)) return false;
   if (restartCutHoldsStageRecovery(attempt, ports) || deployCutHoldsAttempt(deployCutOf(attempt, ports), ports)) return true;
   if (await operatorStopHoldsStageRecovery(pipeline, attempt, ports, persist)) return true;
   const provider = durable?.turn === "terminal" && durable.terminalProviderMessage;
@@ -7314,6 +7318,9 @@ async function continueRestoredClaudeStage(
   if (recovery.acceptedAt && completed) {
     durable = await read();
     if (!current()) return true;
+    // Reconciliation can reveal a terminal report that raced the deadline.
+    // Hand it back to ordinary settlement before deciding the continuation expired.
+    if (hasFinalVerdict(durable)) return false;
   }
   const operatorInput = durable?.operatorPrompts;
   const knownOperatorInput = operatorInput && (recovery.promptBoundary === null
