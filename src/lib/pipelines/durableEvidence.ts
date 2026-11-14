@@ -42,6 +42,9 @@ export type StageTurnEvidence = {
   /** Physical prompt ordinal at the requested cut, retained after later work. */
   requestedPromptBoundary?: number;
   lastExternalPromptIndex?: number;
+  /** Positively attributed operator prompts remain decisive while a restart
+      nudge is awaiting its own authorship confirmation. */
+  operatorPrompts?: { lastIndex: number; newestAt: number; undated: boolean };
   /** Complete-artifact timestamp retained when the recovery window trims
       prompt rows. Absence leaves the caller to inspect the delivered prompts. */
   newestExternalPromptAt?: number | null;
@@ -545,9 +548,9 @@ function codexNativeUserPrompt(record: RecordLike) {
 /** Tool results and metadata never stand in for a delivered prompt. SDK
     envelopes need the broker's authorship join: human and controller sends
     share that envelope in production. Missing provenance stays external. */
-function stagePrompts(records: RecordLike[], codex: boolean, transcriptPath: string, authorship?: ReturnType<typeof claudeMessageProvenance>): Array<NonNullable<StageTurnEvidence["prompts"]>[number] & { recordIndex: number }> {
+function stagePrompts(records: RecordLike[], codex: boolean, transcriptPath: string, authorship?: ReturnType<typeof claudeMessageProvenance>): Array<NonNullable<StageTurnEvidence["prompts"]>[number] & { recordIndex: number; operator?: boolean }> {
   const provenance = authorship ?? (codex ? {} : claudeMessageProvenance(transcriptPath));
-  return records.flatMap<NonNullable<StageTurnEvidence["prompts"]>[number] & { recordIndex: number }>((record, recordIndex) => {
+  return records.flatMap<NonNullable<StageTurnEvidence["prompts"]>[number] & { recordIndex: number; operator?: boolean }>((record, recordIndex) => {
     const ts = recordTs(record, 0);
     // A native row without time still participates in physical prompt order.
     if (codex) {
@@ -577,7 +580,7 @@ function stagePrompts(records: RecordLike[], codex: boolean, transcriptPath: str
       || record.promptSource === "command" || record.promptSource === "system"
       || record.interruptedByShutdown === true && isClaudeInterruptSentinelText(text);
     if (!human && metadata && isClaudeTurnWindowMeta(record)) return [];
-    return [{ ts, recordIndex, origin: !human && author?.origin === "agent" ? "pipeline" as const : "external" as const }];
+    return [{ ts, recordIndex, origin: !human && author?.origin === "agent" ? "pipeline" as const : "external" as const, ...(human ? { operator: true } : {}) }];
   });
 }
 
@@ -614,7 +617,7 @@ export function stageTurnEvidenceCurrent(evidence: StageTurnEvidence | null | un
 async function readRecoveryWindow(pathname: string, codex: boolean, startedAt: number, requestedAt: number | undefined,
   fallbackTs: number, snapshot: string | null,
 ): Promise<{ records: RecordLike[] | null; firstCutAt: number | null; requestedCutOpen?: boolean; lastAgentEventAt: number | null; lastAgentOutputAt: number | null;
-  promptCount: number; requestedPromptBoundary?: number; lastExternalPromptIndex: number; newestExternalPromptAt: number | null; hasUndatedExternalPrompt: boolean; externalPromptAfterCut: boolean; automaticPromptAfterCut: boolean } | null> {
+  promptCount: number; requestedPromptBoundary?: number; lastExternalPromptIndex: number; operatorPrompts?: StageTurnEvidence["operatorPrompts"]; newestExternalPromptAt: number | null; hasUndatedExternalPrompt: boolean; externalPromptAfterCut: boolean; automaticPromptAfterCut: boolean } | null> {
   if (!snapshot) return null;
   let handle: fs.promises.FileHandle | undefined;
   try {
@@ -631,6 +634,7 @@ async function readRecoveryWindow(pathname: string, codex: boolean, startedAt: n
     let promptCount = 0;
     let requestedPromptBoundary: number | undefined;
     let lastExternalPromptIndex = -1;
+    let operatorPrompts: StageTurnEvidence["operatorPrompts"];
     let newestExternalPromptAt: number | null = null;
     let hasUndatedExternalPrompt = false;
     let externalPromptAfterCut = false;
@@ -660,6 +664,8 @@ async function readRecoveryWindow(pathname: string, codex: boolean, startedAt: n
           newestExternalPromptAt = Math.max(newestExternalPromptAt ?? 0, prompt.ts);
           hasUndatedExternalPrompt ||= prompt.ts <= 0;
         }
+        if (prompt.operator) operatorPrompts = { lastIndex: promptCount,
+          newestAt: Math.max(operatorPrompts?.newestAt ?? 0, prompt.ts), undated: !!operatorPrompts?.undated || prompt.ts <= 0 };
         promptCount++;
         if (chain.firstCutAt() !== null) {
           if (prompt.origin === "external") externalPromptAfterCut = true;
@@ -694,7 +700,7 @@ async function readRecoveryWindow(pathname: string, codex: boolean, startedAt: n
       || transcriptSnapshot(pathname) !== snapshot) return null;
     const requestedCutOpen = chain.requestedOpen();
     return { records: retainedBytes > MAX_REPORT_EVIDENCE_BYTES ? null : records, firstCutAt: chain.firstCutAt(), lastAgentEventAt, lastAgentOutputAt,
-      promptCount, requestedPromptBoundary, lastExternalPromptIndex, newestExternalPromptAt, hasUndatedExternalPrompt, externalPromptAfterCut, automaticPromptAfterCut,
+      promptCount, requestedPromptBoundary, lastExternalPromptIndex, ...(operatorPrompts ? { operatorPrompts } : {}), newestExternalPromptAt, hasUndatedExternalPrompt, externalPromptAfterCut, automaticPromptAfterCut,
       ...(requestedCutOpen === undefined ? {} : { requestedCutOpen }) };
   } catch { return null; }
   finally { await handle?.close().catch(() => undefined); }
@@ -781,7 +787,7 @@ export async function durableStageTurnEvidence(
   let windowRequestedCutOpen: boolean | undefined;
   let windowAgentEventAt: number | null | undefined;
   let windowAgentOutputAt: number | null | undefined;
-  let windowPrompts: { promptCount: number; requestedPromptBoundary?: number; lastExternalPromptIndex: number; newestExternalPromptAt: number | null; hasUndatedExternalPrompt: boolean; externalPromptAfterCut: boolean; automaticPromptAfterCut: boolean } | undefined;
+  let windowPrompts: { promptCount: number; requestedPromptBoundary?: number; lastExternalPromptIndex: number; operatorPrompts?: StageTurnEvidence["operatorPrompts"]; newestExternalPromptAt: number | null; hasUndatedExternalPrompt: boolean; externalPromptAfterCut: boolean; automaticPromptAfterCut: boolean } | undefined;
   let overflow: { firstCutAt: number | null; requestedCutOpen?: boolean } | null = null;
   if (evidenceRead.prefixTruncated && Number.isFinite(promptBoundary) && readTail === readStableTailRecords) {
     const window = await readRecoveryWindow(transcriptPath, codex, startedTime, afterCutAt, fallbackTs, snapshot);
@@ -830,6 +836,10 @@ export async function durableStageTurnEvidence(
   if ((Number.isFinite(promptBoundary) || afterCutAt !== undefined)
     && (snapshot === null || transcriptSnapshot(transcriptPath) !== snapshot)) return null;
   const afterCut = cutIndex < 0 ? [] : prompts.filter(prompt => prompt.recordIndex > cutIndex);
+  const operatorPrompts = windowPrompts ? windowPrompts.operatorPrompts
+    : prompts.reduce<StageTurnEvidence["operatorPrompts"]>((prior, prompt, index) => prompt.operator
+      ? { lastIndex: index, newestAt: Math.max(prior?.newestAt ?? 0, prompt.ts), undated: !!prior?.undated || prompt.ts <= 0 }
+      : prior, undefined);
   return {
     ...(snapshot !== null && transcriptSnapshot(transcriptPath) === snapshot ? { snapshot: { path: transcriptPath, signature: snapshot } } : {}),
     turn: terminal ? "terminal" : turn.state === "busy" ? "busy" : "unknown",
@@ -837,6 +847,7 @@ export async function durableStageTurnEvidence(
     // Shutdown normalization may remove a human prompt whose turn was interrupted.
     // Cancellation evidence must retain that prompt even when terminal evidence does not.
     prompts: prompts.map(prompt => ({ ts: prompt.ts, origin: prompt.origin })),
+    ...(operatorPrompts ? { operatorPrompts } : {}),
     ...(windowPrompts ? { promptCount: windowPrompts.promptCount, requestedPromptBoundary: windowPrompts.requestedPromptBoundary, lastExternalPromptIndex: windowPrompts.lastExternalPromptIndex, newestExternalPromptAt: windowPrompts.newestExternalPromptAt, hasUndatedExternalPrompt: windowPrompts.hasUndatedExternalPrompt }
       : !evidenceRead.prefixTruncated ? { promptCount: prompts.length,
         ...(requestedCutIndex >= 0 ? { requestedPromptBoundary: prompts.filter(prompt => prompt.recordIndex < requestedCutIndex).length } : {}),

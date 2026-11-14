@@ -50,12 +50,14 @@ async function restoredStage(toolResultOffset = -1000) {
   let active: boolean | null = null;
   let interrupted: "idle" | "dead" | null = "idle";
   let stopped = false;
+  let host: "alive" | "gone" | "unknown" = "gone";
   const ports: PipelinePorts = { ...h.ports,
     durableTurnEvidence: durableStageTurnEvidence,
     conversationRestartCut: () => ({ recordedAt: cutAt }),
     conversationAgentActive: async () => active,
     conversationTurnInterrupted: async () => interrupted,
     conversationOperatorStopped: async () => stopped,
+    conversationHostProcess: async () => ({ state: host, pid: null }),
     conversationDeliveryOutstanding: () => outstanding,
     conversationDeliveryCompleted: () => completed,
     resumeSeveredTurn: async input => {
@@ -70,6 +72,7 @@ async function restoredStage(toolResultOffset = -1000) {
     setOutstanding: (value: boolean) => { outstanding = value; },
     setCompleted: (value: boolean) => { completed = value; },
     setStopped: () => { stopped = true; },
+    setHost: (value: typeof host) => { host = value; },
     setActive: () => { active = true; interrupted = null; },
   };
 }
@@ -95,6 +98,7 @@ async function tickFromFreshController(r: Awaited<ReturnType<typeof restoredStag
       spawnReceipt: () => null, accountExhausted: () => false, allowedAccountIds: () => null,
       conversationOutOfMemory: async () => null,
       conversationAgentActive: async () => null, conversationTurnInterrupted: async () => "idle",
+      conversationHostProcess: async () => ({ state: "gone", pid: null }),
       conversationRestartCutHeld: () => false, conversationInterruption: () => null,
       conversationRestartCut: () => ({recordedAt: ${JSON.stringify(cutAt)}}),
       conversationOperatorStopped: async () => false, conversationDeliveryOutstanding: () => false,
@@ -525,6 +529,207 @@ test("real Claude tool work keeps the idle-host quiet bound after restore", asyn
   } finally { await r.f.end(); }
 });
 
+test.each(["accepted", "lost ACK"] as const)("the %s restart nudge becoming visible before its delivery confirmation never counts as operator input", async ack => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    const send = r.sends[0]!;
+    const ledger = new FileClaudeDeliveryLedger();
+    const session = path.basename(r.f.transcriptPath, ".jsonl");
+    ledger.recordQueued(session, { id: send.clientMessageId, text: send.text,
+      origin: { kind: "agent", role: "pipeline" } }, "turn-started");
+    r.advance(1000);
+    r.records.push({ type: "user", uuid: "restart-nudge", timestamp: r.ports.now(), promptSource: "sdk",
+      message: { role: "user", content: send.text } });
+    r.write();
+    r.setCompleted(false);
+    if (ack === "lost ACK") {
+      const lane = loadPipelines()[0]!;
+      delete lane.runs[0]!.attempts[0]!.restoreContinuation!.acceptedAt;
+      savePipelines([lane]);
+      r.setOutstanding(true);
+    }
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.state).toBe("running");
+    ledger.confirmDelivered(session, send.clientMessageId, "restart-nudge");
+    r.setOutstanding(false);
+    r.setCompleted(true);
+    r.setActive();
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.state).toBe("running");
+    const report = await engineModule.reportStageCompletion({ verdict: "pass", summary: "Review passed" },
+      { kind: "agent", role: "builder", conversationId: r.f.attempt.conversationId! }, r.ports);
+    expect(report).not.toHaveProperty("error");
+    r.advance(1000);
+    r.records.push({ type: "assistant", timestamp: r.ports.now(), message: { role: "assistant", model: "claude-test",
+      stop_reason: "end_turn", content: [{ type: "text", text: "Review passed." }] } });
+    r.write();
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.runs[0]!.attempts[0]!.verdict?.status).toBe("pass");
+  } finally { await r.f.end(); }
+});
+
+test("delivery reconciliation refreshes nudge authorship even without a transcript append", async () => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    const send = r.sends[0]!;
+    const ledger = new FileClaudeDeliveryLedger();
+    const session = path.basename(r.f.transcriptPath, ".jsonl");
+    ledger.recordQueued(session, { id: send.clientMessageId, text: send.text,
+      origin: { kind: "agent", role: "pipeline" } }, "turn-started");
+    r.advance(1000);
+    r.records.push({ type: "user", uuid: "restart-nudge", timestamp: r.ports.now(), promptSource: "sdk",
+      message: { role: "user", content: send.text } });
+    r.write();
+    r.ports.conversationDeliveryCompleted = () => {
+      ledger.confirmDelivered(session, send.clientMessageId, "restart-nudge");
+      return true;
+    };
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.state).toBe("running");
+    const { result } = await tickFromFreshController(r);
+    expect(result.state).toBe("running");
+    expect(result.keys).toEqual([]);
+  } finally { await r.f.end(); }
+});
+
+test("a provider failure revealed during delivery reconciliation keeps ordinary provider recovery", async () => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    const lane = loadPipelines()[0]!;
+    lane.runs[0]!.attempts[0]!.restoreContinuation!.count = 3;
+    lane.runs[0]!.attempts[0]!.providerRecoveryBudget = { tries: 2, startedAt: r.ports.now() };
+    savePipelines([lane]);
+    r.advance(WAIT);
+    r.ports.conversationDeliveryCompleted = () => {
+      r.records.push({ type: "assistant", timestamp: r.ports.now(), isApiErrorMessage: true, error: "overloaded",
+        message: { model: "claude-test", stop_reason: "end_turn", content: [{ type: "text", text: "The provider is overloaded" }] } });
+      r.write();
+      return true;
+    };
+
+    await tickPipelines([], r.ports);
+
+    const recovered = loadPipelines()[0]!;
+    const attempt = recovered.runs[0]!.attempts[0]!;
+    expect(recovered.state).toBe("running");
+    expect(attempt.providerWait?.condition.kind).toBe("transient");
+    expect(attempt.providerRecoveryBudget?.tries).toBe(2);
+    expect(attempt.restoreContinuation?.count).toBe(3);
+  } finally { await r.f.end(); }
+});
+
+test.each(["plain", "queued", "unknown", "pending plain", "pending queued", "pending ledger", "large pending plain"] as const)("genuine %s input after a continuation still parks a live attempt", async shape => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    r.advance(1000);
+    r.setHost("alive");
+    if (shape.includes("pending")) r.setCompleted(false);
+    if (shape.startsWith("large")) r.records.unshift({ type: "system", subtype: "historical-context", content: "x".repeat(9 * 1024 * 1024) });
+    if (shape === "pending ledger") {
+      const ledger = new FileClaudeDeliveryLedger();
+      const session = path.basename(r.f.transcriptPath, ".jsonl");
+      ledger.recordQueued(session, { id: "operator-message", text: "Wait for review", origin: { kind: "operator" } }, "turn-started");
+      ledger.confirmDelivered(session, "operator-message", "operator-input");
+    }
+    r.records.push(shape.endsWith("queued")
+      ? { type: "attachment", timestamp: r.ports.now(), attachment: { type: "queued_command", commandMode: "prompt",
+        origin: { kind: "human" }, prompt: "Wait for review" } }
+      : { type: "user", uuid: "operator-input", timestamp: r.ports.now(), ...(shape.endsWith("plain") ? { origin: { kind: "human" } } : {}),
+        message: { role: "user", content: "Wait for review" } });
+    r.write();
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.state).toBe("needs_decision");
+    expect(loadPipelines()[0]!.stateDetail).toContain("newer operator input");
+    const report = await engineModule.reportStageCompletion({ verdict: "pass", summary: "Late answer" },
+      { kind: "agent", role: "builder", conversationId: r.f.attempt.conversationId! }, r.ports);
+    expect(report).toMatchObject({ status: 409, code: "STAGE_REPORT_SETTLED" });
+  } finally { await r.f.end(); }
+});
+
+test.each(["delivery incomplete", "delivery unreadable", "history unreadable", "budget exhausted"] as const)
+("a live attempt can still report after restore stops with %s", async cause => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    if (cause === "delivery incomplete") r.setCompleted(false);
+    if (cause === "delivery unreadable") r.ports.conversationDeliveryCompleted = () => { throw new Error("receipt unavailable"); };
+    if (cause === "history unreadable") {
+      r.ports.durableTurnEvidence = async () => null;
+      r.setCompleted(false);
+    }
+    if (cause === "budget exhausted") {
+      for (let n = 2; n <= 3; n++) {
+        r.advance(WAIT);
+        await tickFromFreshController(r);
+      }
+    }
+    r.setHost("alive");
+    r.advance(WAIT);
+    await tickPipelines([], r.ports);
+    const lane = loadPipelines()[0]!;
+    expect(lane).toMatchObject({ state: "running", stateDetail: expect.stringContaining("restart continuation") });
+    expect(lane.runs[0]!.attempts).toHaveLength(1);
+    expect(lane.runs[0]!.attempts[0]!).toMatchObject({ state: "running", completedAt: null });
+    const sends = r.sends.length;
+    await tickPipelines([], r.ports);
+    expect(r.sends).toHaveLength(sends);
+    r.ports.durableTurnEvidence = durableStageTurnEvidence;
+    const report = await engineModule.reportStageCompletion({ verdict: "pass", summary: "Review passed" },
+      { kind: "agent", role: "builder", conversationId: r.f.attempt.conversationId! }, r.ports);
+    expect(report).not.toHaveProperty("error");
+    r.advance(1000);
+    r.records.push({ type: "assistant", timestamp: r.ports.now(), message: { role: "assistant", model: "claude-test",
+      stop_reason: "end_turn", content: [{ type: "text", text: "Review passed." }] } });
+    r.write();
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.runs[0]!.attempts[0]!.verdict?.status).toBe("pass");
+  } finally { await r.f.end(); }
+});
+
+test.each(["unknown", "unreadable"] as const)("%s host evidence retains the reportable attempt until liveness resolves", async host => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    r.setCompleted(false);
+    r.setHost("unknown");
+    if (host === "unreadable") r.ports.conversationHostProcess = async () => { throw new Error("host unavailable"); };
+    r.advance(WAIT);
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.state).toBe("running");
+    r.ports.conversationHostProcess = async () => ({ state: "gone", pid: null });
+    await tickPipelines([], r.ports);
+    expect(loadPipelines()[0]!.state).toBe("needs_decision");
+  } finally { await r.f.end(); }
+});
+
+test.each(["report", "control", "identity"] as const)("a %s arriving during restore liveness lookup prevents stale settlement", async change => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    r.setCompleted(false);
+    r.advance(WAIT);
+    r.ports.conversationHostProcess = async () => {
+      const lane = loadPipelines()[0]!;
+      const attempt = lane.runs[0]!.attempts[0]!;
+      if (change === "report") attempt.report = recoveryReport(r.ports.now());
+      if (change === "control") { lane.state = "paused"; lane.controlGeneration = "operator-pause"; }
+      if (change === "identity") attempt.conversationId = "conversation_successor";
+      await saveFromPeerProcess(lane);
+      return { state: "gone", pid: null };
+    };
+    await tickPipelines([], r.ports);
+    const lane = loadPipelines()[0]!;
+    expect(lane.state).toBe(change === "control" ? "paused" : "running");
+    expect(lane.runs[0]!.attempts[0]!.state).toBe("running");
+    if (change === "report") expect(lane.runs[0]!.attempts[0]!.report?.verdict.status).toBe("pass");
+    if (change === "identity") expect(lane.runs[0]!.attempts[0]!.conversationId).toBe("conversation_successor");
+  } finally { await r.f.end(); }
+});
+
 test("work after continuation can report through the stage completion writer and settle normally", async () => {
   const r = await restoredStage();
   try {
@@ -557,6 +762,37 @@ test("a restored terminal turn without a report gets another continuation before
     expect(r.sends).toHaveLength(2);
     expect(loadPipelines()[0]!.state).toBe("running");
     expect(loadPipelines()[0]!.runs[0]!.attempts).toHaveLength(1);
+  } finally { await r.f.end(); }
+});
+
+test("a final verdict revealed by delivery reconciliation settles before the continuation limit", async () => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    for (let count = 2; count <= 3; count++) {
+      r.advance(WAIT);
+      await tickPipelines([], r.ports);
+      expect(loadPipelines()[0]!.runs[0]!.attempts[0]!.restoreContinuation?.count).toBe(count);
+    }
+
+    let injected = false;
+    r.ports.conversationDeliveryCompleted = () => {
+      if (!injected) {
+        injected = true;
+        r.records.push({ type: "assistant", timestamp: new Date(Date.parse(r.ports.now()) + 1).toISOString(),
+          message: { role: "assistant", model: "claude-test", stop_reason: "end_turn",
+            content: [{ type: "text", text: '```json\n{"status":"pass","findings":[]}\n```' }] } });
+        r.write();
+      }
+      return true;
+    };
+    r.advance(WAIT);
+    await tickPipelines([], r.ports);
+
+    const lane = loadPipelines()[0]!;
+    expect(injected).toBe(true);
+    expect(lane.state).toBe("completed");
+    expect(lane.runs[0]!.attempts[0]!.verdict?.status).toBe("pass");
   } finally { await r.f.end(); }
 });
 
