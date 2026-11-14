@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { runCloudChecks, type CloudJob, type CloudResult } from "./cloud-checks";
 
-const job: CloudJob = { head: "a".repeat(40), tree: "b".repeat(40), base: "c".repeat(40), inputs: {}, bundle: "bundle", timeoutMs: 1000 };
+const job: CloudJob = { head: "a".repeat(40), tree: "b".repeat(40), base: "c".repeat(40), gateMode: "pre-push", inputs: {}, bundle: "bundle", timeoutMs: 1000 };
 const verdict = (code: number): CloudResult => ({ kind: "verdict", head: job.head, tree: job.tree, base: job.base, inputs: cloudInputDigest(job.inputs), code });
 test("a Cloud refusal is decisive and never retried locally", async () => {
   let local = 0, calls = 0;
@@ -202,6 +202,22 @@ test("cancellation does not start local checks", async () => {
   expect(local).toBe(0);
 });
 
+test("the Cloud receipt binds the gate mode and pre-merge runs the merge plan", async () => {
+  const push = cloudInputDigest(job.inputs, "pre-push");
+  const merge: CloudJob = { ...job, gateMode: "pre-merge" };
+  expect(cloudInputDigest(merge.inputs, merge.gateMode)).not.toBe(push);
+  expect(cloudCommand(merge)).toContain("bun scripts/local-gate.ts pre-merge --admitted");
+  expect(cloudCommand(merge)).not.toContain("scripts/local-gate.ts pre-push --admitted");
+  let local = 0;
+  const code = await runCloudChecks(merge, { run: async cloudJob => {
+    expect(cloudJob.gateMode).toBe("pre-merge");
+    return { kind: "verdict", head: merge.head, tree: merge.tree, base: merge.base,
+      inputs: cloudInputDigest(merge.inputs, cloudJob.gateMode), code: 1 };
+  } }, async () => { local++; return 0; });
+  expect(code).toBe(1);
+  expect(local).toBe(0);
+});
+
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -277,7 +293,7 @@ test("the bundled command checks out and gates the exact candidate without netwo
     for (const mutation of ["none", "tracked", "untracked"]) {
       const upload = path.join(root, "upload"); mkdirSync(upload);
       writeFileSync(path.join(upload, "bundle"), readFileSync(bundle).toString("base64"));
-      const candidate = { head, tree, base, inputs: { BUNDLE_MUTATION: mutation, LLV_GATE_CHECK_ENV: "BUNDLE_MUTATION" }, bundle: "", timeoutMs: 1000 };
+      const candidate: CloudJob = { head, tree, base, gateMode: "pre-push", inputs: { BUNDLE_MUTATION: mutation, LLV_GATE_CHECK_ENV: "BUNDLE_MUTATION" }, bundle: "", timeoutMs: 1000 };
       const result = spawnSync("bash", ["-c", cloudCommand(candidate, { directory: upload, source })], { env: { ...env, PATH: `${bin}:${env.PATH}`, BUNDLE_MUTATION: mutation, LLV_SKIP_HOOKS: "1", LLV_GATE_PUSH_HEAD: "wrong-head" }, encoding: "utf8" });
       if (mutation === "none") {
         expect(result.status).toBe(0);

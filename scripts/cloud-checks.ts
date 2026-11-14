@@ -8,10 +8,10 @@ import type { HostedCloudDependencies } from "../src/lib/pipelines/cloudHostedCl
 import type { CloudCheckConfig } from "./cloud-check-config";
 export { CloudRpcError, rpcFailure };
 
-/** Cloud and local execute the same admitted pre-push plan. Only infrastructure
+/** Cloud and local execute the same admitted gate plan. Only infrastructure
  * failures permit a confirmed, single local fallback; check failures never do. */
 export type CloudCheckInputs = Record<string, string | null | { file: string }>;
-export interface CloudJob { head: string; tree: string; base: string; inputs: CloudCheckInputs; bundle: string; timeoutMs: number }
+export interface CloudJob { head: string; tree: string; base: string; gateMode: "pre-push" | "pre-merge"; inputs: CloudCheckInputs; bundle: string; timeoutMs: number }
 export type CloudResult = { kind: "verdict"; head: string; tree: string; base: string; inputs: string; code: number }
   | { kind: "unavailable" | "cloud-limit" | "account-limit" | "invalid" };
 export interface CloudTransport { run(job: CloudJob, signal?: AbortSignal): Promise<CloudResult> }
@@ -21,7 +21,7 @@ export async function runCloudChecks(job: CloudJob, transport: CloudTransport, l
     if (signal?.aborted) return 75;
     const result = await transport.run({ ...job, timeoutMs: Math.max(1, until - Date.now()) }, signal);
     if (signal?.aborted) return 75;
-    if (result.kind === "verdict") return result.head === job.head && result.tree === job.tree && result.base === job.base && result.inputs === cloudInputDigest(job.inputs)
+    if (result.kind === "verdict") return result.head === job.head && result.tree === job.tree && result.base === job.base && result.inputs === cloudInputDigest(job.inputs, job.gateMode)
       && Number.isInteger(result.code) && result.code >= 0 && result.code <= 255 ? result.code : 1;
     if (result.kind === "account-limit") return 75;
     if (result.kind === "invalid") return 1;
@@ -88,18 +88,19 @@ export function cloudCheckInputs(root: string, env: Partial<NodeJS.ProcessEnv>):
   return result;
 }
 
-export function cloudInputDigest(inputs: CloudCheckInputs): string {
+export function cloudInputDigest(inputs: CloudCheckInputs, gateMode: CloudJob["gateMode"] = "pre-push"): string {
+  if (gateMode !== "pre-push" && gateMode !== "pre-merge") throw new Error("Invalid Cloud gate mode");
   const declared = Object.hasOwn(inputs, "LLV_GATE_CHECK_ENV") ? inputs.LLV_GATE_CHECK_ENV : null;
   if (declared !== null && typeof declared !== "string") throw new Error("Invalid Cloud check input declaration");
   for (const name of (declared ?? "").split(",").map(name => name.trim()).filter(Boolean)) {
     inputName(name);
     if (!Object.hasOwn(inputs, name)) throw new Error("Missing declared Cloud check input");
   }
-  return createHash("sha256").update(JSON.stringify(Object.entries(inputs).sort(([a], [b]) => a.localeCompare(b)))).digest("hex");
+  return createHash("sha256").update(JSON.stringify({ gateMode, inputs: Object.entries(inputs).sort(([a], [b]) => a.localeCompare(b)) })).digest("hex");
 }
 
 export function cloudCommand(job: CloudJob, upload?: { directory: string; source: string }): string {
-  const receipt = `DELEGATUS_GATE ${job.head} ${job.tree} ${job.base} ${cloudInputDigest(job.inputs)}`;
+  const receipt = `DELEGATUS_GATE ${job.head} ${job.tree} ${job.base} ${cloudInputDigest(job.inputs, job.gateMode)}`;
   const inputs = Object.entries(job.inputs).map(([name, value]) => {
     inputName(name);
     if (value === null) return ""; // env -i also removes a Cloud environment's value.
@@ -125,7 +126,7 @@ ${files}
 mkdir -p "$root/home" "$root/config" "$root/tmp" "$root/state"
 ${environment} bun install --frozen-lockfile --ignore-scripts
 set +e
-${environment} LLV_SKIP_HOOKS=0 LLV_GATE_PUSH_HEAD=${quote(job.head)} LLV_GATE_RUNNER=off LLV_GATE_EXECUTION=local DELEGATUS_AGENT_CPU=off bun scripts/local-gate.ts pre-push --admitted
+${environment} LLV_SKIP_HOOKS=0 LLV_GATE_PUSH_HEAD=${quote(job.head)} LLV_GATE_RUNNER=off LLV_GATE_EXECUTION=local DELEGATUS_AGENT_CPU=off bun scripts/local-gate.ts ${job.gateMode} --admitted
 code=$?
 set -e
 test "$(git rev-parse HEAD^{tree})" = ${quote(job.tree)}

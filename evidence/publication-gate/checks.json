@@ -1,0 +1,78 @@
+{
+  "isolation": [
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "TMPDIR",
+    "LLV_STATE_DIR"
+  ],
+  "retainedBoundary": [
+    "LLV_SIGNAL_SANDBOX",
+    "LLV_GATE_CHECK_ROOT_DIRECTORY_IDENTITY"
+  ],
+  "removedLaunchInputs": [
+    "LLV_STATE_OWNER",
+    "LLV_SPAWN_CAPABILITY",
+    "LLV_STRUCTURED_HOST",
+    "LLV_VIEWER_PORT"
+  ],
+  "runner": "installed scripts/gate-slot.sh --record; one wait_for_check per run",
+  "sourceRevision": "a5b83b10b59c596a728a098231cff109aa24d013",
+  "sourceSha256": {
+    "scripts/local-gate.ts": "d8e6926cf0bd20abab23001adf54d96d50638490314c7d460dd1ff599c4658f7",
+    "scripts/local-gate.test.ts": "15b09d92f9f45c40027e90fd58065b71c73db6074aef3131fa41f41969dc71ba",
+    "scripts/local-gate.publication.test.ts": "f9a51770176f3b9cfbb35d37cbfd219d246236b805528be87aa157faacd00b3b",
+    "scripts/local-gate.transport.test.ts": "8675d8832ac0edf2317190eae2658a6befd0a63cbd686c9bf9dd9d00bf73bb1c",
+    "scripts/cloud-checks.ts": "35f8da65d11814a9e793edfcf8d7b7bacb70aa9e1322349e1c7eeffe32c7fa74",
+    "scripts/cloud-checks.test.ts": "6f2e46f460356f08e146713bb7351c7ea386e6f382c3352192d2ad442248f0f1",
+    "scripts/gate-cache.ts": "a1b954423d752ed1219c08fcd3e419ebfde8fdbbefa9e23d5ddbe13e676da91e",
+    "scripts/publicationHook.fixture.ts": "dff1a6db71da42832dbe7b13c457aea85c09f918de991f531bed7e5f985a5cd3"
+  },
+  "checks": [
+    {
+      "revision": "1f4a970fd589605f32adb97f242bac0cd31d79ca",
+      "command": "bun run test ./scripts/local-gate.publication.test.ts ./scripts/local-gate.transport.test.ts ./scripts/local-gate.test.ts",
+      "result": "128 pass, 1 host-scope skip, 4 fail: cold native publication plus the three native service cleanup cases",
+      "exit": 1,
+      "seconds": 239.04,
+      "classification": "Pinned-base comparison under the same isolation. Final source corrects the cold native publication fixture; native service cleanup diagnostics also fail on base because the host user manager is unavailable.",
+      "recordedAt": "2026-11-14T11:54:19.776863Z"
+    },
+    {
+      "revision": "a5b83b10b59c596a728a098231cff109aa24d013",
+      "command": "bun run test ./scripts/local-gate.publication.test.ts ./scripts/local-gate.transport.test.ts ./scripts/local-gate.test.ts ./scripts/cloud-checks.test.ts",
+      "result": "221 pass, 1 host-scope skip, 5 fail: three native service cleanup diagnostics and two Cloud catalogue-404 cases; all five reproduced on pinned base. Cold native publication and real compiler merge refusal passed.",
+      "exit": 1,
+      "seconds": 214.65,
+      "recordedAt": "2026-11-14T11:58:01.352921Z"
+    },
+    {
+      "revision": "1f4a970fd589605f32adb97f242bac0cd31d79ca",
+      "command": "bun run test ./scripts/cloud-checks.test.ts --test-name-pattern \"catalogue 404\"",
+      "result": "0 pass, 93 filtered out, 2 fail; same two Cloud catalogue-404 failures as final source",
+      "exit": 1,
+      "seconds": 0.373,
+      "recordedAt": "2026-11-14T11:58:08.617969Z"
+    },
+    {
+      "revision": "a5b83b10b59c596a728a098231cff109aa24d013",
+      "command": "bun run test \"$comparison/measure.test.ts\"",
+      "result": "1 pass, 0 fail, 18 assertions; three alternating before/after pairs",
+      "exit": 0,
+      "seconds": 22.98,
+      "beforeGateRevision": "565b6c338",
+      "recordedAt": "2026-11-14T11:58:41.423755Z"
+    },
+    {
+      "revision": "a5b83b10b59c596a728a098231cff109aa24d013",
+      "command": "bun run test ./scripts/local-gate.publication.test.ts --test-name-pattern \"custody publication to\"",
+      "mutation": "Scratch-only control restores the full pre-push plan for refs/heads/main; original source restored after the check.",
+      "result": "Expected regression failure: main case fails, lane case passes (1 pass, 1 fail, 42 filtered out). Control driver exits 0.",
+      "exit": 0,
+      "testExit": 1,
+      "seconds": 10.97,
+      "recordedAt": "2026-11-14T11:59:43.006981Z"
+    }
+  ],
+  "replacedEvidence": "Previous check entries without verified revisions were dropped; current checks use committed source exports."
+}

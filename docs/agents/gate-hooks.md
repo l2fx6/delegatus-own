@@ -17,8 +17,11 @@ merges with `--match-head-commit <head>`, so a push after the checks is refused
 by the forge rather than merged unchecked. It exits with the gate's code on a
 refusal; 75 means no verdict (budget or CPU queue) — retry on a quieter
 machine. A pipeline publication under custody (`--publication-prepare` and its
-transport) still runs the whole gate before it pushes; the fixed runtime and
-platform test lists and Codex versions live in `scripts/gate-suites.json`.
+transport) runs privacy only for every destination. Preparation certifies the
+exact head, base, inputs and operation; the native hook consumes that receipt
+once and runs fresh privacy before admitting transport. Types, lint and tests remain at the
+merge boundary. The fixed runtime and platform test lists and Codex versions
+live in `scripts/gate-suites.json`.
 
 `scripts/gate-suites.json` also names manual suites: test files the gate never
 selects for a change to their module (it still runs one whose own file
