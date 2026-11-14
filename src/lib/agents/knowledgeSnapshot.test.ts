@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -84,6 +85,11 @@ test("a chat start after knowledge was added carries exactly the current version
   expect(fs.readFileSync(path.join(snapshot, report.source.id, "history", "v1.md"), "utf8")).toContain("October: puzzle games rose");
   expect(fs.readFileSync(path.join(snapshot, notes.source.id, "v1.md"), "utf8")).toBe("Daily puzzles matter.");
   expect(fs.statSync(path.join(snapshot, notes.source.id, "v1.md")).mode & 0o777).toBe(0o600);
+  expect(fs.statSync(path.join(snapshot, "INDEX.md")).mode & 0o777).toBe(0o600);
+  for (const folder of [snapshot, path.join(snapshot, report.source.id), path.join(snapshot, report.source.id, "history")]) {
+    expect(fs.lstatSync(folder).isDirectory()).toBe(true);
+    expect(fs.lstatSync(folder).mode & 0o777).toBe(0o700);
+  }
   expect(fs.readFileSync(path.join(snapshot, "INDEX.md"), "utf8")).toContain(JSON.stringify("Seat notes"));
 
   /* The block: the frame, the index naming as-of, version and adder, and the pinned operator text as quoted data. */
@@ -471,6 +477,170 @@ test("a link a sibling run plants in the copy while it is being written is refus
   expect(prepared.start.knowledge.map(row => row.sourceId)).toEqual([second.source.id]);
   expect(fs.readFileSync(path.join(prepared.start.snapshotDir!, second.source.id, "v1.md"), "utf8")).toBe("more text");
 });
+
+test("a checked source folder swapped before a copy write cannot redirect the write outside the snapshot", async () => {
+  const designer = agent();
+  const source = addText(designer.id, "Notes", "snapshot text");
+  const outside = path.join(sandbox, `outside-copy-${n}`);
+  fs.mkdirSync(outside);
+  let swapped = false;
+  setSnapshotProbeForTests((event, file) => {
+    if (event !== "before-write" || !file.endsWith(path.join(source.source.id, "v1.md"))) return;
+    const parent = path.dirname(file);
+    fs.renameSync(parent, `${parent}.aside`);
+    fs.symlinkSync(outside, parent);
+    swapped = true;
+  });
+  const prepared = await prepareRunKnowledge(designer, "conversation_copyswap01", { now: at(2) });
+  expect(swapped).toBe(true);
+  expect(fs.readdirSync(outside)).toEqual([]);
+  expect(prepared.start.error).not.toBeNull();
+  expect(prepared.start.knowledge).toEqual([]);
+});
+
+/* Swap after verification too: a path-only implementation with an inode check
+   still fails these cases. Both links and replacement directories are hostile. */
+for (const target of ["current", "history", "index"] as const) {
+  const levels = ["home", "runs", "run", "knowledge", ...(target === "index" ? [] : ["source"]), ...(target === "history" ? ["history"] : [])];
+  for (const level of levels) for (const replacement of ["symlink", "directory"] as const) {
+    test(`copy creation stays anchored after verification: ${target}, ${level}, ${replacement}`, async () => {
+      const designer = agent();
+      const source = addText(designer.id, "Notes", "first version");
+      knowledge.addKnowledgeVersion(designer.id, source.source.id, {
+        content: prepareTextContent(designer.id, { text: "second version", sourceId: source.source.id }), adder: OPERATOR, now: at(2),
+      });
+      const conversation = "conversation_create01";
+      const run = runScratchDirectory(designer.id, conversation);
+      const snapshot = path.join(run, "knowledge");
+      const folders: Record<string, string> = {
+        home: path.dirname(path.dirname(run)), runs: path.dirname(run), run, knowledge: snapshot,
+        source: path.join(snapshot, source.source.id), history: path.join(snapshot, source.source.id, "history"),
+      };
+      const outside = path.join(sandbox, `outside-create-${n}`);
+      fs.mkdirSync(outside);
+      const destination = target === "index" ? path.join(snapshot, "INDEX.md")
+        : path.join(snapshot, source.source.id, ...(target === "history" ? ["history", "v1.md"] : ["v2.md"]));
+      /* Populate the outside counterpart's parent hierarchy, so even a full
+         path open after the swap succeeds and exposes the vulnerability. */
+      const relativeParent = path.relative(folders[level]!, path.dirname(destination));
+      fs.mkdirSync(path.join(outside, relativeParent), { recursive: true });
+      const before = fs.readdirSync(outside, { recursive: true }).sort();
+      let swapped = false;
+      setSnapshotProbeForTests((event, file) => {
+        if (event !== "before-create" || file !== destination || swapped) return;
+        swapped = true;
+        fs.renameSync(folders[level]!, `${folders[level]}.aside`);
+        if (replacement === "symlink") fs.symlinkSync(outside, folders[level]!);
+        else fs.cpSync(outside, folders[level]!, { recursive: true });
+      });
+      const prepared = await prepareRunKnowledge(designer, conversation, { now: at(3) });
+      expect(swapped).toBe(true);
+      expect(fs.readdirSync(outside, { recursive: true }).sort()).toEqual(before);
+      if (replacement === "directory") expect(fs.readdirSync(folders[level]!, { recursive: true }).sort()).toEqual(before);
+      expect(prepared.start.error).toContain("SnapshotPathChangedError");
+      expect(prepared.run.startedWith.error).toBe(prepared.start.error);
+      if (target !== "index") expect(prepared.start.knowledge).toEqual([]);
+    });
+  }
+}
+
+for (const event of ["before-mkdir", "after-directory-open"] as const) {
+  /* The parent of home is state-owned, outside the run's writable hierarchy. */
+  for (const level of [...(event === "after-directory-open" ? ["home" as const] : []), "runs", "run", "knowledge", "source", "history"] as const) {
+    test(`snapshot directory creation stays anchored: ${event}, ${level}`, async () => {
+      const designer = agent();
+      const source = addText(designer.id, "Notes", "first version");
+      knowledge.addKnowledgeVersion(designer.id, source.source.id, {
+        content: prepareTextContent(designer.id, { text: "second version", sourceId: source.source.id }), adder: OPERATOR, now: at(2),
+      });
+      const conversation = "conversation_mkdir01";
+      const run = runScratchDirectory(designer.id, conversation);
+      const snapshot = path.join(run, "knowledge");
+      const folders = { home: path.dirname(path.dirname(run)), runs: path.dirname(run), run, knowledge: snapshot,
+        source: path.join(snapshot, source.source.id), history: path.join(snapshot, source.source.id, "history") };
+      const directory = folders[level];
+      const swappedPath = event === "before-mkdir" ? path.dirname(directory) : directory;
+      const outside = path.join(sandbox, `outside-mkdir-${n}`);
+      fs.mkdirSync(outside);
+      let swapped = false;
+      setSnapshotProbeForTests((actual, file) => {
+        if (actual !== event || file !== directory || swapped) return;
+        swapped = true;
+        fs.renameSync(swappedPath, `${swappedPath}.aside`);
+        fs.symlinkSync(outside, swappedPath);
+      });
+      const prepared = await prepareRunKnowledge(designer, conversation, { now: at(3) });
+      expect(swapped).toBe(true);
+      expect(fs.readdirSync(outside)).toEqual([]);
+      expect(prepared.start.error).toContain("SnapshotPathChangedError");
+      expect(prepared.start.knowledge).toEqual([]);
+    });
+  }
+}
+
+test("an agent with no shelf and no home yet still gets an empty snapshot with its index", async () => {
+  const designer = agent();
+  const conversation = "conversation_fresh01";
+  expect(fs.existsSync(path.dirname(path.dirname(path.dirname(runScratchDirectory(designer.id, conversation)))))).toBe(false);
+  const prepared = await prepareRunKnowledge(designer, conversation, { mode: "work", now: at(2) });
+  expect(prepared.start.error).toBeNull();
+  expect(prepared.start.snapshotDir).toBe(path.join(runScratchDirectory(designer.id, conversation), "knowledge"));
+  expect(fs.readdirSync(prepared.start.snapshotDir!)).toEqual(["INDEX.md"]);
+});
+
+test("a folder planted as the copy's root after the earlier copy was emptied refuses the copy and is left alone", async () => {
+  const designer = agent();
+  addText(designer.id, "Notes", "snapshot text");
+  const conversation = "conversation_rootplant01";
+  const snapshot = path.join(runScratchDirectory(designer.id, conversation), "knowledge");
+  let planted = false;
+  setSnapshotProbeForTests((event, file) => {
+    if (event !== "before-mkdir" || file !== snapshot || planted) return;
+    planted = true;
+    fs.mkdirSync(snapshot);
+    fs.writeFileSync(path.join(snapshot, "planted.md"), "planted text");
+  });
+  const prepared = await prepareRunKnowledge(designer, conversation, { now: at(2) });
+  expect(planted).toBe(true);
+  expect(prepared.start.error).toBe("snapshot: SnapshotPathChangedError");
+  expect(prepared.start.snapshotDir).toBeNull();
+  expect(prepared.start.knowledge).toEqual([]);
+  expect(fs.readdirSync(snapshot)).toEqual(["planted.md"]);
+  const retried = await prepareRunKnowledge(designer, conversation, { now: at(3) });
+  expect(retried.start.error).toBeNull();
+  expect(fs.readdirSync(snapshot).sort()).toEqual(["INDEX.md", retried.start.knowledge[0]!.sourceId]);
+});
+
+for (const failure of ["identity read", "file write", "old copy listing"] as const) {
+  test(`a failed ${failure} refuses the snapshot operation and a later start can retry`, async () => {
+    const designer = agent();
+    addText(designer.id, "Notes", "snapshot text");
+    const conversation = "conversation_retry01";
+    await prepareRunKnowledge(designer, conversation, { now: at(2) });
+    const stat = fs.fstatSync;
+    let reached = false;
+    const broken = failure === "identity read"
+      ? spyOn(fs, "fstatSync").mockImplementation(() => { reached = true; throw new Error("fixture identity read failed"); })
+      : failure === "old copy listing"
+        ? spyOn(fsp, "readdir").mockImplementation(async () => { reached = true; throw new Error("fixture listing failed"); })
+        : spyOn(fs, "writeFile").mockImplementation((...args: Parameters<typeof fs.writeFile>) => {
+          reached = true;
+          (args.at(-1) as (error: Error) => void)(new Error("fixture write failed"));
+        });
+    let failed;
+    try { failed = await prepareRunKnowledge(designer, conversation, { now: at(3) }); }
+    finally { broken.mockRestore(); }
+    expect(reached).toBe(true);
+    expect(failed.start.error).not.toBeNull();
+    expect(failed.start.knowledge).toEqual([]);
+    if (failure !== "file write") expect(failed.start.snapshotDir).toBeNull();
+    const retried = await prepareRunKnowledge(designer, conversation, { now: at(4) });
+    expect(retried.start.error).toBeNull();
+    expect(retried.start.knowledge).toHaveLength(1);
+    expect(fs.readFileSync(path.join(retried.start.snapshotDir!, "INDEX.md"), "utf8")).toContain("Notes");
+    expect(fs.fstatSync).toBe(stat);
+  });
+}
 
 test("text another process writes into the run's copy never reaches the pinned section or the block", async () => {
   const designer = agent();
