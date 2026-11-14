@@ -2,6 +2,9 @@ import { sendFailureSignals } from "@/lib/runtime/sendFailureNotice";
 import { createInterface } from "node:readline";
 import { taskMonitorRef } from "./cards";
 import { postMergeSeatSignals } from "@/lib/forge/postMerge";
+import { forgeCacheView } from "@/lib/forge/cache";
+import { pipelineWorkLinks } from "@/lib/forge/resolve";
+import type { ForgeCacheView } from "@/lib/forge/workLinks";
 import type { OverdueTaskCursor } from "@/lib/state/sqliteStateStore";
 import { overdueSweepCursor, shownOverdueDates } from "./seatTickReminders";
 import { performanceSpans } from "@/lib/performanceSpans";
@@ -28,7 +31,7 @@ import { maintenanceRuns } from "@/lib/boardMaintenance/store";
 import { memoryProblemSignals, prepareMemoryProblemRead } from "@/lib/memory/roleProblems";
 import { maintenanceRunIsLive, type MaintenanceRun } from "@/lib/boardMaintenance/types";
 import crypto from "node:crypto";
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileOptionsWithStringEncoding } from "node:child_process";
 import { promisify } from "node:util";
 import { liveFreshObservation } from "@/lib/accounts/accountProjection";
 import type { DurableQuotaObservation } from "@/lib/accounts/migration/contracts";
@@ -1926,6 +1929,55 @@ interface PullRequestEvidence {
 
 const execFileAsync = promisify(execFile);
 
+/** A merge runner owns its work; a recorded merged delivery has discharged it,
+ * even when a squash lost ancestry and later base edits prevent a content proof.
+ * Work links join the same durable forge snapshot the board reads, without I/O
+ * to the forge. Prefer the named delivery PR; otherwise require all possible
+ * PR identities to be merged so attachments cannot hide an outstanding PR.
+ * Dismissal is also the existing explicit opt-out: dismiss with a note when
+ * work is intentionally not to be merged; undismiss restores the obligation. */
+function laneWorkHandled(pipeline: Pipeline, cache: ForgeCacheView): boolean {
+  if (pipeline.dismissedAt || pipeline.delivery?.disposition === "comparison") return true;
+  const merge = pipeline.merge;
+  if (merge && (PIPELINE_MERGE_LIVE_STATES.has(merge.state) || merge.state === "refreshing"
+    || (merge.state === "merged" && (merge.reviewedHead === pipeline.lastPassedCommit
+      || merge.chain.includes(pipeline.lastPassedCommit) || merge.mergedHead === pipeline.lastPassedCommit)))) return true;
+  // An unresolved attachment can still be a PR. Count it when deciding whether
+  // the fallback proves every possible delivery, but never let its
+  // unknown state discharge the lane.
+  const prs = pipelineWorkLinks(pipeline, cache).links.filter(link => link.kind !== "issue");
+  if (pipeline.delivery?.target.pr) return prs.find(link => link.via.includes("delivery-pr"))?.state === "merged";
+  return prs.length > 0 && prs.every(link => link.state === "merged");
+}
+
+/** A lane that only adds files can ship inside another lane's squash. Prove
+ * every addition's exact blob AND mode at its introduction on the base's
+ * first-parent history after the fork. Later edits are fine. Mere path
+ * existence, a partial landing, older identical content, modifications and
+ * deletions cannot prove delivery. All commands share the caller's deadline
+ * and output cap; unavailable or oversized history leaves the alarm intact. */
+async function laneAdditionsLanded(
+  sha: string, target: string, options: ExecFileOptionsWithStringEncoding,
+): Promise<boolean> {
+  const run = async (...args: string[]) => (await execFileAsync("git", args, options)).stdout;
+  const fork = (await run("merge-base", target, sha)).trim();
+  if (!/^[0-9a-f]{40,64}$/.test(fork)) return false;
+  const raw = (await run("diff", "--raw", "--no-abbrev", "--no-renames", "-z", fork, sha, "--")).split("\0");
+  if (raw.pop() !== "" || raw.length === 0 || raw.length % 2) return false;
+  for (let index = 0; index < raw.length; index += 2) {
+    const addition = /^:000000 (100644|100755|120000) 0{40,64} ([0-9a-f]{40,64}) A$/.exec(raw[index]!);
+    if (!addition) return false;
+    const file = raw[index + 1]!;
+    const pathspec = `:(literal)${file}`;
+    // The file must still exist; a removal is not a proof of delivery.
+    if (!(await run("ls-tree", "-z", target, "--", pathspec)).endsWith(`\t${file}\0`)) return false;
+    const introduced = (await run("log", "--first-parent", "--diff-filter=A", "--format=%H", "-1", target, `^${fork}`, "--", pathspec)).trim();
+    if (!/^[0-9a-f]{40,64}$/.test(introduced)) return false;
+    if (await run("ls-tree", "-z", introduced, "--", pathspec) !== `${addition[1]} blob ${addition[2]}\t${file}\0`) return false;
+  }
+  return true;
+}
+
 /** A local lane whose changes are missing from its recorded base is actionable without any
  * forge account, remote, or `gh` response. The lane row and its accepted SHA
  * identify the exact work; the signal version includes that SHA so a later
@@ -1958,13 +2010,13 @@ async function localFinishedLaneSignals(project: string, pipelines: readonly Pip
   };
   {
     const batch = candidates.slice(0, LOCAL_GIT_BATCH_SIZE);
+    const forge = forgeCacheView();
     const outcomes = await Promise.all(batch.map(async (pipeline) => {
       const sha = pipeline.lastPassedCommit;
       const base = pipeline.baseBranch;
       if (!pipeline.repoDir || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)
         || !base || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..") || base.startsWith("/")) return null;
-      if (pipeline.merge?.state === "merged"
-        && (pipeline.merge.reviewedHead === sha || pipeline.merge.chain.includes(sha) || pipeline.merge.mergedHead === sha)) return null;
+      if (laneWorkHandled(pipeline, forge)) return null;
       // One deadline covers ancestry, ref fallback and content equivalence.
       const options = {
         cwd: pipeline.repoDir, signal: AbortSignal.timeout(LOCAL_GIT_TIMEOUT_MS),
@@ -1986,18 +2038,25 @@ async function localFinishedLaneSignals(project: string, pipelines: readonly Pip
             return { pipeline, sha };
           }
           if (code === "1") {
+            let pinnedTarget: string | null = null;
             try {
               // Squashes and cherry-picks lose ancestry. Pin the target commit
               // and tree together, then ask whether a merge would change it.
               const target = await execFileAsync("git", ["log", "-1", "--format=%H%n%T", `${ref}^{commit}`, "--"], options);
               const [commit, tree] = target.stdout.trim().split("\n");
               if (commit && tree) {
+                pinnedTarget = commit;
                 const merged = await execFileAsync("git", ["merge-tree", "--write-tree", commit, sha], options);
                 if (merged.stdout.trim().split("\n")[0] === tree) return null;
               }
             } catch {
               // Old Git, conflicts, missing objects and deadline expiry cannot
               // prove equivalence: retain the pending-work signal.
+            }
+            try {
+              if (pinnedTarget && await laneAdditionsLanded(sha, pinnedTarget, options)) return null;
+            } catch {
+              // A failed history read is not evidence that work landed.
             }
             return { pipeline, sha };
           }
@@ -2186,7 +2245,7 @@ async function unmergedPullRequests(context: {
       return Number.isFinite(bornAt) && openedAt >= bornAt;
     });
     const lane = lanes.find(named) ?? owner;
-    if (!lane || !isFinished(lane)) continue;
+    if (!lane || !isFinished(lane) || laneWorkHandled(lane, forgeCacheView())) continue;
     /* #2187 §4.6: a pull request the merge runner is working on is the
        runner's, not the seat's; one it stopped on comes back with its reason. */
     if (lane.merge && (PIPELINE_MERGE_LIVE_STATES.has(lane.merge.state) || lane.merge.state === "refreshing")) continue;
@@ -3216,18 +3275,20 @@ export async function refreshSeatTickEvidence(input: SeatTickCheckInput, sources
   let fresh = await refreshSeatTickInputCooperatively(input, sources);
   const key = await pullRequestEvidenceKey(fresh, sources);
   fresh = await refreshSeatTickInputCooperatively(fresh, sources);
-  const currentlyOwned = () => {
+  const currentlyOwned = (ids: ReadonlySet<string>) => {
     const canonicalProject = seatProjectResolver();
     const currentLanes = [...sources.pipelines(), ...sources.archivedPipelines()]
-      .filter(lane => canonicalProject(lane.project) === fresh.project && !lane.hiddenAt);
-    return new Set(currentLanes.filter((lane) => lane.merge
-      && (PIPELINE_MERGE_LIVE_STATES.has(lane.merge.state) || lane.merge.state === "refreshing"
-        || (lane.merge.state === "merged" && (lane.merge.reviewedHead === lane.lastPassedCommit
-          || lane.merge.chain.includes(lane.lastPassedCommit) || lane.merge.mergedHead === lane.lastPassedCommit)))).map(lane => lane.id));
+      .filter(lane => ids.has(lane.id) && canonicalProject(lane.project) === fresh.project && !lane.hiddenAt);
+    const forge = forgeCacheView();
+    return new Set(currentLanes.filter(lane => laneWorkHandled(lane, forge)).map(lane => lane.id));
   };
   const excludeCurrentlyOwned = (value: SeatTickCheckInput): SeatTickCheckInput => {
     if (!value.pullRequests.length && !value.signals.some(signal => signal.id.startsWith("local-unmerged-lane:"))) return value;
-    const owners = currentlyOwned();
+    const owners = currentlyOwned(new Set([
+      ...value.pullRequests.map(pr => pr.pipelineId),
+      ...value.signals.filter(signal => signal.id.startsWith("local-unmerged-lane:"))
+        .map(signal => signal.id.slice("local-unmerged-lane:".length)),
+    ]));
     return {
       ...value,
       pullRequests: value.pullRequests.filter(pr => !owners.has(pr.pipelineId)),
