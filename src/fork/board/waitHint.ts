@@ -1,5 +1,5 @@
 import { needLabel } from "@/components/attention/decision";
-import { cardState, laneStopWhy, type CardState } from "@/components/kanban/cardState";
+import { cardState, laneStopWhy, type CardState, type MergeBy } from "@/components/kanban/cardState";
 import type { KanbanCard } from "@/components/kanban/kanbanModel";
 import type { TFunction } from "@/lib/i18n";
 import type { TaskHold } from "@/lib/tasks/types";
@@ -57,6 +57,7 @@ function expected(t: TFunction, state: CardState, clock: (ms: number) => string)
   if (state.subject.kind !== "lane") return null;
   const lane = state.subject.lane;
   if (lane.retryAtMs !== null) return t("fork.board.hint.retry", { time: clock(lane.retryAtMs) });
+  if (!lane.cleared && lane.mergeReady) return t(`fork.board.hint.mergeReady.${lane.mergeReady}`);
   if (!lane.cleared && lane.pipeline.merge && ["queued", "checking", "waiting-checks"].includes(lane.pipeline.merge.state)) return t("fork.board.hint.checks");
   return null;
 }
@@ -66,11 +67,11 @@ const HOLD_KINDS: readonly TaskHold["kind"][] = ["operator", "task", "pr", "issu
 export function waitHint(
   t: TFunction,
   card: HintCard,
-  { column, ready = null, nowMs, clock }: { column: BoardColumnKey; ready?: ReadySubject | null; nowMs: number; clock: (ms: number) => string; locale?: string },
+  { column, ready = null, nowMs, clock, by = "you" }: { column: BoardColumnKey; ready?: ReadySubject | null; nowMs: number; by?: MergeBy; clock: (ms: number) => string; locale?: string },
 ): string | null {
   if (column !== "assigned" && column !== "ready") return null;
   if (card.working > 0 || card.motion.key === "working") return null;
-  const state = cardState(card, nowMs / 1000);
+  const state = cardState(card, nowMs / 1000, by);
   /* The operator or the seat owes an answer: a form, a conversation, a parked or stopped lane. */
   if (state && (state.owner === "you" || state.owner === "seat")) {
     const text = owed(t, state);

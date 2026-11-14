@@ -38,7 +38,7 @@ import {
   stageAgentRowModel,
 } from "./pipelineModel";
 import {
-  blockAgeSeconds, cardChain, chainSteps, cardChainLevels, laneMergeWord, mergeNeedsYou, mergeReasonText, parkedStage, pipelineAnswers, pipelineEnded, pipelineMovedAtMs, pipelineNeedsYou, pipelineReason, reviewStopFindings, reviewStopReason, sameTitle, screenCurrentStageId, STAGE_MARK, stageFindings,
+  blockAgeSeconds, cardChain, chainSteps, cardChainLevels, laneHasNoChecks, laneMergeWord, mergeNeedsYou, mergeReasonText, parkedStage, pipelineAnswers, pipelineEnded, pipelineMovedAtMs, pipelineNeedsYou, pipelineReason, reviewStopFindings, reviewStopReason, sameTitle, screenCurrentStageId, STAGE_MARK, stageFindings,
   type ChainItem, type PipelineAnswers, type PipelineBlockDensity, type ReviewStop,
 } from "./pipelineBlockModel";
 import { currentProviderWait } from "@/lib/pipelines/stageChip";
@@ -447,6 +447,7 @@ export function laneMergeText(t: TFunction, pipeline: Pipeline, nowMs: number): 
   const word = laneMergeWord(pipeline);
   if (!word) return null;
   if (word !== "waiting") return t(`pipelineBlock.merge.${word}`);
+  if (laneHasNoChecks(pipeline, nowMs)) return t("pipelineBlock.merge.ready");
   const since = Date.parse(pipeline.merge?.requestedAt ?? "");
   const age = Number.isFinite(since) ? humanizeDuration(blockAgeSeconds((nowMs - since) / 1000)) : "";
   return t("pipelineBlock.merge.waiting", { age }).replace(/ · $/, "");
@@ -468,10 +469,11 @@ function MergeWord({ pipeline, nowMs }: { pipeline: Pipeline; nowMs: number }) {
     waiting hint, who merged it, or a stopped merge someone already answered
     with "Leave the PR open", in muted ink. A stop still asking is the answer
     panel's. */
-function MergeNote({ pipeline }: { pipeline: Pipeline }) {
+function MergeNote({ pipeline, nowMs }: { pipeline: Pipeline; nowMs: number }) {
   const { t } = useLocale();
   const word = laneMergeWord(pipeline);
   if (!word || mergeNeedsYou(pipeline)) return null;
+  if (word === "waiting" && laneHasNoChecks(pipeline, nowMs)) return <p className="pb-merge-note" data-merge-note="ready">{t("pipelineBlock.merge.readyHint")}</p>;
   if (word === "waiting" || word === "updating") return <p className="pb-merge-note" data-merge-note="waiting">{t("pipelineBlock.merge.waitingHint")}</p>;
   if (word === "merged" && pipeline.merge?.by === "auto-merge") return <p className="pb-merge-note" data-merge-note="merged">{t("pipelineBlock.merge.byDelegatus")}</p>;
   if (word === "stopped") return <p className="pb-merge-note" data-merge-note="stopped">{t("pipelineBlock.merge.reason", { reason: mergeReasonText(t, pipeline.merge?.reason ?? null) })}</p>;
@@ -786,7 +788,7 @@ export function PipelineBlock(props: PipelineBlockProps) {
           ) : null}
           <FinishWaitNote pipeline={pipeline} taskId={props.taskId} />
           <UnreviewedNote pipeline={pipeline} />
-          <MergeNote pipeline={pipeline} />
+          <MergeNote pipeline={pipeline} nowMs={nowMs} />
         </>
       )}
       {report ? <div className="pb-note"><StageReportLine pipeline={pipeline} entry={report} names={names} /></div> : null}
@@ -1078,7 +1080,7 @@ function ScreenBlock(props: PipelineBlockProps & {
       ) : null}
       <FinishWaitNote pipeline={pipeline} taskId={props.taskId} />
       <UnreviewedNote pipeline={pipeline} />
-      <MergeNote pipeline={pipeline} />
+      <MergeNote pipeline={pipeline} nowMs={nowMs} />
       {props.answers?.kind === "merge" ? (
         <AnswerPanel pipeline={pipeline} answers={props.answers} names={names} nameOf={nameOf} />
       ) : null}

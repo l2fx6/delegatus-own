@@ -1375,7 +1375,11 @@ const mergeStatePipelines: Pipeline[] = MERGE_STATES ? (() => {
       { stageId: "review", attempts: [attempt(1, "passed", conv(`merge-${key}-review`, "Review pass 1", from), { effectiveRole: readOnly, startedAt: iso(from + 18 * MIN), completedAt: iso(from), verdict: pass, activatedBy: { stageId: "build", attempt: 1, edge: "pass" } })] },
     ], null, { lastPassedCommit: HEAD, closedAt: iso(from), stateDetail: "completed", merge: mergeRecord });
   return [
-    lane("wait", L("Deploy failure notifies the seat and the phone", "Невдалий деплой сповіщає сесію і телефон"), "t-merge-wait", 12 * MIN, merge("waiting-checks", 12 * MIN)),
+    lane("wait", L("Deploy failure notifies the seat and the phone", "Невдалий деплой сповіщає сесію і телефон"), "t-merge-wait", 12 * MIN,
+      merge("waiting-checks", 12 * MIN, { lastChecks: ["bun-runtime"], reason: "waiting for bun-runtime" })),
+    /* A repository with no hosted checks: the head reported none and the settle window has passed. */
+    lane("ready", L("Card says ready to merge when no checks exist", "Картка каже «готово до мерджу», коли перевірок немає"), "t-merge-ready", 12 * MIN,
+      merge("waiting-checks", 12 * MIN, { prNumber: 74, seenChecks: [], lastChecks: [], reason: "waiting for checks to settle" })),
     lane("update", L("Composer model pills: one width at 390", "Кнопки моделі в композері: одна ширина на 390"), "t-merge-update", 20 * MIN,
       merge("updating", 20 * MIN, { updates: [{ requestedAt: iso(2 * MIN), head: null }] })),
     lane("stop", L("Per-feature screenshot catalog and one capture command", "Каталог скриншотів по фічах і одна команда зйомки"), "t-merge-stop", 45 * MIN,
@@ -2217,6 +2221,7 @@ const tasks: BoardTask[] = [
   ] : []),
   ...(MERGE_STATES ? [
     task("t-merge-wait", "assigned", L("Deploy failure notifies the seat and the phone", "Сповіщення, коли деплой падає"), "", 12 * MIN),
+    task("t-merge-ready", "assigned", L("Card says ready to merge when no checks exist", "Картка каже «готово до мерджу», коли перевірок немає"), "", 12 * MIN),
     task("t-merge-update", "assigned", L("Composer model pills: one width at 390", "Кнопки моделі в композері однієї ширини"), "", 20 * MIN),
     task("t-merge-stop", "assigned", L("Per-feature screenshot catalog and one capture command", "Каталог скриншотів по фічах і одна команда зйомки"), "", 30 * MIN),
     task("t-merge-done", AUTO_REFRESH ? "assigned" : "done", L("Conversation: wider agent replies", "Ширші відповіді агентів"), "", 70 * MIN),

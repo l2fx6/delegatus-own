@@ -1,6 +1,6 @@
 import type { TFunction } from "@/lib/i18n";
 import { failEdgeBudgetSpent, failEdgeExhaustion, failEdgeRoundsUsed, pipelineReviewSummary, terminalReviewContinuationAvailable } from "@/lib/pipelines/failEdgeBudget";
-import { LEGACY_MERGE_REASONS, MERGE_REASON_PATTERNS, MERGE_REASONS, type MergeReasonKey } from "@/lib/forge/mergeReasons";
+import { LEGACY_MERGE_REASONS, MERGE_REASON_PATTERNS, MERGE_REASONS, MERGE_SETTLE_MS, type MergeReasonKey } from "@/lib/forge/mergeReasons";
 import type { Pipeline, PipelineStage, StageFinding } from "@/lib/pipelines/types";
 
 import type { KanbanPipeline, KanbanStageChip } from "@/components/kanban/kanbanModel";
@@ -389,6 +389,22 @@ export function laneMergeWord(pipeline: Pick<Pipeline, "state" | "merge">): Lane
     default:
       return null;
   }
+}
+
+/**
+ * A completed lane whose merge record still says "waiting for checks" while
+ * the PR's head has reported none, past the runner's settle window: nothing is
+ * running and none will start, so the card says the PR is ready to merge. A
+ * named wait ("waiting for <check>") is a required check that really is
+ * pending, and a head the runner has not read yet has no verdict.
+ */
+export function laneHasNoChecks(pipeline: Pick<Pipeline, "state" | "merge">, nowMs: number): boolean {
+  const merge = pipeline.merge;
+  if (pipeline.state !== "completed" || merge?.state !== "waiting-checks") return false;
+  if (!merge.lastChecks || merge.lastChecks.length > 0) return false;
+  if (merge.reason !== null && merge.reason !== "waiting for checks to settle") return false;
+  const seen = Date.parse(merge.headSeenAt ?? "");
+  return Number.isFinite(seen) && nowMs - seen >= MERGE_SETTLE_MS;
 }
 
 /**

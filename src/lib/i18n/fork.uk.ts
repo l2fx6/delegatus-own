@@ -228,6 +228,8 @@ export const forkUk: Record<keyof typeof forkEn, Message> = {
   "fork.board.hint.seatPlain": "Оркестратор відповість",
   "fork.board.hint.retry": "Повторить сам о {time}, коли дозволить ліміт акаунта",
   "fork.board.hint.checks": "Змерджиться, коли пройдуть перевірки",
+  "fork.board.hint.mergeReady.you": "Перевірок немає, чекати нічого · змерджіть через merge gate",
+  "fork.board.hint.mergeReady.seat": "Перевірок немає, чекати нічого · оркестратор зливає через merge gate",
   "fork.board.hint.cleared": "Зупинку зняли; чекає наступного запуску",
   "fork.board.hint.paused": "Продовжиться, коли ви його відновите",
   "fork.board.hint.unnamed": "Чекає, але не сказано чого",

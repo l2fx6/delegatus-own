@@ -63,6 +63,7 @@ import { buildPhoneKanban, columnEmpty, nearestWithWork, type PhoneCard, type Ph
 import { readPlace, usePhoneKanbanColumn, usePhoneKanbanDoneShown, writePlace } from "./phoneKanbanPlace";
 import { armTouchGuard, beginCardLift, CARD_LIFT_MS, liftStore } from "./phoneCardLift";
 import { LONG_PRESS_MS, SWIPE_LOCK_PX } from "./swipeIntent";
+import { cardHasNoChecks, useMergeBy } from "@/components/kanban/useMergeBy";
 import { usePhoneBoardModel, type PhoneBoardInput, type TaskMutations } from "./usePhoneBoard";
 
 /*
@@ -498,7 +499,7 @@ function RemoteCardLines({ remote, title, nowMs, withLane }: { remote: RemoteCar
   );
 }
 
-function CardView({ item, now, project, remoteAgents, remote, onOpen, onOpenStage, onLongPress, lift, onDismiss, onUndo, onAnswer }: {
+function CardView({ item, now, project, seatHeld, remoteAgents, remote, onOpen, onOpenStage, onLongPress, lift, onDismiss, onUndo, onAnswer }: {
   item: PhoneCard;
   /** The task runs on another linked machine. */
   remote: RemoteCard | null;
@@ -506,6 +507,8 @@ function CardView({ item, now, project, remoteAgents, remote, onOpen, onOpenStag
   now: number;
   /** The card's project, on a board that spans several (#2098). */
   project: string | null;
+  /** A seat holds this board's project (the phone has no seat signal to read). */
+  seatHeld: boolean;
   remoteAgents: readonly RemoteAgentView[];
   onOpen: (() => void) | null;
   /** A tap on a stage pill of the card's lane opens that stage's agent; a tap anywhere else is `onOpen`. */
@@ -531,7 +534,8 @@ function CardView({ item, now, project, remoteAgents, remote, onOpen, onOpenStag
   /* High and low only, as on the desktop card; the card's label says it. */
   const priority = item.kind === "task" && card.priority !== "normal" ? card.priority : null;
   /* Who has the card (§5), said in one line in place of its motion and the lane's reason. */
-  const state = item.kind === "task" ? cardState(card, now) : null;
+  const by = useMergeBy(card.project, cardHasNoChecks(card.pipelines, nowMs), seatHeld);
+  const state = item.kind === "task" ? cardState(card, now, by) : null;
   /* A loose row that shows the agent's activity badge in its head draws no motion line. */
   /* Under a state line the motion line is its sentence, so a lane row never quiets it. */
   const motion = loose && item.firstAgent?.agentActivity ? null : <TaskMotionLine finding={card.task?.finding} motion={card.motion} working={card.working} nowMs={nowMs} plain laneShown={Boolean(!state && item.shown && !loose)} taskTitle={card.holdTarget?.title} cpuWaiting={cardWaitsForCpu(card.pipelines, card.working)} />;
@@ -1250,6 +1254,7 @@ export function MobileKanban(props: MobileKanbanProps) {
       item={item}
       now={now}
       project={projectLabel?.(item.card.project) ?? null}
+      seatHeld={Boolean(props.seatRefs?.conversationIds.length)}
       remoteAgents={item.card.task ? remoteAgents.filter((row) => row.task === item.card.task!.id) : []}
       remote={item.card.task ? remoteCards.get(item.card.task.id) ?? null : null}
       onOpen={open(item)}

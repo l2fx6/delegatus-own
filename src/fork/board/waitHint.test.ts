@@ -75,6 +75,17 @@ describe("waitHint", () => {
     expect(hint(en, card({ motion: motion("done") }, [waiting]), "ready")).toBe("Merges when the checks pass");
   });
 
+  test("a PR with no checks past the settle window says nobody is waiting on checks, and who merges it", () => {
+    const record = (minutesSeen: number, extra: Record<string, unknown> = {}) => lane("m2", "completed", { merge: { state: "waiting-checks", prNumber: 74, repository: "o/r", requestedAt: iso(12), chain: [], seenChecks: [], head: "a", headSeenAt: iso(minutesSeen), lastChecks: [], reason: "waiting for checks to settle", ...extra } as unknown as Pipeline["merge"] });
+    const ready = (by: "seat" | "you", pipeline: Pipeline) => waitHint(en, card({ motion: motion("done") }, [pipeline]), { column: "ready", nowMs: NOW, clock, by });
+    expect(ready("you", record(12))).toBe("No checks to wait for · merge it through the merge gate");
+    expect(ready("seat", record(12))).toBe("No checks to wait for · the orchestrator merges it through the merge gate");
+    expect(waitHint(uk, card({ motion: motion("done") }, [record(12)]), { column: "ready", nowMs: NOW, clock })).toBe("Перевірок немає, чекати нічого · змерджіть через merge gate");
+    /* Inside the settle window, and with a check really pending, the wait for checks stays. */
+    expect(ready("you", record(1))).toBe("Merges when the checks pass");
+    expect(ready("you", record(12, { lastChecks: ["build"], seenChecks: ["build"], reason: "waiting for build" }))).toBe("Merges when the checks pass");
+  });
+
   test("the form wins over a hold: the operator's answer comes first", () => {
     const task = { id: "t1", status: "blocked", hold: hold("pr", "", "31"), prototypeReview: { latestReviewId: "r1", waitingReviewId: "r1", title: "Pick one", rounds: 1, createdAt: iso(10) } } as unknown as BoardTask;
     expect(hint(en, card({ task, needsYou: true, motion: motion("needs-you", hold("pr", "", "31")) }))).toBe("Continues after your answer · Pick one");
