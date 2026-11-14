@@ -2,7 +2,7 @@ import { attentionReason } from "@/components/attention";
 import { roleNameById } from "@/components/builderCopy";
 import { clearedByText, laneStageLabel, needLabel } from "@/components/attention/decision";
 import { laneNeed, type ClearedNeed, type NeedReason } from "@/components/attention/needReason";
-import { laneMergeWord, mergeReasonText, pipelineMovedAtMs } from "@/components/pipelines/pipelineBlockModel";
+import { laneHasNoChecks, laneMergeWord, mergeReasonText, pipelineMovedAtMs } from "@/components/pipelines/pipelineBlockModel";
 import { laneRouteNow, type AttentionRouteMark } from "@/lib/attention/routeTypes";
 import type { TFunction } from "@/lib/i18n";
 import type { PrototypeReviewTarget } from "@/hooks/usePrototypeReview";
@@ -39,6 +39,17 @@ export interface LaneState {
   retryAtMs: number | null;
   /** Since when the lane stands where it is, epoch ms. */
   sinceMs: number | null;
+  /** Set when the PR's head has no checks past the settle window: nothing runs, and this is who merges it. */
+  mergeReady: MergeBy | null;
+}
+
+/** Who merges a PR that has no checks to wait for: the orchestrator, or the operator. */
+export type MergeBy = "seat" | "you";
+
+/** Who merges where no checks exist: the orchestrator only when the project's
+    "Merge when the review passes" setting is off and a seat holds the project. */
+export function mergeBy(setting: { mergeOnReview: boolean; seat: boolean }): MergeBy {
+  return !setting.mergeOnReview && setting.seat ? "seat" : "you";
 }
 
 const parseMs = (stamp: string | null | undefined): number | null => {
@@ -54,14 +65,17 @@ function automaticRetryAt(pipeline: Pipeline): number | null {
 }
 
 /** The lane's owner by §5.1's table. */
-export function laneState(pipeline: Pipeline): LaneState {
+export function laneState(pipeline: Pipeline, ready?: { nowMs: number; by: MergeBy }): LaneState {
   const route = laneRouteNow(pipeline);
   const found = laneNeed(pipeline);
   const stop = laneStopKind(pipeline);
   const merge = pipeline.merge;
   const moved = pipelineMovedAtMs(pipeline);
   const stoppedAt = stop?.kind === "merge" ? parseMs(merge?.blockedAt ?? merge?.updatedAt) : moved;
-  const base = { pipeline, stop, route, cleared: null, retryAtMs: null };
+  const mergeReady = ready && laneHasNoChecks(pipeline, ready.nowMs) ? ready.by : null;
+  const base = { pipeline, stop, route, cleared: null, retryAtMs: null, mergeReady };
+  /* The runner's stop for zero checks asks nobody a question: the PR is ready, and the line says who merges it. A decision form on the lane stays first. */
+  if (mergeReady && merge?.state === "blocked" && route?.owner !== "form") return { ...base, owner: "waiting", sinceMs: stoppedAt };
   if (route?.owner === "form" || (found && !found.cleared)) return { ...base, owner: "you", sinceMs: stoppedAt };
   if (route?.owner === "seat") return { ...base, owner: "seat", sinceMs: stoppedAt };
   if (route?.owner === "system") return { ...base, owner: "waiting", retryAtMs: automaticRetryAt(pipeline), sinceMs: stoppedAt };
@@ -112,16 +126,19 @@ type CardInput = Pick<KanbanCard, "needsYou" | "reasons" | "pipelines" | "member
  * most urgent lane, a seat-routed member, else the card's motion. A card that
  * has not started draws no state line.
  */
-export function cardState(card: CardInput, nowSeconds: number): CardState | null {
-  const lanes = card.pipelines.map((summary) => laneState(summary.pipeline));
+export function cardState(card: CardInput, nowSeconds: number, by: MergeBy = "you"): CardState | null {
+  const ready = { nowMs: nowSeconds * 1000, by };
+  const lanes = card.pipelines.map((summary) => laneState(summary.pipeline, ready));
   const formLane = lanes.find((lane) => lane.route?.owner === "form" && lane.route.form);
   const waitingRound = card.task && prototypeWaitsOnOperator(card.task.prototypeReview, card.task) ? card.task.prototypeReview! : null;
   const motionSince = parseMs(card.motion.since);
-  if (card.needsYou || formLane) {
-    const first = card.reasons[0];
+  /* A lane that stands ready to merge is no question for the operator, even while its merge record is a stop. */
+  const asks = card.reasons.filter((reason) => reason.subject !== "pipeline" || !lanes.some((lane) => lane.pipeline.id === reason.pipeline.id && lane.mergeReady && lane.owner === "waiting"));
+  if ((card.needsYou && (asks.length > 0 || waitingRound)) || formLane) {
+    const first = asks[0];
     if (first?.subject === "conversation") return { owner: "you", subject: { kind: "conversation", need: first }, lanes, sinceMs: first.since * 1000 };
     if (first?.subject === "pipeline") {
-      const lane = lanes.find((entry) => entry.pipeline.id === first.pipeline.id) ?? laneState(first.pipeline);
+      const lane = lanes.find((entry) => entry.pipeline.id === first.pipeline.id) ?? laneState(first.pipeline, ready);
       return { owner: "you", subject: { kind: "lane", lane: { ...lane, owner: "you" } }, lanes, sinceMs: first.since * 1000 };
     }
     if (formLane?.route?.form) {
@@ -144,7 +161,7 @@ export function cardState(card: CardInput, nowSeconds: number): CardState | null
     return { owner: "working", subject: lead?.owner === "working" && card.motion.key !== "working" ? { kind: "lane", lane: lead } : { kind: "motion" }, lanes, sinceMs: motionSince ?? lead?.sinceMs ?? null };
   }
   /* A lane that waits on something it names (a retry's time, a clearing, a merge's checks) says it. */
-  const namedWait = lanes.find((lane) => lane.owner === "waiting" && (lane.retryAtMs !== null || lane.cleared || laneMergeWord(lane.pipeline) === "waiting"));
+  const namedWait = lanes.find((lane) => lane.owner === "waiting" && (lane.retryAtMs !== null || lane.cleared || lane.mergeReady || laneMergeWord(lane.pipeline) === "waiting"));
   if (namedWait) return { owner: "waiting", subject: { kind: "lane", lane: namedWait }, lanes, sinceMs: namedWait.sinceMs };
   switch (card.motion.key) {
     case "needs-you":
@@ -218,6 +235,7 @@ export function cardStateText(t: TFunction, state: CardState, clock: (ms: number
   if (state.owner === "waiting" && lane.retryAtMs !== null) return t("cardState.waiting.retry", { time: clock(lane.retryAtMs) });
   if (state.owner === "waiting" && lane.cleared) return t("cardState.waiting.cleared", { who: clearedWho(t, lane.cleared) });
   const pr = withPr ? lane.pipeline.merge?.prNumber ?? null : null;
+  if (state.owner === "waiting" && lane.mergeReady) return t(pr ? `cardState.waiting.ready.${lane.mergeReady}` : `cardState.waiting.readyNoPr.${lane.mergeReady}`, { pr: pr ?? 0 });
   if (state.owner === "waiting" && laneMergeWord(lane.pipeline) === "waiting") return pr ? t("cardState.waiting.checks", { pr }) : t("cardState.waiting.checksNoPr");
   if (state.owner === "working" && (laneMergeWord(lane.pipeline) === "updating" || laneMergeWord(lane.pipeline) === "merging")) return t(`pipelineBlock.merge.${laneMergeWord(lane.pipeline) as "updating" | "merging"}`);
   if (state.owner === "done") {

@@ -3,12 +3,16 @@
  * Browser-safe: the runner writes them onto the record, and the board reads
  * them back to say each one in the operator's language.
  */
+/** The least time a head's checks must have had to register before the runner
+    treats zero reported checks as final (§4.3). The board reads the same window. */
+export const MERGE_SETTLE_MS = 3 * 60_000;
+
 export const MERGE_REASONS = {
   refreshClosed: "the refresh was closed; finish the resolution review before retrying the merge",
   refreshReviewRequired: "the refresh has not passed its resolution review",
   refreshSameBase: "the refresh did not clear the conflict, and main has not moved since",
   conflict: "conflict with the base branch",
-  noChecks: "no checks reported on this head",
+  noChecks: "no checks configured; merge through the project's merge gate",
   noPr: "no pull request is linked to this lane; open or attach its PR, then try the merge again",
   checksTimeout: "checks did not finish in 90 min",
   draft: "the PR is a draft",
@@ -27,7 +31,12 @@ export type MergeReasonKey = keyof typeof MERGE_REASONS;
 /** Older stored reasons remain readable after their wording changes. */
 export const LEGACY_MERGE_REASONS: Partial<Record<MergeReasonKey, readonly string[]>> = {
   refreshClosed: ["the refresh was closed before the PR merged"],
+  noChecks: ["no checks reported on this head"],
 };
+
+/** Whether a stored reason is this key's sentence, in its current or an older wording. */
+export const isMergeReason = (reason: string | null | undefined, key: MergeReasonKey): boolean =>
+  reason === MERGE_REASONS[key] || Boolean(reason && LEGACY_MERGE_REASONS[key]?.includes(reason));
 
 /** A reason with a part of its own: a named red check, or GitHub's words. */
 export const MERGE_REASON_PATTERNS = {

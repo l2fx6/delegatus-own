@@ -228,6 +228,8 @@ export const forkEn = {
   "fork.board.hint.seatPlain": "The orchestrator will answer",
   "fork.board.hint.retry": "Retries by itself at {time}, once the account limit allows",
   "fork.board.hint.checks": "Merges when the checks pass",
+  "fork.board.hint.mergeReady.you": "No checks to wait for · merge it through the merge gate",
+  "fork.board.hint.mergeReady.seat": "No checks to wait for · the orchestrator merges it through the merge gate",
   "fork.board.hint.cleared": "Someone cleared the stop; it waits for the next start",
   "fork.board.hint.paused": "Continues when you resume it",
   "fork.board.hint.unnamed": "Waiting, but nothing says for what",

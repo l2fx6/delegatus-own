@@ -537,8 +537,18 @@ and give its step:
 - `conflict`, `mainMoving`, `headChanged` → a refresh lane (merge current
   main, resolve, one review of the resolution), then `retry-merge`; once open
   PR #2777 lands this is automatic and the line says so;
-- `checksTimeout`, a red check, `noChecks` → `retry-merge` once checks are
-  green;
+- `checksTimeout`, a red check → `retry-merge` once checks are green;
+- `noChecks` (a head that reports none, as in a repository with no hosted CI)
+  → a retry stops again at once: merge through the project's own merge gate.
+  The card says so too: past the settle window a lane that waits on zero
+  checks reads "ready to merge" and names who merges it (the orchestrator when
+  the project's merge setting is off and a seat holds the project, otherwise
+  the operator) instead of "Waiting for checks". The runner turns that wait
+  into this `noChecks` stop at its next read, about a minute later, and the
+  stop stands until someone merges: the card, the lane word and note, and the
+  wait hint read the same for both records, and the stop asks nobody a
+  question (it is not among the card's reasons). A stop the operator cleared
+  with «Leave the PR open» is theirs and is not this state;
 - anything else → today's text.
 
 For a parked lane the label also prefixes `laneStopKind` («[commit]»,

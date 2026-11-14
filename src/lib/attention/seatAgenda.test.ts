@@ -1,3 +1,4 @@
+import { MERGE_REASONS } from "@/lib/forge/mergeReasons";
 import { expect, test } from "bun:test";
 
 import type { Pipeline } from "@/lib/pipelines/types";
@@ -78,6 +79,19 @@ test("each stopped merge's class gets its own step, and the line names the class
   for (const id of ["conflict", "moving"]) expect(labels.get(id)).toContain("merges current main into this branch, resolves the conflict and has one review of the resolution, then pipeline_action retry-merge");
   for (const id of ["red", "slow"]) expect(labels.get(id)).toContain("pipeline_action retry-merge once the PR's checks are green");
   expect(labels.get("draft")).toContain("repair it and pipeline_action retry-merge");
+});
+
+test("a PR with no checks is not sent to wait for checks that can never appear, whichever wording the record stored", () => {
+  const step = (reason: string) => {
+    const [item] = seatAgendaAsks({ files: [], pipelines: [mergeLane("lane", reason)] }, now, "project-a");
+    return item!.label.replace(reason, "");
+  };
+  const current = step(MERGE_REASONS.noChecks);
+  expect(current).toBe(step("no checks reported on this head"));
+  /* The steps of the classes that wait on checks differ from it. */
+  expect(current).not.toBe(step('check "build" failed'));
+  expect(current).not.toBe(step(MERGE_REASONS.checksTimeout));
+  expect(current).not.toBe(step("the PR is a draft"));
 });
 
 test("a parked lane's line names its stop class before the stage's words", () => {
