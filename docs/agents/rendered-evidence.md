@@ -87,7 +87,8 @@ group it retains the real interaction sequence, scrolls, assertions and failure
 checks. Selecting a later result still performs the additions or saves that
 produce it; selecting a conflict still creates the competing write. A selected
 run can therefore report a prerequisite failure as well as a selected-frame
-failure.
+failure. Desktop Keeper fixtures are seeded for the whole matrix even during a
+selected run, so the rail and shelf data match the full campaign.
 
 For board work, select an existing `describe`/test with Bun's `-t` option in
 `src/components/kanban/kanbanBoard.browser.test.tsx`. The new-agent case already

@@ -9259,10 +9259,11 @@ async function agentsMain(): Promise<void> {
       /* Three conversations the additions name, so «run ›» opens a real one. */
       const homeFolder = path.join(HOME, ".claude/projects", projectSlug(REPO_DIR));
       const runs = [4, 5, 6].map((serial) => agentRegistry().ensureConversation("claude", writeConversation(homeFolder, agentSession(900 + serial), `Run ${serial}`, "Added to the shelf.", false, new Date(Date.now() - serial * 3_600_000).toISOString()), null).id);
-      const KEEPER_SIZES = sizes;
+      const KEEPER_SIZES = AGENTS_SIZES;
       const keepers: Record<string, { id: string; project: string; runs: string[] }> = {};
       const pdfPages = (n: number) => Array.from({ length: n }, (_, index) => `Page ${index + 1}: new games, retention by genre and level.`);
-      for (const size of KEEPER_SIZES) for (const theme of selection.themes) for (const lang of selection.languages) {
+      // Keep the full fixture corpus even when only one state is rendered.
+      for (const size of KEEPER_SIZES) for (const theme of ["light", "dark"] as const) for (const lang of ["en", "uk"] as const) {
         const tag = `${size.width}-${theme}-${lang}`;
         const keeper = keeperStore.createAgent({ fields: { name: `Keeper ${tag}`, colour: "series-6" } }).agent;
         const project = "harbor-market-notes";
@@ -9303,7 +9304,7 @@ async function agentsMain(): Promise<void> {
       must(boundedView.chars >= 0.8 * boundedView.bound && boundedView.chars < boundedView.bound, `the bounded keeper's memory holds ${boundedView.chars} of ${boundedView.bound} characters, not near the bound`);
 
       baseUrl = await startFresh();
-      for (const size of KEEPER_SIZES) for (const theme of selection.themes) for (const lang of selection.languages) {
+      for (const size of sizes) for (const theme of selection.themes) for (const lang of selection.languages) {
         const tag = `${size.width}-${theme}-${lang}`;
         const t = (key: string, params?: Record<string, string | number>) => translate(lang, key as never, params as never);
         const { id: kid, project } = keepers[tag]!;
