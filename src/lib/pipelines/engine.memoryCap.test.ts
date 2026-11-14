@@ -22,7 +22,7 @@ afterEach(() => {
   setProjectAgentMemoryMax("viewer", null);
   saveRoleOverrides({});
 });
-const launchPaths = ["retry-stage", "host-lost", "engine-stop", "oom", "fail-edge", "restart"] as const;
+const launchPaths = ["retry-stage", "host-lost", "engine-stop", "oom", "fail-edge", "restart", "account-replacement"] as const;
 type LaunchPath = typeof launchPaths[number];
 
 function memoryHarness() {
@@ -62,6 +62,13 @@ async function replace(h: ReturnType<typeof harness>, launchPath: LaunchPath) {
     await tickPipelines([], h.ports);
     h.advanceWallClock(60_001);
     h.setConversationActive(true);
+  } else if (launchPath === "account-replacement") {
+    h.ports.accountExhausted = (_engine, accountId) => accountId === first.accountId;
+    h.ports.resolveProjectSpawn = (engine, request) => ({ kind: "available", account: {
+      engine, accountId: "account-b", kind: "managed", home: process.env.LLV_STATE_DIR!,
+      transcriptRoot: process.env.LLV_STATE_DIR!, env: { NODE_ENV: "test" },
+    } });
+    await tickPipelines([], h.ports);
   } else {
     h.ports.restartRecoveryBootId = () => launchPath === "restart" ? "boot-after-restart" : "same-boot";
     h.ports.restartRecoveryBootStartedAt = () => Date.parse(first.startedAt!) - 60_000;
@@ -112,10 +119,14 @@ test.each(launchPaths.flatMap(launchPath => cases.map(config => ({ launchPath, .
     const current = loadPipelines()[0]!;
     const second = current.runs[0]!.attempts[1]!;
     expect(second?.state).toBe("running");
+    if (launchPath === "account-replacement") expect(second.accountId).toBe("account-b");
     console.log(JSON.stringify({ launchPath, ...second.memoryCap }));
     expect(second.memoryCap).toMatchObject({ requestedBytes: requested ?? null, limitBytes: limit, source, clamped, enforced: true });
     expect(second.definition?.agentMemoryMaxBytes).toBe(requested);
-    expect(second.definition?.stageDigest).toBe(stageDigest(current.stages[0]!));
+    const digestStage = launchPath === "account-replacement"
+      ? { ...current.stages[0]!, account: second.definition?.account }
+      : current.stages[0]!;
+    expect(second.definition?.stageDigest).toBe(stageDigest(digestStage));
     expect(current.runs[0]!.attempts[0]!.definition).toEqual(bound);
   });
 

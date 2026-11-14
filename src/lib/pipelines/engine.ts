@@ -9308,7 +9308,12 @@ async function reconcileStageAccountGuard(pipeline: Pipeline, stage: PipelineSta
   };
   if (await settleStoppedReport()) return true;
   const explicitRetry = !!attempt.suspension.retryRequestedAt;
-  const replacement = explicitRetry ? stage : attemptStage(stage, attempt);
+  // Automatic recovery keeps the interrupted work definition (including its
+  // account selection), but resource overrides apply from the next attempt.
+  const replacement = explicitRetry ? stage : {
+    ...attemptStage(stage, attempt),
+    agentMemoryMaxBytes: stage.agentMemoryMaxBytes,
+  };
   const engine = replacement.effectiveRole.engine;
   const targetAttempt = (accountId: string): PipelineStageAttempt => ({ ...attempt, effectiveRole: replacement.effectiveRole, accountId });
   let resolution: ProjectSpawnResolution;
