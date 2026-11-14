@@ -34,15 +34,17 @@ also remains unchanged on platforms using that mechanism.
 
 ## Chosen default and scope
 
-Use 8 GiB for merger and visual-critic roles, Builders with `domain=frontend`
-or `mode=prototype|merge-resolve`, and any role explicitly marked with
-`role.params.workload=merge-gate|browser-screenshots`. Workload selection uses
-the existing validated, durable role parameters. It never interprets task prose.
-For example, a general Builder running screenshot-driver campaigns or a
-Reviewer running the merge gate can declare the corresponding workload.
-Omission or `workload=standard` adds no workload override; the role and its
-other parameters still apply. General and docs Builders and ordinary
-Reviewers, Verifiers, seats and other roles keep their existing formula.
+Use 8 GiB for merger and visual-critic roles and Builders with
+`domain=frontend` or `mode=prototype|merge-resolve`. Selection uses the existing
+role and its mode/domain parameters; it never interprets task prose. General
+and docs Builders and ordinary Reviewers, Verifiers, seats and other roles
+keep their existing formula.
+
+The final operator decision on 2026-11-14 removes the workload picker entirely.
+There is no workload role parameter, stage-settings control, caption, help text
+or translation. The board and stage editor retain main's layout. Picker-only
+browser assertions and evidence changes are removed. Heavy work outside these
+role defaults can still use the existing explicit memory settings.
 
 The pinned incident evidence is a merger type check killed with exit 137 at
 4 GiB and successful after an explicit 8 GiB stage cap; screenshot Builders
@@ -100,36 +102,59 @@ The default enters `agentMemoryScopes` in
 `src/lib/runtime/agentMemorySettings.ts`, below explicit settings in
 `agentMemoryCeiling`. Its producers and consumers are:
 
-- Role parameter validation and the existing role registry expose the bounded
-  workload selector to pipeline stages and direct role spawns.
+- Existing role definitions and mode/domain parameters select the automatic
+  default for pipeline stages and direct role spawns.
 - `pipelineStageRuntimeProfile` copies role params to `agentMemoryRoleParams`;
   stage launch and replacement paths already carry that profile after #64.
 - Direct spawn profiles copy resolved role params. Resume successors preserve
-  omitted selectors in `mergeResumeLaunchProfile`; migrations retain profiles.
+  omitted role parameters in `mergeResumeLaunchProfile`; migrations retain
+  profiles.
 - `structuredHostCell` resolves the profile on each fresh process launch;
   setup execution uses the same scopes. Headless role launches continue to
-  select by their role; their existing API supplies no workload parameters.
+  select by their role; their existing API supplies no mode/domain parameters.
 - Pipeline previews and OOM headroom call the same scope resolver. Existing
   receipt normalization accepts automatic requested bytes without a schema
   change. Reconnecting a live process retains its existing scope.
 
-Focused tests cover role/workload selection, unchanged ordinary roles,
-installation/project/role/stage precedence, invalid selectors and caps, small
+Focused tests cover role/mode/domain selection, unchanged ordinary roles,
+installation/project/role/stage precedence, invalid caps, small
 budgets, resume/restart persistence and retry headroom. Systemd operations use
 fakes; no test acts on the machine's scopes or unrelated processes.
 
-From the final scratch export, through the installed `scripts/gate-slot.sh`
-with `--record` and one `wait_for_check`, and fresh HOME, XDG_CONFIG_HOME,
-TMPDIR and LLV_STATE_DIR, the test command was:
+Final-round verification uses a scratch export through the installed
+`scripts/gate-slot.sh --record`, one `wait_for_check` per command and fresh
+HOME, XDG_CONFIG_HOME, TMPDIR and LLV_STATE_DIR. Each log path was resolved
+absolutely before waiting. The tested source bytes match the final worktree.
 
 ```sh
 bun run test src/lib/runtime/agentMemory.test.ts src/lib/runtime/agentMemorySettings.test.ts src/lib/roles/registry.test.ts
 ```
 
-Result: **99 pass, 0 fail**, 737 assertions, 1.53 seconds of test execution.
-The same three files on the pinned base passed **94 tests, 0 failures**.
-Disabling the automatic workload request in scratch made three new behavioral
-tests fail (ceiling precedence/clamping, generated scope cap and restart/retry
-headroom); restoring the file returned the export to the verified sources.
-The gate log also reproduced the announced 4 GiB ancestor / 14 GiB gate
-fallback. No full suite, type check, build or screenshot campaign was run.
+Result: **98 pass, 0 fail**, 618 assertions.
+
+The existing browser driver ran with `LLV_KANBAN_BROWSER_TEST=1` and
+`CHROME_BIN` pointing to scratch-installed headless Chromium:
+
+```sh
+bun run test src/components/kanban/kanbanBoard.browser.test.tsx -t '^start a pipeline from a conversation every state at 1000'
+bun run test src/components/kanban/kanbanBoard.browser.test.tsx -t '^start a pipeline from a conversation every state at '
+```
+
+Selected 1000×700 result: **1 pass, 0 fail**, 310 assertions. Final complete
+case result: **4 pass, 0 fail**, 1,232 assertions, covering 390×844, 915×900,
+1000×700 and 1440×900 in English and Ukrainian, light and dark. Each combination
+records 21 states and no page errors. Configuration frames were inspected;
+screenshots remain under `$LLV_EVIDENCE_DIR/start-pipeline-from-conversation`.
+The role definitions, translations, board/stage-editor sources, browser driver
+and four committed evidence records match main. The initial browser launch
+failed on missing shared libraries; supplying them only in scratch allowed
+both subsequent browser checks to pass.
+
+Negative control, only in scratch: disabling the automatic role cap and running
+`bun run test src/lib/runtime/agentMemorySettings.test.ts -t 'only resource-heavy roles|a frontend builder survives'`
+produced the expected **2 failures**, demonstrating that role selection and
+frontend resume/restart/retry assertions detect the missing mechanism. The
+scratch source was restored and compared byte for byte with the tested source.
+
+The gate logs again announced the supported systemd fallback, now under an
+8 GiB ancestor cap. No full suite, type check or application build was run.

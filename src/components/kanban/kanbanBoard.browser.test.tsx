@@ -43266,13 +43266,13 @@ describe("start a pipeline from a conversation", () => {
   } as const;
   const THEIRS = { en: "Keep the header row exactly as customers parse it today.", uk: "Лишити рядок заголовків таким, як його розбирають клієнти сьогодні." } as const;
   const role = (roleId: string, engine: string, model: string, effort: string) => ({ roleId, engine, model, effort, access: "read-write", promptScaffold: null });
-  const draftRecord = (locale: "en" | "uk", workload: "standard" | "merge-gate" | "browser-screenshots" = "standard") => ({
+  const draftRecord = (locale: "en" | "uk") => ({
     id: "p-export", task: locale === "uk" ? "Експорт CSV падає на великих проєктах: воркеру бракує пам’яті понад 50 тис. рядків" : "CSV export fails on large projects: the worker runs out of memory past 50k rows",
     taskIds: ["t-csv-export"], finishesTaskIds: [], project: "atlas", repoDir: "/repo/atlas", worktreeDir: null, branch: "pipeline/csv-export-fails-p-export",
     baseBranch: BRANCH, baseRef: HEAD, lastPassedCommit: HEAD, state: "draft", pausedState: null, stateDetail: null, srcPath: null, srcConversationId: null,
     stages: [
       { id: "builder", kind: "run", role: { roleId: "builder" }, prompt: `{{task}}\n\n${BRIEF[locale]}`, next: "reviewer", onFail: null, access: "read-write", effectiveRole: role("builder", "claude", "opus", "high") },
-      { id: "reviewer", kind: "run", role: { roleId: "reviewer", ...(workload === "standard" ? {} : { params: { workload } }) }, prompt: "{{prev.output}}", next: null, onFail: { to: "builder", maxRounds: 2, onExhausted: "advance" }, access: "read-only", effectiveRole: role("reviewer", "codex", "gpt-5.6", "xhigh") },
+      { id: "reviewer", kind: "run", role: { roleId: "reviewer" }, prompt: "{{prev.output}}", next: null, onFail: { to: "builder", maxRounds: 2, onExhausted: "advance" }, access: "read-only", effectiveRole: role("reviewer", "codex", "gpt-5.6", "xhigh") },
     ],
     runs: [], cursor: null, createdAt: new Date(Date.now() - 30_000).toISOString(), closedAt: null,
     conversationSource: { conversationId: "conversation_csv-export", branch: BRANCH, head: HEAD, capturedAt: new Date(Date.now() - 30_000).toISOString() },
@@ -43298,8 +43298,8 @@ describe("start a pipeline from a conversation", () => {
     return { selector, missing: false, cut, width: Math.round(box.width), height: Math.round(box.height), text: (element.textContent ?? "").replace(/\s+/g, " ").trim() };
   }), selectors);
 
-  async function capture(browser: Browser, base: string, combo: Combo, out: string, workload: "standard" | "merge-gate" | "browser-screenshots" = "standard") {
-    const label = `${combo.width}-${combo.locale}-${combo.scheme}${workload === "standard" ? "" : `-${workload}`}`;
+  async function capture(browser: Browser, base: string, combo: Combo, out: string) {
+    const label = `${combo.width}-${combo.locale}-${combo.scheme}`;
     const { context, page, pageErrors } = await openFixture(browser, `${base}?scenario=from-conversation`, { width: combo.width, height: combo.height }, combo.scheme, combo.locale, "reduce", phone(combo));
     const states: Record<string, unknown> = {};
     let post: "hold" | "ok" | "refuse" | "lose" | "changed" = "ok";
@@ -43318,7 +43318,7 @@ describe("start a pipeline from a conversation", () => {
       }
       const body = route.request().postDataJSON() as { clientRequestId: string; sourceRevision: string };
       posted.push({ clientRequestId: body.clientRequestId, sourceRevision: body.sourceRevision });
-      const answer = () => route.fulfill({ status: 201, json: { ok: true, pipeline: draftRecord(combo.locale, workload) } });
+      const answer = () => route.fulfill({ status: 201, json: { ok: true, pipeline: draftRecord(combo.locale) } });
       if (post === "hold") held.push(answer);
       else if (post === "refuse") await route.fulfill({ status: 409, json: { error: "card no longer holds source", code: "SOURCE_NOT_ON_TASK" } });
       else if (post === "changed") await route.fulfill({ status: 409, json: { error: "source changed after preview", code: "SOURCE_CHANGED" } });
@@ -43392,45 +43392,6 @@ describe("start a pipeline from a conversation", () => {
       states.configureRead = read;
       expect(read).toEqual({ role: "reviewer", roleText: read.roleText, headerOutside: [], removeAlone: false, bodyClipped: false });
       expect(read.roleText).not.toBe(t("draft.noRole"));
-      const workloadRead = await page.evaluate(([pane, label]) => {
-        const root = document.querySelector<HTMLElement>(pane)!;
-        const field = [...root.querySelectorAll("[role=group] label")].find((candidate) => candidate.querySelector("span")?.textContent === label);
-        const select = field?.querySelector<HTMLSelectElement>("select");
-        const spans = [...(field?.querySelectorAll("span") ?? [])];
-        return {
-          label: spans[0]?.textContent ?? null,
-          description: spans.at(-1)?.textContent ?? null,
-          selectedValue: select?.value ?? null,
-          options: [...(select?.options ?? [])].map((option) => ({ value: option.value, label: option.textContent })),
-        };
-      }, [pane, t("roleCopy.reviewer.param.workload.label" as never)] as const);
-      states.workload = workloadRead;
-      expect(workloadRead).toEqual({
-        label: t("roleCopy.reviewer.param.workload.label" as never),
-        description: t("roleCopy.reviewer.param.workload.description" as never),
-        selectedValue: workload,
-        options: [
-          { value: "standard", label: t("roleCopy.reviewer.param.workload.option.standard" as never) },
-          { value: "merge-gate", label: t("roleCopy.reviewer.param.workload.option.merge-gate" as never) },
-          { value: "browser-screenshots", label: t("roleCopy.reviewer.param.workload.option.browser-screenshots" as never) },
-        ],
-      });
-      if (phone(combo)) {
-        const select = page.locator(pane).locator('[role="group"] label').filter({ has: page.getByText(t("roleCopy.reviewer.param.workload.label" as never), { exact: true }) }).locator("select");
-        const caption = await select.evaluate((element: HTMLSelectElement) => {
-          const option = element.selectedOptions[0]!;
-          const style = getComputedStyle(element);
-          const canvas = document.createElement("canvas");
-          const context = canvas.getContext("2d")!;
-          context.font = style.font;
-          const textWidth = context.measureText(option.textContent ?? "").width;
-          const availableWidth = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 26;
-          return { value: element.value, text: option.textContent, textWidth, availableWidth };
-        });
-        states.selectedWorkload = caption;
-        expect(caption.value).toBe(workload);
-        expect(caption.textWidth).toBeLessThanOrEqual(caption.availableWidth);
-      }
     };
     const openTask = async () => {
       if (phone(combo)) {
@@ -43642,18 +43603,14 @@ describe("start a pipeline from a conversation", () => {
   /* The three named widths, and a 700 px-tall desktop between 1440 and 915. */
   for (const [width, height] of [[1440, 900], [1000, 700], [915, 900], [390, 844]] as const) {
     browserTest(`every state at ${width}×${height} in en and uk, light and dark`, async () => {
-      const out = path.resolve(process.env.LLV_EVIDENCE_DIR ?? ".artifacts/start-pipeline-from-conversation");
+      const out = path.resolve(".artifacts/start-pipeline-from-conversation");
       fs.mkdirSync(out, { recursive: true });
       const server = await serveEvidenceFixture(out);
       const browser = await chromium.launch({ ...LAUNCH, ...(width < 600 ? {} : { ignoreDefaultArgs: ["--hide-scrollbars"] }) });
       const cases: unknown[] = [];
       try {
         for (const locale of ["en", "uk"] as const) {
-        for (const scheme of ["light", "dark"] as const) {
-          const combo = { width, height, locale, scheme };
-          const workloads = width < 600 ? ["merge-gate", "browser-screenshots"] as const : ["standard"] as const;
-          for (const workload of workloads) cases.push(await capture(browser, server.base, combo, out, workload));
-        }
+          for (const scheme of ["light", "dark"] as const) cases.push(await capture(browser, server.base, { width, height, locale, scheme }, out));
         }
       } finally { await browser.close(); server.stop(); }
       fs.mkdirSync("evidence/start-pipeline-from-conversation", { recursive: true });

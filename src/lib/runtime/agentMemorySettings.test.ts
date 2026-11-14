@@ -67,7 +67,7 @@ test.skipIf(process.platform === "win32")("scoped settings survive a fresh proce
   expect(spawnResponseForReceipt(registry.spawnReceipt(begun.receipt.launchId)!).memoryCap).toEqual(cap);
 });
 
-test("only resource-heavy roles and declared workloads receive the automatic cap", () => {
+test("only resource-heavy roles and builder modes receive the automatic cap", () => {
   saveRoleOverrides({});
   for (const { id: role } of listRoles()) {
     const scopes = agentMemoryScopes({ cwd: directory, project: "workload-project", role });
@@ -75,17 +75,13 @@ test("only resource-heavy roles and declared workloads receive the automatic cap
     if (scopes.automatic === undefined) {
       expect(agentMemoryCeiling(16 * GIB, 20, {}, scopes).limitBytes).toBe(agentMemoryCeiling(16 * GIB, 20).limitBytes);
     }
-    for (const workload of ["merge-gate", "browser-screenshots"]) {
-      const profile = { agentMemoryRoleParams: { workload } };
-      expect(agentMemoryScopes({ cwd: directory, project: "workload-project", role, profile }).automatic).toBe(8 * GIB);
-    }
   }
   const heavyParams: Record<string, string | number>[] = [{ domain: "frontend" }, { mode: "prototype" }, { mode: "merge-resolve" },
     { domain: "frontend", mode: "apply-fixes", size: "trivial" }];
   for (const params of heavyParams) {
     expect(agentMemoryScopes({ cwd: directory, project: "workload-project", role: "builder", profile: { agentMemoryRoleParams: params } }).automatic).toBe(8 * GIB);
   }
-  const standardParams: Record<string, string | number>[] = [{}, { domain: "docs" }, { mode: "apply-fixes" }, { workload: "standard" }, { workload: "unknown" }];
+  const standardParams: Record<string, string | number>[] = [{}, { domain: "docs" }, { mode: "apply-fixes" }];
   for (const params of standardParams) {
     const scopes = agentMemoryScopes({ cwd: directory, project: "workload-project", role: "builder", profile: { agentMemoryRoleParams: params } });
     expect(scopes.automatic).toBeUndefined();
@@ -106,11 +102,11 @@ test.skipIf(process.platform !== "linux")("heavy agent scopes keep the shared ag
   } finally { invalidateAgentScopeProbe(); }
 });
 
-test.skipIf(process.platform === "win32")("a screenshot workload survives resume and restart, and its retry waits for the same cap", async () => {
+test.skipIf(process.platform === "win32")("a frontend builder survives resume and restart, and its retry waits for the same cap", async () => {
   saveRoleOverrides({});
   const registryFile = path.join(directory, "workload-registry.json");
   const registry = new AgentRegistry(registryFile, undefined, undefined, { sqliteMode: "off" });
-  const profile = emptyLaunchProfile({ cwd: directory, agentMemoryRoleParams: { workload: "browser-screenshots" } });
+  const profile = emptyLaunchProfile({ cwd: directory, agentMemoryRoleParams: { domain: "frontend" } });
   const begun = beginLegacySpawnFixture(registry, { engine: "codex", cwd: directory, transport: "structured", role: "builder", launchProfile: profile });
   if (begun.kind !== "created") throw new Error("expected a fresh receipt");
   expect(registry.settleSpawn(begun.receipt.launchId, { key: { engine: "codex", sessionId: "019f4906-3f67-\x37b72-9fbc-9ec3b5ad1403" },

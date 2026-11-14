@@ -17,8 +17,7 @@ export const PIPELINE_MEMORY_DEFAULT_ROLE = "builder";
 /** Gates can share the agent's ceiling when the namespace cannot reach systemd.
  * Keep this below explicit installation/project/role/stage choices. */
 function automaticWorkloadCap(role: string | null | undefined, params: Record<string, string | number>): number | null {
-  if (params.workload === "merge-gate" || params.workload === "browser-screenshots"
-    || role === "merger" || role === "visual-critic"
+  if (role === "merger" || role === "visual-critic"
     || (role === "builder" && (params.domain === "frontend" || params.mode === "prototype" || params.mode === "merge-resolve"))) return 8 * GIB;
   return null;
 }

@@ -11,11 +11,8 @@ is the operator's view; the designs are
 ### Scoped caps
 
 Automatic defaults give mergers, visual critics and Builders in frontend,
-prototype or merge-resolve work 8 GiB. Any role can select
-`role.params.workload: "merge-gate"` or `"browser-screenshots"` for the same
-default; `"standard"` (or omission) uses the role's normal default. This
-text-free selector follows the existing role parameters through every stage
-launch, resume and recovery. Other roles retain the live-agent-count formula.
+prototype or merge-resolve work 8 GiB. Other roles retain the live-agent-count
+formula. Selection uses the existing role, mode and domain parameters.
 These defaults are below every explicit setting in the precedence below,
 including a lower installation cap. They retain source `automatic` in the
 receipt. See the [measurement and rationale](audits/agent-workload-memory.md).
