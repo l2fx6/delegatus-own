@@ -152,7 +152,7 @@ export async function ensureStagePullRequest(pipeline: Pipeline, attempt: Pipeli
     && operation.epoch === delivery.epoch && operation.state === "settled" && operation.passedStage === true
     && operation.requestKey === `pass:${pipeline.cursor?.stageId}:${attempt.n}`
     && operation.result?.ok === true && operation.result.remote === "published";
-  type Found = { ok: true; number: number | null; body?: string; title?: string } | (Extract<StagePullRequestResult, { ok: false }> & { retryHead?: true });
+  type Found = { ok: true; number: number | null; merged?: true; body?: string; title?: string } | (Extract<StagePullRequestResult, { ok: false }> & { retryHead?: true });
   const readOnce = async (timeoutMs: number): Promise<Found> => {
     const linked = delivery.target.pr;
     const fields = "number,headRefName,baseRefName,state,headRefOid,isCrossRepository"
@@ -171,7 +171,8 @@ export async function ensureStagePullRequest(pipeline: Pipeline, attempt: Pipeli
     // from a successor lane's base, which is commonly the PR's own head branch.
     const mismatches = [
       !Number.isSafeInteger(pr?.number) || pr.number < 1 || (linked !== undefined && pr.number !== linked) ? "number" : null,
-      pr?.state !== "OPEN" ? `state (expected OPEN, received ${["CLOSED", "MERGED"].includes(pr?.state) ? pr.state : "unknown"})` : null,
+      pr?.state !== "OPEN" && !(linked !== undefined && pr?.state === "MERGED")
+        ? `state (expected OPEN, received ${["CLOSED", "MERGED"].includes(pr?.state) ? pr.state : "unknown"})` : null,
       pr?.headRefName !== branch ? "headRefName" : null,
       pr?.headRefOid !== acceptedHead ? "headRefOid" : null,
       pr?.isCrossRepository !== crossRepository ? `isCrossRepository (expected ${crossRepository ? "the fork" : "same repository"})` : null,
@@ -180,8 +181,8 @@ export async function ensureStagePullRequest(pipeline: Pipeline, attempt: Pipeli
       linked === undefined && pr?.baseRefName !== pipeline.baseBranch ? "baseRefName" : null,
     ].filter(Boolean);
     if (mismatches.length) return { ok: false, error: `the delivery pull request differs in ${mismatches.join(", ")}`,
-      ...(mismatches.length === 1 && mismatches[0] === "headRefOid" ? { retryHead: true } : {}) };
-    return { ok: true, number: pr.number,
+      ...(pr?.state === "OPEN" && mismatches.length === 1 && mismatches[0] === "headRefOid" ? { retryHead: true } : {}) };
+    return { ok: true, number: pr.number, ...(pr.state === "MERGED" ? { merged: true as const } : {}),
       body: typeof pr.body === "string" ? pr.body : undefined, title: typeof pr.title === "string" ? pr.title : undefined };
   };
   const find = async (): Promise<Found> => {
@@ -207,6 +208,12 @@ export async function ensureStagePullRequest(pipeline: Pipeline, attempt: Pipeli
     const found = await find();
     if (!found.ok) return { ok: false, error: found.error };
     let number = found.number;
+    // A linked PR merged at the accepted head is already delivered. In
+    // particular, a final budget fix must not edit its settled description.
+    if (found.merged) {
+      delete attempt.pullRequestInspection;
+      return { ok: true };
+    }
     if (number !== null && attempt.pullRequestInspection) attempt.error = attempt.pullRequestInspection.detail;
     if (number === null || refresh) {
       const producer = stagePullRequestProducer(pipeline, attempt);

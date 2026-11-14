@@ -57,7 +57,7 @@ async function fixture(task?: string, reviewBudget = false) {
   let exists = false, refuse = false, loseResponse = false;
   let expectedBody = "Stage implementation summary.";
   let body = "";
-  let prShape: "fork" | "head" | "ambiguous" | "closed" | "merged" | "branch" | "number" | undefined;
+  let prShape: "fork" | "head" | "ambiguous" | "closed" | "merged" | "merged-head" | "branch" | "number" | undefined;
   let race: { call: number; kind: "pause" | "release" } | undefined;
   f.h.ports.exec = async (command, args, cwd, env, options) => {
     // The fake forge's delivery repository is the native fixture origin.
@@ -76,8 +76,8 @@ async function fixture(task?: string, reviewBudget = false) {
         savePipelines([current]);
       }
       if (args[0] === "pr" && (args[1] === "list" || args[1] === "view")) {
-        const row = { body, title: p.task, number: prShape === "number" ? 18 : 17, headRefName: prShape === "branch" ? "other-head" : p.branch, baseRefName: "main", state: prShape === "closed" ? "CLOSED" : prShape === "merged" ? "MERGED" : "OPEN", isCrossRepository: prShape === "fork",
-          headRefOid: prShape === "head" ? "f".repeat(40) : await f.git(f.origin, "rev-parse", `refs/heads/${p.branch}`) };
+        const row = { body, title: p.task, number: prShape === "number" ? 18 : 17, headRefName: prShape === "branch" ? "other-head" : p.branch, baseRefName: "main", state: prShape === "closed" ? "CLOSED" : prShape?.startsWith("merged") ? "MERGED" : "OPEN", isCrossRepository: prShape === "fork",
+          headRefOid: prShape === "head" || prShape === "merged-head" ? "f".repeat(40) : await f.git(f.origin, "rev-parse", `refs/heads/${p.branch}`) };
         if (args[1] === "view") return { code: exists ? 0 : 1, stdout: exists ? JSON.stringify(row) : "", stderr: "" };
         const base = args.indexOf("--base");
         return { code: 0, stdout: JSON.stringify(exists && (base < 0 || args[base + 1] === row.baseRefName) && row.state === "OPEN"
@@ -406,6 +406,50 @@ async function forkFixture() {
   return { ...f, row };
 }
 
+for (const fork of [false, true]) test.each([
+  ["accepted head", {}, undefined],
+  ["other head", { headRefOid: "2".repeat(40) }, "headRefOid"],
+  ["other branch", { headRefName: "other-branch" }, "headRefName"],
+  ["other number", { number: 18 }, "number"],
+  ["other repository", { isCrossRepository: !fork }, "isCrossRepository"],
+  ...(fork ? [["missing fork", { headRepository: null }, "headRepository"] as const] : []),
+] as const)(`a merged delivery verifies its identity without writes or head backoff (fork: ${fork}, %s)`, async (_name, change, refusal) => {
+  const f = await (fork ? forkFixture() : publishedHeadFixture());
+  try {
+    // Even the final budget fix must leave a merged PR's body alone.
+    f.attempt.activatedBy = { stageId: "review", attempt: 1, edge: "fail", budgetSpent: true };
+    let reads = 0;
+    const exec: ExecPort = async (command, args) => {
+      expect(command).toBe("gh");
+      expect(args.slice(0, 2)).toEqual(["pr", "view"]);
+      reads++;
+      return { code: 0, stdout: JSON.stringify({ ...f.row, state: "MERGED", ...change }), stderr: "" };
+    };
+    const result = await ensureStagePullRequest(f.pipeline, f.attempt, exec, undefined, f.timing);
+    if (refusal) {
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toContain(refusal);
+    } else expect(result).toEqual({ ok: true });
+    expect(reads).toBe(1);
+    expect(f.waits).toEqual([]);
+  } finally { f.close(); }
+});
+
+test("an unlinked lane refuses a merged PR returned by open-PR discovery", async () => {
+  const f = await publishedHeadFixture(false);
+  try {
+    const exec: ExecPort = async (command, args) => {
+      expect(command).toBe("gh");
+      expect(args.slice(0, 2)).toEqual(["pr", "list"]);
+      return { code: 0, stdout: JSON.stringify([{ ...f.row, state: "MERGED" }]), stderr: "" };
+    };
+    expect(await ensureStagePullRequest(f.pipeline, f.attempt, exec, undefined, f.timing))
+      .toEqual({ ok: false, error: "the delivery pull request differs in state (expected OPEN, received MERGED)" });
+    expect(f.pipeline.delivery!.target.pr).toBeUndefined();
+    expect(f.waits).toEqual([]);
+  } finally { f.close(); }
+});
+
 test("a fork delivery reads its PR in the upstream repository and accepts its head in the fork", async () => {
   const f = await forkFixture();
   try {
@@ -715,8 +759,47 @@ test.each([false, true])("an unchanged successor still verifies its linked PR (c
   } finally { f.close(); }
 });
 
+test.each(["same-head", "other-head", "closed", "missing"] as const)("a final stage merging its delivery PR settles publication safely (%s)", async outcome => {
+  const f = await fixture();
+  try {
+    await f.commit();
+    const built = await f.finish();
+    expect(built.cursor?.stageId).toBe("review");
+    await tickPipelines([], f.h.ports);
+    const head = built.lastPassedCommit;
+    // Model the final stage's successful forge merge, including branch deletion.
+    await f.git(f.origin, "update-ref", "refs/heads/main", head);
+    await f.git(f.origin, "update-ref", "-d", `refs/heads/${built.branch}`);
+    const exec = f.h.ports.exec;
+    let pushes = 0, reads = 0;
+    const writesBefore = f.calls.filter(args => args[1] === "create" || isBodyPatch(args)).length;
+    f.h.ports.exec = async (...input) => {
+      if (input[0] === "git" && input[1][0] === "push") pushes++;
+      if (input[0] === "gh" && input[1].some(arg => arg.includes("isCrossRepository"))) {
+        reads++;
+        if (outcome === "missing") return { code: 1, stdout: "", stderr: "pull request missing" };
+        return { code: 0, stderr: "", stdout: JSON.stringify({ number: 17, headRefName: built.branch,
+          baseRefName: "main", state: outcome === "closed" ? "CLOSED" : "MERGED",
+          headRefOid: outcome === "other-head" ? "f".repeat(40) : head, isCrossRepository: false }) };
+      }
+      return exec(...input);
+    };
+    const settled = await f.finish("Delivery pull request merged.", 2);
+    expect(settled.state, settled.stateDetail ?? undefined).toBe(outcome === "same-head" ? "completed" : "needs_decision");
+    if (outcome === "same-head") expect(settled.runs[1]!.attempts[0]!.state).toBe("passed");
+    else expect(settled.stateDetail).toContain(outcome === "other-head" ? "headRefOid"
+      : outcome === "closed" ? "state (expected OPEN, received CLOSED)" : "lookup failed");
+    expect(settled.publishedCommit).toBe(head);
+    expect(pushes).toBe(0);
+    expect(reads).toBe(1);
+    expect(f.calls.filter(args => args[1] === "create" || isBodyPatch(args))).toHaveLength(writesBefore);
+    expect(await f.git(f.origin, "rev-parse", "main")).toBe(head);
+    expect(await f.git(f.origin, "for-each-ref", "--format=%(objectname)", `refs/heads/${built.branch}`)).toBe("");
+  } finally { f.close(); }
+});
+
 test.each([
-  ["closed", "state"], ["merged", "state"], ["fork", "isCrossRepository"],
+  ["closed", "state"], ["merged-head", "headRefOid"], ["fork", "isCrossRepository"],
   ["head", "headRefOid"], ["branch", "headRefName"], ["number", "number"],
 ] as const)("linked PR refuses a mismatched %s with its field", async (shape, field) => {
   const f = await fixture();
