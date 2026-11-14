@@ -16,6 +16,62 @@ const nativeTest = test.skipIf(process.platform !== "linux" || !["x64", "arm64"]
 afterEach(() => { for (const dir of roots.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
 const { fixture, nativeFixture, touchedChecks, commitFixtureInputs, httpFixture } = createPublicationFixtures(root, roots);
 
+for (const locale of [undefined, "", "C.UTF-8"] as const) for (const changed of [false, true]) {
+  test(`publication captures caller LC_ALL=${locale === undefined ? "unset" : JSON.stringify(locale)}; drift=${changed}`, async () => {
+    const previousLocale = process.env.LC_ALL;
+    if (locale === undefined) delete process.env.LC_ALL;
+    else process.env.LC_ALL = locale;
+    const previous = loadPipelines();
+    let http: Awaited<ReturnType<typeof httpFixture>> | undefined;
+    try {
+      const f = fixture();
+      // Leave the caller's locale inherited, as in production; only the
+      // publisher should turn it into an explicit child-command override.
+      delete f.env.LC_ALL;
+      http = await httpFixture(f, false);
+      const subject = pipelineCorpus(2, 1)[1]!;
+      Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
+      subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
+        disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
+      savePipelines([subject]);
+      const expectedLocale = locale || "C";
+      const phases: string[] = [];
+      let receipt: string | undefined;
+      const exec: ExecPort = (command, args, cwd, overrides, options) => {
+        const env = { ...f.env, ...overrides };
+        if (command === "bun" && args.includes("--publication-prepare")) phases.push("prepare");
+        if (command === "git" && args[0] === "push") {
+          phases.push("push");
+          receipt = overrides!.LLV_GATE_PUBLICATION_RECEIPT!;
+          expect(readPublicationCheckReceipt(receipt, publicationCheckBinding(overrides!)).inputs).toMatch(/^[a-f0-9]{64}$/);
+          if (changed) env.LC_ALL = expectedLocale === "C" ? "C.UTF-8" : "C";
+        }
+        return realExec(command, args, cwd, env, options);
+      };
+      const result = await publishPipelineBranch(subject, exec, { acceptedSha: f.head });
+      expect(phases).toEqual(["prepare", "push"]);
+      if (changed) {
+        expect(result).toMatchObject({ ok: false });
+        expect(result.ok ? "" : result.error).toContain("changed components: environment");
+        expect(http.rpc()).toBe(0);
+      } else {
+        expect(result).toMatchObject({ ok: true, sha: f.head, remote: "published" });
+        expect(http.rpc()).toBe(1);
+      }
+      const remote = spawnSync("git", ["--git-dir", http.bare, "rev-parse", "--verify", "refs/heads/fixture-lane"], { env: f.env, encoding: "utf8" });
+      if (changed) expect(remote.status).not.toBe(0);
+      else expect(remote.stdout.trim()).toBe(f.head);
+      expect(receipt).toBeDefined();
+      expect(fs.existsSync(receipt!)).toBeFalse();
+      expect(fs.existsSync(`${receipt}.consuming`)).toBeFalse();
+    } finally {
+      savePipelines(previous); http?.close();
+      if (previousLocale === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = previousLocale;
+    }
+  }, 90_000);
+}
+
 nativeTest("a first cold native publication completes privacy before one gated push", async () => {
   const f = nativeFixture(), http = await httpFixture(f, false), previous = loadPipelines();
   try {
