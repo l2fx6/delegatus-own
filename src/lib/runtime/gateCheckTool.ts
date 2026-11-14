@@ -95,10 +95,12 @@ async function recordedLogs(binding: GateCheckRoot, signal: AbortSignal) {
     signal.throwIfAborted();
     validateGateCheckRoot(binding);
     const directory = pending.pop()!;
-    // A descendant may have been replaced since its parent's listing.
-    if (fs.realpathSync(directory) !== directory) throw new Error("gate log discovery directory changed");
     let children: fs.Dirent[];
     try {
+      // A descendant may have been replaced or removed since its parent's
+      // listing. Treat that directory like a failed listing so earlier proofs
+      // survive, while still refusing a changed launch root below.
+      if (fs.realpathSync(directory) !== directory) throw new Error("gate log discovery directory changed");
       children = await fs.promises.readdir(directory, { withFileTypes: true });
       validateGateCheckRoot(binding);
     } catch (error) {

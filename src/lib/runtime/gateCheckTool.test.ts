@@ -143,6 +143,24 @@ test("a descendant listing error retains proved logs and leaves their result wai
   } finally { listing.mockRestore(); }
 });
 
+test("a descendant removed after its parent listing retains proved logs and leaves their result waitable", async () => {
+  const f = fixture(), transient = path.join(f.root, "z-transient"); fs.mkdirSync(transient);
+  const readdir = fs.promises.readdir;
+  const listing = spyOn(fs.promises, "readdir").mockImplementation((async (directory: Parameters<typeof readdir>[0], ...args: unknown[]) => {
+    const children = await readdir(directory, ...args as []);
+    if (directory === f.root) fs.rmSync(transient, { recursive: true });
+    return children as never;
+  }) as typeof readdir);
+  try {
+    const answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "disappearing directory" }, f.binding, new AbortController().signal);
+    expect(JSON.parse(answer.contentItems[0].text)).toMatchObject({ status: "invalid_log", retryable: true,
+      validLogs: [f.log], truncated: true });
+    expect(JSON.parse(answer.contentItems[0].text).discoveryError).toContain("ENOENT");
+    const waiting = f.call(); finish(f.dir, 37);
+    expect(JSON.parse((await waiting).contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+  } finally { listing.mockRestore(); }
+});
+
 test("a suggested literal dollar-variable filename remains waitable", async () => {
   const f = fixture(false, os.tmpdir(), "check-$RESULT.log");
   const typo = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "literal filename correction" }, f.binding, new AbortController().signal);
