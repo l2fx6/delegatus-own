@@ -7236,7 +7236,7 @@ async function continueRestoredClaudeStage(
     return matches ? owner : null;
   };
   const read = () => ports.durableTurnEvidence("claude", transcriptPath, undefined, attempt.startedAt, undefined, 0);
-  const durable = await read();
+  let durable = await read();
   if (attempt.report || attempt.verdict) return false;
   if (!liveOwner()) return true;
   // Positive final evidence keeps ordinary settlement, including stale live ledgers.
@@ -7270,8 +7270,23 @@ async function continueRestoredClaudeStage(
     await persist();
   }
   const recovery = attempt.restoreContinuation;
-  const parkRestore = async (reason: string) => {
-    await park(pipeline, `Claude stage ${stage.id} restart continuation ${recovery.count} of ${RESTORE_CONTINUATION_LIMIT} stopped: ${reason}; inspect background command outputs and retry-stage to continue`, attempt);
+  const parkRestore = async (reason: string, operator = false) => {
+    const detail = `Claude stage ${stage.id} restart continuation ${recovery.count} of ${RESTORE_CONTINUATION_LIMIT} stopped: ${reason}; inspect background command outputs and retry-stage to continue`;
+    if (!operator) {
+      // An automatic wait bound cannot revoke a live attempt's report. The
+      // process witness also covers an idle host between tools and its report.
+      let host: Awaited<ReturnType<NonNullable<PipelinePorts["conversationHostProcess"]>>> | undefined;
+      try { host = await ports.conversationHostProcess?.(conversationId); }
+      catch { /* Uncertain liveness waits rather than settling the attempt. */ }
+      if (!current()) return true;
+      if (host?.state !== "gone") {
+        pipeline.stateDetail = detail;
+        await persist();
+        ports.scheduleTick?.(1_000);
+        return true;
+      }
+    }
+    await park(pipeline, detail, attempt);
     await persist();
     return true;
   };
@@ -7283,12 +7298,7 @@ async function continueRestoredClaudeStage(
   const external = (evidence: StageTurnEvidence) => recovery.promptBoundary === null
     ? externalSinceCut(evidence, recovery.cutAt)
     : (evidence.lastExternalPromptIndex ?? -1) >= recovery.promptBoundary;
-  if (durable && external(durable)) return parkRestore("newer operator input requires a decision");
-  if (recovery.promptBoundary === null && durable?.promptCount !== undefined) {
-    recovery.promptBoundary = durable.promptCount;
-    await persist();
-  }
-  if (attempt.providerWait?.retryCancelled) return parkRestore("operator control cancelled recovery");
+  if (attempt.providerWait?.retryCancelled) return parkRestore("operator control cancelled recovery", true);
   const outstanding = ports.conversationDeliveryOutstanding?.(conversationId) === true;
   let completed = false;
   let deliveryError: string | null = null;
@@ -7297,6 +7307,24 @@ async function continueRestoredClaudeStage(
     catch (error) { deliveryError = `delivery status unavailable: ${redactBounded(String(error), 300)}`; }
   }
   if (!current()) return true;
+  // Claude journals an SDK prompt before its echo confirms the delivery-ledger
+  // UUID. Until our delivery completes that prompt's author is unresolved, not
+  // newer operator input. Refresh after reconciliation even if the transcript
+  // did not change: the authorship join lives in a separate artifact.
+  if (recovery.acceptedAt && completed) {
+    durable = await read();
+    if (!current()) return true;
+  }
+  const operatorInput = durable?.operatorPrompts;
+  const knownOperatorInput = operatorInput && (recovery.promptBoundary === null
+    ? operatorInput.undated || operatorInput.newestAt >= unixMs(recovery.cutAt)
+    : operatorInput.lastIndex >= recovery.promptBoundary);
+  if (knownOperatorInput || !outstanding && (!recovery.acceptedAt || completed) && durable && external(durable))
+    return parkRestore("newer operator input requires a decision", true);
+  if (recovery.promptBoundary === null && durable?.promptCount !== undefined) {
+    recovery.promptBoundary = durable.promptCount;
+    await persist();
+  }
   const interrupted = await ports.conversationTurnInterrupted?.(conversationId);
   if (!current()) return true;
   const active = await ports.conversationAgentActive(conversationId);
