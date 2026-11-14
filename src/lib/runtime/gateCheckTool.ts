@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { readEnvelope, writeEnvelope } from "../recordedChecks/wire";
+import { physical, readEnvelope, writeEnvelope } from "../recordedChecks/wire";
 import { procBackend } from "@/lib/proc";
 import { codexSocketPath, verifiedCodexSocketOwner, type CodexSocketOwner } from "./codexSocketTransport";
 import { gateCompletionProof, waitForGateCompletion } from "./gateWait";
@@ -100,9 +100,12 @@ async function recordedLogs(binding: GateCheckRoot, signal: AbortSignal) {
       // A descendant may have been replaced or removed since its parent's
       // listing. Treat that directory like a failed listing so earlier proofs
       // survive, while still refusing a changed launch root below.
-      if (fs.realpathSync(directory) !== directory) throw new Error("gate log discovery directory changed");
+      const identity = physical(directory);
       children = await fs.promises.readdir(directory, { withFileTypes: true });
       validateGateCheckRoot(binding);
+      signal.throwIfAborted();
+      // The listing is usable only for the same direct, owned directory.
+      if (physical(directory) !== identity) throw new Error("gate log discovery directory changed");
     } catch (error) {
       // A failed descendant listing must not discard proofs found in earlier
       // directories. Revalidate after the await so replacement and
@@ -122,6 +125,9 @@ async function recordedLogs(binding: GateCheckRoot, signal: AbortSignal) {
       // The completion reader rejects indirect parents and replaced tickets.
       // A suggestion identifies a run; it never supplies that run's result.
       try {
+        const canonicalLog = path.join(fs.realpathSync(directory), child.name.slice(0, -".gate".length));
+        if (canonicalLog !== log || !insideRoot(binding.physicalRoot, canonicalLog))
+          throw new Error("gate log discovery path is outside its canonical root");
         gateCompletionProof(log);
         const stat = fs.lstatSync(log);
         if (stat.isFile() && stat.nlink === 1 && (!process.getuid || stat.uid === process.getuid())) logs.push(log);

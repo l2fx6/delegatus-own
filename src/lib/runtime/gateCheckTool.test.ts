@@ -432,3 +432,52 @@ test("a root replaced after the asynchronous wait refuses the result", async () 
     expect(answer.contentItems[0].text).toContain("root identity changed");
   } finally { wait.mockRestore(); }
 });
+
+for (const timing of ["before-listing", "after-listing"] as const) test.each(["symlink", "directory"] as const)(`review regression: descendant swapped by %s ${timing} never suggests a foreign log`, async kind => {
+  const f = fixture(), foreign = fixture();
+  const child = path.join(f.root, "z-child"); fs.mkdirSync(child);
+  const readdir = fs.promises.readdir;
+  const listing = spyOn(fs.promises, "readdir").mockImplementation((async (directory: Parameters<typeof readdir>[0], ...args: unknown[]) => {
+    const swap = () => {
+      fs.renameSync(child, `${child}.retained`);
+      if (kind === "symlink") fs.symlinkSync(foreign.root, child, "dir");
+      else fs.renameSync(foreign.root, child);
+    };
+    if (directory === child && timing === "before-listing") swap();
+    const children = await readdir(directory, ...args as []);
+    if (directory === child && timing === "after-listing") swap();
+    return children as never;
+  }) as typeof readdir);
+  const parseAnswer = (text: string) => text.startsWith("{") ? JSON.parse(text) : { status: "unknown", validLogs: [] };
+  let answer;
+  try {
+    answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "descendant replacement" }, f.binding, new AbortController().signal);
+  } finally { listing.mockRestore(); }
+  const payload = parseAnswer(answer.contentItems[0].text);
+  const foreignAlias = path.join(child, "check.log");
+  const retryPayload = kind === "symlink"
+    ? parseAnswer((await runGateCheckTool({ log: foreignAlias, reason: "suggested recording" }, f.binding, new AbortController().signal)).contentItems[0].text)
+    : undefined;
+  const waiting = f.call(); finish(f.dir, 37);
+  const ownedResult = JSON.parse((await waiting).contentItems[0].text);
+  expect(ownedResult).toMatchObject({ terminal: true, code: 37 });
+  expect(payload).toMatchObject({ status: "invalid_log", retryable: true, validLogs: [f.log], truncated: true });
+  expect(payload.discoveryError).toContain(kind === "symlink" ? "indirect parent" : "directory changed");
+  expect(payload.validLogs).not.toContain(foreignAlias);
+  if (kind === "symlink") expect(retryPayload).toMatchObject({ status: "invalid_log", validLogs: [f.log] });
+});
+
+test.each(["outside", "literal-variable"])("review incident: %s path refusal preserves the real run", async kind => {
+  const f = fixture(), foreign = fixture();
+  const log = kind === "outside" ? foreign.log : "${TMPDIR}/check.log";
+  const answer = await runGateCheckTool({ log, reason: "incident reproduction" }, f.binding, new AbortController().signal);
+  const text = answer.contentItems[0].text;
+  const payload = text.startsWith("{") ? JSON.parse(text) : { status: "unknown", validLogs: [] };
+  const waiting = f.call(); finish(f.dir, 37);
+  const actual = JSON.parse((await waiting).contentItems[0].text);
+  expect(payload).toMatchObject({ status: "invalid_log", retryable: true, validLogs: [f.log] });
+  expect(answer.success).toBe(false);
+  expect(payload.code).toBeUndefined();
+  expect(payload.terminal).toBeUndefined();
+  expect(actual).toMatchObject({ terminal: true, code: 37 });
+});
