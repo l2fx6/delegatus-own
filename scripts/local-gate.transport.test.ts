@@ -87,7 +87,12 @@ test.each(["active", "expired"] as const)("native Git expires its discovered pas
   } finally { savePipelines(previous); http.close(); }
 }, 150_000);
 
-test.each(["type error", "privacy", "identity"] as const)("real isolated publication and exact-head merge gate preserve the %s boundary", async scenario => {
+test.each([
+  ["type error", "refs/heads/fixture-lane"],
+  ["type error", "refs/heads/main"],
+  ["privacy", "refs/heads/fixture-lane"],
+  ["identity", "refs/heads/fixture-lane"],
+] as const)("real isolated %s publication to %s preserves its boundary", async (scenario, destination) => {
   const f = fixture();
   const known = path.join(f.dir, ".git", "known-values.txt");
   fs.writeFileSync(known, "Retained fixture private phrase.\n");
@@ -127,7 +132,7 @@ fi
     }
     const subject = pipelineCorpus(2, 1)[1]!;
     Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
+    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: destination },
       disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
     savePipelines([subject]);
     // The real publisher runs outside an agent namespace. This in-process
@@ -142,10 +147,18 @@ fi
       expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "--verify", "refs/heads/fixture-lane"], { env: f.env }).status).not.toBe(0);
       return;
     }
+    if (destination === "refs/heads/main") {
+      expect(published).toMatchObject({ ok: false });
+      expect(published.ok ? "" : published.error).toContain("TS2322");
+      expect(http.rpc()).toBe(0);
+      expect(f.calls().filter(call => call.args[0] === "scripts/privacy-publication-gate.ts")).toHaveLength(1);
+      expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/main"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(base);
+      return;
+    }
     expect(published).toMatchObject({ ok: true, sha: f.head, remote: "published" });
     expect(http.rpc()).toBe(1);
     expect(f.calls().map(call => call.args[0])).toEqual(["scripts/privacy-publication-gate.ts", "scripts/privacy-publication-gate.ts"]);
-    const remoteHead = () => spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/fixture-lane"], { env: f.env, encoding: "utf8" }).stdout.trim();
+    const remoteHead = () => spawnSync("git", ["--git-dir", http.bare, "rev-parse", destination], { env: f.env, encoding: "utf8" }).stdout.trim();
     expect(remoteHead()).toBe(f.head);
     // Keep the fixture HTTP server responsive while the merge gate fetches.
     const merge = Bun.spawn([process.execPath, path.join(root, "scripts/merge-pr.ts"), "1", "--expect-head", f.head], {

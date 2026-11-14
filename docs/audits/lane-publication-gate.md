@@ -18,9 +18,10 @@ the full gate.
    Lines 2424 and 2425 validate the receipt and re-read the accepted head.
 3. At the captured base, `scripts/local-gate.ts:984` passes `publication: true`
    for preparation, transport and the admitted custody child. Its planner at
-   lines 81–86 returns after privacy only for an ordinary push. Custody is the
-   exception that enables all the later steps. This exception was explicitly
-   retained in commit `01e4e271d`, which moved ordinary push checks to merge.
+   lines 81–86 returned after privacy for every pre-push at the captured base.
+   This behavior was explicitly retained in commit `01e4e271d`, which moved
+   ordinary push checks to merge; the current implementation adds a custody
+   exception for the exact base ref below.
 4. The complete selected list at the captured base is privacy with required
    fingerprints and commit identity/message checks (lines 74–80); types for
    non-prose, non-runtime source (line 96); a frozen install for supply-chain
@@ -54,19 +55,20 @@ the full gate.
    checks and the existing input-bound cache rules. The explicit
    `LLV_SKIP_HOOKS=1` escape hatch remains existing behavior, not a default.
 
-No removed heavy step protects a surface the exact-head merge gate omits.
-Publication-only custody, privacy, identity, input-change and cleanup checks
-are independent of the heavy plan and remain in place. There is no external
-publication requirement to preserve the exception and no decision stop is
-needed for this change.
+The exact-head merge gate covers lane publications. A custody publication
+bound to `refs/heads/main` also runs the full plan before transport, because
+there is no protected-branch rule to enforce that gate after the push.
+Publication custody, privacy, identity, input-change and cleanup checks remain
+in place for both destinations.
 
 ## Change and retained refusals
 
-`scripts/local-gate.ts:82` now returns after privacy for every pre-push mode,
-including preparation, transport and an admitted invocation. The publication
-boolean is removed from the planner API and its only production caller. No
-shared publisher, receipt schema, merge command or other project's hook is
-changed.
+`scripts/local-gate.ts:82` returns after privacy for ordinary pushes and
+custody publications bound to lane refs. A custody publication bound to the
+exact `refs/heads/main` ref selects the full plan during preparation; its
+receipt binds that plan, and transport reconstructs and verifies the same
+plan before running fresh privacy. No shared publisher, receipt schema, merge
+command or other project's hook is changed.
 
 The publication still uses `gateInputSnapshot` (`scripts/local-gate.ts:618`),
 including head, tree, base, branch, runtime, toolchain, dependency bytes,
@@ -103,8 +105,10 @@ sum of its two real scanner spans; heavy is the sum of child command spans,
 including the real fixture compiler. Those sums can overlap and exclude
 runner setup, admission, input snapshots and cleanup. Envelope times include
 those costs; trial 3 shows that overhead can vary. Every after trial contains
-exactly two privacy spans and zero heavy spans. These data demonstrate the
-removed work on this fixture, not a projected production latency reduction.
+exactly two privacy spans and zero heavy spans. The comparator exercises a
+lane ref; main custody publications intentionally retain the heavy plan and
+are outside this timing comparison. These data demonstrate the removed work
+on this fixture, not a projected production latency reduction.
 
 To reproduce under a fresh isolated HOME, XDG_CONFIG_HOME, TMPDIR and
 LLV_STATE_DIR, create a comparison folder beneath the stage scratch directory.

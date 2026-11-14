@@ -84,6 +84,11 @@ test("a branch push scans its commits for privacy alone; the merge gate plans th
   expect(merge).toEqual(expect.arrayContaining(["privacy", "frozen install", "types", "eslint", "touched tests", "supply chain"]));
   expect(plan("pre-push", changed, context({ runtime: true, native: true, linux: true })).map(step => step.name)).toEqual(["privacy"]);
 });
+test("a custody publication to main carries the full gate while lane refs stay privacy-only", () => {
+  const changed = ["src/example.ts"];
+  expect(plan("pre-push", changed, context()).map(step => step.name)).toEqual(["privacy"]);
+  expect(plan("pre-push", changed, context(), true).map(step => step.name)).toEqual(expect.arrayContaining(["privacy", "types", "eslint"]));
+});
 test("a module change leaves its manual-suite tests out unless the test itself changed", () => {
   const manual = new Set(["src/example.integration.test.ts"]);
   const selected = (changed: string[]) => plan("pre-merge", changed, context({ manual, existing: new Set([...context().existing, ...changed]) }))
