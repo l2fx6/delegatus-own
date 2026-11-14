@@ -136,6 +136,25 @@ test("browser access cannot write a membership after its project moves during th
   }
 });
 
+test("an architect stage without workspace membership reads only its registry project pipelines", async () => {
+  const architectId = "conversation_architect";
+  snapshot.conversations[architectId] = {
+    id: architectId, engine: "codex", continuityPaths: [], projectOwnership: { project: own },
+    generations: [{ path: `${architectId}.jsonl`, launchProfile: emptyLaunchProfile({ cwd: root, project: own }) }],
+  } as never;
+  dependencies.attentionAuthority = () => ({ kind: "worker", conversationId: architectId, role: "architect" });
+  dependencies.callerAttribution = () => ({ kind: "agent", conversationId: architectId, role: "architect" });
+  rebuild();
+
+  const ownList = await call("list_pipelines");
+  expect(ownList).toMatchObject({ ok: true, pipelines: [{ id: "pipe_0" }] });
+  expect((ownList.pipelines as Array<{ id: string }>).map(row => row.id)).toEqual(["pipe_0"]);
+  expect(await call("list_pipelines", { project: other })).toMatchObject({ ok: false, code: "cross_project_refused" });
+  expect(await call("list_pipelines", { ids: ["pipe_1"] })).toMatchObject({ ok: false, code: "cross_project_refused" });
+  expect((await call("get_pipeline", { pipelineId: "pipe_0" })).ok).toBe(true);
+  expect(await call("get_pipeline", { pipelineId: "pipe_1" })).toMatchObject({ ok: false, code: "cross_project_refused" });
+});
+
 test("real MCP bindings refuse foreign reads and writes across each project tool family before dispatch", async () => {
   for (const [tool, args] of [
     ["list_tasks", { project: other }], ["get_task", { taskId: "task_1" }], ["update_task", { taskId: "task_1", text: "replace" }],

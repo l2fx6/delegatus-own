@@ -69,6 +69,41 @@ export function withWorkspaceMcpFence(service: McpToolService, dependencies: Vie
           : Object.values(current.conversations).find(row => row.generations.some(generation => generation.path === id) || row.continuityPaths?.includes(id)) ?? null;
       });
       const principal = conversationWorkspacePrincipal(lookup, callerId, store);
+      const conversationProject = (id: string): string | null => {
+        if (dependencies.workspaceProject) return dependencies.workspaceProject(id);
+        const record = lookup(id);
+        return conversationProjectKey(record?.projectOwnership, record?.generations.at(-1)?.launchProfile, { project: conversationCatalogEntry(id)?.project });
+      };
+      const project = conversationProject(callerId ?? "");
+      // Architect audit stages are installation-owned (they have no workspace
+      // principal), but their pipeline reads still have a durable project
+      // identity in the registry/catalog. Scope these reads here, at the real
+      // MCP call boundary, rather than relying on tools/list or caller input.
+      if (authority.kind === "worker" && authority.role === "architect" && (tool === "list_pipelines" || tool === "get_pipeline")) {
+        if (!project) return { ...refuse(), code: "project_scope_refused", error: "the architect stage's project is unavailable; nothing was read", retryable: true };
+        const requestedProject = typeof input.project === "string" ? canonicalProject(input.project) : null;
+        if (input.project !== undefined && requestedProject !== project)
+          return { ...refuse(), code: "cross_project_refused", error: "an architect audit reads only its own project's pipelines", retryable: false };
+        const pipelineProject = (id: string) => {
+          const source = dependencies.pipelineSelectionSource?.();
+          if (source) return source.read(id)?.project ?? null;
+          return dependencies.readPipelineRecord ? dependencies.readPipelineRecord(id)?.project ?? null
+            : (dependencies.listPipelineRecords?.() ?? dependencies.getPipelines().pipelines).find(row => row.id === id)?.project ?? null;
+        };
+        if (tool === "get_pipeline" && typeof input.pipelineId === "string") {
+          const target = pipelineProject(input.pipelineId);
+          if (target && canonicalProject(target) !== project)
+            return { ...refuse(), code: "cross_project_refused", error: "an architect audit reads only its own project's pipelines", retryable: false };
+        }
+        if (tool === "list_pipelines" && Array.isArray(input.ids)) {
+          for (const id of input.ids) if (typeof id === "string") {
+            const target = pipelineProject(id);
+            if (target && canonicalProject(target) !== project)
+              return { ...refuse(), code: "cross_project_refused", error: "an architect audit reads only its own project's pipelines", retryable: false };
+          }
+        }
+        return service.callTool(tool, { ...input, ...(tool === "list_pipelines" ? { project } : {}) }, context);
+      }
       if (!principal) return service.callTool(tool, input, context);
       /* Agents belong to the installation and are in no workspace (ADR 0003,
          agents-entity.md §6.4): a member reaches them once agents carry
@@ -77,12 +112,6 @@ export function withWorkspaceMcpFence(service: McpToolService, dependencies: Vie
       if (!store) denied();
       if (!PROJECT_TOOLS.has(tool)) denied();
       if (tool === "leave_lesson" && (input.rewrite || (input.lesson as { scope?: string } | undefined)?.scope === "machine")) denied();
-      const conversationProject = (id: string): string | null => {
-        if (dependencies.workspaceProject) return dependencies.workspaceProject(id);
-        const record = lookup(id);
-        return conversationProjectKey(record?.projectOwnership, record?.generations.at(-1)?.launchProfile, { project: conversationCatalogEntry(id)?.project });
-      };
-      const project = conversationProject(callerId ?? "");
       let allowed = workspacePrincipalAccess(principal);
       const allowedProjects = workspaceDirectory(store).workspaces.find(workspace => workspace.id === principal.workspaceId)?.projects ?? [];
       const args = { ...input };
