@@ -481,3 +481,53 @@ test.each(["outside", "literal-variable"])("review incident: %s path refusal pre
   expect(payload.terminal).toBeUndefined();
   expect(actual).toMatchObject({ terminal: true, code: 37 });
 });
+
+test("review regression: completion proof cannot retarget a selected owned log through a second parent resolution", async () => {
+  const f = fixture(), selected = fixture(false, f.root), foreign = fixture();
+  finish(foreign.dir, 99);
+  const realpath = fs.realpathSync;
+  let parentResolutions = 0, swapped = false;
+  const resolve = spyOn(fs, "realpathSync").mockImplementation(((filename: fs.PathLike, ...args: unknown[]) => {
+    const result = realpath(filename, ...args as []);
+    if (filename === selected.root && ++parentResolutions === 2) {
+      fs.renameSync(selected.root, `${selected.root}.retained`);
+      fs.symlinkSync(foreign.root, selected.root, "dir");
+      swapped = true;
+    }
+    return result;
+  }) as typeof realpath);
+  let answer;
+  try {
+    answer = await runGateCheckTool({ log: selected.log, reason: "selected owned recording" }, f.binding, new AbortController().signal);
+  } finally { resolve.mockRestore(); }
+  expect(swapped).toBe(true);
+  const text = answer.contentItems[0].text;
+  const payload = text.startsWith("{") ? JSON.parse(text) : {};
+  expect(answer.success).toBe(false);
+  expect(text).toContain("Check result unknown");
+  expect(payload.terminal).toBeUndefined();
+  expect(payload.code).toBeUndefined();
+  fs.unlinkSync(selected.root);
+  fs.renameSync(`${selected.root}.retained`, selected.root);
+  expect(fs.existsSync(path.join(selected.dir, "exit"))).toBe(false);
+  const waiting = runGateCheckTool({ log: selected.log, reason: "restored owned recording" }, f.binding, new AbortController().signal);
+  finish(selected.dir, 37);
+  expect(JSON.parse((await waiting).contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+});
+
+test("completion observation refuses a selected parent replaced during the wait", async () => {
+  const f = fixture(), selected = fixture(false, f.root), foreign = fixture();
+  finish(foreign.dir, 99);
+  const waiting = runGateCheckTool({ log: selected.log, reason: "selected owned recording" }, f.binding, new AbortController().signal);
+  fs.renameSync(selected.root, `${selected.root}.retained`);
+  fs.symlinkSync(foreign.root, selected.root, "dir");
+  // Wake the watcher on the original directory while its pathname is foreign.
+  finish(path.join(`${selected.root}.retained`, "check.log.gate"), 37);
+  const answer = await waiting;
+  expect(answer.success).toBe(false);
+  expect(answer.contentItems[0].text).toContain("Check result unknown");
+  fs.unlinkSync(selected.root);
+  fs.renameSync(`${selected.root}.retained`, selected.root);
+  const restored = await runGateCheckTool({ log: selected.log, reason: "restored owned recording" }, f.binding, new AbortController().signal);
+  expect(JSON.parse(restored.contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+});

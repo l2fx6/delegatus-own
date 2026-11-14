@@ -98,9 +98,10 @@ async function observeGate(log: string, timeoutMs: number, signal?: AbortSignal,
   });
 }
 
-/** Shared identity check for completion waits and caller-scoped discovery. */
+/** Shared identity check for completion waits and caller-scoped discovery.
+ * Callers supply a canonical log path. Resolving it again could follow a
+ * replaced parent and bind the proof to a different recording. */
 export function gateCompletionProof(log: string) {
-  log = path.join(fs.realpathSync(path.dirname(log)), path.basename(log));
   const dir = directory(log);
   const directoryIdentity = physical(dir);
   const ticket = readEnvelope(path.join(dir, "completion.json")) as { deadlineUptimeMs: number; recorder: unknown; directoryIdentity: string; clockBootEpoch?: string };
