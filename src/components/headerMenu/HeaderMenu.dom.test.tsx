@@ -85,14 +85,15 @@ const click = async (element: Element | null) => {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
 };
 
-for (const lang of ["en", "uk"] as const) test(`${lang}: at rest, three cells and three rows; Settings shows memory's state and opens a page with a back row`, async () => {
+for (const lang of ["en", "uk"] as const) test(`${lang}: at rest, four cells and three rows; Settings shows memory's state and opens a page with a back row`, async () => {
   setLocale(lang);
   let closed = 0;
   const host = await mount(<HeaderMenuPanel project="atlas" onClose={() => { closed += 1; }} />);
   const cells = [...host.querySelectorAll("[data-header-menu-cells] > *")];
-  expect(cells.map((cell) => cell.textContent)).toEqual([translate(lang, "headerMenu.cell.activity"), translate(lang, "headerMenu.cell.team"), translate(lang, "headerMenu.cell.update")]);
+  expect(cells.map((cell) => cell.textContent)).toEqual([translate(lang, "headerMenu.cell.activity"), translate(lang, "headerMenu.cell.team"), translate(lang, "fork.reports.menu"), translate(lang, "headerMenu.cell.update")]);
   expect(cells[0]!.getAttribute("href")).toBe("/activity");
   expect(cells[1]!.getAttribute("href")).toBe("/team");
+  expect(cells[2]!.getAttribute("href")).toBe("/reports");
   const settings = host.querySelector("[data-rail-menu-settings]")!;
   expect(settings.textContent).toContain(translate(lang, "headerMenu.settings"));
   expect(settings.querySelector("[data-memory-state]")!.textContent).toBe(translate(lang, "memoryState.short", { state: translate(lang, "memoryState.short.working") }));
@@ -298,7 +299,7 @@ test("phone: create cells, the board's rows, the header's cells and rows, and th
   );
   const sheet = document.body;
   const rows = [...sheet.querySelectorAll("[data-mobile2-menu-row]")].map((row) => row.getAttribute("data-mobile2-menu-row"));
-  expect(rows).toEqual(["new-task", "tasks", "activity", "team", "self-update", "settings", "help", "rules"]);
+  expect(rows).toEqual(["new-task", "tasks", "activity", "team", "reports", "self-update", "settings", "help", "rules"]);
   expect(sheet.querySelector("[data-mobile2-menu-row='settings'] [data-memory-state]")).not.toBeNull();
   await click(sheet.querySelector("[data-mobile2-menu-row='help']"));
   expect([...sheet.querySelectorAll("[data-mobile2-menu-row]")].map((row) => row.getAttribute("data-mobile2-menu-row"))).toEqual(["back", "setup-guide", "interface-walk"]);

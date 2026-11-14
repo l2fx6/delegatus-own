@@ -10,7 +10,7 @@ import type { MemorySettingView } from "@/lib/memory/viewTypes";
     phone's two device rows. `memorySource` is the installation's one memory
     (docs/design/memory-source-switch.md §3.4), on the overview too. */
 export const HEADER_ITEMS = [
-  "activity", "team", "update", "qr", "language", "push", "memory", "memorySource", "key",
+  "activity", "team", "reports", "update", "qr", "language", "push", "memory", "memorySource", "key",
   "mapping", "workers", "dictation", "voice", "linked", "relay", "ping", "guide", "walk", "signOut", "sound", "awake", "stop",
 ] as const;
 export type HeaderItem = (typeof HEADER_ITEMS)[number];
@@ -28,7 +28,7 @@ export interface HeaderLayout {
   rows: readonly HeaderRow[];
 }
 
-const CELLS = ["activity", "team", "update"] as const;
+const CELLS = ["activity", "team", "reports", "update"] as const;
 const HELP_ITEMS = ["guide", "walk"] as const;
 
 /* The desktop has no board-menu home for the language, the QR and the bell, so

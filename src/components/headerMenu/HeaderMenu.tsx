@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Activity, AudioLines, Bell, Brain, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleArrowUp, Compass, KeyRound, Languages, LifeBuoy, Link2,
+  Activity, AudioLines, Bell, Brain, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleArrowUp, Compass, FileText, KeyRound, Languages, LifeBuoy, Link2,
   ListChecks, LogOut, MessagesSquare, Mic, Power, QrCode, Route, Settings, ShieldCheck, SlidersHorizontal, Users, type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -30,6 +30,7 @@ import { PushBell } from "@/components/PushBell";
 import { selfUpdateMobileMenuEntry } from "@/components/selfUpdate/menuEntry";
 import { openSelfUpdate } from "@/components/selfUpdate/openSelfUpdate";
 import { SoundToggle } from "@/components/SoundToggle";
+import { reportsMobileMenuEntry } from "@/components/reports/menuEntry";
 import { teamMobileMenuEntry } from "@/components/team/menuEntry";
 import { useTeamView } from "@/components/team/teamClient";
 import { openTelemetrySettings } from "@/components/telemetry/TelemetrySettings";
@@ -304,11 +305,13 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
           </div>
         ) : (
           <>
-            <div role="group" aria-label={t("headerMenu.cells")} data-header-menu-cells="" className="grid grid-cols-3 gap-0.5 pb-1">
+            <div role="group" aria-label={t("headerMenu.cells")} data-header-menu-cells="" className="grid grid-cols-4 gap-0.5 pb-1">
               {/* Your time and your agents' time, per day and per project. */}
               <ClientNavLink href="/activity" data-rail-menu-activity="" title={t("activity.menu")} className={CELL}><Activity className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.activity")}</span></ClientNavLink>
               {/* Members, who did what, sessions and invitations (sign-in-and-team §6.9). */}
               <ClientNavLink href="/team" data-rail-menu-team="" title={t("team.menu")} className={CELL}><Users className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.team")}</span></ClientNavLink>
+              {/* Every project's HTML and Markdown reports, opened in the artifact preview. */}
+              <ClientNavLink href="/reports" data-rail-menu-reports="" title={t("fork.reports.menu")} className={CELL}><FileText className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("fork.reports.menu")}</span></ClientNavLink>
               {/* #2007: how this install updates itself. */}
               <button type="button" data-rail-menu-update="" title={t("selfUpdate.menu")} className={CELL} onClick={act(openSelfUpdate)}><CircleArrowUp className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.update")}</span></button>
             </div>
@@ -410,6 +413,7 @@ function PhoneMenu({ title, project, nav, create = [], board, rules = [], onClos
   const [guide, walk, mapping, dictation] = onboardingMobileMenuEntries(t, close);
   const activity = activityMobileMenuEntry(t, nav);
   const team = teamMobileMenuEntry(t, nav);
+  const reports = reportsMobileMenuEntry(t, nav);
   const update = selfUpdateMobileMenuEntry(t, close);
   const mayStop = useMayStop();
   const settingsItems = HEADER_LAYOUTS.phone.rows.flatMap((row) => (row.kind === "page" && row.id === "settings" ? row.items : []))
@@ -504,9 +508,10 @@ function PhoneMenu({ title, project, nav, create = [], board, rules = [], onClos
         kind: "custom",
         key: "header-cells",
         node: (
-          <div role="group" aria-label={t("headerMenu.cells")} data-header-menu-cells="" className="grid grid-cols-3 gap-1 px-3 py-1">
+          <div role="group" aria-label={t("headerMenu.cells")} data-header-menu-cells="" className="grid grid-cols-4 gap-1 px-3 py-1">
             {cell(activity, t("headerMenu.cell.activity"))}
             {cell(team, t("headerMenu.cell.team"))}
+            {cell(reports, t("fork.reports.menu"))}
             {cell(update, t("headerMenu.cell.update"))}
           </div>
         ),
