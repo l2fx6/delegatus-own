@@ -1130,7 +1130,7 @@ function openPullRequest(over: Partial<OpenPullRequest> = {}): OpenPullRequest {
   };
 }
 
-function localLaneRepo() {
+function localLaneRepo(modifiesExisting = false) {
   const repo = fs.mkdtempSync(path.join(SANDBOX, "local-lane-"));
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], {
@@ -1152,7 +1152,7 @@ function localLaneRepo() {
   git("config", "user.email", "fixture");
   commit("base.txt", "base\n");
   git("switch", "-c", "finished-lane");
-  const first = commit("first.txt", "first change\n");
+  const first = commit(modifiesExisting ? "base.txt" : "first.txt", "first change\n");
   const tip = commit("second.txt", "second change\n");
   git("switch", "main");
   // Main has unrelated work, so comparing the two tip trees is insufficient.
@@ -1199,6 +1199,126 @@ for (const target of ["local", "origin"] as const) {
 const LANE_PR_REPOSITORY = ["fixture", "widgets"].join("/");
 const LANE_PR_NUMBER = 71;
 
+for (const target of ["local", "origin"] as const) {
+  for (const landing of ["all added", "partial", "different blob", "different mode", "existing edited", "removed"] as const) {
+    test(`historical additions: ${landing}, ${target}`, async () => {
+      const { git, commit, first, tip, observe } = localLaneRepo(landing === "existing edited");
+      if (landing === "different blob") {
+        commit("first.txt", "unrelated implementation\n");
+        git("cherry-pick", tip);
+      } else {
+        git("cherry-pick", first);
+        if (landing !== "partial") git("cherry-pick", tip);
+        if (landing === "different mode") {
+          // Rewrite the introduction so the blob agrees but the mode does not.
+          git("reset", "--soft", "HEAD~2");
+          git("update-index", "--chmod=+x", "first.txt");
+          git("commit", "-m", "introduced with different mode");
+        }
+      }
+      commit(landing === "existing edited" ? "base.txt" : "first.txt", "later base edit\n");
+      if (landing === "removed") {
+        git("rm", "second.txt");
+        git("commit", "-m", "remove addition");
+      }
+      if (target === "origin") {
+        git("update-ref", "refs/remotes/origin/main", "HEAD");
+        git("switch", "--detach");
+        git("branch", "-D", "main");
+      }
+      expect((await observe()).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9"))
+        .toBe(landing !== "all added");
+    });
+  }
+}
+
+test("historical additions: identical content before the fork cannot discharge new work", async () => {
+  const { git, commit, observe } = localLaneRepo();
+  commit("first.txt", "first change\n");
+  git("rm", "first.txt");
+  git("commit", "-m", "removed before the lane forked");
+  git("switch", "finished-lane");
+  git("rebase", "--reapply-cherry-picks", "main");
+  const tip = git("rev-parse", "HEAD");
+  git("switch", "main");
+  commit("first.txt", "different introduction after the fork\n");
+  commit("second.txt", "second change\n");
+  expect((await observe({ lastPassedCommit: tip })).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
+});
+
+for (const read of ["fork", "changes", "current tree", "introduction", "introduced tree"] as const) {
+  for (const failure of ["unreadable", "malformed"] as const) {
+    test(`historical additions retain the alarm on ${failure} ${read}`, async () => {
+      const { repo, git, commit, first, tip, observe } = localLaneRepo();
+      git("cherry-pick", first, tip);
+      commit("first.txt", "later main edit\n");
+      expect((await observe()).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(false);
+      const target = git("rev-parse", "HEAD");
+      const shim = path.join(repo, "history-shim");
+      fs.mkdirSync(shim);
+      const matches = read === "fork" ? '[ "$1" = merge-base ] && [ "$2" != --is-ancestor ]'
+        : read === "changes" ? '[ "$1" = diff ]'
+        : read === "introduction" ? '[ "$1" = log ] && [ "$2" = --first-parent ]'
+        : `[ "$1" = ls-tree ] && [ "$3" ${read === "current tree" ? "=" : "!="} '${target}' ]`;
+      const action = failure === "unreadable" ? "exit 128" : "echo invalid; exit 0";
+      const realGit = Bun.which("git", { PATH: "/usr/bin:/bin" }) ?? Bun.which("git")!;
+      fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nif ${matches}; then : > "$0.reached"; ${action}; fi\nexec '${realGit.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
+      const previousPath = process.env.PATH;
+      process.env.PATH = `${shim}${path.delimiter}${previousPath ?? ""}`;
+      try {
+        expect((await observe()).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
+        expect(fs.existsSync(path.join(shim, "git.reached"))).toBe(true);
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+      }
+    });
+  }
+}
+
+test("historical additions treat unusual filenames as literal paths", async () => {
+  const { git, commit, first, tip, observe } = localLaneRepo();
+  git("switch", "finished-lane");
+  const accepted = commit("[draft] design\nnotes.txt", "lane document\n");
+  git("switch", "main");
+  git("cherry-pick", first, tip, accepted);
+  commit("[draft] design\nnotes.txt", "later main edit\n");
+  expect((await observe({ lastPassedCommit: accepted })).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(false);
+});
+
+for (const marker of ["dismissed", "not to merge", "comparison", "publish disabled", "merge disabled"] as const) {
+  test(`local alarm opt-out: ${marker}, including refresh and reversal`, async () => {
+    const { refreshSeatTickEvidence } = await import("./seatTickSources");
+    const { repo, tip } = localLaneRepo();
+    let current = finishedLane({ repoDir: repo, branch: "finished-lane", lastPassedCommit: tip });
+    const ports = sources({ openPullRequests: [openPullRequest({ headRefName: "finished-lane" })] });
+    ports.pipelines = () => [current] as ReturnType<SeatTickSources["pipelines"]>;
+    const state = { ...emptySeatTickState(), ...OVERDUE };
+    const input = await gatherSeatTickInput(PROJECT, state, DEFAULT_SEAT_TICK_POLICY, ports);
+    expect(input.signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
+    expect(input.pullRequests).toHaveLength(1);
+    const optedOut = marker !== "publish disabled" && marker !== "merge disabled";
+    const over = marker === "comparison" ? { delivery: {
+      target: { repository: PROJECT, remote: "", branch: "refs/heads/finished-lane" },
+      disposition: "comparison", publish: "disabled", ownerId: "pipeline_owner", epoch: 1, active: false,
+    } }
+      : marker === "publish disabled" ? { publication: "internal" }
+      : marker === "merge disabled" ? { merge: undefined }
+      : { dismissedAt: new Date(NOW).toISOString(), dismissedBy: { kind: "operator" },
+        ...(marker === "not to merge" ? { dismissedNote: "Do not merge this experiment" } : {}) };
+    current = { ...current, ...over };
+    const alarm = (value: Awaited<ReturnType<typeof gatherSeatTickInput>>) => value.signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9");
+    const refreshed = await refreshSeatTickEvidence(input, ports);
+    expect(alarm(refreshed)).toBe(!optedOut);
+    expect(refreshed.pullRequests).toHaveLength(optedOut ? 0 : 1);
+    const gathered = await gatherSeatTickInput(PROJECT, state, DEFAULT_SEAT_TICK_POLICY, ports);
+    expect(alarm(gathered)).toBe(!optedOut);
+    expect(gathered.pullRequests).toHaveLength(optedOut ? 0 : 1);
+    current = finishedLane({ repoDir: repo, branch: "finished-lane", lastPassedCommit: tip });
+    expect(alarm(await gatherSeatTickInput(PROJECT, state, DEFAULT_SEAT_TICK_POLICY, ports))).toBe(true);
+  });
+}
+
 async function lanePrFixture() {
   const { emptyRepositoryEntry, updateForgeCache } = await import("@/lib/forge/cache");
   const { workLinkUrl } = await import("@/lib/forge/workLinks");
@@ -1215,12 +1335,38 @@ async function lanePrFixture() {
   return { target, url, record, cleanup };
 }
 
+test("manual work links: several merged PRs discharge the lane during scan and refresh", async () => {
+  const { refreshSeatTickEvidence } = await import("./seatTickSources");
+  const { updateForgeCache } = await import("@/lib/forge/cache");
+  const { workLinkUrl } = await import("@/lib/forge/workLinks");
+  const { repo, tip } = localLaneRepo();
+  const pr = await lanePrFixture();
+  const workLinks = [LANE_PR_NUMBER, LANE_PR_NUMBER + 1].map(number => ({
+    repository: LANE_PR_REPOSITORY, number, kind: "pr", addedAt: new Date(NOW).toISOString(), addedBy: "operator",
+  }));
+  const ports = sources({ pipelines: [finishedLane({ repoDir: repo, lastPassedCommit: tip, workLinks })] });
+  pr.record("open");
+  try {
+    const input = await gatherSeatTickInput(PROJECT, { ...emptySeatTickState(), ...OVERDUE }, DEFAULT_SEAT_TICK_POLICY, ports);
+    expect(input.signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
+    pr.record("merged");
+    updateForgeCache(data => {
+      data.repositories[LANE_PR_REPOSITORY]!.prs[String(LANE_PR_NUMBER + 1)] = {
+        ...data.repositories[LANE_PR_REPOSITORY]!.prs[String(LANE_PR_NUMBER)]!,
+        url: workLinkUrl(LANE_PR_REPOSITORY, LANE_PR_NUMBER + 1, "pr"), headRefName: "another-lane",
+      };
+    });
+    expect((await refreshSeatTickEvidence(input, ports)).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(false);
+    expect((await gatherSeatTickInput(PROJECT, { ...emptySeatTickState(), ...OVERDUE }, DEFAULT_SEAT_TICK_POLICY, ports)).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(false);
+  } finally { pr.cleanup(); }
+});
+
 for (const association of ["delivery", "work link", "branch", "provenance"] as const) {
   test(`recorded delivery: squash replay followed by overlapping base changes, via ${association}`, async () => {
-    const { git, commit, tip, observe } = localLaneRepo();
+    const { git, commit, tip, observe } = localLaneRepo(true);
     git("merge", "--squash", "finished-lane");
     git("commit", "-m", "squashed lane");
-    commit("first.txt", "later main work\n");
+    commit("base.txt", "later main work\n");
     expect(Bun.spawnSync(["git", "merge-base", "--is-ancestor", tip, "main"], { cwd: git("rev-parse", "--show-toplevel") }).exitCode).toBe(1);
     // Neither ancestry nor the existing content probe can discharge this lane.
     expect((await observe()).signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
@@ -1345,7 +1491,7 @@ for (const failure of ["unsupported", "failed", "timeout", "invalid output", "ta
     const previousPath = process.env.PATH;
     // Forward directly to Git, avoiding another wrapper that searches PATH.
     const realGit = Bun.which("git", { PATH: "/usr/bin:/bin" }) ?? Bun.which("git")!;
-    fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nif [ "$1" = ${failure === "target unreadable" ? "log" : "merge-tree"} ]; then : > "$0.reached"; ${action}; fi\nexec '${realGit.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nif [ "$1" = diff ]; then exit 128; fi\nif [ "$1" = ${failure === "target unreadable" ? "log" : "merge-tree"} ]; then : > "$0.reached"; ${action}; fi\nexec '${realGit.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
     // Start the new executable before applying the production probe deadline.
     expect(Bun.spawnSync([path.join(shim, "git"), "--version"], { cwd: repo, timeout: 5_000 }).exitCode).toBe(0);
     process.env.PATH = `${shim}${path.delimiter}${previousPath ?? ""}`;
