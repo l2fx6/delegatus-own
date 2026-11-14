@@ -200,6 +200,10 @@ test("a due busy wait survives a restarted controller race with one fresh host c
   const releasePath = path.join(state, "busy-race-release");
   const childScript = (isSecond: boolean) => `
     process.env.LLV_STATE_DIR = ${JSON.stringify(state)};
+    // Transaction-duration diagnostics are not the subject of this ownership
+    // race. Freeze their clock before imports so machine load cannot add stderr.
+    // The parent keeps a real deadline for both processes and their checkpoints.
+    Object.defineProperty(performance, "now", { value: () => 0 });
     const fs = await import("node:fs");
     const { defaultPipelinePorts, tickPipelines } = await import(${JSON.stringify(enginePath)});
     const { registerPipelineTick } = await import(${JSON.stringify(path.join(import.meta.dir, "controllerSignal.ts"))});
