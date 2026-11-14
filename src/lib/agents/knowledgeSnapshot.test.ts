@@ -623,10 +623,10 @@ for (const failure of ["identity read", "file write", "old copy listing"] as con
       ? spyOn(fs, "fstatSync").mockImplementation(() => { reached = true; throw new Error("fixture identity read failed"); })
       : failure === "old copy listing"
         ? spyOn(fsp, "readdir").mockImplementation(async () => { reached = true; throw new Error("fixture listing failed"); })
-        : spyOn(fs, "writeFile").mockImplementation((...args: Parameters<typeof fs.writeFile>) => {
+        : spyOn(fs, "writeFile").mockImplementation(((...args: Parameters<typeof fs.writeFile>) => {
           reached = true;
           (args.at(-1) as (error: Error) => void)(new Error("fixture write failed"));
-        });
+        }) as typeof fs.writeFile);
     let failed;
     try { failed = await prepareRunKnowledge(designer, conversation, { now: at(3) }); }
     finally { broken.mockRestore(); }
