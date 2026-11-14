@@ -671,7 +671,7 @@ test.each([["off", "open"], ["off", "done"], ["sqlite", "open"], ["sqlite", "don
   expect(registry.releaseStartingStructuredSpawn(begun.receipt.launchId, begun.receipt.admissionOwner).released).toBe(true);
   saveTasks([]);
   const reopened = reopen();
-  const client = { effectBatch: async () => [] } satisfies Pick<RuntimeHostClient, "effectBatch">;
+  const client: Pick<RuntimeHostClient, "effectBatch"> = { effectBatch: async () => [] };
   const tick = await terminalizeStaleStructuredSpawns(reopened, client as RuntimeHostClient, {
     resolveSpawnAccount: () => {
       if (settled) saveTasks(loadTasks().map(row => ({ ...row, status: "done" })));
