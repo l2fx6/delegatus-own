@@ -2194,6 +2194,14 @@ export async function createPipelineWithDelivery(pipeline: Pipeline, target: Pip
       if (existing) {
         options.admitReplay?.(existing);
         if (existing.creationRequest?.digest !== pipeline.creationRequest.digest) throw new Error("idempotency_conflict: creation arguments changed");
+        // A same-key peer can persist while this request is still doing its
+        // repository preflight. If this request installed Git, bind its receipt
+        // to the winning row while still under the writer lease so future
+        // replays keep the initializing answer too.
+        if (!existing.repositoryInitialization && pipeline.repositoryInitialization) {
+          existing.repositoryInitialization = pipeline.repositoryInitialization;
+          tx.put(existing);
+        }
         options.onReplay?.();
         return existing;
       }

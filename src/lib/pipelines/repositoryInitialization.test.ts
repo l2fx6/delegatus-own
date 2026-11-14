@@ -120,6 +120,47 @@ test("A/C: later creation omits initialization and each request replays its own 
     .toMatchObject({ status: 409, error: "idempotency_conflict: creation arguments changed" });
 });
 
+test("A/C: same-key peer admission retains the initializer receipt for its answer and later replays", async () => {
+  const dir = folder();
+  const h = ports();
+  const request = { task: "Initialize once during admission", repoDir: dir, autoStart: false, stages: RUN_STAGES as never };
+  const creationRequest = { key: "create_pipeline:admission-race", digest: "admission-race" };
+  let release!: () => void;
+  let reached!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { reached = resolve; });
+  const realExecPort = h.ports.exec;
+  let firstExec = true;
+  h.ports.exec = async (...args) => {
+    if (firstExec) {
+      firstExec = false;
+      reached();
+      await blocked;
+    }
+    return realExecPort(...args);
+  };
+
+  const initializing = createPipelineFromRequest(request, h.ports, { creationRequest });
+  await entered;
+  const peer = await createPipelineFromRequest(request, h.ports, { creationRequest });
+  release();
+  expect(peer.error).toBeUndefined();
+  expect(peer).not.toHaveProperty("repositoryInitialization");
+  const initialized = await initializing;
+
+  expect(initialized.error).toBeUndefined();
+  expect(initialized.pipeline?.id).toBe(peer.pipeline?.id);
+  expect(initialized.repositoryInitialization?.commit).toBe(git(dir, "rev-parse", "HEAD"));
+  expect(git(dir, "rev-list", "--count", "HEAD")).toBe("1");
+  const stored = loadPipelines().find(pipeline => pipeline.id === peer.pipeline?.id);
+  expect(stored?.repositoryInitialization).toEqual(initialized.repositoryInitialization);
+
+  const replay = await createPipelineFromRequest(request, h.ports, { creationRequest });
+  expect(replay.pipeline?.id).toBe(peer.pipeline?.id);
+  expect(replay.repositoryInitialization).toEqual(initialized.repositoryInitialization);
+  expect(loadPipelines().filter(pipeline => pipeline.repoDir === dir)).toHaveLength(1);
+});
+
 test("B: refuses home and state roots with a reason and without modifying their files", async () => {
   for (const dir of [os.homedir(), process.env.LLV_STATE_DIR!]) {
     const result = await admit(dir);
