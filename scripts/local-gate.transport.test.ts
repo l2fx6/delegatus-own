@@ -21,7 +21,7 @@ nativeTest("a first cold native publication completes privacy before one gated p
   try {
     const subject = pipelineCorpus(2, 1)[1]!;
     Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/main" },
+    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
       disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
     savePipelines([subject]);
     let pushes = 0;
@@ -37,7 +37,7 @@ nativeTest("a first cold native publication completes privacy before one gated p
     expect(pushes).toBe(1); expect(http.rpc()).toBe(1); expect(http.rejected()).toBe(0);
     expect(f.calls().filter(call => call.args[0] === "native-install")).toHaveLength(0);
     expect(touchedChecks(f)).toHaveLength(0);
-    expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/main"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(f.head);
+    expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/fixture-lane"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(f.head);
   } finally { savePipelines(previous); http.close(); }
 }, 120_000);
 
@@ -51,12 +51,12 @@ test.each(["active", "expired"] as const)("native Git expires its discovered pas
     // enclosing publication's deadline so this fixture owns its own budget,
     // including when that caller spent longer than its deadline in admission.
     const env = { ...red.env, LLV_GATE_PUBLICATION_RECEIPT: undefined, LLV_GATE_PUSH_DEADLINE: undefined };
-    const result = await realExec("git", ["push", redHttp.remote, `${red.head}:refs/heads/main`], red.dir, env, { timeoutMs: 60_000 });
+    const result = await realExec("git", ["push", redHttp.remote, `${red.head}:refs/heads/fixture-lane`], red.dir, env, { timeoutMs: 60_000 });
     expect(result.code, result.stderr).not.toBe(0);
     expect(result.stderr).toContain("401");
     expect(redHttp.events().filter(e => ["mint", "checks"].includes(e.kind)).map(e => e.kind)).toEqual(["mint", "checks"]);
     expect(redHttp.rejected()).toBeGreaterThan(0); expect(redHttp.rpc()).toBe(0);
-    expect(spawnSync("git", ["--git-dir", redHttp.bare, "rev-parse", "--verify", "refs/heads/main"], { env: red.env }).status).not.toBe(0);
+    expect(spawnSync("git", ["--git-dir", redHttp.bare, "rev-parse", "--verify", "refs/heads/fixture-lane"], { env: red.env }).status).not.toBe(0);
   } finally {
     if (enclosingDeadline === undefined) delete process.env.LLV_GATE_PUSH_DEADLINE;
     else process.env.LLV_GATE_PUSH_DEADLINE = enclosingDeadline;
@@ -67,7 +67,7 @@ test.each(["active", "expired"] as const)("native Git expires its discovered pas
   try {
     const subject = pipelineCorpus(2, 1)[1]!;
     Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/main" },
+    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
       disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
     savePipelines([subject]);
     const commands: string[] = [];
@@ -147,14 +147,6 @@ fi
       expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "--verify", "refs/heads/fixture-lane"], { env: f.env }).status).not.toBe(0);
       return;
     }
-    if (destination === "refs/heads/main") {
-      expect(published).toMatchObject({ ok: false });
-      expect(published.ok ? "" : published.error).toContain("TS2322");
-      expect(http.rpc()).toBe(0);
-      expect(f.calls().filter(call => call.args[0] === "scripts/privacy-publication-gate.ts")).toHaveLength(1);
-      expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/main"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(base);
-      return;
-    }
     expect(published).toMatchObject({ ok: true, sha: f.head, remote: "published" });
     expect(http.rpc()).toBe(1);
     expect(f.calls().map(call => call.args[0])).toEqual(["scripts/privacy-publication-gate.ts", "scripts/privacy-publication-gate.ts"]);
@@ -183,7 +175,7 @@ test.each([0, 23])("another project's native publication hook retains its exit %
   try {
     const subject = pipelineCorpus(2, 1)[1]!;
     Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/main" },
+    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
       disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
     savePipelines([subject]);
     let preparations = 0;
@@ -215,7 +207,7 @@ for (const capability of ["absent", "unsupported", "malformed"] as const) {
     try {
       const subject = pipelineCorpus(2, 1)[1]!;
       Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-      subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/main" },
+      subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
         disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
       savePipelines([subject]);
       let preparations = 0, pushes = 0;
@@ -230,7 +222,7 @@ for (const capability of ["absent", "unsupported", "malformed"] as const) {
       expect(await publishPipelineBranch(subject, exec, { acceptedSha: f.head })).toMatchObject({ ok: true, remote: "published" });
       expect(preparations).toBe(0); expect(pushes).toBe(1); expect(http.rpc()).toBe(1);
       expect(http.events().map(event => event.kind)).toEqual(["mint", "checks", "rpc"]);
-      expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/main"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(f.head);
+      expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/fixture-lane"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(f.head);
     } finally { savePipelines(previous); http.close(); }
   }, 90_000);
 }
@@ -268,7 +260,7 @@ for (const scenario of ["slow privacy", "changed input", "capped budget", "over 
     try {
       const subject = pipelineCorpus(2, 1)[1]!;
       Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-      subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/main" },
+      subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
         disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
       savePipelines([subject]);
       let pushes = 0, transportBudget = 0, hookAllowance = 0;
@@ -289,7 +281,7 @@ for (const scenario of ["slow privacy", "changed input", "capped budget", "over 
         expect(result).toMatchObject({ ok: false, failure: { retryableDeadline: true, hookStoppedCheck: "privacy" } });
       } else {
         expect(result).toMatchObject({ ok: true, sha: f.head, remote: "published" });
-        expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/main"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(f.head);
+        expect(spawnSync("git", ["--git-dir", http.bare, "rev-parse", "refs/heads/fixture-lane"], { env: f.env, encoding: "utf8" }).stdout.trim()).toBe(f.head);
       }
       expect(transportBudget).toBeGreaterThanOrEqual(Math.min(DEFAULT_PUBLICATION_PUSH_MS, 2 * preparationMs + PUBLICATION_PACK_MARGIN_MS));
       expect(transportBudget).toBeLessThanOrEqual(DEFAULT_PUBLICATION_PUSH_MS);
@@ -322,7 +314,7 @@ test.each([["short preparation", 10_000], ["long preparation", 40_000]] as const
   try {
     const subject = pipelineCorpus(2, 1)[1]!;
     Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/main" },
+    subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
       disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
     savePipelines([subject]);
     let pushes = 0;
@@ -359,7 +351,7 @@ for (const change of ["pause", "epoch", "owner", "head", "authentication", "lost
     try {
       const subject = pipelineCorpus(2, 1)[1]!;
       Object.assign(subject, { project: "fixture", repoDir: path.join(path.dirname(f.dir), "source"), worktreeDir: f.dir, lastPassedCommit: f.head });
-      subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/main" },
+      subject.delivery = { target: { repository: "repo-fixture", remote: http.remote, branch: "refs/heads/fixture-lane" },
         disposition: "owner", publish: "enabled", active: true, ownerId: subject.id, epoch: 1, journal: [] };
       savePipelines([subject]);
       if (change === "authentication") http.refuseRpc();

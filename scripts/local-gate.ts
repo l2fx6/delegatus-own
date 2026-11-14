@@ -65,7 +65,7 @@ export function viewerBuildEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEn
 }
 
 /** Pure planning: discovery and process execution happen outside this function. */
-export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvironment, fullCustodyPublication = false): Step[] {
+export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvironment): Step[] {
   const files = changedFiles.filter(file => env.existing.has(file));
   const skipped = new Set(env.skippedMedia);
   const privacyFiles = files.filter(file => !skipped.has(file));
@@ -81,7 +81,7 @@ export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvir
   }
   // Every push, including publication preparation and native transport,
   // scans privacy. Heavy checks judge the exact head at the merge boundary.
-  if (mode === "pre-push" && !fullCustodyPublication) return steps;
+  if (mode === "pre-push") return steps;
   const full = mode !== "pre-commit";
   // A head that changes nothing (a read-only stage, a branch that only trails
   // main) has nothing a test could judge: whatever fails is already on main.
@@ -979,9 +979,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
   // origin/main's merge base in both modes, including earlier branch commits.
   const privacyBase = mode === "pre-commit" ? "HEAD" : base;
   for (const file of context.skippedMedia) console.warn(`${mode}: media OCR deferred to required CI (tesseract/ffmpeg/ffprobe unavailable): ${file}`);
-  const fullCustodyPublication = mode === "pre-push" && !!receiptFile
-    && process.env.LLV_GATE_PUBLICATION_REF === "refs/heads/main";
-  const steps = plan(mode, files, { ...context, base: privacyBase, lintBase: base }, fullCustodyPublication);
+  const steps = plan(mode, files, { ...context, base: privacyBase, lintBase: base });
   if (!admitted && steps.some(step => step.name === "touched tests" || step.name === "types")) {
     const skipped = manualSkips(files, context);
     if (skipped.length) console.error(`${mode}: ${skipped.length} test file(s) of this change are left to manual suites (bun scripts/manual-suite.ts --list)`);
@@ -992,7 +990,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
     const startedAt = Date.now();
     deadline = { startedAt, at: publicationHookDeadline(publicationPushBudgetMs(files), startedAt) };
   }
-  if (mode === "pre-push" && !fullCustodyPublication) console.error("pre-push: privacy only; types, lint and tests run before the merge (bun scripts/merge-pr.ts <PR>)");
+  if (mode === "pre-push") console.error("pre-push: privacy only; types, lint and tests run before the merge (bun scripts/merge-pr.ts <PR>)");
   else if (mode !== "pre-commit" && !files.length) console.error(`${mode}: nothing changed since ${base.slice(0, 12)}; checking the commits for privacy only`);
   else if (mode !== "pre-commit" && files.every(proseOnly)) console.error(`${mode}: prose-only diff; types, lint and touched tests skipped because no compiler or executable source input changed`);
   const cache = path.join(process.env.XDG_CACHE_HOME ?? path.join(homedir(), ".cache"), "delegatus-gate");
