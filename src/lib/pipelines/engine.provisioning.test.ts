@@ -216,8 +216,10 @@ test("a due busy wait survives a restarted controller race with one fresh host c
     // bun -e is not recognized as a test by the machine scheduler. Keep this
     // account-contention fixture out of the shared CPU admission queue.
     ports.cpuPressureHold = () => null;
-    ports.cpuAdmissionReconcile = () => {};
-    ports.cpuAdmissionSuspend = () => {};
+    // An absent CPU queue also disables its background admission timer; a
+    // no-op callback still starts that timer and races unrelated SQLite writes.
+    ports.cpuAdmissionReconcile = undefined;
+    ports.cpuAdmissionSuspend = undefined;
     ports.conversationAgentActive = async () => true;
     ports.spawnAgent = async (input, onReserved) => {
       await onReserved({ launchId: "race-launch-${isSecond ? "second" : "first"}", conversationId: "race-conversation-${isSecond ? "second" : "first"}", accountId: "race-account" });
