@@ -1,0 +1,808 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Driver timing comparison; this is not final UI evidence.",
+  "finalEvidence": false,
+  "sourceRevision": "03854d17a366cea95a3b7ce4a21f899be76c8aba",
+  "sourceDigests": {
+    "scripts/capture-board-geometry.ts": "603d3c9a7758e709d1f2d770a1e43e891982c0daf1535e0601839378e014f763",
+    "src/components/mobile/issue1671Evidence.browser.test.tsx": "1c1fc70e9c3e58f67449bf5b33993d26ac06996689d2299f06e40dd15fb7e471",
+    "src/test-helpers/evidenceSelection.ts": "2d8785b2589e79407e41c85106e0e458b6f217ea3dfeb4bc10534bbe354f767d",
+    "src/test-helpers/agentsCaptureStates.ts": "8f53b94607106ceca5f453ddc0ff9574917e1a54a51662ac24bf6e6e9db5a629"
+  },
+  "recordedAt": "2026-11-14T13:56:06.520746+00:00",
+  "environment": {
+    "runtime": "Bun 1.4.4",
+    "platform": "Linux",
+    "browser": "Chrome for Testing 151.0.7922.34",
+    "effectiveStageMemoryGiB": 6,
+    "sharedMachine": true,
+    "runOrder": "desktop selected/full pairs 1-3, then phone selected/full pairs 1-3; sequential through gate-slot.sh",
+    "freshPerRun": [
+      "HOME",
+      "XDG_CONFIG_HOME",
+      "TMPDIR",
+      "LLV_STATE_DIR"
+    ],
+    "frames": "$LLV_EVIDENCE_DIR/verified-<driver>-<mode>-<run>",
+    "fixtures": "Existing agents cases and full seeded fixture corpus; each run starts with fresh state.",
+    "timingBoundary": "monotonic driver spawn through exit and record validation; excludes gate admission and shared production build",
+    "desktopBuild": "One reused isolated production bundle. Scratch-only build settings: 2560 MiB heap, one build CPU, webpack parallelism 1, cache disabled, memory optimizations and build worker enabled, static type analysis skipped. No product build configuration changed."
+  },
+  "commands": {
+    "desktop": "BOARD_CAPTURE_CASE=agents bun scripts/capture-board-geometry.ts",
+    "phone": "LLV_SWIPE_BROWSER_TEST=1 bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
+    "selection": "LLV_CAPTURE_STATES=K6-unchanged LLV_CAPTURE_VIEWPORTS=<1440x900 desktop; 390x844 phone> LLV_CAPTURE_LANGUAGES=en LLV_CAPTURE_THEMES=light",
+    "full": "All four LLV_CAPTURE_* filters unset; same driver command."
+  },
+  "comparison": [
+    {
+      "driver": "desktop",
+      "selectedSeconds": [
+        52.647,
+        51.859,
+        51.094
+      ],
+      "fullSeconds": [
+        764.138,
+        768.434,
+        764.853
+      ],
+      "medianSelectedSeconds": 51.859,
+      "medianFullSeconds": 764.853,
+      "ratioOfMedians": 14.749
+    },
+    {
+      "driver": "phone",
+      "selectedSeconds": [
+        6.654,
+        6.449,
+        6.555
+      ],
+      "fullSeconds": [
+        65.914,
+        64.503,
+        64.54
+      ],
+      "medianSelectedSeconds": 6.555,
+      "medianFullSeconds": 64.54,
+      "ratioOfMedians": 9.846
+    }
+  ],
+  "samples": [
+    {
+      "driver": "desktop",
+      "mode": "selected",
+      "run": 1,
+      "startedAt": "2026-11-14T13:09:16Z",
+      "elapsedSeconds": 52.647,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "partial",
+        "finalEvidence": false,
+        "states": [
+          "K6-unchanged"
+        ],
+        "viewports": [
+          "1440x900"
+        ],
+        "languages": [
+          "en"
+        ],
+        "themes": [
+          "light"
+        ]
+      },
+      "frames": 1,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-desktop-selected-1/agents-desktop/agents-desktop.json"
+    },
+    {
+      "driver": "desktop",
+      "mode": "selected",
+      "run": 2,
+      "startedAt": "2026-11-14T13:23:37Z",
+      "elapsedSeconds": 51.859,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "partial",
+        "finalEvidence": false,
+        "states": [
+          "K6-unchanged"
+        ],
+        "viewports": [
+          "1440x900"
+        ],
+        "languages": [
+          "en"
+        ],
+        "themes": [
+          "light"
+        ]
+      },
+      "frames": 1,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-desktop-selected-2/agents-desktop/agents-desktop.json"
+    },
+    {
+      "driver": "desktop",
+      "mode": "selected",
+      "run": 3,
+      "startedAt": "2026-11-14T13:37:42Z",
+      "elapsedSeconds": 51.094,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "partial",
+        "finalEvidence": false,
+        "states": [
+          "K6-unchanged"
+        ],
+        "viewports": [
+          "1440x900"
+        ],
+        "languages": [
+          "en"
+        ],
+        "themes": [
+          "light"
+        ]
+      },
+      "frames": 1,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-desktop-selected-3/agents-desktop/agents-desktop.json"
+    },
+    {
+      "driver": "desktop",
+      "mode": "full",
+      "run": 1,
+      "startedAt": "2026-11-14T13:10:26Z",
+      "elapsedSeconds": 764.138,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "full",
+        "finalEvidence": true,
+        "states": [
+          "R1-empty",
+          "R6-typed",
+          "created",
+          "R2-rows",
+          "R4-archived-open",
+          "R7-archived-menu",
+          "R7-menu",
+          "R6-name-taken",
+          "R9-filter",
+          "C3-chat",
+          "K0-knowledge",
+          "M0-memory",
+          "V1-activity",
+          "S1-settings",
+          "S2-dirty",
+          "S3-saved",
+          "S4-name-taken",
+          "S5-conflict",
+          "C1-chat-empty",
+          "V0-activity-empty",
+          "A1-archived",
+          "A1-page-menu",
+          "D-dialog",
+          "A2-not-found",
+          "N2-board-menu",
+          "N2-board-more",
+          "R8-unavailable",
+          "deleted-lands-on-overview",
+          "T1-tabs",
+          "K3-header",
+          "K3-you",
+          "K3-orchestrator",
+          "K3-project-ask",
+          "K3-truncated",
+          "K3-agent",
+          "K3-foot",
+          "K4-filter-agent",
+          "K4-filter-empty",
+          "K5-add-menu",
+          "K5-text-form",
+          "K6-reading",
+          "K6-added",
+          "K6-unchanged",
+          "K7-type-and-size",
+          "K7-credential",
+          "K7-no-text",
+          "K7-full",
+          "K9-source-menu",
+          "K9-budget-refusal",
+          "K8-versions",
+          "K11-conflict",
+          "K8-made-current",
+          "K10-remove-by-confirm",
+          "K10-undo",
+          "K10-trash",
+          "K12-feeding",
+          "K13-drop-overlay",
+          "M3-list",
+          "M4-edit",
+          "M4-edit-refused",
+          "M5-conflict",
+          "M3-earlier",
+          "M6-undo",
+          "M6-left",
+          "M7-paused",
+          "K1-load-failed",
+          "M1-load-failed",
+          "K2-empty",
+          "M2-empty",
+          "R1-drop-target",
+          "R1-dropped",
+          "R1-refused",
+          "M3-near-bound",
+          "K14-archived"
+        ],
+        "viewports": [
+          "1440x900",
+          "1280x800",
+          "1000x700",
+          "768x900"
+        ],
+        "languages": [
+          "en",
+          "uk"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ]
+      },
+      "frames": 1125,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-desktop-full-1/agents-desktop/agents-desktop.json"
+    },
+    {
+      "driver": "desktop",
+      "mode": "full",
+      "run": 2,
+      "startedAt": "2026-11-14T13:24:30Z",
+      "elapsedSeconds": 768.434,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "full",
+        "finalEvidence": true,
+        "states": [
+          "R1-empty",
+          "R6-typed",
+          "created",
+          "R2-rows",
+          "R4-archived-open",
+          "R7-archived-menu",
+          "R7-menu",
+          "R6-name-taken",
+          "R9-filter",
+          "C3-chat",
+          "K0-knowledge",
+          "M0-memory",
+          "V1-activity",
+          "S1-settings",
+          "S2-dirty",
+          "S3-saved",
+          "S4-name-taken",
+          "S5-conflict",
+          "C1-chat-empty",
+          "V0-activity-empty",
+          "A1-archived",
+          "A1-page-menu",
+          "D-dialog",
+          "A2-not-found",
+          "N2-board-menu",
+          "N2-board-more",
+          "R8-unavailable",
+          "deleted-lands-on-overview",
+          "T1-tabs",
+          "K3-header",
+          "K3-you",
+          "K3-orchestrator",
+          "K3-project-ask",
+          "K3-truncated",
+          "K3-agent",
+          "K3-foot",
+          "K4-filter-agent",
+          "K4-filter-empty",
+          "K5-add-menu",
+          "K5-text-form",
+          "K6-reading",
+          "K6-added",
+          "K6-unchanged",
+          "K7-type-and-size",
+          "K7-credential",
+          "K7-no-text",
+          "K7-full",
+          "K9-source-menu",
+          "K9-budget-refusal",
+          "K8-versions",
+          "K11-conflict",
+          "K8-made-current",
+          "K10-remove-by-confirm",
+          "K10-undo",
+          "K10-trash",
+          "K12-feeding",
+          "K13-drop-overlay",
+          "M3-list",
+          "M4-edit",
+          "M4-edit-refused",
+          "M5-conflict",
+          "M3-earlier",
+          "M6-undo",
+          "M6-left",
+          "M7-paused",
+          "K1-load-failed",
+          "M1-load-failed",
+          "K2-empty",
+          "M2-empty",
+          "R1-drop-target",
+          "R1-dropped",
+          "R1-refused",
+          "M3-near-bound",
+          "K14-archived"
+        ],
+        "viewports": [
+          "1440x900",
+          "1280x800",
+          "1000x700",
+          "768x900"
+        ],
+        "languages": [
+          "en",
+          "uk"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ]
+      },
+      "frames": 1125,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-desktop-full-2/agents-desktop/agents-desktop.json"
+    },
+    {
+      "driver": "desktop",
+      "mode": "full",
+      "run": 3,
+      "startedAt": "2026-11-14T13:38:34Z",
+      "elapsedSeconds": 764.853,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "full",
+        "finalEvidence": true,
+        "states": [
+          "R1-empty",
+          "R6-typed",
+          "created",
+          "R2-rows",
+          "R4-archived-open",
+          "R7-archived-menu",
+          "R7-menu",
+          "R6-name-taken",
+          "R9-filter",
+          "C3-chat",
+          "K0-knowledge",
+          "M0-memory",
+          "V1-activity",
+          "S1-settings",
+          "S2-dirty",
+          "S3-saved",
+          "S4-name-taken",
+          "S5-conflict",
+          "C1-chat-empty",
+          "V0-activity-empty",
+          "A1-archived",
+          "A1-page-menu",
+          "D-dialog",
+          "A2-not-found",
+          "N2-board-menu",
+          "N2-board-more",
+          "R8-unavailable",
+          "deleted-lands-on-overview",
+          "T1-tabs",
+          "K3-header",
+          "K3-you",
+          "K3-orchestrator",
+          "K3-project-ask",
+          "K3-truncated",
+          "K3-agent",
+          "K3-foot",
+          "K4-filter-agent",
+          "K4-filter-empty",
+          "K5-add-menu",
+          "K5-text-form",
+          "K6-reading",
+          "K6-added",
+          "K6-unchanged",
+          "K7-type-and-size",
+          "K7-credential",
+          "K7-no-text",
+          "K7-full",
+          "K9-source-menu",
+          "K9-budget-refusal",
+          "K8-versions",
+          "K11-conflict",
+          "K8-made-current",
+          "K10-remove-by-confirm",
+          "K10-undo",
+          "K10-trash",
+          "K12-feeding",
+          "K13-drop-overlay",
+          "M3-list",
+          "M4-edit",
+          "M4-edit-refused",
+          "M5-conflict",
+          "M3-earlier",
+          "M6-undo",
+          "M6-left",
+          "M7-paused",
+          "K1-load-failed",
+          "M1-load-failed",
+          "K2-empty",
+          "M2-empty",
+          "R1-drop-target",
+          "R1-dropped",
+          "R1-refused",
+          "M3-near-bound",
+          "K14-archived"
+        ],
+        "viewports": [
+          "1440x900",
+          "1280x800",
+          "1000x700",
+          "768x900"
+        ],
+        "languages": [
+          "en",
+          "uk"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ]
+      },
+      "frames": 1125,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-desktop-full-3/agents-desktop/agents-desktop.json"
+    },
+    {
+      "driver": "phone",
+      "mode": "selected",
+      "run": 1,
+      "startedAt": "2026-11-14T13:52:03Z",
+      "elapsedSeconds": 6.654,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "partial",
+        "finalEvidence": false,
+        "states": [
+          "K6-unchanged"
+        ],
+        "viewports": [
+          "390x844"
+        ],
+        "languages": [
+          "en"
+        ],
+        "themes": [
+          "light"
+        ]
+      },
+      "frames": 1,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-phone-selected-1/agents-phone/agents-phone.partial.json"
+    },
+    {
+      "driver": "phone",
+      "mode": "selected",
+      "run": 2,
+      "startedAt": "2026-11-14T13:53:18Z",
+      "elapsedSeconds": 6.449,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "partial",
+        "finalEvidence": false,
+        "states": [
+          "K6-unchanged"
+        ],
+        "viewports": [
+          "390x844"
+        ],
+        "languages": [
+          "en"
+        ],
+        "themes": [
+          "light"
+        ]
+      },
+      "frames": 1,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-phone-selected-2/agents-phone/agents-phone.partial.json"
+    },
+    {
+      "driver": "phone",
+      "mode": "selected",
+      "run": 3,
+      "startedAt": "2026-11-14T13:54:30Z",
+      "elapsedSeconds": 6.555,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "partial",
+        "finalEvidence": false,
+        "states": [
+          "K6-unchanged"
+        ],
+        "viewports": [
+          "390x844"
+        ],
+        "languages": [
+          "en"
+        ],
+        "themes": [
+          "light"
+        ]
+      },
+      "frames": 1,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-phone-selected-3/agents-phone/agents-phone.partial.json"
+    },
+    {
+      "driver": "phone",
+      "mode": "full",
+      "run": 1,
+      "startedAt": "2026-11-14T13:52:10Z",
+      "elapsedSeconds": 65.914,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "full",
+        "finalEvidence": true,
+        "states": [
+          "P1-projects",
+          "P2-agents",
+          "P5-archived-fold",
+          "P6-archived-actions",
+          "P7-delete-dialog",
+          "P6-actions",
+          "P4-name-taken",
+          "Q2-chat-empty",
+          "Q1-chat",
+          "Q3-knowledge",
+          "Q4-memory",
+          "Q5-activity",
+          "Q6-settings",
+          "Q7-conflict",
+          "Q9-actions",
+          "K1-load-failed",
+          "K2-empty",
+          "M1-load-failed",
+          "M2-empty",
+          "T1-tabs",
+          "K3-header",
+          "K3-orchestrator",
+          "K3-project-ask",
+          "K3-agent",
+          "K3-report",
+          "K3-foot",
+          "K12-feeding",
+          "K4-filter-agent",
+          "K4-filter-empty",
+          "K8-versions",
+          "K8-made-current",
+          "K11-conflict",
+          "K5-add-menu",
+          "K5-text-form",
+          "K6-reading",
+          "K6-added",
+          "K6-unchanged",
+          "K7-type-and-size",
+          "K7-credential",
+          "K7-no-text",
+          "K7-full",
+          "K9-source-sheet",
+          "K9-budget-refusal",
+          "K10-remove-by-confirm",
+          "K10-undo",
+          "K10-trash",
+          "M3-list",
+          "M3-earlier",
+          "M4-edit-refused",
+          "M5-conflict",
+          "M6-undo",
+          "M6-left",
+          "M7-paused",
+          "R5-long-name",
+          "Q8-archived",
+          "P3-empty",
+          "N1-menu-row",
+          "N2-draft-title"
+        ],
+        "viewports": [
+          "390x844"
+        ],
+        "languages": [
+          "en",
+          "uk"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ]
+      },
+      "frames": 232,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-phone-full-1/agents-phone/agents-phone.json"
+    },
+    {
+      "driver": "phone",
+      "mode": "full",
+      "run": 2,
+      "startedAt": "2026-11-14T13:53:24Z",
+      "elapsedSeconds": 64.503,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "full",
+        "finalEvidence": true,
+        "states": [
+          "P1-projects",
+          "P2-agents",
+          "P5-archived-fold",
+          "P6-archived-actions",
+          "P7-delete-dialog",
+          "P6-actions",
+          "P4-name-taken",
+          "Q2-chat-empty",
+          "Q1-chat",
+          "Q3-knowledge",
+          "Q4-memory",
+          "Q5-activity",
+          "Q6-settings",
+          "Q7-conflict",
+          "Q9-actions",
+          "K1-load-failed",
+          "K2-empty",
+          "M1-load-failed",
+          "M2-empty",
+          "T1-tabs",
+          "K3-header",
+          "K3-orchestrator",
+          "K3-project-ask",
+          "K3-agent",
+          "K3-report",
+          "K3-foot",
+          "K12-feeding",
+          "K4-filter-agent",
+          "K4-filter-empty",
+          "K8-versions",
+          "K8-made-current",
+          "K11-conflict",
+          "K5-add-menu",
+          "K5-text-form",
+          "K6-reading",
+          "K6-added",
+          "K6-unchanged",
+          "K7-type-and-size",
+          "K7-credential",
+          "K7-no-text",
+          "K7-full",
+          "K9-source-sheet",
+          "K9-budget-refusal",
+          "K10-remove-by-confirm",
+          "K10-undo",
+          "K10-trash",
+          "M3-list",
+          "M3-earlier",
+          "M4-edit-refused",
+          "M5-conflict",
+          "M6-undo",
+          "M6-left",
+          "M7-paused",
+          "R5-long-name",
+          "Q8-archived",
+          "P3-empty",
+          "N1-menu-row",
+          "N2-draft-title"
+        ],
+        "viewports": [
+          "390x844"
+        ],
+        "languages": [
+          "en",
+          "uk"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ]
+      },
+      "frames": 232,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-phone-full-2/agents-phone/agents-phone.json"
+    },
+    {
+      "driver": "phone",
+      "mode": "full",
+      "run": 3,
+      "startedAt": "2026-11-14T13:54:37Z",
+      "elapsedSeconds": 64.54,
+      "exitCode": 0,
+      "coverage": {
+        "kind": "full",
+        "finalEvidence": true,
+        "states": [
+          "P1-projects",
+          "P2-agents",
+          "P5-archived-fold",
+          "P6-archived-actions",
+          "P7-delete-dialog",
+          "P6-actions",
+          "P4-name-taken",
+          "Q2-chat-empty",
+          "Q1-chat",
+          "Q3-knowledge",
+          "Q4-memory",
+          "Q5-activity",
+          "Q6-settings",
+          "Q7-conflict",
+          "Q9-actions",
+          "K1-load-failed",
+          "K2-empty",
+          "M1-load-failed",
+          "M2-empty",
+          "T1-tabs",
+          "K3-header",
+          "K3-orchestrator",
+          "K3-project-ask",
+          "K3-agent",
+          "K3-report",
+          "K3-foot",
+          "K12-feeding",
+          "K4-filter-agent",
+          "K4-filter-empty",
+          "K8-versions",
+          "K8-made-current",
+          "K11-conflict",
+          "K5-add-menu",
+          "K5-text-form",
+          "K6-reading",
+          "K6-added",
+          "K6-unchanged",
+          "K7-type-and-size",
+          "K7-credential",
+          "K7-no-text",
+          "K7-full",
+          "K9-source-sheet",
+          "K9-budget-refusal",
+          "K10-remove-by-confirm",
+          "K10-undo",
+          "K10-trash",
+          "M3-list",
+          "M3-earlier",
+          "M4-edit-refused",
+          "M5-conflict",
+          "M6-undo",
+          "M6-left",
+          "M7-paused",
+          "R5-long-name",
+          "Q8-archived",
+          "P3-empty",
+          "N1-menu-row",
+          "N2-draft-title"
+        ],
+        "viewports": [
+          "390x844"
+        ],
+        "languages": [
+          "en",
+          "uk"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ]
+      },
+      "frames": 232,
+      "failures": [],
+      "record": "$LLV_EVIDENCE_DIR/verified-phone-full-3/agents-phone/agents-phone.json"
+    }
+  ]
+}
