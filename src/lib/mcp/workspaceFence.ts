@@ -75,57 +75,60 @@ export function withWorkspaceMcpFence(service: McpToolService, dependencies: Vie
         return conversationProjectKey(record?.projectOwnership, record?.generations.at(-1)?.launchProfile, { project: conversationCatalogEntry(id)?.project });
       };
       const project = conversationProject(callerId ?? "");
-      // Architect audit stages are installation-owned (they have no workspace
-      // principal), but their pipeline reads still have a durable project
-      // identity in the registry/catalog. Scope these reads here, at the real
-      // MCP call boundary, rather than relying on tools/list or caller input.
-      if (authority.kind === "worker" && authority.role === "architect" && (tool === "list_pipelines" || tool === "get_pipeline")) {
-        if (!project) return { ...refuse(), code: "project_scope_refused", error: "the architect stage's project is unavailable; nothing was read", retryable: true };
+      const architectRead = authority.kind === "worker" && authority.role === "architect" && (tool === "list_pipelines" || tool === "get_pipeline");
+      // Targeted reads use the same hot-or-archive lookup as dispatch. The
+      // selection source covers only active records and cannot prove ownership.
+      const architectPipelineProject = (id: string) => dependencies.readPipelineRecord
+        ? dependencies.readPipelineRecord(id)?.project
+        : dependencies.getPipelines().pipelines.find(row => row.id === id)?.project;
+      const assertArchitect = () => {
+        if (!architectRead) return;
+        if (!project) throw new McpToolRefusal("the architect stage's project is unavailable; nothing was read", { code: "project_scope_refused", retryable: true });
+        const crossProject = () => { throw new McpToolRefusal("an architect audit reads only its own project's pipelines", { code: "cross_project_refused", retryable: false }); };
+        if (conversationProject(callerId!) !== project) crossProject();
         const requestedProject = typeof input.project === "string" ? canonicalProject(input.project) : null;
-        if (input.project !== undefined && requestedProject !== project)
-          return { ...refuse(), code: "cross_project_refused", error: "an architect audit reads only its own project's pipelines", retryable: false };
-        const pipelineProject = (id: string) => {
-          const source = dependencies.pipelineSelectionSource?.();
-          if (source) return source.read(id)?.project ?? null;
-          return dependencies.readPipelineRecord ? dependencies.readPipelineRecord(id)?.project ?? null
-            : (dependencies.listPipelineRecords?.() ?? dependencies.getPipelines().pipelines).find(row => row.id === id)?.project ?? null;
+        if (input.project !== undefined && requestedProject !== project) crossProject();
+        const checkPipeline = (id: string) => {
+          const target = architectPipelineProject(id);
+          if (!target || canonicalProject(target) !== project) crossProject();
         };
         if (tool === "get_pipeline" && typeof input.pipelineId === "string") {
-          const target = pipelineProject(input.pipelineId);
-          if (target && canonicalProject(target) !== project)
-            return { ...refuse(), code: "cross_project_refused", error: "an architect audit reads only its own project's pipelines", retryable: false };
+          checkPipeline(input.pipelineId);
         }
         if (tool === "list_pipelines" && Array.isArray(input.ids)) {
-          for (const id of input.ids) if (typeof id === "string") {
-            const target = pipelineProject(id);
-            if (target && canonicalProject(target) !== project)
-              return { ...refuse(), code: "cross_project_refused", error: "an architect audit reads only its own project's pipelines", retryable: false };
-          }
+          for (const id of input.ids) if (typeof id === "string") checkPipeline(id);
         }
-        return service.callTool(tool, { ...input, ...(tool === "list_pipelines" ? { project } : {}) }, context);
-      }
-      if (!principal) return service.callTool(tool, input, context);
+      };
+      assertArchitect();
+      if (!principal && !architectRead) return service.callTool(tool, input, context);
       /* Agents belong to the installation and are in no workspace (ADR 0003,
          agents-entity.md §6.4): a member reaches them once agents carry
          workspace lists. Refused before any read, with its own reason. */
       if (AGENT_TOOLS.has(tool)) return { ...refuse(), code: "agent_scope_refused", error: "agents belong to the installation, not to a workspace; a workspace member cannot list, read or ask them yet" };
-      if (!store) denied();
+      if (principal && !store) denied();
       if (!PROJECT_TOOLS.has(tool)) denied();
       if (tool === "leave_lesson" && (input.rewrite || (input.lesson as { scope?: string } | undefined)?.scope === "machine")) denied();
-      let allowed = workspacePrincipalAccess(principal);
-      const allowedProjects = workspaceDirectory(store).workspaces.find(workspace => workspace.id === principal.workspaceId)?.projects ?? [];
+      const access = () => {
+        const workspaceAllows = principal ? workspacePrincipalAccess(principal) : () => true;
+        return (value: string | null | undefined) => workspaceAllows(value)
+          && (!architectRead || Boolean(value && canonicalProject(value) === project));
+      };
+      let allowed = access();
+      const allowedProjects = principal && store ? workspaceDirectory(store).workspaces.find(workspace => workspace.id === principal.workspaceId)?.projects ?? [] : [];
       const args = { ...input };
       if (typeof args.project === "string") {
         const matches = allowedProjects.filter(key => key === args.project || key.startsWith(args.project as string));
         if (matches.length === 1) args.project = matches[0];
       }
       if (COLLECTIONS.has(tool) && !args.project) args.project = project;
+      if (architectRead && tool === "list_pipelines") args.project = project;
       const checks: (() => string | null | undefined)[] = [() => project];
       const task = (id: string) => {
         const source = dependencies.taskSelectionSource?.();
         return source ? source.read(id)?.project : (dependencies.listTaskRecords?.() ?? dependencies.loadTasks()).find(row => row.id === id)?.project;
       };
       const pipeline = (id: string) => {
+        if (architectRead) return architectPipelineProject(id);
         const source = dependencies.pipelineSelectionSource?.();
         if (source) return source.read(id)?.project;
         return dependencies.readPipelineRecord ? dependencies.readPipelineRecord(id)?.project
@@ -179,7 +182,8 @@ export function withWorkspaceMcpFence(service: McpToolService, dependencies: Vie
       if (args.machine || ["bridge_report", "bridge_directive"].includes(tool) && (args.seq !== undefined || args.ref !== undefined)) denied();
       if (tool === "conversation_action" && ["kill-target", "compact-all"].includes(String(args.action))) denied();
       const assert = () => {
-        allowed = workspacePrincipalAccess(principal);
+        allowed = access();
+        assertArchitect();
         if (!checks.every(check => allowed(check()))) denied();
         const targetEngine = typeof args.conversationId === "string" ? lookup(args.conversationId)?.engine : null;
         const engine = targetEngine ?? args.engine;
@@ -234,7 +238,8 @@ export function withWorkspaceMcpFence(service: McpToolService, dependencies: Vie
           visit(answer);
         } });
         assert();
-        answerProjects = workspaceDirectory(store).workspaces.flatMap(workspace => workspace.projects);
+        answerProjects = architectRead && project ? [project]
+          : store ? workspaceDirectory(store).workspaces.flatMap(workspace => workspace.projects) : [];
         if (tool === "search_transcripts" && result.ok) {
           const scope = result.projectScope as { resolved?: string } | undefined;
           if (!scope?.resolved || !answerProject(scope.resolved)) return { ...result, items: [], total: 0, strongTotal: 0, nextCursor: null, stats: undefined };
@@ -246,6 +251,8 @@ export function withWorkspaceMcpFence(service: McpToolService, dependencies: Vie
       });
     } catch (error) {
       if (error instanceof McpToolRefusal && error.details.code === "workspace_forbidden") return refuse();
+      if (error instanceof McpToolRefusal && (error.details.code === "project_scope_refused" || error.details.code === "cross_project_refused"))
+        return { ...refuse(), code: error.details.code, error: error.message, retryable: error.details.retryable === true };
       // A broken authority store cannot silently restore installation reach.
       return { ...refuse(), code: "workspace_unavailable", error: "workspace authority is unavailable", retryable: true };
     }
