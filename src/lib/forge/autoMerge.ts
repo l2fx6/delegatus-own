@@ -286,8 +286,16 @@ async function mergeMethod(repository: string, ports: AutoMergePorts): Promise<P
   return method;
 }
 
+/** GitHub's recorded private-repository plan refusal, not a credentials refusal.
+    Only the branch-rules read may use this fallback. */
+function rulesetsUnavailableOnPlan(error: unknown): boolean {
+  const detail = error as { stderr?: unknown; message?: unknown } | null;
+  const diagnostic = typeof detail?.stderr === "string" ? detail.stderr : typeof detail?.message === "string" ? detail.message : "";
+  return /^(?:gh:\s*)?Upgrade to GitHub Pro or make this repository public to enable this feature\. \(HTTP 403\)$/.test(diagnostic.trim());
+}
+
 /** Required contexts from classic protection and active branch rulesets.
-    Only successful, validated reads may populate the cache. */
+    Validated reads and the specific plan refusal may populate the cache. */
 async function requiredContexts(repository: string, base: string, ports: AutoMergePorts): Promise<string[]> {
   const facts = repositoryFacts().get(repository);
   const cached = facts?.required.get(base);
@@ -303,7 +311,15 @@ async function requiredContexts(repository: string, base: string, ports: AutoMer
   // enumerate repository rulesets (which would miss inherited requirements).
   // Keep each page intact (including an empty array) on gh 2.45, which has
   // --paginate and --jq but no --slurp. Validate every page before caching.
-  const rulesRaw = await ports.run(["api", `repos/${repository}/rules/branches/${branch}`, "--paginate", "--jq", "@json"]);
+  let rulesRaw: string;
+  try {
+    rulesRaw = await ports.run(["api", `repos/${repository}/rules/branches/${branch}`, "--paginate", "--jq", "@json"]);
+  } catch (error) {
+    if (!rulesetsUnavailableOnPlan(error)) throw error;
+    // Private repositories on Free cannot use rulesets. Keep the classic
+    // requirements already read; the repository's own merge gate still runs.
+    rulesRaw = "[]";
+  }
   const pages = rulesRaw.split("\n").filter((line) => line.trim()).map((line): unknown => JSON.parse(line));
   if (pages.length === 0) throw new Error("gh returned invalid branch rules");
   const contexts = new Set<string>(parsed);
