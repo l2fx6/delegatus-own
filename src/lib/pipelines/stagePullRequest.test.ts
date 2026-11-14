@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
+import * as pullRequests from "./stagePullRequest";
 import { ensureStagePullRequest, inspectPullRequestText } from "./stagePullRequest";
 import { engineForgeWriteEnv } from "@/lib/git/agentForgeCredentials";
 import { viewerLoopMonitor } from "@/lib/viewerLoopMonitor";
@@ -6,7 +7,23 @@ import type { ExecPort } from "@/lib/workflows/provision";
 import { emptyRepositoryEntry, forgeCacheView, readForgeCache, updateForgeCache } from "@/lib/forge/cache";
 import { resolvePipelineLink } from "./linkSource";
 import { resolveDeliveryRemote } from "./git";
-import { fs, os, path, realExec, engineModule, tickPipelines, loadPipelines, savePipelines, finishReported, realWorktreeLane } from "./engine.fixture";
+import { fs, os, path, realExec, engineModule, tickPipelines, loadPipelines, savePipelines, finishReported, realWorktreeLane, harness, create } from "./engine.fixture";
+
+// Keep the engine fixture's native/local-forge dispatch, but drive controller
+// head-lag retries with the same clock seam as the helper cases below. Each
+// invocation owns its clock; the asynchronous integration case opts into real
+// timers, and the supervised child imports the unmodified production module.
+const controllerPullRequests = spyOn(pullRequests, "ensureStagePullRequest");
+const nativePullRequest = controllerPullRequests.getMockImplementation()!;
+let realHeadBackoff = false;
+controllerPullRequests.mockImplementation((pipeline, attempt, exec, head, timing) => {
+  let clock = 0;
+  return nativePullRequest(pipeline, attempt, exec, head, timing ?? (realHeadBackoff ? undefined : {
+    now: () => clock,
+    sleep: async ms => { clock += ms; },
+  }));
+});
+afterAll(() => controllerPullRequests.mockRestore());
 
 const REMOTE = "https://github.com/example/widgets.git";
 const isBodyPatch = (args: string[]) => args[0] === "api" && args[1] === "-X" && args[2] === "PATCH";
@@ -327,9 +344,24 @@ for (const kind of ["pause", "release"] as const) for (const at of ["read", "edi
   });
 }
 
-async function publishedHeadFixture(linked = true) {
-  const f = await fixture();
-  const pipeline = loadPipelines().find(p => p.id === f.id)!;
+let publishedHeadTemplate: Awaited<ReturnType<typeof create>> | undefined;
+async function publishedHeadFixture(linked = true, native = false) {
+  // Helper cases clone one valid virtual lane, including its launched attempt.
+  // Only the input is shared; each case owns its mutations and retry clock.
+  // Link preview and controller cases retain their native Git repositories.
+  const f = native ? await fixture() : undefined;
+  if (!f && !publishedHeadTemplate) {
+    const h = harness();
+    await create(h.ports, [
+      { id: "build", kind: "run", role: { roleId: "builder" }, access: "read-write", prompt: "Build", next: null },
+    ] as never, { publication: "remote-branch" });
+    await tickPipelines([], h.ports);
+    await tickPipelines([], h.ports);
+    publishedHeadTemplate = loadPipelines()[0]!;
+    savePipelines([]);
+  }
+  const pipeline = f ? loadPipelines().find(p => p.id === f.id)! : structuredClone(publishedHeadTemplate!);
+  pipeline.delivery!.target.remote = REMOTE;
   const attempt = pipeline.runs[0]!.attempts[0]!;
   const head = "1".repeat(40);
   pipeline.lastPassedCommit = pipeline.publishedCommit = head;
@@ -342,7 +374,8 @@ async function publishedHeadFixture(linked = true) {
   let clock = 0;
   const waits: number[] = [];
   const timing = { now: () => clock, sleep: async (ms: number) => { waits.push(ms); clock += ms; } };
-  return { ...f, pipeline, attempt, row, timing, waits, advance: (ms: number) => { clock += ms; }, elapsed: () => clock };
+  return { pipeline, attempt, row, timing, waits, advance: (ms: number) => { clock += ms; }, elapsed: () => clock,
+    close: () => { f?.close(); } };
 }
 
 test.each([true, false])("published stage waits for lagging PR head then accepts it (linked: %s)", async linked => {
@@ -467,7 +500,7 @@ test("a fork delivery reads its PR in the upstream repository and accepts its he
 });
 
 test("a fork renamed in the forge cache keeps its identity from link preview through publication", async () => {
-  const f = await publishedHeadFixture();
+  const f = await publishedHeadFixture(true, true);
   const oldRepository = "old-fork/widgets";
   const previous = readForgeCache().data.repositories[oldRepository];
   try {
@@ -671,6 +704,7 @@ test("head backoff carries the pipeline operation label across its await", async
 
 test("a published lane advances through real asynchronous PR head backoff", async () => {
   const f = await fixture();
+  realHeadBackoff = true;
   try {
     f.link(); await f.commit();
     const exec = f.h.ports.exec;
@@ -694,7 +728,7 @@ test("a published lane advances through real asynchronous PR head backoff", asyn
     expect(p.cursor?.stageId).toBe("review");
     expect(reads).toBe(2);
     expect(scheduledTurnRanDuringBackoff).toBe(true);
-  } finally { f.close(); }
+  } finally { realHeadBackoff = false; f.close(); }
 }, 10_000);
 
 test.each(["pause", "release"] as const)("a %s during the PR head reread cannot advance the lane", async kind => {
