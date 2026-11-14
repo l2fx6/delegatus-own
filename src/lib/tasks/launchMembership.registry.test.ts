@@ -671,7 +671,8 @@ test.each([["off", "open"], ["off", "done"], ["sqlite", "open"], ["sqlite", "don
   expect(registry.releaseStartingStructuredSpawn(begun.receipt.launchId, begun.receipt.admissionOwner).released).toBe(true);
   saveTasks([]);
   const reopened = reopen();
-  const tick = await terminalizeStaleStructuredSpawns(reopened, {} as RuntimeHostClient, {
+  const client = { effectBatch: async () => [] } satisfies Pick<RuntimeHostClient, "effectBatch">;
+  const tick = await terminalizeStaleStructuredSpawns(reopened, client as RuntimeHostClient, {
     resolveSpawnAccount: () => {
       if (settled) saveTasks(loadTasks().map(row => ({ ...row, status: "done" })));
       throw new Error("runtime host unavailable after membership recovery");
