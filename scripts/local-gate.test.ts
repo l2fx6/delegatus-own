@@ -67,7 +67,7 @@ test.each([false, true])("build consumers execute in the prepared tree (grouped=
   expect(readFileSync(path.join(dir, "artifact"), "utf8")).toBe("another build");
   expect(readFileSync(path.join(tree, "artifact"), "utf8")).toBe("this build");
 }, 20_000);
-test("commit plan checks staged whitespace/privacy/lint and leaves types and tests to push", () => {
+test("commit plan checks staged whitespace/privacy/lint and leaves types and tests to merge", () => {
   const steps = plan("pre-commit", ["src/example.ts"], context());
   expect(steps.map(step => step.name)).toEqual(["staged whitespace", "privacy", "eslint"]);
   expect(steps[1]!.command).toContain("--require-known-values");
@@ -75,14 +75,14 @@ test("commit plan checks staged whitespace/privacy/lint and leaves types and tes
   expect(steps[2]!.command).toEqual(["bun", "scripts/eslint-changes.ts", "--base", "base", "./src/example.ts"]);
   expect(steps[2]!.capped).toBeFalse();
 });
-test("a branch push scans its commits for privacy alone; a custody publication and the merge gate plan the whole gate", () => {
+test("a branch push scans its commits for privacy alone; the merge gate plans the whole gate", () => {
   const changed = ["src/example.ts", "package.json"];
   const push = plan("pre-push", changed, context({ runtime: true, native: true }));
   expect(push.map(step => step.name)).toEqual(["privacy"]);
   expect(push[0]!.command).toContain("--check-commits");
   const merge = plan("pre-merge", changed, context()).map(step => step.name);
   expect(merge).toEqual(expect.arrayContaining(["privacy", "frozen install", "types", "eslint", "touched tests", "supply chain"]));
-  expect(plan("pre-push", changed, context(), { publication: true }).map(step => step.name)).toEqual(merge);
+  expect(plan("pre-push", changed, context({ runtime: true, native: true, linux: true })).map(step => step.name)).toEqual(["privacy"]);
 });
 test("a module change leaves its manual-suite tests out unless the test itself changed", () => {
   const manual = new Set(["src/example.integration.test.ts"]);
@@ -332,7 +332,7 @@ test("fresh runtime hooks leave the full type check to the build and preserve it
   }
   writeFileSync(path.join(f.dir, "Dockerfile"), "RUN npm install -g bun@9.9.9\n");
   // The real recorder already captures every environment name without values.
-  const env: NodeJS.ProcessEnv = { ...f.env, XDG_CACHE_HOME: cache, LLV_GATE_TYPES_CHECKED: "inherited" };
+  const env: NodeJS.ProcessEnv = { ...f.env, XDG_CACHE_HOME: cache, LLV_GATE_TYPES_CHECKED: "inherited", LLV_GATE_SLOT_LEASE: undefined };
   for (const fails of [false, true, false]) {
     const before = existsSync(env.HOOK_LOG!) ? f.calls().length : 0;
     const result = spawnSync(f.merge[0]!, f.merge.slice(1), { cwd: f.dir, env: { ...env, HOOK_FAIL: fails ? "build" : "" }, encoding: "utf8", timeout: 90_000 });
@@ -547,7 +547,7 @@ test.skipIf(process.platform !== "linux")("a cold fixture install excludes CPU q
   const bin = path.join(dir, "bin"); mkdirSync(bin);
   const relative = `node_modules/@openai/codex-linux-${process.arch}/vendor/${process.arch === "x64" ? "x86_64" : "aarch64"}-unknown-linux-musl/bin`;
   writeFileSync(path.join(bin, "npm"), `#!/bin/bash\nwhile [[ "$1" != --prefix ]]; do shift; done\nshift\nmkdir -p "$1/${relative}"\nprintf fixture > "$1/${relative}/codex"\n`, { mode: 0o700 });
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, DELEGATUS_CPU_PRESSURE: "on", DELEGATUS_AGENT_CPU: "off", LLV_GATE_PSI_FILE: path.join(dir, "pressure"), LLV_GATE_PSI_RELEASE_SECONDS: "0", LLV_GATE_LOCK_DIR: dir, LLV_GATE_POLL_SECONDS: "0.02" };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, DELEGATUS_CPU_PRESSURE: "on", DELEGATUS_AGENT_CPU: "off", LLV_GATE_PSI_FILE: path.join(dir, "pressure"), LLV_GATE_PSI_RELEASE_SECONDS: "0", LLV_GATE_LOCK_DIR: dir, LLV_GATE_POLL_SECONDS: "0.02", LLV_GATE_SLOT_LEASE: undefined };
   const cache = path.join(dir, "cold-cache");
   const pending = runSteps("pre-push", [grouped("native Codex 0.154.0"), grouped("native Codex shared contracts", true)], {
     root, deadline: soon(1_500), logDir: dir, say: () => {},
@@ -592,7 +592,8 @@ test("the fetch before planning ends at the deadline", async () => {
   expect(alive(upload)).toBeFalse();
   expect(await fetchMain(work, Date.now() - 1)).toBe("stopped");
 }, 20_000);
-const userManager = process.platform === "linux" && Bun.which("systemd-run") !== null
+// A host user-manager scope is outside a stage signal namespace's custody.
+const userManager = !process.env.LLV_SIGNAL_SANDBOX && process.platform === "linux" && Bun.which("systemd-run") !== null
   && spawnSync("systemctl", ["--user", "show-environment"], { stdio: "ignore" }).status === 0;
 test.skipIf(!userManager)("a stopped step's own work scope goes with it, helpers that left the tree included, and no other scope is touched", async () => {
   // A neighbour scope this run must leave alone.

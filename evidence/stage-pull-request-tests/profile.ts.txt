@@ -1,0 +1,30 @@
+import { afterAll, spyOn } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import path from 'node:path';
+const slices: Array<{kind:string, operation:string, ms:number}> = [];
+const attribution=await import(path.resolve('src/lib/sqliteReadAttribution.ts'));
+const observe=attribution.observeSqlite;
+const seen=new WeakSet();
+const wrapped=new WeakSet();
+const time=(label,work)=>{const started=performance.now();try{return work();}finally{slices.push({kind:'sqlite',operation:label,ms:performance.now()-started});}};
+const statements=spyOn(attribution,'observeSqlite').mockImplementation((db,reader)=>{
+ const result=observe(db,reader);
+ if(seen.has(result)) return result;
+ seen.add(result);
+ for(const method of ['exec','run']){const original=result[method].bind(result);result[method]=(...args)=>time(String(args[0]).trim().split(/\s+/).slice(0,2).join(' '),()=>original(...args));}
+ for(const method of ['query','prepare']){const original=result[method].bind(result);result[method]=(...args)=>{const stmt=original(...args);if(!wrapped.has(stmt)){wrapped.add(stmt);const run=stmt.run.bind(stmt);stmt.run=(...values)=>time(String(args[0]).trim().split(/\s+/).slice(0,2).join(' '),()=>run(...values));}return stmt;};}
+ return result;
+});
+const provision=await import(path.resolve('src/lib/workflows/provision.ts'));
+const exec=provision.realExec;
+const processes=spyOn(provision,'realExec').mockImplementation(async (...args) => {
+  const started=performance.now();
+  try { return await exec(...args); }
+  finally { slices.push({kind:'exec',operation:path.basename(args[0])+' '+args[1][0],ms:performance.now()-started}); }
+});
+afterAll(()=>{
+  statements.mockRestore();processes.mockRestore();
+  const totals=new Map<string,{calls:number,ms:number,maxMs:number}>();
+  for(const x of slices){const key=x.kind+' '+x.operation;const row=totals.get(key)??{calls:0,ms:0,maxMs:0};row.calls++;row.ms+=x.ms;row.maxMs=Math.max(row.maxMs,x.ms);totals.set(key,row);}
+  console.log('PROFILE '+JSON.stringify([...totals].map(([operation,row])=>({operation,...row})).sort((a,b)=>b.ms-a.ms)));
+});

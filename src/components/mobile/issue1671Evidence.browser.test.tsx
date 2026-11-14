@@ -1,3 +1,5 @@
+import { parseEvidenceSelection, evidenceRecordPath } from "@/test-helpers/evidenceSelection";
+import { AGENTS_PHONE_STATES } from "@/test-helpers/agentsCaptureStates";
 import { captureAppConnectForms, withAppConnectBrowserTemp, captureTaskDueFrames, captureTaskSummaryFrames, taskSummaryResponses } from "@/components/kanban/issue1695BrowserHarness";
 import { staleWorkingResponse } from "@/lib/agent/spawnProjection.fixture";
 import { describe, expect, test } from "bun:test";
@@ -14765,8 +14767,9 @@ describe("fork screen space: the shell by pointer and size", () => {
  */
 describe("agents on the phone", () => {
   browserTest("switcher, create, agent screen, tabs, conflict, archived banner and the New conversation rename at 390 px", async () => {
+    const selection = parseEvidenceSelection(process.env, { states: AGENTS_PHONE_STATES, viewports: [{ width: 390, height: 844 }] });
     const { fixtureAgentId } = await import("@/components/agents/agentsEvidence.fixture");
-    const out = path.resolve(process.env.LLV_AGENTS_PHONE_OUT ?? ".artifacts/agents-ui/phone");
+    const out = path.resolve(process.env.LLV_AGENTS_PHONE_OUT ?? (process.env.LLV_EVIDENCE_DIR ? path.join(process.env.LLV_EVIDENCE_DIR, "agents-phone") : ".artifacts/agents-ui/phone"));
     fs.mkdirSync(out, { recursive: true });
     const server = await serveEvidenceFixture(out, "src/components/mobile/issue1671Evidence.fixture.tsx");
     const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN, args: ["--no-sandbox"] });
@@ -14816,6 +14819,7 @@ describe("agents on the phone", () => {
       }
       const page390 = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - innerWidth }));
       if (page390.overflow > 1) failures.push(`${tag} ${state}: the page overflows sideways by ${page390.overflow}px`);
+      if (!selection.wants(state, "390x844", tag.startsWith("uk-") ? "uk" : "en", tag.includes("-dark-") ? "dark" : "light")) return;
       const file = `${tag}-${state}.png`;
       await page.screenshot({ path: path.join(out, file) });
       readings.push({ tag, state, defining: defining.map(([, text]) => text), file });
@@ -14846,7 +14850,7 @@ describe("agents on the phone", () => {
     }
 
     try {
-      for (const lang of ["en", "uk"] as const) for (const theme of ["light", "dark"] as const) {
+      for (const lang of selection.languages) for (const theme of selection.themes) {
         const tag = `${lang}-${theme}-390`;
         const open = (query = "") => openFixture(browser, `${server.base.replace(/\/$/, "")}/?scenario=agents${query}`, { width: 390, height: 844 }, theme, lang, "reduce", true);
         const t = (key: string, params?: Record<string, string | number>) => words(lang, key, params);
@@ -14855,7 +14859,7 @@ describe("agents on the phone", () => {
         const agentsSide = async (page: Page) => { await openSheet(page); await page.locator("[data-mobile2-side=agents]").tap(); await page.locator("[data-mobile2-agent]").first().waitFor(); };
 
         /* P1, P2, P5, P6, P7, P4 and the tap-created Game Designer. */
-        {
+        if (selection.wantsAny(["P1-projects", "P2-agents", "P5-archived-fold", "P6-archived-actions", "P7-delete-dialog", "P6-actions"])) {
           const { context, page, pageErrors } = await open();
           try {
             await page.locator('[data-mobile2-bar] [data-mobile2-open="projects"]').waitFor({ timeout: 30_000 });
@@ -14902,7 +14906,7 @@ describe("agents on the phone", () => {
           } finally { await context.close(); }
         }
         /* P4 and the create: a taken name, then Game Designer by tapping, landing on the empty Chat (Q2). */
-        {
+        if (selection.wantsAny(["P4-name-taken", "Q2-chat-empty"])) {
           const { context, page, pageErrors } = await open();
           try {
             await page.locator('[data-mobile2-bar] [data-mobile2-open="projects"]').waitFor({ timeout: 30_000 });
@@ -14925,7 +14929,7 @@ describe("agents on the phone", () => {
           } finally { await context.close(); }
         }
         /* Q1, Q3–Q6, Q9 on Market Analyst; the bar holds the 40-character name. */
-        {
+        if (selection.wantsAny(["Q1-chat", "Q3-knowledge", "Q4-memory", "Q5-activity", "Q6-settings", "Q7-conflict", "Q9-actions"])) {
           const { context, page, pageErrors } = await open(`#a=${ids.market}`);
           try {
             await page.locator("[data-agent-bar-name]").filter({ hasText: "Market Analyst" }).waitFor({ timeout: 30_000 });
@@ -14965,14 +14969,15 @@ describe("agents on the phone", () => {
           } finally { await context.close(); }
         }
         /* The Knowledge and Memory tabs (docs/design/agents-tabs-ui-brief.md §5): K1–K12, M1–M7 and T1 on Market Analyst's worked shelf. */
-        {
+        if (selection.wantsAny(["K1-load-failed", "K2-empty", "M1-load-failed", "M2-empty", "T1-tabs", "K3-header", "K3-orchestrator", "K3-project-ask", "K3-agent", "K3-report", "K3-foot", "K12-feeding", "K4-filter-agent", "K4-filter-empty", "K8-versions", "K8-made-current", "K11-conflict", "K5-add-menu", "K5-text-form", "K6-reading", "K6-added", "K6-unchanged", "K7-type-and-size", "K7-credential", "K7-no-text", "K7-full", "K9-source-sheet", "K9-budget-refusal", "K10-remove-by-confirm", "K10-undo", "K10-trash", "M3-list", "M3-earlier", "M4-edit-refused", "M5-conflict", "M6-undo", "M6-left", "M7-paused"])) {
           const project = "harbor-market-notes";
           const shelfQuery = (kind: string) => `&shelf=${kind}&shelfProject=${encodeURIComponent(project)}#a=${ids.market}`;
           const orchestrator = t("agent.who.orchestrator", { project });
           const tab = async (page: Page, name: "knowledge" | "memory", ready: string) => { await page.locator(`[data-agent-tab=${name}]`).tap(); await page.locator(ready).first().waitFor({ timeout: 30_000 }); };
           /** Brings the defining text on screen first: the panel scrolls, the frame reads what is whole. */
           const show = async (page: Page, selector: string, nth = 0) => { await page.locator(selector).nth(nth).scrollIntoViewIfNeeded(); };
-          const withPage = async (query: string, run: (page: Page) => Promise<void>, label: string) => {
+          const withPage = async (query: string, run: (page: Page) => Promise<void>, label: string, states: readonly string[]) => {
+            if (!selection.wantsAny(states)) return;
             const { context, page, pageErrors } = await open(query);
             try {
               await page.locator("[data-agent-tabs]").waitFor({ timeout: 30_000 });
@@ -15002,7 +15007,7 @@ describe("agents on the phone", () => {
             await page.locator("[data-memory-retry]").tap();
             await page.locator("[data-agent-empty=memory]").waitFor();
             await frame(page, tag, "M2-empty", [["[data-agent-empty=memory]", t("agent.memory.emptyTitle")], ["[data-agent-empty=memory]", t("agent.memory.emptyBody")]]);
-          }, "K1/M1/K2/M2");
+          }, "K1/M1/K2/M2", ["K1-load-failed", "K2-empty", "M1-load-failed", "M2-empty"]);
 
           /* K3, K4, T1, K8, K11, K12: the full list, the filter, the versions, a conflict and the feeding switch. */
           await withPage(shelfQuery("full"), async (page) => {
@@ -15070,7 +15075,7 @@ describe("agents on the phone", () => {
             await page.locator("[data-knowledge-source=src-report] [data-knowledge-note]").waitFor();
             await show(page, "[data-knowledge-source=src-report] [data-knowledge-note]");
             await frame(page, tag, "K11-conflict", [["[data-knowledge-source=src-report]", t("agent.knowledge.changed")]]);
-          }, "K3–K12");
+          }, "K3–K12", ["T1-tabs", "K3-header", "K3-orchestrator", "K3-project-ask", "K3-agent", "K3-report", "K3-foot", "K12-feeding", "K4-filter-agent", "K4-filter-empty", "K8-versions", "K8-made-current", "K11-conflict"]);
 
           /* K5, K6, K7: Add, the Text form, a file read and refused five ways. */
           await withPage(shelfQuery("full"), async (page) => {
@@ -15172,7 +15177,7 @@ describe("agents on the phone", () => {
             await page.locator("[data-knowledge-upload=error]").waitFor();
             await show(page, "[data-knowledge-upload=error]");
             await frame(page, tag, "K7-full", [["[data-knowledge-upload=error]", t("agent.knowledge.error.fullSources")]]);
-          }, "K5–K7");
+          }, "K5–K7", ["K5-add-menu", "K5-text-form", "K6-reading", "K6-added", "K6-unchanged", "K7-type-and-size", "K7-credential", "K7-no-text", "K7-full"]);
 
           /* K9, K10: the source's sheet, the budget refusal on Pin, remove with undo, remove by adder, the trash. */
           await withPage(shelfQuery("full"), async (page) => {
@@ -15204,7 +15209,7 @@ describe("agents on the phone", () => {
             await show(page, "[data-knowledge-trash-entry]", 0);
             await frame(page, tag, "K10-trash", [["[data-knowledge-trash]", t("agent.knowledge.trashReason.source")], ["[data-knowledge-trash]", t("agent.knowledge.restore")], ["[data-knowledge-trash]", "Old pricing sheet"]]);
             await targets(page, tag, "K10-trash", "[data-knowledge-restore]");
-          }, "K9/K10");
+          }, "K9/K10", ["K9-source-sheet", "K9-budget-refusal", "K10-remove-by-confirm", "K10-undo", "K10-trash"]);
 
           /* M3–M7: the rules, an edit refused, a conflict, remove with undo, the left fold, the paused notice. */
           await withPage(shelfQuery("full"), async (page) => {
@@ -15237,15 +15242,15 @@ describe("agents on the phone", () => {
             await show(page, "[data-memory-left-rule]", 1);
             await frame(page, tag, "M6-left", [["[data-memory-left]", t("agent.memory.left", { count: 2 })], ["[data-memory-left]", t("roleMemory.left.stale")], ["[data-memory-left]", t("roleMemory.restore")]]);
             await targets(page, tag, "M6", "[data-memory-return], [data-memory-left-toggle]");
-          }, "M3–M6");
+          }, "M3–M6", ["M3-list", "M3-earlier", "M4-edit-refused", "M5-conflict", "M6-undo", "M6-left"]);
           await withPage(shelfQuery("paused"), async (page) => {
             await tab(page, "memory", "[data-memory-paused]");
             await frame(page, tag, "M7-paused", [["[data-memory-paused]", t("agent.memory.pausedInstall")], ["[data-memory-list]", "Name the source and its month"]]);
             if (await page.locator("[data-memory-edit], [data-memory-remove]").count() !== 0) failures.push(`${tag} M7: a paused memory offers actions`);
-          }, "M7");
+          }, "M7", ["M7-paused"]);
         }
         /* The 40-character name inside the 52 px bar, and the archived banner (Q8). */
-        {
+        if (selection.wantsAny(["R5-long-name"])) {
           const { context, page, pageErrors } = await open(`#a=${ids.long}`);
           try {
             await page.locator("[data-agent-bar-name]").filter({ hasText: LONG_NAME }).waitFor({ timeout: 30_000 });
@@ -15262,7 +15267,7 @@ describe("agents on the phone", () => {
             if (pageErrors.length) failures.push(`${tag} long name: page errors ${pageErrors.join("; ")}`);
           } finally { await context.close(); }
         }
-        {
+        if (selection.wantsAny(["Q8-archived"])) {
           const { context, page, pageErrors } = await open(`#a=${ids.retired}`);
           try {
             await page.locator("[data-agent-archived-banner]").waitFor({ timeout: 30_000 });
@@ -15272,7 +15277,7 @@ describe("agents on the phone", () => {
           } finally { await context.close(); }
         }
         /* P3: no agent at all. */
-        {
+        if (selection.wantsAny(["P3-empty"])) {
           const { context, page } = await open("&agents=none");
           try {
             await page.locator('[data-mobile2-bar] [data-mobile2-open="projects"]').waitFor({ timeout: 30_000 });
@@ -15283,7 +15288,7 @@ describe("agents on the phone", () => {
           } finally { await context.close(); }
         }
         /* The renamed «New conversation»: the board's ⋯ row, and a draft's bar title. */
-        {
+        if (selection.wantsAny(["N1-menu-row", "N2-draft-title"])) {
           const { context, page, pageErrors } = await open();
           try {
             await page.locator('[data-mobile2-bar] [data-mobile2-open="menu"]').waitFor({ timeout: 30_000 });
@@ -15297,11 +15302,17 @@ describe("agents on the phone", () => {
           } finally { await context.close(); }
         }
       }
-      fs.mkdirSync("evidence/agents-ui", { recursive: true });
-      fs.writeFileSync("evidence/agents-ui/phone.json", JSON.stringify({ driver: "src/components/mobile/issue1671Evidence.browser.test.tsx",
+      selection.assertCaptured(readings.filter(row => row.file).map(row => String(row.state)));
+      const recordPath = evidenceRecordPath(selection.coverage, "evidence/agents-ui/phone.json", path.join(out, "agents-phone.partial.json"));
+      fs.mkdirSync(path.dirname(recordPath), { recursive: true });
+      const record = JSON.stringify({ coverage: selection.coverage, driver: "src/components/mobile/issue1671Evidence.browser.test.tsx",
         revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
         command: "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
-        viewport: "390x844 touch, en and uk, light and dark", failures, readings }, null, 2) + "\n");
+        viewports: selection.viewports, languages: selection.languages, themes: selection.themes, touch: true, failures, readings }, null, 2) + "\n";
+      fs.writeFileSync(recordPath, record);
+      // Keep the full record beside its frames too, so scratch exports can be
+      // removed without losing the measured coverage and failures.
+      if (selection.coverage.kind === "full") fs.writeFileSync(path.join(out, "agents-phone.json"), record);
       expect(failures).toEqual([]);
     } finally { await browser.close(); server.stop(); }
   }, 1_800_000);

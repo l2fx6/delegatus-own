@@ -1,0 +1,40 @@
+import fs from 'node:fs';
+import path from 'node:path';
+const [root, output, phase, countText] = process.argv.slice(2);
+const { isolatedEnvironment } = await import(path.join(root, 'scripts/local-gate.ts'));
+const file = './src/lib/pipelines/stagePullRequest.test.ts';
+const offset = Number(process.argv[6] ?? 0);
+for (let run = offset + 1; run <= Number(countText) + offset; run++) {
+  const sandbox = fs.mkdtempSync(path.join(output, `${phase}-${run}-`));
+  const env = isolatedEnvironment(sandbox, process.env);
+  env.LLV_GATE_LOCK_DIR = path.join(sandbox, 'cpu-gate');
+  fs.mkdirSync(env.LLV_GATE_LOCK_DIR, { recursive: true });
+  env.PATH = `${path.dirname(process.execPath)}:${env.PATH ?? ''}`;
+  env.NO_COLOR = '1'; env.FORCE_COLOR = '0';
+  const report = path.join(sandbox, 'junit.xml');
+  const command = [process.execPath, path.join(root, 'scripts/owned-runner.ts'), '--budget', phase === 'after' ? '605000' : '305000', process.execPath, path.join(root, 'scripts/owned-runner.ts'), process.execPath, 'test', file, '--timeout=60000', '--reporter=junit', `--reporter-outfile=${report}`];
+  if (process.env.STAGE_PR_PRELOAD) command.push('--preload', process.env.STAGE_PR_PRELOAD);
+  if (process.env.STAGE_PR_TEST_PATTERN) command.push(`--test-name-pattern=${process.env.STAGE_PR_TEST_PATTERN}`);
+  const fd = fs.openSync(path.join(sandbox, 'output.log'), 'w');
+  const startedAt = new Date().toISOString(), started = performance.now();
+  const child = Bun.spawn(command, {cwd:root, env:{...env, LLV_OWNED_RUN_TIMEOUT_MS:phase === 'after' ? '600000' : '300000'}, stdout:fd, stderr:fd});
+  const exit = await child.exited;
+  const elapsedMs = Math.round(performance.now() - started);
+  fs.closeSync(fd);
+  const log = fs.readFileSync(path.join(sandbox, 'output.log'), 'utf8');
+  let perTest = [...log.split(/\n\d+ tests failed:/)[0].matchAll(/^\((pass|fail)\) (.+) \[([\d.]+)ms\]$/gm)].map(m => ({result:m[1], name:m[2], elapsedMs:Number(m[3])}));
+  let assertions: number | undefined;
+  if (fs.existsSync(report)) {
+    const xml = fs.readFileSync(report, 'utf8');
+    assertions = Number(/<testsuites[^>]* assertions="(\d+)"/.exec(xml)?.[1]);
+    const decode = (value: string) => value.replace(/&(quot|apos|lt|gt|amp);/g, (_, entity) => ({quot:'"', apos:"'", lt:'<', gt:'>', amp:'&'}[entity]!));
+    perTest = [...xml.matchAll(/<testcase\s+([^>]+?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)].map(m => {
+      const attr = (key: string) => new RegExp(`${key}="([^"]*)"`).exec(m[1]!)![1]!;
+      return {result:/<skipped\b/.test(m[2] ?? '') ? 'skip' : /<(?:failure|error)\b/.test(m[2] ?? '') ? 'fail' : 'pass', name:decode(attr('name')), elapsedMs: Number((Number(attr('time')) * 1000).toFixed(3))};
+    }).filter(test => test.result !== 'skip');
+  }
+  const result = {phase, run, startedAt, exit, elapsedMs, assertions, passed:perTest.filter(t=>t.result==='pass').length, failed:perTest.filter(t=>t.result==='fail').length, complete:fs.existsSync(report), perTest};
+  fs.writeFileSync(path.join(output, `${phase}-${run}.json`), JSON.stringify(result,null,2)+'\n');
+  console.log(JSON.stringify({...result,perTest:undefined,slowest:[...perTest].sort((a,b)=>b.elapsedMs-a.elapsedMs).slice(0,8)}));
+  if (phase === 'after' && (exit !== 0 || !result.complete || result.passed !== 171)) process.exit(1);
+}

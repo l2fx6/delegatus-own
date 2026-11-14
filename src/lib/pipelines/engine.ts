@@ -7129,8 +7129,8 @@ function cutAttemptReport(durable: StageTurnEvidence | null | undefined): string
 const CUT_ATTEMPT_REPORT_CHARS = 1_500;
 
 /** Ends an interrupted attempt and reserves the one fresh attempt that
-    replaces it: the same bound definition, activation input and checkout, so
-    the worktree and its uncommitted work carry over. */
+    replaces it. Keep its work definition, activation input and checkout, but
+    bind the current stage memory request for the new process. */
 async function startReplacementAttempt(
   pipeline: Pipeline, stage: PipelineStage, attempt: PipelineStageAttempt,
   cause: PipelineStageInterruptionCause,
@@ -7152,6 +7152,13 @@ async function startReplacementAttempt(
   }
   replacement.effectiveRole = structuredClone(attempt.effectiveRole);
   replacement.definition = attempt.definition ? structuredClone(attempt.definition) : attempt.definition;
+  if (replacement.definition) {
+    // Resource overrides apply from the next attempt, including automatic
+    // replacements. Never replay the interrupted process's stale cap.
+    replacement.definition.agentMemoryMaxBytes = stage.agentMemoryMaxBytes;
+    replacement.definition.boundAt = ports.now();
+    replacement.definition.stageDigest = stageDigest(attemptStage(stage, replacement));
+  }
   replacement.input = attempt.input;
   replacement.activatedBy = attempt.activatedBy ? { ...attempt.activatedBy } : null;
   const lastReport = cutAttemptReport(durable);
@@ -9301,7 +9308,12 @@ async function reconcileStageAccountGuard(pipeline: Pipeline, stage: PipelineSta
   };
   if (await settleStoppedReport()) return true;
   const explicitRetry = !!attempt.suspension.retryRequestedAt;
-  const replacement = explicitRetry ? stage : attemptStage(stage, attempt);
+  // Automatic recovery keeps the interrupted work definition (including its
+  // account selection), but resource overrides apply from the next attempt.
+  const replacement = explicitRetry ? stage : {
+    ...attemptStage(stage, attempt),
+    agentMemoryMaxBytes: stage.agentMemoryMaxBytes,
+  };
   const engine = replacement.effectiveRole.engine;
   const targetAttempt = (accountId: string): PipelineStageAttempt => ({ ...attempt, effectiveRole: replacement.effectiveRole, accountId });
   let resolution: ProjectSpawnResolution;

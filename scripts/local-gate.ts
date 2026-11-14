@@ -65,7 +65,7 @@ export function viewerBuildEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEn
 }
 
 /** Pure planning: discovery and process execution happen outside this function. */
-export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvironment, options: { publication?: boolean } = {}): Step[] {
+export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvironment): Step[] {
   const files = changedFiles.filter(file => env.existing.has(file));
   const skipped = new Set(env.skippedMedia);
   const privacyFiles = files.filter(file => !skipped.has(file));
@@ -79,11 +79,9 @@ export function plan(mode: Mode, changedFiles: readonly string[], env: PlanEnvir
     if (mode === "pre-commit" || skipped.size) command.push("--paths", ...(privacyFiles.length ? privacyFiles : ["package.json"]));
     steps.push({ name: "privacy", command });
   }
-  // Pushing a branch publishes nothing past privacy: types, lint and tests
-  // judge the head once, when it is merged. A pipeline publication under
-  // custody (--publication-prepare and its transport) still runs the whole
-  // gate before it pushes.
-  if (mode === "pre-push" && !options.publication) return steps;
+  // Every push, including publication preparation and native transport,
+  // scans privacy. Heavy checks judge the exact head at the merge boundary.
+  if (mode === "pre-push") return steps;
   const full = mode !== "pre-commit";
   // A head that changes nothing (a read-only stage, a branch that only trails
   // main) has nothing a test could judge: whatever fails is already on main.
@@ -981,7 +979,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
   // origin/main's merge base in both modes, including earlier branch commits.
   const privacyBase = mode === "pre-commit" ? "HEAD" : base;
   for (const file of context.skippedMedia) console.warn(`${mode}: media OCR deferred to required CI (tesseract/ffmpeg/ffprobe unavailable): ${file}`);
-  const steps = plan(mode, files, { ...context, base: privacyBase, lintBase: base }, { publication: publicationPrepare || transport || !!(admitted && receiptFile) });
+  const steps = plan(mode, files, { ...context, base: privacyBase, lintBase: base });
   if (!admitted && steps.some(step => step.name === "touched tests" || step.name === "types")) {
     const skipped = manualSkips(files, context);
     if (skipped.length) console.error(`${mode}: ${skipped.length} test file(s) of this change are left to manual suites (bun scripts/manual-suite.ts --list)`);
@@ -992,8 +990,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
     const startedAt = Date.now();
     deadline = { startedAt, at: publicationHookDeadline(publicationPushBudgetMs(files), startedAt) };
   }
-  const publication = mode === "pre-push" && (publicationPrepare || transport || !!(admitted && receiptFile));
-  if (mode === "pre-push" && !publication) console.error("pre-push: privacy only; types, lint and tests run before the merge (bun scripts/merge-pr.ts <PR>)");
+  if (mode === "pre-push") console.error("pre-push: privacy only; types, lint and tests run before the merge (bun scripts/merge-pr.ts <PR>)");
   else if (mode !== "pre-commit" && !files.length) console.error(`${mode}: nothing changed since ${base.slice(0, 12)}; checking the commits for privacy only`);
   else if (mode !== "pre-commit" && files.every(proseOnly)) console.error(`${mode}: prose-only diff; types, lint and touched tests skipped because no compiler or executable source input changed`);
   const cache = path.join(process.env.XDG_CACHE_HOME ?? path.join(homedir(), ".cache"), "delegatus-gate");
@@ -1147,7 +1144,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
         const bundle = readFileSync(destination).toString("base64");
         console.error(`${mode}: Cloud checks`);
         const inputs = cloudCheckInputs(root, process.env);
-        const code = await runCloudChecks({ head, tree, base, inputs, bundle, timeoutMs: Math.max(1, (deadline?.at ?? Date.now() + 15 * 60_000) - Date.now()) },
+        const code = await runCloudChecks({ head, tree, base, gateMode: mode, inputs, bundle, timeoutMs: Math.max(1, (deadline?.at ?? Date.now() + 15 * 60_000) - Date.now()) },
           new AppServerCloudTransport(config), async () => {
             console.error(`${mode}: Cloud unavailable after confirmation; running the same checks locally once`);
             await localChecks(cancel); return 0;

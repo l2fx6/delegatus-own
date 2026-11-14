@@ -1,0 +1,55 @@
+import { test, expect } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { createPublicationFixtures } from "./repo/scripts/publicationHook.fixture";
+const root = path.join(import.meta.dir, "repo");
+test("captured publication comparison", () => {
+  const roots: string[] = [];
+  const { fixture, commitFixtureInputs } = createPublicationFixtures(root, roots);
+  const f = fixture();
+  try {
+    const known = path.join(f.dir, ".git", "known.txt");
+    fs.writeFileSync(known, "Private fixture comparison phrase.\n");
+    Object.assign(f.env, { LLV_PRIVACY_KNOWN_VALUES_FILE: known,
+      HOOK_PRIVACY: path.join(root, "scripts/privacy-publication-gate.ts"),
+      HOOK_TSC: path.join(root, "node_modules/typescript/bin/tsc"),
+      MEASURE_EVENTS: path.join(f.dir, ".git", "spans.jsonl") });
+    f.env.LLV_GATE_CHECK_ENV += ",HOOK_TSC,MEASURE_EVENTS,HOOK_PRIVACY";
+    fs.copyFileSync(path.join(root, "scripts/privacy-known-value-fingerprints.json"), path.join(f.dir, "scripts/privacy-known-value-fingerprints.json"));
+    fs.writeFileSync(path.join(f.dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { types: [], target: "ES2022" }, include: ["example.ts"] }));
+    // Instrument the recorder without adding sleeps. Privacy and types are real;
+    // lint and touched tests remain the fixture's fixed command recorders.
+    const recorder = path.join(f.dir, "record.ts");
+    const source = fs.readFileSync(recorder, "utf8");
+    fs.writeFileSync(recorder, `const started = performance.now();\n${source}\n
+      if (process.argv[2] === "scripts/privacy-publication-gate.ts") require("node:child_process").execFileSync(process.execPath, [process.env.HOOK_PRIVACY, ...process.argv.slice(3)], { stdio: "inherit" });
+      if (process.argv[2] === "tsc") require("node:child_process").execFileSync(process.execPath, [process.env.HOOK_TSC, ...process.argv.slice(3)], { stdio: "inherit" });
+      require("node:fs").appendFileSync(process.env.MEASURE_EVENTS, JSON.stringify({ step: process.argv[2], ms: performance.now() - started }) + "\\n");\n`);
+    commitFixtureInputs(f);
+    const captured = { head: f.head, base: f.git("rev-parse", "origin/main").toString().trim(), tree: f.git("rev-parse", "HEAD^{tree}").toString().trim() };
+    const samples = [];
+    const gate = path.join(root, "scripts/local-gate.ts");
+    const versions = { before: fs.readFileSync(path.join(import.meta.dir, "local-gate.before.ts")), after: fs.readFileSync(gate) };
+    for (let trial = 1; trial <= 3; trial++) for (const variant of ["before", "after"] as const) {
+      fs.writeFileSync(gate, versions[variant]);
+      fs.rmSync(path.join(f.dir, ".git", "delegatus-gate"), { recursive: true, force: true });
+      fs.rmSync(f.receipt, { force: true });
+      fs.writeFileSync(f.env.MEASURE_EVENTS!, "");
+      const start = performance.now();
+      const prep = f.run(true);
+      const prepared = performance.now();
+      expect(prep.status, prep.stderr).toBe(0);
+      const hook = f.run(false);
+      const end = performance.now();
+      expect(hook.status, hook.stderr).toBe(0);
+      const spans = fs.readFileSync(f.env.MEASURE_EVENTS!, "utf8").trim().split("\n").map(line => JSON.parse(line));
+      expect(f.git("rev-parse", "HEAD").toString().trim()).toBe(captured.head);
+      samples.push({ trial, variant, preparationMs: prepared - start, transportHookMs: end - prepared, totalMs: end - start,
+        privacyMs: spans.filter(e => e.step === "scripts/privacy-publication-gate.ts").reduce((n,e)=>n+e.ms,0),
+        heavyMs: spans.filter(e => e.step !== "scripts/privacy-publication-gate.ts").reduce((n,e)=>n+e.ms,0), spans });
+      fs.writeFileSync(path.join(import.meta.dir, `${variant}-${trial}.log`), prep.stderr + hook.stderr);
+    }
+    fs.writeFileSync(gate, versions.after);
+    fs.writeFileSync(path.join(import.meta.dir, "measurement.json"), JSON.stringify({ baseRevision: "565b6c338", captured, bun: Bun.version, platform: process.platform, conditions: "One fixture, same head/base/tree/inputs, alternating before/after, cold pass cache; real privacy and fixture TypeScript, recorded lint/tests; no remote transport", samples }, null, 2) + "\n");
+  } finally { for (const dir of roots.reverse()) fs.rmSync(dir, { recursive: true, force: true }); }
+}, 240000);
