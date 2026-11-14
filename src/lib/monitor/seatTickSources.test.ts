@@ -1292,7 +1292,7 @@ for (const marker of ["dismissed", "not to merge", "comparison", "publish disabl
     const { repo, tip } = localLaneRepo();
     let current = finishedLane({ repoDir: repo, branch: "finished-lane", lastPassedCommit: tip });
     const ports = sources({ openPullRequests: [openPullRequest({ headRefName: "finished-lane" })] });
-    ports.pipelines = () => [current] as ReturnType<SeatTickSources["pipelines"]>;
+    ports.pipelines = () => [current] as unknown as ReturnType<SeatTickSources["pipelines"]>;
     const state = { ...emptySeatTickState(), ...OVERDUE };
     const input = await gatherSeatTickInput(PROJECT, state, DEFAULT_SEAT_TICK_POLICY, ports);
     expect(input.signals.some(signal => signal.id === "local-unmerged-lane:pipeline_z9")).toBe(true);
