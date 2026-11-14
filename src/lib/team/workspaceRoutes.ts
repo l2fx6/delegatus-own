@@ -86,6 +86,7 @@ export const WORKSPACE_ROUTES = {
   "/api/fork/buildstation/[...path]": "owner",
   "/api/image": "project",
   "/api/inbox": "owner",
+  "/api/reports": "collection",
   "/api/recorded-check": "owner",
   "/api/keys": "owner",
   "/api/keys/[id]": "owner",
