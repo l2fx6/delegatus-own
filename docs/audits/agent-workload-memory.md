@@ -88,6 +88,12 @@ change retains the deliberately supported bounded fallback rather than altering
 signal isolation. No runtime-host, gate wrapper, systemd scope or process is
 changed by the investigation or its tests.
 
+Decision continuation (2026-11-14): retain the documented bounded fallback
+with the 8 GiB workload defaults. Cross-namespace service admission is deferred
+to separate work; the evidence for that boundary is the successful socket
+authentication with `SO_PEERCRED` peer PID 0 across the PID namespace. This
+change does not attempt to restore independent gate-service admission.
+
 ## Paths and verification
 
 The default enters `agentMemoryScopes` in
