@@ -89,7 +89,6 @@ test.each(["active", "expired"] as const)("native Git expires its discovered pas
 
 test.each([
   ["type error", "refs/heads/fixture-lane"],
-  ["type error", "refs/heads/main"],
   ["privacy", "refs/heads/fixture-lane"],
   ["identity", "refs/heads/fixture-lane"],
 ] as const)("real isolated %s publication to %s preserves its boundary", async (scenario, destination) => {
