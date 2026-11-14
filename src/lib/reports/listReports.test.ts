@@ -150,6 +150,21 @@ test("a folder with more entries than the directory cap is read up to the cap on
   for (let i = 0; i < 12; i++) write(`reports/f${String(i).padStart(2, "0")}.md`, `# F${i}`);
   const read = await list({ ...REPORT_LIMITS, perDirectory: 5 });
   expect(read.reports.length).toBeLessThanOrEqual(5);
+  expect(read.truncated).toBe(true);
+});
+
+test("a folder within the directory cap is not truncated, and hidden entries do not count toward it", async () => {
+  for (let i = 0; i < 5; i++) write(`reports/f${i}.md`, `# F${i}`);
+  for (let i = 0; i < 4; i++) write(`reports/.h${i}.md`, `# H${i}`);
+  const read = await list({ ...REPORT_LIMITS, perDirectory: 5 });
+  expect(read.reports).toHaveLength(5);
+  expect(read.truncated).toBe(false);
+});
+
+test("a report folder with more entries than the directory cap marks the listing truncated", async () => {
+  for (let i = 0; i < 8; i++) write(`reports/week/p${i}.md`, `# P${i}`);
+  const read = await list({ ...REPORT_LIMITS, perDirectory: 5 });
+  expect(read.truncated).toBe(true);
 });
 
 test("a project reached by several roots lists one report, the newest copy; a missing or empty reports/ is quiet", async () => {

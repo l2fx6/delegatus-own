@@ -141,26 +141,38 @@ async function readEntry(file: string, kind: "html" | "md", fallback: string, ti
   }
 }
 
-/** A plain directory's entries, links and everything else that is no file or folder left out. */
-async function plainEntries(directory: string, limit: number): Promise<{ files: string[]; folders: string[] }> {
+/** Directory entries read per folder before the read stops, whatever they are (hidden ones included). */
+const READ_FACTOR = 10;
+
+/**
+ * A plain directory's entries, links and everything else that is no file or
+ * folder left out. `limit` bounds the files and folders kept (hidden entries and
+ * node_modules do not count toward it); `truncated` says the read stopped at a
+ * bound with entries unread.
+ */
+async function plainEntries(directory: string, limit: number): Promise<{ files: string[]; folders: string[]; truncated: boolean }> {
   const files: string[] = [];
   const folders: string[] = [];
+  let truncated = false;
   let handle: Awaited<ReturnType<typeof fs.opendir>> | undefined;
   try {
     handle = await fs.opendir(directory);
-    let seen = 0;
+    let read = 0;
     for await (const entry of handle) {
-      if (++seen > limit) break;
+      if (++read > limit * READ_FACTOR) { truncated = true; break; }
       if (skipped(entry.name)) continue;
-      if (entry.isFile()) files.push(entry.name);
-      else if (entry.isDirectory()) folders.push(entry.name);
+      const isFile = entry.isFile();
+      if (!isFile && !entry.isDirectory()) continue;
+      if (files.length + folders.length >= limit) { truncated = true; break; }
+      if (isFile) files.push(entry.name);
+      else folders.push(entry.name);
     }
   } catch {
     /* unreadable or gone: nothing to list here */
   } finally {
     await handle?.close().catch(() => {});
   }
-  return { files: files.sort(), folders: folders.sort() };
+  return { files: files.sort(), folders: folders.sort(), truncated };
 }
 
 async function isPlainDirectory(directory: string): Promise<boolean> {
@@ -183,6 +195,7 @@ async function rootReports(entry: ReportRoot, limit: number, limits: ReportLimit
     if (read) found.push({ project: entry.project, path: file, file: path.relative(entry.root, file).split(path.sep).join("/"), kind, ...read });
   };
   const top = await plainEntries(base, limits.perDirectory);
+  if (top.truncated) truncated = true;
   for (const name of top.files) {
     const kind = kindOf(name);
     if (kind) await add(path.join(base, name), kind, stem(name));
@@ -190,6 +203,7 @@ async function rootReports(entry: ReportRoot, limit: number, limits: ReportLimit
   for (const folder of top.folders) {
     const directory = path.join(base, folder);
     const inside = await plainEntries(directory, limits.perDirectory);
+    if (inside.truncated) truncated = true;
     const index = inside.files.find((name) => name.toLowerCase() === "index.html");
     if (index) {
       await add(path.join(directory, index), "html", folder);
