@@ -257,8 +257,14 @@ export function testNameFilter(sites: readonly TestSite[]): string[] {
   return [`--test-name-pattern=^(?:${names.join("|")})$`, "--pass-with-no-tests"];
 }
 
-interface TestBudgets { fileMs: number; runMs: number }
-const DEFAULT_TEST_BUDGETS: TestBudgets = { fileMs: FILE_BUDGET_MS, runMs: RUN_BUDGET_MS };
+interface TestBudgets { fileMs: number; runMs: number; fileOverrides?: Readonly<Record<string, number>> }
+const DEFAULT_TEST_BUDGETS: TestBudgets = {
+  fileMs: FILE_BUDGET_MS, runMs: RUN_BUDGET_MS,
+  // This native controller/SQLite suite retains real publication, restart and
+  // production-clock probes. Its durable I/O can exceed five minutes even
+  // after deterministic retry waits and redundant helper setup are removed.
+  fileOverrides: { "src/lib/pipelines/stagePullRequest.test.ts": 10 * 60 * 1000 },
+};
 async function runFiles(root: string, files: readonly string[], sandbox: string, inherited: NodeJS.ProcessEnv, label: string, options: { sites?: readonly TestSite[]; deadline?: number; onFailure?: () => void; onFile?: (run: TestRun, cleanupConfirmed: boolean) => void; now?: () => number; budgets?: TestBudgets; log?: (line: string) => void; workers?: number } = {}): Promise<TestRun> {
   const started = performance.now(), failures: TestSite[] = [], passed: TestSite[] = [], completed: string[] = [];
   const now = options.now ?? (() => performance.now());
@@ -268,6 +274,7 @@ async function runFiles(root: string, files: readonly string[], sandbox: string,
   const workers = await Promise.allSettled(Array.from({ length: Math.min(options.workers ?? 3, files.length) }, async () => {
   while (next < files.length) {
     const index = next++, file = files[index]!;
+    const fileMs = budgets.fileOverrides?.[file] ?? budgets.fileMs;
     const fileStarted = performance.now();
     const failures: TestSite[] = [], passed: TestSite[] = [], completed: string[] = [];
     const remaining = Math.floor(Math.min(budgets.runMs - (now() - budgetStart), (options.deadline ?? Infinity) - now()));
@@ -289,11 +296,11 @@ async function runFiles(root: string, files: readonly string[], sandbox: string,
     let exitCode: number;
     let cleanupConfirmed = false;
     try {
-      result = Bun.spawn({ cmd: [process.execPath, path.join(import.meta.dir, "owned-runner.ts"), "--budget", String(Math.min(budgets.fileMs, remaining) + 5_000), process.execPath, path.join(import.meta.dir, "owned-runner.ts"), ...(process.platform === "linux" ? [] : ["--portable"]), process.execPath, "test", `./${file}`, "--timeout=60000", "--reporter=junit", `--reporter-outfile=${report}`, ...filter],
+      result = Bun.spawn({ cmd: [process.execPath, path.join(import.meta.dir, "owned-runner.ts"), "--budget", String(Math.min(fileMs, remaining) + 5_000), process.execPath, path.join(import.meta.dir, "owned-runner.ts"), ...(process.platform === "linux" ? [] : ["--portable"]), process.execPath, "test", `./${file}`, "--timeout=60000", "--reporter=junit", `--reporter-outfile=${report}`, ...filter],
         // Keep the independent five-second cleanup allowance, measured as
         // execution time by the outer guard. A fixed wall timeout here would
         // kill a healthy supervisor during a nested CPU queue wait.
-        cwd: root, env: { ...env, LLV_OWNED_RUN_TIMEOUT_MS: String(Math.min(budgets.fileMs, remaining)) }, stdio: ["ignore", fd, fd],
+        cwd: root, env: { ...env, LLV_OWNED_RUN_TIMEOUT_MS: String(Math.min(fileMs, remaining)) }, stdio: ["ignore", fd, fd],
       });
       exitCode = await result.exited;
     } finally { closeSync(fd); }
@@ -324,8 +331,8 @@ async function runFiles(root: string, files: readonly string[], sandbox: string,
       failures.push({ file, suite: "", name: `${RUNNER_ERROR}${message.split(root).join("<checkout>")}`, kind: "error" });
     } finally { rmSync(privateRoot, { recursive: true, force: true }); }
     const elapsedMs = performance.now() - fileStarted;
-    const hint = label === "head" && elapsedMs > budgets.fileMs / 2
-      ? `; over half the ${budgets.fileMs / 1000} s file budget; split it` : "";
+    const hint = label === "head" && elapsedMs > fileMs / 2
+      ? `; over half the ${fileMs / 1000} s file budget; split it` : "";
     options.log?.(`touched-tests: ${label} file ${file}: ${elapsedMs.toFixed(0)}ms wall; ${failures.length} failures; ${completed.length ? "complete" : "incomplete"}${hint}`);
     results[index] = { failures, passed, completed, elapsedMs: 0 };
     options.onFile?.(results[index]!, cleanupConfirmed);

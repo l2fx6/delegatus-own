@@ -1,0 +1,30 @@
+import { expect, fixture, mkdirSync, path, source, spyOn, test, touchedTests, writeFileSync } from "./local-gate-tests.fixture";
+
+test.each([
+  { file: "src/lib/pipelines/stagePullRequest.test.ts", expected: 600_000 },
+  { file: "example.test.ts", expected: 300_000 },
+  { file: "src/lib/pipelines/stagePullRequest.test.ts", expected: 5_000, budgets: { fileMs: 5_000, runMs: 60_000 } },
+  { file: "src/lib/pipelines/stagePullRequest.test.ts", expected: 20_000,
+    budgets: { fileMs: 300_000, runMs: 20_000, fileOverrides: { "src/lib/pipelines/stagePullRequest.test.ts": 600_000 } } },
+])("file allowance reaches both owned runners and respects caller/run limits: %j", async ({ file, expected, budgets }) => {
+  const f = fixture(source(true));
+  mkdirSync(path.dirname(path.join(f.dir, file)), { recursive: true });
+  writeFileSync(path.join(f.dir, file), source(true));
+  const allowances: Array<{ inner: number; outer: number }> = [];
+  const spawn = Bun.spawn;
+  const launch = spyOn(Bun, "spawn").mockImplementation(((...args: Parameters<typeof Bun.spawn>) => {
+    const options = args[0] as { cmd: string[]; env: NodeJS.ProcessEnv };
+    if (options.cmd?.includes(`./${file}`)) allowances.push({
+      inner: Number(options.env.LLV_OWNED_RUN_TIMEOUT_MS), outer: Number(options.cmd[3]),
+    });
+    return spawn(...args);
+  }) as typeof Bun.spawn);
+  try {
+    const result = await touchedTests(f.dir, f.base, [file], { env: f.env, log: () => {}, ...(budgets ? { budgets } : {}) });
+    expect(result.introduced).toHaveLength(0);
+    expect(allowances).toHaveLength(1);
+    expect(allowances[0]!.inner).toBeGreaterThan(expected - 1_000);
+    expect(allowances[0]!.inner).toBeLessThanOrEqual(expected);
+    expect(allowances[0]!.outer).toBe(allowances[0]!.inner + 5_000);
+  } finally { launch.mockRestore(); }
+});

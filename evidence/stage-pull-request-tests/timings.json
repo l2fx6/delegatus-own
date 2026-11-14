@@ -1,0 +1,3059 @@
+{
+  "baselineRevision": "2a4d393b9",
+  "file": "src/lib/pipelines/stagePullRequest.test.ts",
+  "fileSha256": {
+    "before": "379810a6351e97251f1408206e4a9d14e83c98db558050305772191277ae8373",
+    "after": "bb125cff62c8297e36a152a9a3dfd5d265b8bdbc24d9b7bab999afba7439935d"
+  },
+  "runtime": {
+    "bun": "1.4.4",
+    "platform": "linux",
+    "architecture": "x86_64"
+  },
+  "method": {
+    "beforeFileBudgetMs": 300000,
+    "beforeOuterBudgetMs": 305000,
+    "afterFileBudgetMs": 600000,
+    "afterOuterBudgetMs": 605000,
+    "perTestTimeoutMs": 60000,
+    "serial": true,
+    "state": "Fresh isolatedEnvironment directory for every file run; local runner; shared gate-slot admission.",
+    "command": "LLV_OWNED_RUN_TIMEOUT_MS=$FILE_BUDGET_MS bun scripts/owned-runner.ts --budget $OUTER_BUDGET_MS bun scripts/owned-runner.ts bun test ./src/lib/pipelines/stagePullRequest.test.ts --timeout=60000 --reporter=junit --reporter-outfile=$RUN/junit.xml"
+  },
+  "runs": [
+    {
+      "phase": "before",
+      "run": 1,
+      "startedAt": "2026-11-14T11:07:21.160Z",
+      "exit": 0,
+      "elapsedMs": 291392,
+      "passed": 171,
+      "failed": 0,
+      "complete": true,
+      "assertions": 1261
+    },
+    {
+      "phase": "before",
+      "run": 2,
+      "startedAt": "2026-11-14T11:12:17.475Z",
+      "exit": 124,
+      "elapsedMs": 294569,
+      "passed": 153,
+      "failed": 0,
+      "complete": false
+    },
+    {
+      "phase": "after",
+      "run": 1,
+      "startedAt": "2026-11-14T11:38:59.904Z",
+      "exit": 0,
+      "elapsedMs": 169002,
+      "assertions": 1261,
+      "passed": 171,
+      "failed": 0,
+      "complete": true
+    },
+    {
+      "phase": "after",
+      "run": 2,
+      "startedAt": "2026-11-14T11:41:52.419Z",
+      "exit": 0,
+      "elapsedMs": 174816,
+      "assertions": 1261,
+      "passed": 171,
+      "failed": 0,
+      "complete": true
+    },
+    {
+      "phase": "after",
+      "run": 3,
+      "startedAt": "2026-11-14T11:44:59.859Z",
+      "exit": 0,
+      "elapsedMs": 250482,
+      "assertions": 1261,
+      "passed": 171,
+      "failed": 0,
+      "complete": true
+    },
+    {
+      "phase": "after",
+      "run": 4,
+      "startedAt": "2026-11-14T11:49:15.965Z",
+      "exit": 0,
+      "elapsedMs": 247518,
+      "assertions": 1261,
+      "passed": 171,
+      "failed": 0,
+      "complete": true
+    },
+    {
+      "phase": "after",
+      "run": 5,
+      "startedAt": "2026-11-14T11:54:45.754Z",
+      "exit": 0,
+      "elapsedMs": 185185,
+      "assertions": 1261,
+      "passed": 171,
+      "failed": 0,
+      "complete": true
+    }
+  ],
+  "perTestTimingsMs": [
+    {
+      "name": "native stage fixtures choose their own Git identity in the publisher environment",
+      "occurrence": 1,
+      "before": [
+        6337.834,
+        5611.92
+      ],
+      "after": [
+        4438.78,
+        4751.209,
+        4867.766,
+        5113.19,
+        4987.465
+      ]
+    },
+    {
+      "name": "native stage fixtures choose their own Git identity in the conflicting environment",
+      "occurrence": 1,
+      "before": [
+        5629.64,
+        5392.06
+      ],
+      "after": [
+        4338.327,
+        4458.261,
+        4458.308,
+        5074.432,
+        5290.013
+      ]
+    },
+    {
+      "name": "the final budget fix refreshes the PR head and reported checks before the terminal re-check (lost reply: false)",
+      "occurrence": 1,
+      "before": [
+        2790.997,
+        3093.83
+      ],
+      "after": [
+        1924.805,
+        2075.51,
+        2255.575,
+        2439.567,
+        2272.717
+      ]
+    },
+    {
+      "name": "the final budget fix refreshes the PR head and reported checks before the terminal re-check (lost reply: true)",
+      "occurrence": 1,
+      "before": [
+        2580.665,
+        3744.39
+      ],
+      "after": [
+        1724.343,
+        1709.956,
+        2091.822,
+        5428.38,
+        1922.793
+      ]
+    },
+    {
+      "name": "the final budget PR refresh uses REST when GraphQL Projects classic is unavailable",
+      "occurrence": 1,
+      "before": [
+        2260.666,
+        5157.31
+      ],
+      "after": [
+        1768.905,
+        1713.49,
+        1867.632,
+        5659.297,
+        2020.306
+      ]
+    },
+    {
+      "name": "a final budget PR body refresh failure is reported on the lane (exit)",
+      "occurrence": 1,
+      "before": [
+        1772.515,
+        6727.08
+      ],
+      "after": [
+        1628.687,
+        1543.169,
+        1565.775,
+        5214.266,
+        1800.169
+      ]
+    },
+    {
+      "name": "a final budget PR body refresh failure is reported on the lane (throw)",
+      "occurrence": 1,
+      "before": [
+        2380.075,
+        5250.77
+      ],
+      "after": [
+        1651.366,
+        1477.809,
+        1518.459,
+        6876.527,
+        1793.28
+      ]
+    },
+    {
+      "name": "a final budget PR body refresh failure is reported on the lane (unconfirmed)",
+      "occurrence": 1,
+      "before": [
+        2584.777,
+        4871.03
+      ],
+      "after": [
+        1588.75,
+        1495.662,
+        1527.618,
+        4698.827,
+        1789.367
+      ]
+    },
+    {
+      "name": "the final budget fix refuses private report text before editing the PR (path)",
+      "occurrence": 1,
+      "before": [
+        2643.032,
+        6198
+      ],
+      "after": [
+        1648.333,
+        1561.628,
+        1542.922,
+        6782.076,
+        1880.834
+      ]
+    },
+    {
+      "name": "the final budget fix refuses private report text before editing the PR (email)",
+      "occurrence": 1,
+      "before": [
+        2235.156,
+        2031.26
+      ],
+      "after": [
+        1623.851,
+        1572.127,
+        1574.702,
+        5511.156,
+        1835.907
+      ]
+    },
+    {
+      "name": "the final budget fix refuses private report text before editing the PR (credential)",
+      "occurrence": 1,
+      "before": [
+        2328.57,
+        1593.09
+      ],
+      "after": [
+        1631.7,
+        1529.433,
+        1606.919,
+        6153.108,
+        1883.232
+      ]
+    },
+    {
+      "name": "the final budget PR refresh keeps the repository's publication gate",
+      "occurrence": 1,
+      "before": [
+        2152.904,
+        1787.32
+      ],
+      "after": [
+        1745.121,
+        1714.892,
+        1674.132,
+        6150.909,
+        2053.825
+      ]
+    },
+    {
+      "name": "the final budget refresh adopts the matching PR with a missing body diagnostic",
+      "occurrence": 1,
+      "before": [
+        2140.32,
+        1752.32
+      ],
+      "after": [
+        1484.113,
+        1678.59,
+        1538.422,
+        3778.812,
+        1883.323
+      ]
+    },
+    {
+      "name": "the final budget refresh adopts the matching PR with a missing title diagnostic",
+      "occurrence": 1,
+      "before": [
+        2042.284,
+        1624.46
+      ],
+      "after": [
+        1486.646,
+        1697.845,
+        1571.338,
+        3719.297,
+        1776.006
+      ]
+    },
+    {
+      "name": "the final budget refresh checks available text before adopting a PR missing body",
+      "occurrence": 1,
+      "before": [
+        2011.834,
+        1633.93
+      ],
+      "after": [
+        1530.548,
+        1694.801,
+        1578.549,
+        5237.223,
+        1806.048
+      ]
+    },
+    {
+      "name": "the final budget refresh checks update text before adopting a PR missing body",
+      "occurrence": 1,
+      "before": [
+        2040.186,
+        1510.25
+      ],
+      "after": [
+        1516.436,
+        1679.838,
+        1902.008,
+        4836.435,
+        1866.324
+      ]
+    },
+    {
+      "name": "the final budget refresh checks available text before adopting a PR missing title",
+      "occurrence": 1,
+      "before": [
+        2469.901,
+        1565.29
+      ],
+      "after": [
+        1575.245,
+        1682.677,
+        2057.875,
+        5712.053,
+        2123.359
+      ]
+    },
+    {
+      "name": "the final budget refresh checks update text before adopting a PR missing title",
+      "occurrence": 1,
+      "before": [
+        3965.947,
+        1643.96
+      ],
+      "after": [
+        1533.694,
+        1715.047,
+        1660.148,
+        5444.842,
+        2027.082
+      ]
+    },
+    {
+      "name": "a pause during the final PR body read cannot complete stale settlement",
+      "occurrence": 1,
+      "before": [
+        3757.064,
+        1556.62
+      ],
+      "after": [
+        1528.416,
+        1739.65,
+        1597.361,
+        4850.838,
+        1791.445
+      ]
+    },
+    {
+      "name": "a pause during the final PR body edit cannot complete stale settlement",
+      "occurrence": 1,
+      "before": [
+        2698.573,
+        1589.38
+      ],
+      "after": [
+        1548.047,
+        1641.042,
+        1540.014,
+        2600.079,
+        1836.287
+      ]
+    },
+    {
+      "name": "a pause during the final PR body verify cannot complete stale settlement",
+      "occurrence": 1,
+      "before": [
+        2084.262,
+        1538.99
+      ],
+      "after": [
+        1612.462,
+        1633.343,
+        1450.912,
+        1792.776,
+        1669.836
+      ]
+    },
+    {
+      "name": "a release during the final PR body read cannot complete stale settlement",
+      "occurrence": 1,
+      "before": [
+        2010.136,
+        1555.84
+      ],
+      "after": [
+        1646.065,
+        1747.75,
+        1578.795,
+        1799.823,
+        1733.027
+      ]
+    },
+    {
+      "name": "a release during the final PR body edit cannot complete stale settlement",
+      "occurrence": 1,
+      "before": [
+        1868.467,
+        1603.29
+      ],
+      "after": [
+        1685.37,
+        1741.92,
+        2278.544,
+        1734.288,
+        1783.319
+      ]
+    },
+    {
+      "name": "a release during the final PR body verify cannot complete stale settlement",
+      "occurrence": 1,
+      "before": [
+        1803.569,
+        1587.8
+      ],
+      "after": [
+        1546.945,
+        1479.42,
+        3479.841,
+        1798.59,
+        1781.956
+      ]
+    },
+    {
+      "name": "published stage waits for lagging PR head then accepts it (linked: %s)",
+      "occurrence": 1,
+      "before": [
+        414.669,
+        346.63
+      ],
+      "after": [
+        191.923,
+        184.251,
+        496.586,
+        219.788,
+        209.497
+      ]
+    },
+    {
+      "name": "published stage waits for lagging PR head then accepts it (linked: %s)",
+      "occurrence": 2,
+      "before": [
+        445.846,
+        381.07
+      ],
+      "after": [
+        0.2,
+        0.234,
+        0.26,
+        0.271,
+        0.249
+      ]
+    },
+    {
+      "name": "published stage keeps the head mismatch refusal after bounded rereads (linked: %s)",
+      "occurrence": 1,
+      "before": [
+        483.026,
+        379.01
+      ],
+      "after": [
+        0.319,
+        0.363,
+        0.391,
+        0.376,
+        0.425
+      ]
+    },
+    {
+      "name": "published stage keeps the head mismatch refusal after bounded rereads (linked: %s)",
+      "occurrence": 2,
+      "before": [
+        401.23,
+        444.88
+      ],
+      "after": [
+        0.159,
+        0.163,
+        0.201,
+        0.197,
+        0.276
+      ]
+    },
+    {
+      "name": "PR reread failure refuses publication immediately (exit)",
+      "occurrence": 1,
+      "before": [
+        386.656,
+        413.86
+      ],
+      "after": [
+        0.359,
+        0.336,
+        0.553,
+        0.449,
+        0.424
+      ]
+    },
+    {
+      "name": "PR reread failure refuses publication immediately (throw)",
+      "occurrence": 1,
+      "before": [
+        406.286,
+        352.03
+      ],
+      "after": [
+        0.241,
+        0.171,
+        0.203,
+        0.265,
+        0.234
+      ]
+    },
+    {
+      "name": "PR reread failure refuses publication immediately (json)",
+      "occurrence": 1,
+      "before": [
+        421.241,
+        355.94
+      ],
+      "after": [
+        0.206,
+        0.201,
+        0.233,
+        0.159,
+        0.229
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: false, accepted head)",
+      "occurrence": 1,
+      "before": [
+        410.961,
+        349.23
+      ],
+      "after": [
+        0.343,
+        0.31,
+        0.326,
+        0.338,
+        0.437
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: false, other head)",
+      "occurrence": 1,
+      "before": [
+        404.227,
+        373.76
+      ],
+      "after": [
+        0.141,
+        0.159,
+        0.183,
+        0.18,
+        0.219
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: false, other branch)",
+      "occurrence": 1,
+      "before": [
+        398.394,
+        419.86
+      ],
+      "after": [
+        0.122,
+        0.119,
+        0.136,
+        0.149,
+        0.2
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: false, other number)",
+      "occurrence": 1,
+      "before": [
+        418.28,
+        478.18
+      ],
+      "after": [
+        0.124,
+        0.109,
+        0.142,
+        0.217,
+        0.144
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: false, other repository)",
+      "occurrence": 1,
+      "before": [
+        435.902,
+        409.62
+      ],
+      "after": [
+        0.139,
+        0.13,
+        0.115,
+        0.226,
+        0.132
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: true, accepted head)",
+      "occurrence": 1,
+      "before": [
+        445.787,
+        361.4
+      ],
+      "after": [
+        0.21,
+        0.233,
+        0.232,
+        0.261,
+        0.235
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: true, other head)",
+      "occurrence": 1,
+      "before": [
+        414.048,
+        327.46
+      ],
+      "after": [
+        0.142,
+        0.137,
+        0.145,
+        0.19,
+        0.176
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: true, other branch)",
+      "occurrence": 1,
+      "before": [
+        385.205,
+        323.95
+      ],
+      "after": [
+        0.117,
+        0.171,
+        0.138,
+        0.134,
+        0.166
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: true, other number)",
+      "occurrence": 1,
+      "before": [
+        401.368,
+        328.66
+      ],
+      "after": [
+        0.12,
+        0.131,
+        0.126,
+        0.128,
+        0.152
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: true, other repository)",
+      "occurrence": 1,
+      "before": [
+        385.356,
+        319.39
+      ],
+      "after": [
+        0.114,
+        0.125,
+        0.13,
+        0.14,
+        0.152
+      ]
+    },
+    {
+      "name": "a merged delivery verifies its identity without writes or head backoff (fork: true, missing fork)",
+      "occurrence": 1,
+      "before": [
+        395.999,
+        326.33
+      ],
+      "after": [
+        0.11,
+        0.104,
+        0.126,
+        0.155,
+        0.157
+      ]
+    },
+    {
+      "name": "an unlinked lane refuses a merged PR returned by open-PR discovery",
+      "occurrence": 1,
+      "before": [
+        418.351,
+        320.4
+      ],
+      "after": [
+        0.232,
+        0.222,
+        0.256,
+        0.291,
+        0.237
+      ]
+    },
+    {
+      "name": "a fork delivery reads its PR in the upstream repository and accepts its head in the fork",
+      "occurrence": 1,
+      "before": [
+        396.539,
+        377.01
+      ],
+      "after": [
+        0.244,
+        0.216,
+        0.229,
+        0.257,
+        0.241
+      ]
+    },
+    {
+      "name": "a fork renamed in the forge cache keeps its identity from link preview through publication",
+      "occurrence": 1,
+      "before": [
+        512.924,
+        457.2
+      ],
+      "after": [
+        344.887,
+        313.442,
+        820.679,
+        414.704,
+        347.317
+      ]
+    },
+    {
+      "name": "a fork delivery refuses an upstream PR whose head is elsewhere (same repository)",
+      "occurrence": 1,
+      "before": [
+        457.997,
+        440.63
+      ],
+      "after": [
+        0.433,
+        0.394,
+        0.647,
+        0.597,
+        0.546
+      ]
+    },
+    {
+      "name": "a fork delivery refuses an upstream PR whose head is elsewhere (another fork)",
+      "occurrence": 1,
+      "before": [
+        460.195,
+        406.49
+      ],
+      "after": [
+        0.37,
+        0.249,
+        0.301,
+        0.278,
+        0.271
+      ]
+    },
+    {
+      "name": "a fork delivery refuses an upstream PR whose head is elsewhere (no head repository)",
+      "occurrence": 1,
+      "before": [
+        396.736,
+        342.34
+      ],
+      "after": [
+        0.186,
+        0.151,
+        0.166,
+        0.205,
+        0.187
+      ]
+    },
+    {
+      "name": "a same-repository delivery still refuses a cross-repository PR, and a fork delivery never opens one in the fork",
+      "occurrence": 1,
+      "before": [
+        764.051,
+        730.75
+      ],
+      "after": [
+        0.393,
+        0.38,
+        0.413,
+        0.522,
+        0.522
+      ]
+    },
+    {
+      "name": "an initial gh failure has no head-lag evidence to retry",
+      "occurrence": 1,
+      "before": [
+        383.781,
+        361.12
+      ],
+      "after": [
+        0.196,
+        0.187,
+        0.267,
+        0.252,
+        0.252
+      ]
+    },
+    {
+      "name": "head lag is retried only for this attempt's successful publication (attempt)",
+      "occurrence": 1,
+      "before": [
+        441.053,
+        372.26
+      ],
+      "after": [
+        0.307,
+        0.312,
+        0.269,
+        0.342,
+        0.316
+      ]
+    },
+    {
+      "name": "head lag is retried only for this attempt's successful publication (epoch)",
+      "occurrence": 1,
+      "before": [
+        382.704,
+        356.87
+      ],
+      "after": [
+        0.135,
+        0.133,
+        0.127,
+        0.197,
+        0.206
+      ]
+    },
+    {
+      "name": "head lag is retried only for this attempt's successful publication (head)",
+      "occurrence": 1,
+      "before": [
+        527.559,
+        348.21
+      ],
+      "after": [
+        0.164,
+        0.138,
+        0.149,
+        0.183,
+        0.178
+      ]
+    },
+    {
+      "name": "head lag is retried only for this attempt's successful publication (pending)",
+      "occurrence": 1,
+      "before": [
+        479.13,
+        311.16
+      ],
+      "after": [
+        0.149,
+        0.175,
+        0.185,
+        0.153,
+        0.207
+      ]
+    },
+    {
+      "name": "head lag is retried only for this attempt's successful publication (failed)",
+      "occurrence": 1,
+      "before": [
+        503.517,
+        303.21
+      ],
+      "after": [
+        0.205,
+        0.134,
+        0.154,
+        0.163,
+        0.181
+      ]
+    },
+    {
+      "name": "head lag is retried only for this attempt's successful publication (review)",
+      "occurrence": 1,
+      "before": [
+        495.027,
+        310.03
+      ],
+      "after": [
+        0.146,
+        0.134,
+        0.116,
+        0.162,
+        0.154
+      ]
+    },
+    {
+      "name": "the production head retry clock bounds slow lookups in a supervised process",
+      "occurrence": 1,
+      "before": [
+        23185.468,
+        23124.66
+      ],
+      "after": [
+        23127.911,
+        23120.648,
+        23132.076,
+        23137.522,
+        23122.465
+      ]
+    },
+    {
+      "name": "each reread validates the PR's other fields before accepting its head",
+      "occurrence": 1,
+      "before": [
+        383.52,
+        339.33
+      ],
+      "after": [
+        0.896,
+        0.794,
+        0.802,
+        0.966,
+        0.864
+      ]
+    },
+    {
+      "name": "the head retry deadline includes slow read time",
+      "occurrence": 1,
+      "before": [
+        395.458,
+        299.31
+      ],
+      "after": [
+        0.444,
+        0.405,
+        0.459,
+        0.544,
+        0.483
+      ]
+    },
+    {
+      "name": "the head retry deadline includes slow sleep time",
+      "occurrence": 1,
+      "before": [
+        395.023,
+        331.61
+      ],
+      "after": [
+        0.22,
+        0.221,
+        0.31,
+        0.361,
+        0.211
+      ]
+    },
+    {
+      "name": "head backoff carries the pipeline operation label across its await",
+      "occurrence": 1,
+      "before": [
+        408.439,
+        306.91
+      ],
+      "after": [
+        0.442,
+        0.366,
+        0.431,
+        0.53,
+        0.401
+      ]
+    },
+    {
+      "name": "a published lane advances through real asynchronous PR head backoff",
+      "occurrence": 1,
+      "before": [
+        1952.563,
+        1757.79
+      ],
+      "after": [
+        1774.157,
+        1769.74,
+        1874.852,
+        1914.751,
+        1816.721
+      ]
+    },
+    {
+      "name": "a pause during the PR head reread cannot advance the lane",
+      "occurrence": 1,
+      "before": [
+        3924.15,
+        3721.31
+      ],
+      "after": [
+        676.711,
+        796.516,
+        1003.817,
+        774.699,
+        770.335
+      ]
+    },
+    {
+      "name": "a release during the PR head reread cannot advance the lane",
+      "occurrence": 1,
+      "before": [
+        3951.093,
+        3781.01
+      ],
+      "after": [
+        717.537,
+        717.04,
+        947.159,
+        805.874,
+        781.91
+      ]
+    },
+    {
+      "name": "C: controller creates and links a delivery PR before advancing to review",
+      "occurrence": 1,
+      "before": [
+        964.159,
+        840.82
+      ],
+      "after": [
+        672.659,
+        693.865,
+        845.054,
+        843.859,
+        777.858
+      ]
+    },
+    {
+      "name": "C: an existing delivery PR is discovered without another create",
+      "occurrence": 1,
+      "before": [
+        1036.375,
+        857.72
+      ],
+      "after": [
+        687.131,
+        663.976,
+        816.789,
+        827.613,
+        774.636
+      ]
+    },
+    {
+      "name": "linked PR accepts the published stage regardless of lane base (successor: %s)",
+      "occurrence": 1,
+      "before": [
+        963.459,
+        841.21
+      ],
+      "after": [
+        712.169,
+        684.295,
+        1249.822,
+        852.513,
+        769.038
+      ]
+    },
+    {
+      "name": "linked PR accepts the published stage regardless of lane base (successor: %s)",
+      "occurrence": 2,
+      "before": [
+        971.589,
+        869.5
+      ],
+      "after": [
+        695.208,
+        675.803,
+        1344.645,
+        830.819,
+        795.542
+      ]
+    },
+    {
+      "name": "an unchanged successor still verifies its linked PR (closed: %s)",
+      "occurrence": 1,
+      "before": [
+        841.456,
+        812.94
+      ],
+      "after": [
+        604.578,
+        796.54,
+        1039.532,
+        866.653,
+        679.159
+      ]
+    },
+    {
+      "name": "an unchanged successor still verifies its linked PR (closed: %s)",
+      "occurrence": 2,
+      "before": [
+        964.922,
+        809.64
+      ],
+      "after": [
+        626.77,
+        819.559,
+        1076.256,
+        834.829,
+        680.868
+      ]
+    },
+    {
+      "name": "a final stage merging its delivery PR settles publication safely (same-head)",
+      "occurrence": 1,
+      "before": [
+        1431.629,
+        1479.48
+      ],
+      "after": [
+        1026.234,
+        966.304,
+        1652.899,
+        1352.201,
+        1095.767
+      ]
+    },
+    {
+      "name": "a final stage merging its delivery PR settles publication safely (other-head)",
+      "occurrence": 1,
+      "before": [
+        1277.119,
+        1385.18
+      ],
+      "after": [
+        990.543,
+        964.757,
+        1681.972,
+        1206.035,
+        1120.98
+      ]
+    },
+    {
+      "name": "a final stage merging its delivery PR settles publication safely (closed)",
+      "occurrence": 1,
+      "before": [
+        1279.223,
+        1391.74
+      ],
+      "after": [
+        981.141,
+        956.581,
+        1577.303,
+        1054.385,
+        1132.912
+      ]
+    },
+    {
+      "name": "a final stage merging its delivery PR settles publication safely (missing)",
+      "occurrence": 1,
+      "before": [
+        1268.206,
+        1311.42
+      ],
+      "after": [
+        990.442,
+        950.425,
+        2204.602,
+        1011.943,
+        1138.141
+      ]
+    },
+    {
+      "name": "linked PR refuses a mismatched closed with its field",
+      "occurrence": 1,
+      "before": [
+        948.424,
+        931.46
+      ],
+      "after": [
+        683.755,
+        685.539,
+        1762.69,
+        746.59,
+        848.111
+      ]
+    },
+    {
+      "name": "linked PR refuses a mismatched merged-head with its field",
+      "occurrence": 1,
+      "before": [
+        909.237,
+        954.79
+      ],
+      "after": [
+        710.419,
+        716.016,
+        2967.483,
+        867.154,
+        763.387
+      ]
+    },
+    {
+      "name": "linked PR refuses a mismatched fork with its field",
+      "occurrence": 1,
+      "before": [
+        910.087,
+        878.11
+      ],
+      "after": [
+        702.874,
+        720.036,
+        1391.112,
+        834.012,
+        779.801
+      ]
+    },
+    {
+      "name": "linked PR refuses a mismatched head with its field",
+      "occurrence": 1,
+      "before": [
+        29944.986,
+        30095.69
+      ],
+      "after": [
+        686.061,
+        700.934,
+        1248.163,
+        851.865,
+        874.328
+      ]
+    },
+    {
+      "name": "linked PR refuses a mismatched branch with its field",
+      "occurrence": 1,
+      "before": [
+        943.428,
+        1207.55
+      ],
+      "after": [
+        695.633,
+        679.629,
+        5130.812,
+        796.975,
+        786.526
+      ]
+    },
+    {
+      "name": "linked PR refuses a mismatched number with its field",
+      "occurrence": 1,
+      "before": [
+        937.67,
+        1166.73
+      ],
+      "after": [
+        683.475,
+        672.017,
+        1546.185,
+        777.705,
+        777.802
+      ]
+    },
+    {
+      "name": "blocked linked PR admits skip-stage after publication settled",
+      "occurrence": 1,
+      "before": [
+        1045.669,
+        967.55
+      ],
+      "after": [
+        776.127,
+        759.616,
+        1461.623,
+        861.371,
+        897.517
+      ]
+    },
+    {
+      "name": "blocked linked PR admits retry-stage after publication settled",
+      "occurrence": 1,
+      "before": [
+        1060.154,
+        1175.8
+      ],
+      "after": [
+        776.623,
+        918.829,
+        1332.771,
+        956.358,
+        952.59
+      ]
+    },
+    {
+      "name": "blocked linked PR admits publish after publication settled",
+      "occurrence": 1,
+      "before": [
+        1243.634,
+        1783.64
+      ],
+      "after": [
+        988.287,
+        978.606,
+        1489.319,
+        1144.877,
+        1138.735
+      ]
+    },
+    {
+      "name": "a successor PR refusal accepts a guarded decision answer",
+      "occurrence": 1,
+      "before": [
+        943.912,
+        1056.64
+      ],
+      "after": [
+        844.775,
+        809.035,
+        1307.124,
+        877.813,
+        981.174
+      ]
+    },
+    {
+      "name": "a terminal PR refusal stays parked after controller restart and accepts skip-stage",
+      "occurrence": 1,
+      "before": [
+        1835.561,
+        1900.08
+      ],
+      "after": [
+        1577.291,
+        1728.581,
+        2295.218,
+        1681.19,
+        1817.19
+      ]
+    },
+    {
+      "name": "C: a lost creation response recovers the PR from the delivery branch",
+      "occurrence": 1,
+      "before": [
+        946.768,
+        911.34
+      ],
+      "after": [
+        741.022,
+        716.745,
+        1152.848,
+        784.872,
+        810.355
+      ]
+    },
+    {
+      "name": "C: a refused PR cannot leave a passing stage without a linked PR",
+      "occurrence": 1,
+      "before": [
+        907.158,
+        895.77
+      ],
+      "after": [
+        704.018,
+        733.903,
+        1133.126,
+        823.061,
+        824.138
+      ]
+    },
+    {
+      "name": "C: private stage text cannot reach a PR write (path)",
+      "occurrence": 1,
+      "before": [
+        975.99,
+        896.05
+      ],
+      "after": [
+        762.181,
+        723.263,
+        1259.88,
+        932.886,
+        828.069
+      ]
+    },
+    {
+      "name": "C: private stage text cannot reach a PR write (email)",
+      "occurrence": 1,
+      "before": [
+        977.906,
+        869.32
+      ],
+      "after": [
+        777.85,
+        733.327,
+        1306.485,
+        831.333,
+        834.452
+      ]
+    },
+    {
+      "name": "C: private stage text cannot reach a PR write (credential)",
+      "occurrence": 1,
+      "before": [
+        951.183,
+        882.03
+      ],
+      "after": [
+        685.07,
+        712.516,
+        1421.797,
+        800.027,
+        876.521
+      ]
+    },
+    {
+      "name": "C: pause during forge await 1 cannot accept a stale PR result",
+      "occurrence": 1,
+      "before": [
+        869.512,
+        855.64
+      ],
+      "after": [
+        668.426,
+        657.802,
+        1156.782,
+        759.691,
+        991.411
+      ]
+    },
+    {
+      "name": "C: pause during forge await 2 cannot accept a stale PR result",
+      "occurrence": 1,
+      "before": [
+        740.355,
+        846.42
+      ],
+      "after": [
+        670.515,
+        676.193,
+        1216.524,
+        783.376,
+        833.548
+      ]
+    },
+    {
+      "name": "C: pause during forge await 3 cannot accept a stale PR result",
+      "occurrence": 1,
+      "before": [
+        729.06,
+        832.47
+      ],
+      "after": [
+        686.463,
+        664.528,
+        1273.33,
+        793.581,
+        802.501
+      ]
+    },
+    {
+      "name": "C: release during forge await 1 cannot accept a stale PR result",
+      "occurrence": 1,
+      "before": [
+        725.961,
+        817.27
+      ],
+      "after": [
+        681.513,
+        661.814,
+        746.936,
+        758.869,
+        798.397
+      ]
+    },
+    {
+      "name": "C: release during forge await 2 cannot accept a stale PR result",
+      "occurrence": 1,
+      "before": [
+        705.456,
+        784.78
+      ],
+      "after": [
+        670.662,
+        711.784,
+        832.021,
+        786.632,
+        842.913
+      ]
+    },
+    {
+      "name": "C: release during forge await 3 cannot accept a stale PR result",
+      "occurrence": 1,
+      "before": [
+        782.235,
+        794.18
+      ],
+      "after": [
+        685.176,
+        696.456,
+        736.891,
+        923.341,
+        904.775
+      ]
+    },
+    {
+      "name": "C: the repository's privacy gate can refuse otherwise public summary text",
+      "occurrence": 1,
+      "before": [
+        859.317,
+        1019.06
+      ],
+      "after": [
+        701.338,
+        699.443,
+        778.561,
+        810.894,
+        823.509
+      ]
+    },
+    {
+      "name": "C: a migrated lane gets its PR before review finishes (local output=false)",
+      "occurrence": 1,
+      "before": [
+        1111.805,
+        1198.51
+      ],
+      "after": [
+        949.695,
+        985.015,
+        1091.228,
+        1108.735,
+        1192.956
+      ]
+    },
+    {
+      "name": "C: a migrated lane gets its PR before review finishes (local output=true)",
+      "occurrence": 1,
+      "before": [
+        1149.558,
+        1303.18
+      ],
+      "after": [
+        1067.237,
+        1066.682,
+        1156.764,
+        1249.604,
+        1181.027
+      ]
+    },
+    {
+      "name": "C: retrying a legacy terminal-output forge refusal never publishes its local report commit",
+      "occurrence": 1,
+      "before": [
+        1425.993,
+        1487.65
+      ],
+      "after": [
+        1137.378,
+        1269.493,
+        1235.091,
+        1448.3,
+        1436.432
+      ]
+    },
+    {
+      "name": "a legacy privacy rewrite checkpoint removes the old terminal marker before report delivery and survives restart",
+      "occurrence": 1,
+      "before": [
+        1617.884,
+        1814.92
+      ],
+      "after": [
+        1480.197,
+        1501.154,
+        1587.854,
+        1670.344,
+        1990.296
+      ]
+    },
+    {
+      "name": "C: summary fingerprint inspection lets an independent scheduler advance",
+      "occurrence": 1,
+      "before": [
+        10.372,
+        12.72
+      ],
+      "after": [
+        9.881,
+        10.441,
+        10.826,
+        10.556,
+        10.498
+      ]
+    },
+    {
+      "name": "C: an unrelated PR result is refused (fork)",
+      "occurrence": 1,
+      "before": [
+        700.0,
+        820.95
+      ],
+      "after": [
+        705.049,
+        680.219,
+        755.581,
+        820.22,
+        763.989
+      ]
+    },
+    {
+      "name": "C: an unrelated PR result is refused (head)",
+      "occurrence": 1,
+      "before": [
+        29781.397,
+        29863.87
+      ],
+      "after": [
+        709.817,
+        689.121,
+        795.035,
+        805.84,
+        813.029
+      ]
+    },
+    {
+      "name": "C: an unrelated PR result is refused (ambiguous)",
+      "occurrence": 1,
+      "before": [
+        873.41,
+        804.71
+      ],
+      "after": [
+        761.38,
+        693.301,
+        819.559,
+        820.797,
+        849.206
+      ]
+    },
+    {
+      "name": "C: a publishing delivery without a supported PR service cannot pass",
+      "occurrence": 1,
+      "before": [
+        451.695,
+        385.03
+      ],
+      "after": [
+        329.228,
+        292.453,
+        342.624,
+        343.089,
+        395.855
+      ]
+    },
+    {
+      "name": "PR text diagnostic redacts body/absolute-path (0)",
+      "occurrence": 1,
+      "before": [
+        0.706,
+        0.65
+      ],
+      "after": [
+        0.469,
+        0.551,
+        0.486,
+        5.447,
+        4.488
+      ]
+    },
+    {
+      "name": "PR text diagnostic redacts title/email (1)",
+      "occurrence": 1,
+      "before": [
+        0.212,
+        0.23
+      ],
+      "after": [
+        0.148,
+        0.164,
+        0.175,
+        0.477,
+        0.571
+      ]
+    },
+    {
+      "name": "PR text diagnostic redacts body/credential (2)",
+      "occurrence": 1,
+      "before": [
+        0.082,
+        0.09
+      ],
+      "after": [
+        0.052,
+        0.053,
+        0.065,
+        0.064,
+        0.071
+      ]
+    },
+    {
+      "name": "PR text diagnostic redacts body/decode (3)",
+      "occurrence": 1,
+      "before": [
+        0.104,
+        0.13
+      ],
+      "after": [
+        0.084,
+        0.067,
+        0.075,
+        0.088,
+        0.098
+      ]
+    },
+    {
+      "name": "PR text diagnostic redacts body/size (4)",
+      "occurrence": 1,
+      "before": [
+        0.021,
+        0.02
+      ],
+      "after": [
+        0.013,
+        0.011,
+        0.011,
+        0.012,
+        0.012
+      ]
+    },
+    {
+      "name": "PR text diagnostic redacts body/size (5)",
+      "occurrence": 1,
+      "before": [
+        0.015,
+        0.01
+      ],
+      "after": [
+        0.009,
+        0.01,
+        0.01,
+        0.009,
+        0.009
+      ]
+    },
+    {
+      "name": "PR summary rewrite preserves attempt, accepted SHA, verdict and provenance",
+      "occurrence": 1,
+      "before": [
+        1029.669,
+        947.49
+      ],
+      "after": [
+        849.464,
+        814.713,
+        896.889,
+        905.095,
+        1103.629
+      ]
+    },
+    {
+      "name": "two refused summary rewrites park with the class; retry-stage asks again on the same attempt",
+      "occurrence": 1,
+      "before": [
+        1440.998,
+        1307.68
+      ],
+      "after": [
+        1054.177,
+        1072.869,
+        1157.113,
+        1275.104,
+        1344.722
+      ]
+    },
+    {
+      "name": "a refused task title asks the seat to correct it and sends no producer rewrite",
+      "occurrence": 1,
+      "before": [
+        973.558,
+        902.45
+      ],
+      "after": [
+        677.021,
+        666.116,
+        741.94,
+        810.178,
+        818.28
+      ]
+    },
+    {
+      "name": "summary rewrite rejects verdict changes and cannot accept a new commit",
+      "occurrence": 1,
+      "before": [
+        1056.633,
+        1124.8
+      ],
+      "after": [
+        851.87,
+        907.472,
+        861.463,
+        906.295,
+        910.868
+      ]
+    },
+    {
+      "name": "ORM identifiers, counts and a full SHA pass every real PR text check",
+      "occurrence": 1,
+      "before": [
+        981.264,
+        909.04
+      ],
+      "after": [
+        779.89,
+        874.845,
+        832.421,
+        843.658,
+        917.577
+      ]
+    },
+    {
+      "name": "a fresh controller process honors the persisted summary rewrite budget",
+      "occurrence": 1,
+      "before": [
+        1474.527,
+        1473.08
+      ],
+      "after": [
+        1237.225,
+        1312.201,
+        1469.223,
+        1297.18,
+        1410.483
+      ]
+    },
+    {
+      "name": "repository PR text refusal identifies its class (known-value) and withholds raw output",
+      "occurrence": 1,
+      "before": [
+        1106.822,
+        962.41
+      ],
+      "after": [
+        917.064,
+        856.016,
+        867.989,
+        906.092,
+        814.319
+      ]
+    },
+    {
+      "name": "repository PR text refusal identifies its class (unavailable) and withholds raw output",
+      "occurrence": 1,
+      "before": [
+        948.681,
+        1230.67
+      ],
+      "after": [
+        1021.314,
+        863.746,
+        779.847,
+        879.285,
+        715.488
+      ]
+    },
+    {
+      "name": "a summary rewrite that never reports expires with the original named refusal",
+      "occurrence": 1,
+      "before": [
+        1000.349,
+        1117.46
+      ],
+      "after": [
+        1221.507,
+        1214.778,
+        854.781,
+        910.992,
+        834.573
+      ]
+    },
+    {
+      "name": "a legacy terminal-output PR refusal rewrites the producer summary while its output commit stays local",
+      "occurrence": 1,
+      "before": [
+        1602.004,
+        1563.6
+      ],
+      "after": [
+        1613.615,
+        1323.877,
+        1364.944,
+        1536.109,
+        1836.637
+      ]
+    },
+    {
+      "name": "a summary reported during rewrite delivery survives the settlement fence",
+      "occurrence": 1,
+      "before": [
+        1113.116,
+        1013.22
+      ],
+      "after": [
+        864.614,
+        792.997,
+        840.414,
+        887.684,
+        875.234
+      ]
+    },
+    {
+      "name": "a detector match across title and body keeps its actual class",
+      "occurrence": 1,
+      "before": [
+        0.377,
+        0.54
+      ],
+      "after": [
+        0.299,
+        2.63,
+        0.369,
+        0.464,
+        0.436
+      ]
+    },
+    {
+      "name": "a static refusal locates its decoded line without quoting the match",
+      "occurrence": 1,
+      "before": [
+        0.165,
+        0.21
+      ],
+      "after": [
+        0.133,
+        0.157,
+        0.148,
+        0.15,
+        0.186
+      ]
+    },
+    {
+      "name": "PR inspection timeout retries without summary rewrites and recovers",
+      "occurrence": 1,
+      "before": [
+        994.839,
+        2277.69
+      ],
+      "after": [
+        1021.775,
+        866.519,
+        851.592,
+        847.475,
+        788.063
+      ]
+    },
+    {
+      "name": "PR inspection empty retries without summary rewrites and recovers",
+      "occurrence": 1,
+      "before": [
+        1007.325,
+        1634.72
+      ],
+      "after": [
+        1042.852,
+        877.161,
+        917.239,
+        885.66,
+        842.055
+      ]
+    },
+    {
+      "name": "PR inspection signal retries without summary rewrites and recovers",
+      "occurrence": 1,
+      "before": [
+        1025.47,
+        1639.91
+      ],
+      "after": [
+        927.603,
+        831.034,
+        948.413,
+        1002.258,
+        832.97
+      ]
+    },
+    {
+      "name": "PR inspection spawn retries without summary rewrites and recovers",
+      "occurrence": 1,
+      "before": [
+        960.175,
+        1927.41
+      ],
+      "after": [
+        1010.085,
+        810.041,
+        920.93,
+        889.435,
+        769.753
+      ]
+    },
+    {
+      "name": "PR inspection spawn-zero retries without summary rewrites and recovers",
+      "occurrence": 1,
+      "before": [
+        955.055,
+        1691.39
+      ],
+      "after": [
+        885.691,
+        928.742,
+        895.929,
+        869.523,
+        821.674
+      ]
+    },
+    {
+      "name": "PR inspection missing retries without summary rewrites and recovers",
+      "occurrence": 1,
+      "before": [
+        929.517,
+        1423.06
+      ],
+      "after": [
+        784.07,
+        760.817,
+        816.749,
+        818.743,
+        975.067
+      ]
+    },
+    {
+      "name": "PR inspection preserves a content finding with missing even when a matching PR exists",
+      "occurrence": 1,
+      "before": [
+        945.587,
+        1372.71
+      ],
+      "after": [
+        738.128,
+        789.524,
+        834.515,
+        816.907,
+        866.078
+      ]
+    },
+    {
+      "name": "PR inspection preserves a content finding with signal even when a matching PR exists",
+      "occurrence": 1,
+      "before": [
+        898.934,
+        1507.12
+      ],
+      "after": [
+        719.349,
+        734.473,
+        834.627,
+        830.871,
+        725.738
+      ]
+    },
+    {
+      "name": "PR inspection preserves a content finding with null-exit even when a matching PR exists",
+      "occurrence": 1,
+      "before": [
+        905.833,
+        2193.27
+      ],
+      "after": [
+        764.171,
+        737.39,
+        866.475,
+        963.824,
+        718.529
+      ]
+    },
+    {
+      "name": "PR inspection preserves a content finding with exception even when a matching PR exists",
+      "occurrence": 1,
+      "before": [
+        1136.588,
+        1690.32
+      ],
+      "after": [
+        720.623,
+        790.229,
+        901.562,
+        808.086,
+        743.95
+      ]
+    },
+    {
+      "name": "PR inspection preserves a content finding with buffer-exception even when a matching PR exists",
+      "occurrence": 1,
+      "before": [
+        999.874,
+        1722.84
+      ],
+      "after": [
+        714.447,
+        1072.674,
+        870.023,
+        803.264,
+        716.653
+      ]
+    },
+    {
+      "name": "PR inspection preserves a content finding with zero-exit even when a matching PR exists",
+      "occurrence": 1,
+      "before": [
+        975.343,
+        1541.51
+      ],
+      "after": [
+        705.935,
+        737.364,
+        858.619,
+        802.179,
+        719.073
+      ]
+    },
+    {
+      "name": "PR inspection adopts an open PR created during the failed inspection and retains its diagnostic",
+      "occurrence": 1,
+      "before": [
+        907.002,
+        1325.71
+      ],
+      "after": [
+        698.384,
+        761.364,
+        939.444,
+        849.816,
+        689.744
+      ]
+    },
+    {
+      "name": "PR inspection checks its bounded diagnostic after truncation, unsafe boundary=%s",
+      "occurrence": 1,
+      "before": [
+        905.462,
+        1424.5
+      ],
+      "after": [
+        726.085,
+        736.492,
+        885.057,
+        871.972,
+        710.334
+      ]
+    },
+    {
+      "name": "PR inspection checks its bounded diagnostic after truncation, unsafe boundary=%s",
+      "occurrence": 2,
+      "before": [
+        876.827,
+        1391.86
+      ],
+      "after": [
+        690.496,
+        887.154,
+        984.947,
+        912.212,
+        685.514
+      ]
+    },
+    {
+      "name": "PR inspection content repair retires its prior counter before a concurrent summary report",
+      "occurrence": 1,
+      "before": [
+        1156.789,
+        2036.49
+      ],
+      "after": [
+        887.476,
+        960.659,
+        1252.607,
+        1096.192,
+        865.286
+      ]
+    },
+    {
+      "name": "PR inspection real content finding still refuses beside an inspection error and withholds its diagnostic",
+      "occurrence": 1,
+      "before": [
+        1062.609,
+        1538.46
+      ],
+      "after": [
+        835.568,
+        805.781,
+        1556.357,
+        935.486,
+        724.308
+      ]
+    },
+    {
+      "name": "PR inspection backoff and exhaustion survive fresh controller processes",
+      "occurrence": 1,
+      "before": [
+        3186.697,
+        3896.66
+      ],
+      "after": [
+        2516.5,
+        2881.603,
+        6340.566,
+        3000.064,
+        2530.864
+      ]
+    },
+    {
+      "name": "PR inspection adopts a matching PR during a final-fix refresh without changing its body",
+      "occurrence": 1,
+      "before": [
+        979.083,
+        1465.33
+      ],
+      "after": [
+        774.823,
+        962.192,
+        2191.426,
+        1022.961,
+        742.595
+      ]
+    },
+    {
+      "name": "PR inspection checks refreshed body before fallback adoption (missing companion=%s)",
+      "occurrence": 1,
+      "before": [
+        2027.795,
+        3365.99
+      ],
+      "after": [
+        1659.707,
+        1923.599,
+        5228.904,
+        2023.13,
+        1699.99
+      ]
+    },
+    {
+      "name": "PR inspection checks refreshed body before fallback adoption (missing companion=%s)",
+      "occurrence": 2,
+      "before": [
+        2134.121,
+        5245.79
+      ],
+      "after": [
+        1663.567,
+        1838.764,
+        5172.188,
+        2012.843,
+        1753.294
+      ]
+    },
+    {
+      "name": "PR inspection checks refreshed title before fallback adoption (missing companion=%s)",
+      "occurrence": 1,
+      "before": [
+        2050.198,
+        3721.09
+      ],
+      "after": [
+        1617.416,
+        1698.48,
+        5520.925,
+        2000.732,
+        1969.767
+      ]
+    },
+    {
+      "name": "PR inspection checks refreshed title before fallback adoption (missing companion=%s)",
+      "occurrence": 2,
+      "before": [
+        2024.776,
+        2685.75
+      ],
+      "after": [
+        1606.935,
+        1940.663,
+        4827.129,
+        1919.757,
+        1906.777
+      ]
+    },
+    {
+      "name": "PR inspection checks refreshed title/body before fallback adoption (missing companion=%s)",
+      "occurrence": 1,
+      "before": [
+        2073.743,
+        2626.35
+      ],
+      "after": [
+        1626.181,
+        1779.998,
+        4520.278,
+        1930.183,
+        1842.767
+      ]
+    },
+    {
+      "name": "PR inspection checks refreshed clean before fallback adoption (missing companion=%s)",
+      "occurrence": 1,
+      "before": [
+        2066.51,
+        2544.28
+      ],
+      "after": [
+        1636.296,
+        1634.674,
+        4258.514,
+        1918.208,
+        1824.933
+      ]
+    },
+    {
+      "name": "PR inspection checks refreshed clean before fallback adoption (missing companion=%s)",
+      "occurrence": 2,
+      "before": [
+        1869.274,
+        2881.59
+      ],
+      "after": [
+        1600.647,
+        1665.221,
+        4049.55,
+        2044.353,
+        2000.269
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed body (missing companion=false, content finding=true)",
+      "occurrence": 1,
+      "before": [
+        2008.895,
+        2667.93
+      ],
+      "after": [
+        1703.249,
+        1803.299,
+        4162.427,
+        2031.147,
+        2175.159
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed body (missing companion=true, content finding=true)",
+      "occurrence": 1,
+      "before": [
+        1977.505,
+        2669.69
+      ],
+      "after": [
+        1762.852,
+        1766.024,
+        4027.074,
+        1978.187,
+        1938.993
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed title (missing companion=false, content finding=true)",
+      "occurrence": 1,
+      "before": [
+        2315.2,
+        null
+      ],
+      "after": [
+        1643.213,
+        1808.568,
+        3984.078,
+        1939.216,
+        1883.894
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed title (missing companion=true, content finding=true)",
+      "occurrence": 1,
+      "before": [
+        2237.356,
+        null
+      ],
+      "after": [
+        1670.223,
+        1859.479,
+        3891.681,
+        1928.25,
+        1639.027
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed body (missing companion=false, content finding=false)",
+      "occurrence": 1,
+      "before": [
+        2241.228,
+        null
+      ],
+      "after": [
+        1696.555,
+        1982.459,
+        3917.395,
+        1945.698,
+        1786.5
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed body (missing companion=true, content finding=false)",
+      "occurrence": 1,
+      "before": [
+        2140.72,
+        null
+      ],
+      "after": [
+        1738.058,
+        1986.319,
+        3849.015,
+        1995.279,
+        1735.46
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed title (missing companion=false, content finding=false)",
+      "occurrence": 1,
+      "before": [
+        2215.472,
+        null
+      ],
+      "after": [
+        1727.185,
+        2056.662,
+        3105.659,
+        1992.516,
+        1709.249
+      ]
+    },
+    {
+      "name": "PR inspection runs the repository gate on refreshed title (missing companion=true, content finding=false)",
+      "occurrence": 1,
+      "before": [
+        2016.022,
+        null
+      ],
+      "after": [
+        1675.459,
+        1879.761,
+        2879.384,
+        2101.792,
+        1615.798
+      ]
+    },
+    {
+      "name": "PR inspection retires a legacy inspection-error summary wait and adopts the matching PR (prefixed=%s)",
+      "occurrence": 1,
+      "before": [
+        930.08,
+        null
+      ],
+      "after": [
+        788.364,
+        822.143,
+        1427.259,
+        1116.906,
+        813.017
+      ]
+    },
+    {
+      "name": "PR inspection retires a legacy inspection-error summary wait and adopts the matching PR (prefixed=%s)",
+      "occurrence": 2,
+      "before": [
+        976.369,
+        null
+      ],
+      "after": [
+        812.39,
+        836.113,
+        1354.199,
+        1111.47,
+        798.901
+      ]
+    },
+    {
+      "name": "PR inspection retires a legacy configuration-error summary wait and adopts the matching PR (prefixed=%s)",
+      "occurrence": 1,
+      "before": [
+        968.942,
+        null
+      ],
+      "after": [
+        791.608,
+        856.644,
+        1403.722,
+        999.521,
+        813.769
+      ]
+    },
+    {
+      "name": "PR inspection retires a legacy tool-unavailable summary wait and adopts the matching PR (prefixed=%s)",
+      "occurrence": 1,
+      "before": [
+        977.253,
+        null
+      ],
+      "after": [
+        817.703,
+        842.952,
+        1391.608,
+        927.677,
+        754.444
+      ]
+    },
+    {
+      "name": "PR inspection retires a legacy configuration-error, inspection-error summary wait and adopts the matching PR (prefixed=%s)",
+      "occurrence": 1,
+      "before": [
+        957.454,
+        null
+      ],
+      "after": [
+        837.469,
+        905.604,
+        1296.812,
+        953.336,
+        776.571
+      ]
+    },
+    {
+      "name": "PR inspection retires a legacy inspection-error, tool-unavailable summary wait and adopts the matching PR (prefixed=%s)",
+      "occurrence": 1,
+      "before": [
+        1000.277,
+        null
+      ],
+      "after": [
+        813.437,
+        846.978,
+        1398.344,
+        1021.307,
+        865.983
+      ]
+    },
+    {
+      "name": "a content finding keeps its current rewrite wait when stderr mentions a legacy inspection failure",
+      "occurrence": 1,
+      "before": [
+        968.443,
+        null
+      ],
+      "after": [
+        794.623,
+        828.473,
+        1311.365,
+        986.3,
+        878.334
+      ]
+    },
+    {
+      "name": "a content finding keeps its legacy-mixed rewrite wait when stderr mentions a legacy inspection failure",
+      "occurrence": 1,
+      "before": [
+        953.873,
+        null
+      ],
+      "after": [
+        783.46,
+        856.54,
+        1312.295,
+        863.953,
+        921.997
+      ]
+    },
+    {
+      "name": "PR inspection retry-stage preserves answered content repairs and grants inspection recovery",
+      "occurrence": 1,
+      "before": [
+        1356.864,
+        null
+      ],
+      "after": [
+        1126.1,
+        1278.543,
+        1869.73,
+        1193.029,
+        1301.18
+      ]
+    },
+    {
+      "name": "PR inspection publish preserves answered content repairs and grants inspection recovery",
+      "occurrence": 1,
+      "before": [
+        1506.582,
+        null
+      ],
+      "after": [
+        1206.291,
+        1390.225,
+        1903.108,
+        1267.606,
+        1392.302
+      ]
+    },
+    {
+      "name": "PR inspection checks body findings after title inspection fails",
+      "occurrence": 1,
+      "before": [
+        861.648,
+        null
+      ],
+      "after": [
+        772.43,
+        872.891,
+        1074.13,
+        808.208,
+        864.451
+      ]
+    },
+    {
+      "name": "PR inspection preserves a real repository finding after a companion input disappears",
+      "occurrence": 1,
+      "before": [
+        1013.834,
+        null
+      ],
+      "after": [
+        925.289,
+        1036.32,
+        1321.075,
+        980.242,
+        993.002
+      ]
+    }
+  ],
+  "optimizedOldBudgetRuns": [
+    {
+      "phase": "after",
+      "run": 1,
+      "startedAt": "2026-11-14T11:24:05.682Z",
+      "exit": 0,
+      "elapsedMs": 195984,
+      "passed": 171,
+      "failed": 0,
+      "complete": true,
+      "assertions": 1261
+    },
+    {
+      "phase": "after",
+      "run": 2,
+      "startedAt": "2026-11-14T11:28:38.768Z",
+      "exit": 124,
+      "elapsedMs": 294270,
+      "passed": 157,
+      "failed": 0,
+      "complete": false
+    }
+  ],
+  "runnerSha256": {
+    "before": "3b5e6458e545480662112f40d620922bfbc69366c8be876c5d307cb0f7d7f4ac",
+    "after": "95f8f5e85695da62f2f612d5ee64277c42cd7300c6b34c3dbcce47cb08bc58cd"
+  },
+  "nativeProfile": [
+    {
+      "operation": "sqlite COMMIT",
+      "calls": 212,
+      "ms": 233.93631099999948,
+      "maxMs": 17.341690999999855
+    },
+    {
+      "operation": "sqlite PRAGMA synchronous",
+      "calls": 79,
+      "ms": 108.94376900000054,
+      "maxMs": 2.2772479999998723
+    },
+    {
+      "operation": "exec git commit",
+      "calls": 2,
+      "ms": 86.37541200000021,
+      "maxMs": 81.60221300000012
+    },
+    {
+      "operation": "exec git rev-parse",
+      "calls": 22,
+      "ms": 49.81540300000029,
+      "maxMs": 4.931693999999993
+    },
+    {
+      "operation": "exec git push",
+      "calls": 2,
+      "ms": 27.61541000000011,
+      "maxMs": 15.079504000000043
+    },
+    {
+      "operation": "sqlite CREATE INDEX",
+      "calls": 115,
+      "ms": 27.598248000000694,
+      "maxMs": 1.5964179999999715
+    },
+    {
+      "operation": "sqlite INSERT INTO",
+      "calls": 99,
+      "ms": 21.636601999999584,
+      "maxMs": 1.5233690000000024
+    },
+    {
+      "operation": "exec git worktree",
+      "calls": 1,
+      "ms": 15.104040000000055,
+      "maxMs": 15.104040000000055
+    },
+    {
+      "operation": "sqlite CREATE TABLE",
+      "calls": 68,
+      "ms": 14.855105999999864,
+      "maxMs": 6.034754000000021
+    },
+    {
+      "operation": "exec git branch",
+      "calls": 6,
+      "ms": 14.649780999999848,
+      "maxMs": 2.868302000000085
+    },
+    {
+      "operation": "exec git ls-remote",
+      "calls": 3,
+      "ms": 11.459635000000162,
+      "maxMs": 4.099341999999979
+    },
+    {
+      "operation": "exec git status",
+      "calls": 4,
+      "ms": 10.799785000000156,
+      "maxMs": 3.3432650000002013
+    },
+    {
+      "operation": "exec git ls-files",
+      "calls": 4,
+      "ms": 10.465448999999808,
+      "maxMs": 3.508474999999862
+    },
+    {
+      "operation": "exec git init",
+      "calls": 2,
+      "ms": 10.169906999999967,
+      "maxMs": 6.10807699999998
+    },
+    {
+      "operation": "sqlite PRAGMA journal_mode",
+      "calls": 2,
+      "ms": 8.719037000000071,
+      "maxMs": 4.873963000000003
+    },
+    {
+      "operation": "exec git config",
+      "calls": 4,
+      "ms": 7.112374999999929,
+      "maxMs": 1.917018999999982
+    },
+    {
+      "operation": "exec git remote",
+      "calls": 3,
+      "ms": 6.810033999999973,
+      "maxMs": 2.3696350000000166
+    },
+    {
+      "operation": "sqlite CREATE TRIGGER",
+      "calls": 77,
+      "ms": 6.393462000000454,
+      "maxMs": 0.8727820000001429
+    },
+    {
+      "operation": "exec git ls-tree",
+      "calls": 2,
+      "ms": 5.973896999999852,
+      "maxMs": 3.4164599999999155
+    },
+    {
+      "operation": "sqlite PRAGMA busy_timeout",
+      "calls": 156,
+      "ms": 5.453585000000089,
+      "maxMs": 3.1529339999999593
+    },
+    {
+      "operation": "exec git merge-base",
+      "calls": 2,
+      "ms": 4.261263999999983,
+      "maxMs": 2.1760779999999613
+    },
+    {
+      "operation": "exec git show-ref",
+      "calls": 1,
+      "ms": 2.5634169999999585,
+      "maxMs": 2.5634169999999585
+    },
+    {
+      "operation": "exec git reset",
+      "calls": 1,
+      "ms": 2.3411619999999402,
+      "maxMs": 2.3411619999999402
+    },
+    {
+      "operation": "exec git rev-list",
+      "calls": 1,
+      "ms": 2.21143300000017,
+      "maxMs": 2.21143300000017
+    },
+    {
+      "operation": "exec git add",
+      "calls": 1,
+      "ms": 2.0684850000000097,
+      "maxMs": 2.0684850000000097
+    },
+    {
+      "operation": "sqlite UPDATE state_rows",
+      "calls": 2,
+      "ms": 1.9862759999999753,
+      "maxMs": 1.0370769999999538
+    },
+    {
+      "operation": "exec git -c",
+      "calls": 1,
+      "ms": 1.828489999999988,
+      "maxMs": 1.828489999999988
+    },
+    {
+      "operation": "sqlite PRAGMA foreign_keys",
+      "calls": 155,
+      "ms": 1.4146500000001652,
+      "maxMs": 0.7882150000000365
+    },
+    {
+      "operation": "sqlite BEGIN IMMEDIATE",
+      "calls": 84,
+      "ms": 1.1820190000003095,
+      "maxMs": 0.15777699999989636
+    },
+    {
+      "operation": "sqlite BEGIN",
+      "calls": 130,
+      "ms": 1.1667929999987336,
+      "maxMs": 0.20526599999993778
+    },
+    {
+      "operation": "sqlite DELETE FROM",
+      "calls": 29,
+      "ms": 1.0420380000008436,
+      "maxMs": 0.3775470000000496
+    },
+    {
+      "operation": "sqlite PRAGMA journal_size_limit",
+      "calls": 79,
+      "ms": 0.8329210000005105,
+      "maxMs": 0.1323930000000928
+    },
+    {
+      "operation": "sqlite CREATE UNIQUE",
+      "calls": 6,
+      "ms": 0.2633989999998221,
+      "maxMs": 0.13228000000003703
+    },
+    {
+      "operation": "sqlite DROP TRIGGER",
+      "calls": 45,
+      "ms": 0.19551799999919695,
+      "maxMs": 0.021724999999946704
+    },
+    {
+      "operation": "sqlite INSERT OR",
+      "calls": 11,
+      "ms": 0.15792000000010376,
+      "maxMs": 0.04991999999992913
+    },
+    {
+      "operation": "sqlite UPDATE state_collections",
+      "calls": 19,
+      "ms": 0.10025399999949514,
+      "maxMs": 0.009706999999934851
+    },
+    {
+      "operation": "sqlite CREATE VIEW",
+      "calls": 2,
+      "ms": 0.08548300000018116,
+      "maxMs": 0.058457000000089465
+    },
+    {
+      "operation": "sqlite DROP TABLE",
+      "calls": 30,
+      "ms": 0.08371599999975388,
+      "maxMs": 0.020139000000085616
+    },
+    {
+      "operation": "sqlite PRAGMA auto_vacuum",
+      "calls": 2,
+      "ms": 0.0351380000000745,
+      "maxMs": 0.01966800000002422
+    },
+    {
+      "operation": "sqlite ROLLBACK",
+      "calls": 2,
+      "ms": 0.024533999999903244,
+      "maxMs": 0.01256399999988389
+    },
+    {
+      "operation": "sqlite DROP INDEX",
+      "calls": 4,
+      "ms": 0.024309000000016567,
+      "maxMs": 0.014112000000068292
+    },
+    {
+      "operation": "sqlite UPDATE pipeline_tick_work",
+      "calls": 2,
+      "ms": 0.01730900000006841,
+      "maxMs": 0.011574000000109663
+    },
+    {
+      "operation": "sqlite DROP VIEW",
+      "calls": 1,
+      "ms": 0.0061880000000655855,
+      "maxMs": 0.0061880000000655855
+    }
+  ],
+  "checks": {
+    "gate-budgets": {
+      "phase": "gate-budgets",
+      "run": 1,
+      "startedAt": "2026-11-14T12:04:56.235Z",
+      "exit": 0,
+      "elapsedMs": 1857,
+      "assertions": 20,
+      "passed": 4,
+      "failed": 0,
+      "complete": true,
+      "failedCases": []
+    },
+    "gate-budget-negative": {
+      "phase": "gate-budget-negative",
+      "run": 1,
+      "startedAt": "2026-11-14T12:05:59.930Z",
+      "exit": 1,
+      "elapsedMs": 1734,
+      "assertions": 18,
+      "passed": 3,
+      "failed": 1,
+      "complete": true,
+      "failedCases": [
+        "file allowance reaches both owned runners and respects caller/run limits: {\"file\":\"src/lib/pipelines/stagePullRequest.test.ts\",\"expected\":600000}"
+      ]
+    },
+    "negative": {
+      "phase": "negative",
+      "run": 1,
+      "startedAt": "2026-11-14T11:23:49.831Z",
+      "exit": 1,
+      "elapsedMs": 1625,
+      "passed": 0,
+      "failed": 4,
+      "complete": true,
+      "failedCases": [
+        "published stage waits for lagging PR head then accepts it (linked: %s)",
+        "published stage waits for lagging PR head then accepts it (linked: %s)",
+        "published stage keeps the head mismatch refusal after bounded rereads (linked: %s)",
+        "published stage keeps the head mismatch refusal after bounded rereads (linked: %s)"
+      ]
+    },
+    "template-probe": {
+      "phase": "template-probe",
+      "run": 1,
+      "startedAt": "2026-11-14T11:23:34.839Z",
+      "exit": 0,
+      "elapsedMs": 3331,
+      "passed": 37,
+      "failed": 0,
+      "complete": true,
+      "failedCases": []
+    },
+    "gate-regression": {
+      "phase": "gate-regression",
+      "run": 1,
+      "startedAt": "2026-11-14T11:58:38.112Z",
+      "exit": 1,
+      "elapsedMs": 40036,
+      "assertions": 151,
+      "passed": 31,
+      "failed": 3,
+      "complete": true,
+      "failedCases": [
+        "a green JUnit report cannot hide the owned runner's survivor diagnostic",
+        "a surviving test helper fails the run and cannot keep the slot alive",
+        "real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/types/lint"
+      ]
+    },
+    "gate-regression-baseline": {
+      "phase": "gate-regression-baseline",
+      "run": 1,
+      "startedAt": "2026-11-14T12:00:57.111Z",
+      "exit": 1,
+      "elapsedMs": 37812,
+      "assertions": 131,
+      "passed": 27,
+      "failed": 3,
+      "complete": true,
+      "failedCases": [
+        "a green JUnit report cannot hide the owned runner's survivor diagnostic",
+        "a surviving test helper fails the run and cannot keep the slot alive",
+        "real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/types/lint"
+      ]
+    },
+    "gate-regression-clean": {
+      "phase": "gate-regression-clean",
+      "run": 1,
+      "startedAt": "2026-11-14T12:01:57.012Z",
+      "exit": 1,
+      "elapsedMs": 41857,
+      "assertions": 151,
+      "passed": 31,
+      "failed": 3,
+      "complete": true,
+      "failedCases": [
+        "a green JUnit report cannot hide the owned runner's survivor diagnostic",
+        "a surviving test helper fails the run and cannot keep the slot alive",
+        "real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/types/lint"
+      ]
+    }
+  },
+  "gateBudgetTestFile": "scripts/local-gate-tests.budgets.test.ts"
+}
