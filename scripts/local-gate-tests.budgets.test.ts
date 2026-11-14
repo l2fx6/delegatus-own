@@ -13,8 +13,10 @@ test.each([
   const allowances: Array<{ inner: number; outer: number }> = [];
   const spawn = Bun.spawn;
   const launch = spyOn(Bun, "spawn").mockImplementation(((...args: Parameters<typeof Bun.spawn>) => {
-    const options = args[0] as { cmd: string[]; env: NodeJS.ProcessEnv };
-    if (options.cmd?.includes(`./${file}`)) allowances.push({
+    const options: unknown = args[0];
+    if (typeof options === "object" && options !== null && "cmd" in options && "env" in options
+      && Array.isArray(options.cmd) && options.cmd.includes(`./${file}`)
+      && typeof options.env === "object" && options.env !== null && "LLV_OWNED_RUN_TIMEOUT_MS" in options.env) allowances.push({
       inner: Number(options.env.LLV_OWNED_RUN_TIMEOUT_MS), outer: Number(options.cmd[3]),
     });
     return spawn(...args);
