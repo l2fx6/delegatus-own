@@ -95,6 +95,16 @@
  * their markdown heading or HTML element id, and a sibling `retry.ts:180` /
  * `retry.ts:180:5` link opens the file at that line.
  *
+ * With BOARD_CAPTURE_CASE=reports it renders the Reports tab (/reports) on a
+ * home with two projects that keep invented HTML and Markdown reports in their
+ * top-level reports/ folders: the list grouped by project (R1-list), the empty
+ * state (R2-empty), an HTML report opened in the preview's sandboxed report
+ * frame (R3-html-open), a Markdown report rendered (R4-md-open) and the ⋯
+ * menu's Reports entry that leads there (R5-menu), at 1440 × 900 and 390 × 844,
+ * en and uk, light and dark. Select with LLV_CAPTURE_STATES, LLV_CAPTURE_VIEWPORTS,
+ * LLV_CAPTURE_LANGUAGES and LLV_CAPTURE_THEMES; a selection is partial and
+ * never writes evidence/reports-tab/reports.json.
+ *
  * With BOARD_CAPTURE_CASE=resources it renders the resources footer (#2110,
  * #1817) from a fixture served through LLV_RESOURCES_FIXTURE: a session table
  * a failed refresh fell back on four days ago, and the same table current,
@@ -256,7 +266,7 @@ import { SEAT_TRANSCRIPT_FLOOR_PX } from "../src/lib/composerScroll";
 import { nestProcessTempUnder } from "../src/lib/tempDirs";
 import { createTailscaleStub, STUB_DNS_NAME } from "../src/test-helpers/tailscaleStub";
 
-import { parseEvidenceSelection } from "../src/test-helpers/evidenceSelection";
+import { evidenceRecordPath, parseEvidenceSelection } from "../src/test-helpers/evidenceSelection";
 import { AGENTS_DESKTOP_STATES } from "../src/test-helpers/agentsCaptureStates";
 import { createCaptureDirectory } from "./capture-directory";
 import { idleCheck, idleUpdate, stoppedProcess, MANAGED_STEPS, pendingSteps, type Snapshot } from "../src/lib/selfUpdate/types";
@@ -317,13 +327,13 @@ function git(cwd: string, ...args: string[]): void {
   if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
 }
 
-function writeConversation(folder: string, id: string, title: string, body: string, busy: boolean, stamp: string): string {
+function writeConversation(folder: string, id: string, title: string, body: string, busy: boolean, stamp: string, cwd: string = REPO_DIR): string {
   const lines: unknown[] = [
-    { type: "user", uuid: `${id}-u1`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, message: { role: "user", content: `${title}.` } },
-    { type: "assistant", uuid: `${id}-a1`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, message: { role: "assistant", model: "claude-sonnet-4-5", content: [{ type: "text", text: body }] } },
+    { type: "user", uuid: `${id}-u1`, timestamp: stamp, cwd, sessionId: id, message: { role: "user", content: `${title}.` } },
+    { type: "assistant", uuid: `${id}-a1`, timestamp: stamp, cwd, sessionId: id, message: { role: "assistant", model: "claude-sonnet-4-5", content: [{ type: "text", text: body }] } },
   ];
-  if (busy) lines.push({ type: "user", uuid: `${id}-u2`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, message: { role: "user", content: "Continue with the next step." } });
-  else lines.push({ type: "result", subtype: "success", uuid: `${id}-r1`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, is_error: false, duration_ms: 1200, num_turns: 1, result: body });
+  if (busy) lines.push({ type: "user", uuid: `${id}-u2`, timestamp: stamp, cwd, sessionId: id, message: { role: "user", content: "Continue with the next step." } });
+  else lines.push({ type: "result", subtype: "success", uuid: `${id}-r1`, timestamp: stamp, cwd, sessionId: id, is_error: false, duration_ms: 1200, num_turns: 1, result: body });
   const file = path.join(folder, `${id}.jsonl`);
   fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n") + "\n", "utf8");
   return file;
@@ -490,11 +500,13 @@ async function stop(server: ChildProcess | null): Promise<void> {
 
 const seedInit = () => {
   Object.defineProperty(globalThis, "EventSource", { configurable: true, value: undefined });
-  localStorage.clear();
-  sessionStorage.clear();
-  localStorage.setItem("llv_lang", "en");
-  localStorage.setItem("llvSound", "0");
-  localStorage.setItem("llvSchemeMode", "select");
+  try {
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem("llv_lang", "en");
+    localStorage.setItem("llvSound", "0");
+    localStorage.setItem("llvSchemeMode", "select");
+  } catch { /* a sandboxed report frame has no storage; its page seeds itself */ }
 };
 
 /* ------------------------------------------------------------------------- */
@@ -9649,8 +9661,218 @@ async function agentsMain(): Promise<void> {
   if (failures.length) process.exitCode = 1;
 }
 
+/* ------------------------------------------------------------------------- */
+/* BOARD_CAPTURE_CASE=reports: the Reports tab                                */
+/* ------------------------------------------------------------------------- */
+
+const REPORTS_STATES = ["R1-list", "R2-empty", "R3-html-open", "R4-md-open", "R5-menu"] as const;
+const REPORTS_VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const;
+
+/** Invented reports for two projects, with fixed modification times. */
+function seedReports(): void {
+  const second = path.join(HOME, "Projects", "weekly-digest");
+  fs.mkdirSync(second, { recursive: true });
+  git(second, "init", "--initial-branch=main", ".");
+  fs.writeFileSync(path.join(second, "README.md"), "# weekly-digest\n", "utf8");
+  git(second, "add", "README.md");
+  git(second, "commit", "-m", "weekly-digest: first commit");
+  /* The project is known to the Viewer as any is: a session ran in its folder (the scanner prunes a catalog entry no session backs). */
+  const sessions = path.join(HOME, ".claude/projects", projectSlug(second));
+  fs.mkdirSync(sessions, { recursive: true });
+  writeConversation(sessions, `${String(9001).padStart(8, "0")}-1641-4000-8000-000000000000`, "researcher: weekly chart movers", "Collected the weekly chart movers.", false, "2100-01-03T09:00:05.000Z", second);
+  const put = (root: string, rel: string, body: string, day: number) => {
+    const file = path.join(root, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body, "utf8");
+    const at = new Date(Date.UTC(2026, 10, day, 8, 30));
+    fs.utimesSync(file, at, at);
+  };
+  const html = (title: string, rows: [string, string][]) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>body{font:15px system-ui;margin:24px;color:#1b2430}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5dbe3;padding:6px 8px;text-align:left}h1{font-size:22px}</style></head><body><h1>${title}</h1><table><tr><th>App</th><th>Change</th></tr>${rows.map(([name, change]) => `<tr><td>${name}</td><td>${change}</td></tr>`).join("")}</table></body></html>`;
+  put(second, "reports/2026-W46/index.html", html("Digest highlights, week 46", [["Lantern Notes", "+12 places"], ["Tidal Planner", "-4 places"], ["Orchard Budget", "new in top 100"]]), 14);
+  put(second, "reports/2026-W45/index.html", html("Digest highlights, week 45", [["Lantern Notes", "+3 places"], ["Tidal Planner", "+1 place"]]), 7);
+  put(second, "reports/2026-W46.md", "# Week 46 summary\n\nThree apps moved more than ten places.\n\n## Movers\n\n| App | Change |\n| --- | --- |\n| Lantern Notes | +12 |\n| Tidal Planner | -4 |\n\n- Orchard Budget entered the top 100.\n- No app left the chart.\n", 13);
+  put(REPO_DIR, "reports/release-readiness.md", "# Release readiness: harbor 0.9\n\nAll blocking checks pass. Two known issues are tracked.\n\n## Open items\n\n- Slow cold start on the first launch.\n- A missing translation in the settings page.\n", 12);
+  put(REPO_DIR, "reports/latency-audit.html", html("Harbor latency audit, a deliberately long title to wrap on a narrow phone screen", [["GET /boards", "p95 180 ms"], ["POST /tasks", "p95 95 ms"]]), 10);
+}
+
+async function reportsMain(): Promise<void> {
+  const selection = parseEvidenceSelection(process.env, { states: REPORTS_STATES, viewports: REPORTS_VIEWPORTS });
+  const { tasks, reviewers } = seedHome();
+  seedState(PROJECT_NAME, tasks, reviewers);
+  seedReports();
+  const evidenceDir = process.env.REPORTS_RENDER_DIR?.trim() || (process.env.LLV_EVIDENCE_DIR ? path.join(process.env.LLV_EVIDENCE_DIR, "reports-tab") : path.join(OUT_DIR, "reports-tab"));
+  fs.mkdirSync(evidenceDir, { recursive: true });
+  const port = await freePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const failures: string[] = [];
+  const frames: Record<string, unknown>[] = [];
+  const captured: string[] = [];
+  let server: ChildProcess | null = null;
+  let browser: Browser | null = null;
+  try {
+    server = startServer(port);
+    await waitForServer(baseUrl, server);
+    const guide = await fetch(`${baseUrl}/api/onboarding`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ dismissed: true, walk: "skipped" }) });
+    if (!guide.ok) throw new Error(`the setup guide could not be marked done: ${guide.status}`);
+    /* The first-run telemetry notice sits over the menu sheet in a fresh home. */
+    const notice = await fetch(`${baseUrl}/api/telemetry`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ enabled: false, noticeDismissed: true }) });
+    if (!notice.ok) throw new Error(`dismissing the capture notice answered ${notice.status}`);
+    await waitForBoard(baseUrl, false);
+    /* The list is read from the real route; wait until it knows both folders. */
+    for (let wait = 0; wait < 60; wait++) {
+      const body = await (await fetch(`${baseUrl}/api/reports`)).json() as { reports?: { project: string }[] };
+      if (new Set((body.reports ?? []).map((report) => report.project)).size >= 2) break;
+      if (wait === 59) throw new Error("the Reports list never knew both seeded projects");
+      await Bun.sleep(1_000);
+    }
+    browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+    for (const viewport of REPORTS_VIEWPORTS) for (const lang of selection.languages) for (const colorScheme of selection.themes) {
+      const size = `${viewport.width}x${viewport.height}`;
+      const wanted = REPORTS_STATES.filter((state) => selection.wants(state, size, lang, colorScheme));
+      if (!wanted.length) continue;
+      const phone = viewport.width < 600;
+      /* The board adopts a language the server holds as chosen over the browser's own, so the server is told. */
+      const localeWrite = await fetch(`${baseUrl}/api/operator/settings`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ locale: lang, source: "chosen" }) });
+      if (!localeWrite.ok) throw new Error(`the capture language could not be set: ${localeWrite.status}`);
+      const context = await browser.newContext({ viewport, colorScheme, reducedMotion: "reduce", ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+      await context.addInitScript(seedInit);
+      await context.addInitScript((value: string) => { try { localStorage.setItem("llv_lang", value); } catch { /* a sandboxed report frame has no storage */ } }, lang);
+      const t = (name: Parameters<typeof translate>[1]) => translate(lang, name);
+      try {
+        for (const state of wanted) {
+          const tag = `reports-${state}-${lang}-${colorScheme}-${viewport.width}`;
+          const page = await context.newPage();
+          const pageErrors: string[] = [];
+          page.on("pageerror", (error) => pageErrors.push(error.message));
+          const fail = (message: string) => failures.push(`${tag}: ${message}`);
+          try {
+            if (state === "R2-empty") await page.route("**/api/reports", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, reports: [], truncated: false, names: {} }) }));
+            if (state === "R5-menu") {
+              await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+              if (phone) { await page.waitForSelector('[data-mobile2-open="menu"]', { timeout: 120_000 }); await page.waitForTimeout(800); await page.tap('[data-mobile2-open="menu"]'); }
+              else await page.locator("[data-rail-menu]").first().click({ timeout: 120_000 });
+              const entry = page.locator(phone ? '[data-testid="menu-reports"]' : "[data-rail-menu-reports]");
+              await entry.waitFor({ state: "visible", timeout: 30_000 });
+              await page.waitForTimeout(300);
+              const cells = await page.evaluate((phoneLayout) => {
+                const group = document.querySelector<HTMLElement>(phoneLayout ? "[data-mobile2-sheet='menu'] [data-header-menu-cells]" : "[data-rail-menu-panel] [data-header-menu-cells]")!;
+                const box = group.getBoundingClientRect();
+                return [...group.children].map((cell) => {
+                  const label = cell.querySelector<HTMLElement>("span.truncate")!;
+                  const r = cell.getBoundingClientRect();
+                  return { text: label.textContent ?? "", clipped: label.scrollWidth > label.clientWidth + 0.5, width: Math.round(r.width), height: Math.round(r.height), inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.right <= innerWidth + 0.5 && r.left >= -0.5 };
+                });
+              }, phone);
+              await page.screenshot({ path: path.join(evidenceDir, `${tag}.png`) });
+              frames.push({ tag, state, lang, colorScheme, width: viewport.width, cells, pageErrors: [...pageErrors] });
+              captured.push(state);
+              if (cells.length !== 4) fail(`the menu has ${cells.length} cells, not four`);
+              for (const cell of cells) {
+                if (cell.clipped) fail(`the «${cell.text}» cell label is cut`);
+                if (!cell.inside) fail(`the «${cell.text}» cell leaves the menu`);
+                if (cell.height < 44) fail(`the «${cell.text}» cell is ${cell.height}px tall, under 44`);
+              }
+              if (!cells.some((cell) => cell.text === t("fork.reports.menu"))) fail(`no cell says «${t("fork.reports.menu")}»`);
+              await (phone ? entry.tap() : entry.click());
+              await page.waitForURL("**/reports", { timeout: 30_000 });
+              await page.waitForSelector("[data-report-row]", { timeout: 30_000 });
+              if (pageErrors.length) fail(pageErrors.join("; "));
+              console.log(`reports: ${tag}`);
+              continue;
+            }
+            await page.goto(`${baseUrl}/reports`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+            if (state === "R2-empty") await page.waitForSelector("[data-reports-empty]", { timeout: 30_000 });
+            else await page.waitForSelector("[data-report-row]", { timeout: 30_000 });
+            await page.waitForTimeout(250);
+            let opened: Record<string, unknown> = {};
+            if (state === "R3-html-open" || state === "R4-md-open") {
+              const kind = state === "R3-html-open" ? "html" : "md";
+              const row = page.locator(`[data-report-row][data-report-kind="${kind}"]`).first();
+              await (phone ? row.tap() : row.click());
+              await page.waitForSelector("[data-artifact-preview]", { timeout: 30_000 });
+              if (kind === "html") {
+                const deadline = Date.now() + 30_000;
+                let inside = page.frames().find((candidate) => candidate.url().includes("/api/artifact/frame/"));
+                while (!inside && Date.now() < deadline) { await page.waitForTimeout(200); inside = page.frames().find((candidate) => candidate.url().includes("/api/artifact/frame/")); }
+                if (!inside) throw new Error("the report frame never loaded");
+                await inside.waitForSelector("table", { timeout: 30_000 });
+                opened = { frameTitle: await inside.title(), frameRows: await inside.locator("tr").count() };
+                if (!String(opened.frameTitle).startsWith("Digest highlights")) fail(`the report frame is titled «${String(opened.frameTitle)}»`);
+              } else {
+                await page.waitForSelector("[data-md-document]", { timeout: 30_000 });
+                opened = { heading: await page.locator("[data-md-document] h1").first().textContent(), tables: await page.locator("[data-md-document] table").count() };
+                if (opened.heading !== "Week 46 summary") fail(`the Markdown heading reads «${String(opened.heading)}»`);
+              }
+              await page.waitForTimeout(400);
+              const sheet = await page.evaluate(() => { const r = document.querySelector("[data-artifact-preview]")!.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
+              opened = { ...opened, sheet };
+              if (sheet.right > viewport.width + 1 || sheet.left < -1 || sheet.bottom > viewport.height + 1) fail(`the preview leaves the window ${JSON.stringify(sheet)}`);
+            }
+            const reading = await page.evaluate(() => {
+              const root = document.querySelector<HTMLElement>("[data-reports-page]")!;
+              const rects = (element: Element) => {
+                const out: DOMRect[] = [];
+                const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                  if (!node.textContent?.trim()) continue;
+                  const range = document.createRange(); range.selectNodeContents(node);
+                  out.push(...[...range.getClientRects()].filter((rect) => rect.width && rect.height));
+                }
+                return out;
+              };
+              const rows = [...document.querySelectorAll<HTMLElement>("[data-report-row]")];
+              const cut = rows.flatMap((row) => rects(row)).filter((rect) => rect.left < -0.5 || rect.right > innerWidth + 0.5).length;
+              return {
+                text: (root.textContent ?? "").replace(/\s+/g, " ").trim(),
+                groups: [...document.querySelectorAll("[data-reports-project] h2")].map((heading) => (heading.textContent ?? "").trim()),
+                rows: rows.map((row) => ({ kind: row.getAttribute("data-report-kind"), text: (row.textContent ?? "").replace(/\s+/g, " ").trim(), height: Math.round(row.getBoundingClientRect().height) })),
+                overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                cut,
+              };
+            });
+            await page.screenshot({ path: path.join(evidenceDir, `${tag}.png`) });
+            frames.push({ tag, state, lang, colorScheme, width: viewport.width, ...reading, ...opened, pageErrors: [...pageErrors] });
+            captured.push(state);
+            if (state === "R2-empty") {
+              if (!reading.text.includes(t("fork.reports.empty"))) fail("the empty state does not say there are no reports");
+            } else {
+              if (reading.groups.length !== 2) fail(`${reading.groups.length} project groups, expected two`);
+              if (reading.rows.length !== 5) fail(`${reading.rows.length} reports listed, expected five`);
+              if (reading.rows.some((row) => !row.text.includes(row.kind === "html" ? t("fork.reports.kindHtml") : t("fork.reports.kindMd")))) fail("a row does not name its kind");
+              if (reading.rows.some((row) => row.height < 44)) fail("a row is under 44px tall");
+              if (!reading.groups.some((group) => group.includes("weekly-digest"))) fail(`no group is named for the second project (${JSON.stringify(reading.groups)})`);
+              if (!reading.rows[0]?.text.includes("week 46")) fail("the newest report is not first");
+            }
+            if (reading.cut) fail(`${reading.cut} text lines are cut by the window's edge`);
+            if (reading.overflowX > 1) fail(`the page overflows sideways by ${reading.overflowX}`);
+            if (pageErrors.length) fail(pageErrors.join("; "));
+            console.log(`reports: ${tag}`);
+          } catch (error) {
+            failures.push(`${tag}: ${String(error).split("\n")[0]}`);
+            await page.screenshot({ path: path.join(evidenceDir, `failed-${tag}.png`) }).catch(() => {});
+          } finally { await page.close().catch(() => {}); }
+        }
+      } finally { await context.close(); }
+    }
+  } finally { await browser?.close().catch(() => {}); await stop(server); }
+  selection.assertCaptured(captured);
+  const record = {
+    coverage: selection.coverage, driver: "scripts/capture-board-geometry.ts", case: "reports", commit: captureCommit(), recordedAt: new Date().toISOString(),
+    command: "BOARD_CAPTURE_CASE=reports bun scripts/capture-board-geometry.ts", viewports: selection.viewports, languages: selection.languages, themes: selection.themes,
+    frames: frames.length, failures, readings: frames,
+  };
+  const scrub = (value: unknown) => JSON.parse(JSON.stringify(value).split(HOME).join("$HOME"));
+  const file = evidenceRecordPath(selection.coverage, path.join(repoRoot, "evidence", "reports-tab", "reports.json"), path.join(evidenceDir, "reports.partial.json"));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(scrub(record), null, 2) + "\n", "utf8");
+  console.log(`reports: ${frames.length} frames in ${evidenceDir}; record ${file}; ${failures.length} failures`);
+  for (const failure of failures) console.log(`  - ${failure}`);
+  if (failures.length) process.exitCode = 1;
+}
+
 if (process.env.BOARD_CAPTURE_CASE === "registry-history") await registryHistoryMain();
 else if (process.env.BOARD_CAPTURE_CASE === "agents") await agentsMain();
+else if (process.env.BOARD_CAPTURE_CASE === "reports") await reportsMain();
 else if (process.env.BOARD_CAPTURE_CASE === "hydration") await hydrationMain();
 else if (process.env.BOARD_CAPTURE_CASE === "twice-switched-link") await twiceSwitchedLinkMain();
 else if (process.env.BOARD_CAPTURE_CASE === "install-ping") await installPingMain();

@@ -127,7 +127,7 @@ test("the desktop header carries no counters — only the product name, the hide
   expect(rows).toMatch(/\d/);
 });
 
-test("the menu leads with three places as icon cells, then Open on phone, Settings and Help; language and notifications are on Settings, each said in words", async () => {
+test("the menu leads with four places as icon cells, then Open on phone, Settings and Help; language and notifications are on Settings, each said in words", async () => {
   const host = await renderRail();
   const trigger = headerIn(host).querySelector("[data-rail-menu]") as HTMLButtonElement;
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -138,7 +138,7 @@ test("the menu leads with three places as icon cells, then Open on phone, Settin
   const panel = host.querySelector("[data-rail-menu-panel]") as HTMLElement;
   expect(panel).not.toBeNull();
   const cells = [...panel.querySelectorAll("[data-header-menu-cells] > *")].map((cell) => (cell.textContent ?? "").trim());
-  expect(cells).toEqual(["headerMenu.cell.activity", "headerMenu.cell.team", "headerMenu.cell.update"].map((key) => translate("en", key as never)));
+  expect(cells).toEqual(["headerMenu.cell.activity", "headerMenu.cell.team", "fork.reports.menu", "headerMenu.cell.update"].map((key) => translate("en", key as never)));
   const text = panel.textContent ?? "";
   expect(text).toContain(translate("en", "headerMenu.openOnPhone"));
   expect(text).toContain(translate("en", "headerMenu.settings"));
