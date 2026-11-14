@@ -6,7 +6,20 @@ import { variantForParams } from "./paramConfig";
 import type { RoleParamValues } from "./types";
 import { ORCHESTRATOR_TASK_OWNERSHIP_HEADING } from "@/lib/orchestrator/prompt";
 
-import { APPLY_FIXES_GUIDANCE, FRONTEND_GUIDANCE, listRoles, resolveRole, resolveSpawnRole, roleFenceBlock, roleScaffoldBody, roleSpawnPrompt, SPAWN_COMPLETION } from "./registry";
+import { APPLY_FIXES_GUIDANCE, FRONTEND_GUIDANCE, listRoles, resolveRole, resolveSpawnRole, roleFenceBlock, roleScaffoldBody, roleSpawnPrompt, SPAWN_COMPLETION, validateRoleParams } from "./registry";
+
+test("every role accepts a bounded resource workload and defaults to standard", () => {
+  for (const role of listRoles()) {
+    const validate = (params: unknown) => validateRoleParams(role, params, { requireRequired: false });
+    expect(validate({})).toMatchObject({ ok: true, value: { workload: "standard" } });
+    for (const workload of ["merge-gate", "browser-screenshots"]) {
+      expect(validate({ workload })).toMatchObject({ ok: true, value: { workload } });
+    }
+    for (const workload of ["unknown", 8, {}, null]) {
+      expect(validate({ workload })).toMatchObject({ ok: false, error: "invalid role parameter: workload" });
+    }
+  }
+});
 
 test("merger resolves a required reviewed-PR list with a read-write, non-nesting profile", () => {
   expect(resolveRole("merger", {})).toMatchObject({ ok: false, error: "missing required role parameter: prs" });
@@ -104,7 +117,7 @@ test("role registry rejects unknown and missing required parameters with bounded
      self-correct instead of reading the registry source. */
   expect(resolveRole("reviewer", { lens: "all", unexpected: true })).toEqual({
     ok: false,
-    error: "unknown role parameter: unexpected (reviewer accepts: diffSource, lens, mode, parallelN, size)",
+    error: "unknown role parameter: unexpected (reviewer accepts: diffSource, lens, mode, parallelN, size, workload)",
   });
   expect(resolveRole("verifier", {})).toEqual({
     ok: false,

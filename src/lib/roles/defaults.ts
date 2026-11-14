@@ -228,7 +228,7 @@ ${RENDERED_JUDGING}
 
 Verdict: pass when you find nothing; fail with one finding per defect; needs_decision when a touched surface cannot be framed (step 1).`;
 
-export const ROLE_DEFAULTS: readonly RoleDefinition[] = [
+const BASE_ROLE_DEFAULTS: readonly RoleDefinition[] = [
   {
     id: "orchestrator",
     name: "Orchestrator",
@@ -400,3 +400,12 @@ export const ROLE_DEFAULTS: readonly RoleDefinition[] = [
     capabilities: ["read-only"],
   },
 ] as const;
+
+/** Text-free workload selection travels with the existing durable role params. */
+export const ROLE_DEFAULTS: readonly RoleDefinition[] = BASE_ROLE_DEFAULTS.map((role): RoleDefinition => ({
+  ...role,
+  parameters: [...role.parameters, {
+    key: "workload", label: "Workload", description: "Memory planning for merge gates or browser screenshot campaigns.",
+    kind: "select", options: ["standard", "merge-gate", "browser-screenshots"],
+  }],
+}));
