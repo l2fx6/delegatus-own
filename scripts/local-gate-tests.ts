@@ -416,14 +416,14 @@ function serviceCleanupIdentity(env: NodeJS.ProcessEnv): string | undefined {
   } catch { return; }
 }
 
-export async function touchedTests(root: string, baseRef: string, selected: readonly string[], options: { env?: NodeJS.ProcessEnv; log?: (line: string) => void; budgets?: TestBudgets } = {}) {
+export async function touchedTests(root: string, baseRef: string, selected: readonly string[], options: { env?: NodeJS.ProcessEnv; log?: (line: string) => void; budgets?: TestBudgets; now?: () => number } = {}) {
   const started = performance.now();
   const sandbox = recordGateSandbox(mkdtempSync(path.join(gateTemporaryRoot(), "delegatus-test-comparison-")));
   const log = options.log ?? console.log;
   const budget = cpuWaitBudget(options.env ?? process.env);
   const inherited = budget.env;
   const budgets = options.budgets ?? DEFAULT_TEST_BUDGETS;
-  const now = () => performance.now() - budget.elapsed();
+  const now = options.now ?? (() => performance.now() - budget.elapsed());
   const runOptions = { now, budgets, log };
   const logTiming = () => {
     const wall = performance.now() - started, wait = budget.elapsed();
