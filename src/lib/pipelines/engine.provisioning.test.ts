@@ -196,10 +196,14 @@ test("a due busy wait survives a restarted controller race with one fresh host c
   const state = process.env.LLV_STATE_DIR!;
   const enginePath = path.join(import.meta.dir, "engine.ts");
   const claimsPath = path.join(state, "busy-race-claims.jsonl");
-  const startedPath = path.join(state, "busy-race-second-started");
+  const secondTickPath = path.join(state, "busy-race-second-ticked");
   const releasePath = path.join(state, "busy-race-release");
-  const childScript = (marksSecond: boolean) => `
+  const childScript = (isSecond: boolean) => `
     process.env.LLV_STATE_DIR = ${JSON.stringify(state)};
+    // Transaction-duration diagnostics are not the subject of this ownership
+    // race. Freeze their clock before imports so machine load cannot add stderr.
+    // The parent keeps a real deadline for both processes and their checkpoints.
+    Object.defineProperty(performance, "now", { value: () => 0 });
     const fs = await import("node:fs");
     const { defaultPipelinePorts, tickPipelines } = await import(${JSON.stringify(enginePath)});
     const { registerPipelineTick } = await import(${JSON.stringify(path.join(import.meta.dir, "controllerSignal.ts"))});
@@ -212,17 +216,19 @@ test("a due busy wait survives a restarted controller race with one fresh host c
     // bun -e is not recognized as a test by the machine scheduler. Keep this
     // account-contention fixture out of the shared CPU admission queue.
     ports.cpuPressureHold = () => null;
-    ports.cpuAdmissionReconcile = () => {};
-    ports.cpuAdmissionSuspend = () => {};
+    // An absent CPU queue also disables its background admission timer; a
+    // no-op callback still starts that timer and races unrelated SQLite writes.
+    ports.cpuAdmissionReconcile = undefined;
+    ports.cpuAdmissionSuspend = undefined;
     ports.conversationAgentActive = async () => true;
     ports.spawnAgent = async (input, onReserved) => {
-      fs.appendFileSync(${JSON.stringify(claimsPath)}, JSON.stringify({ pid: process.pid, clientAttemptId: input.clientAttemptId }) + "\\n");
-      onReserved({ launchId: "race-launch-" + process.pid, conversationId: "race-conversation-" + process.pid, accountId: "race-account" });
+      await onReserved({ launchId: "race-launch-${isSecond ? "second" : "first"}", conversationId: "race-conversation-${isSecond ? "second" : "first"}", accountId: "race-account" });
+      fs.appendFileSync(${JSON.stringify(claimsPath)}, JSON.stringify({ controller: "${isSecond ? "second" : "first"}", clientAttemptId: input.clientAttemptId }) + "\\n");
       while (!fs.existsSync(${JSON.stringify(releasePath)})) await Bun.sleep(5);
-      return { launchId: "race-launch-" + process.pid, conversationId: "race-conversation-" + process.pid, sessionId: "race-session-" + process.pid, transcript: null, paneId: null, accountId: "race-account" };
+      return { launchId: "race-launch-${isSecond ? "second" : "first"}", conversationId: "race-conversation-${isSecond ? "second" : "first"}", sessionId: "race-session-${isSecond ? "second" : "first"}", transcript: null, paneId: null, accountId: "race-account" };
     };
-    ${marksSecond ? `fs.writeFileSync(${JSON.stringify(startedPath)}, "started");` : ""}
     await tickPipelines([], ports);
+    ${isSecond ? `fs.writeFileSync(${JSON.stringify(secondTickPath)}, "ticked");` : ""}
   `;
   const childEnv = { ...process.env, LLV_STATE_DIR: state };
   let first: ReturnType<typeof Bun.spawn> | null = null;
@@ -240,8 +246,12 @@ test("a due busy wait survives a restarted controller race with one fresh host c
   try {
     first = Bun.spawn({ cmd: [process.execPath, "-e", childScript(false)], env: childEnv, stdout: "ignore", stderr: "pipe" });
     await waitFor(claimsPath);
+    expect(loadPipelines()[0]!.runs[0]!.attempts[0]!.launchId).toBe("race-launch-first");
     second = Bun.spawn({ cmd: [process.execPath, "-e", childScript(true)], env: childEnv, stdout: "ignore", stderr: "pipe" });
-    await waitFor(startedPath);
+    // The second controller must observe the first's durable reservation while
+    // its fake host is still blocked, rather than merely start before release.
+    await waitFor(secondTickPath);
+    expect(fs.readFileSync(claimsPath, "utf8").trim().split("\n")).toHaveLength(1);
     fs.writeFileSync(releasePath, "release");
     const [firstExit, secondExit, firstError, secondError] = await Promise.all([
       first.exited,
@@ -269,7 +279,7 @@ test("a due busy wait survives a restarted controller race with one fresh host c
     cursor: { stageId: "plan", state: "running" },
   });
   expect(raced.runs[0]!.attempts).toHaveLength(1);
-  expect(raced.runs[0]!.attempts[0]).toMatchObject({ n: 1, state: "running", launchId: expect.stringMatching(/^race-launch-/), conversationId: expect.stringMatching(/^race-conversation-/) });
+  expect(raced.runs[0]!.attempts[0]).toMatchObject({ n: 1, state: "running", launchId: "race-launch-first", conversationId: "race-conversation-first" });
 });
 
 test("a busy-looking failure after reservation stays in unknown receipt recovery", async () => {

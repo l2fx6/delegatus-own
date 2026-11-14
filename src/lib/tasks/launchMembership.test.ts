@@ -371,21 +371,28 @@ test.each(["released", "deadline"] as const)("launch admission: a real task writ
   loadTasks();
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "launch-peer-"));
   const registry = new AgentRegistry(path.join(directory, "registry.json"), undefined, undefined,
-    { sqliteMode: "off", sqliteWriterDeadlineMs: outcome === "deadline" ? 40 : 2_000 });
+    { sqliteMode: "off", sqliteWriterDeadlineMs: 2_000 });
   const peer = new Database(statePath("state.sqlite"));
   let locked = false, progress = 0;
   const input = { engine: "codex" as const, cwd: "/repo", transport: "structured" as const,
     clientAttemptId: "membership-retry", launchProfile: { title: "Task writer recovery" }, purpose: "resume-successor" as const,
     origin: { kind: "successor" as const } };
-  // This clock is independent of admission's promise and account context.
+  // CPU and disk speed cannot consume the deadline before membership is tried,
+  // or consume the replay's fresh budget after the peer releases its writer.
+  let clock = 0;
+  const monotonic = spyOn(performance, "now").mockImplementation(() => clock);
+  let membershipStarted = false;
   const timer = setInterval(() => {
-    if (!locked) return;
+    if (!locked || !membershipStarted) return;
     progress++;
     if (outcome === "released" && progress === 3) { peer.exec("ROLLBACK"); locked = false; }
+    if (outcome === "deadline" && progress === 3) clock += 2_001;
   }, 5);
   try {
     peer.exec("BEGIN IMMEDIATE"); locked = true;
-    const admission = registry.beginSpawnRequestAsync(input);
+    const admission = registry.beginSpawnRequestAsync(input, () => {
+      membershipStarted ||= !!registry.spawnReceiptForClientAttempt(input.clientAttemptId);
+    });
     if (outcome === "deadline") {
       await expect(admission).rejects.toThrow("state admission timed out");
       expect(registry.spawnReceiptForClientAttempt(input.clientAttemptId)).toMatchObject({ state: "starting", membershipAdmitted: false });
@@ -398,6 +405,7 @@ test.each(["released", "deadline"] as const)("launch admission: a real task writ
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ launchId: before.launchId, state: "starting", membershipAdmitted: true, key: null });
   } finally {
+    monotonic.mockRestore();
     clearInterval(timer); if (locked) peer.exec("ROLLBACK"); peer.close(); registry.close();
     fs.rmSync(directory, { recursive: true, force: true });
   }
