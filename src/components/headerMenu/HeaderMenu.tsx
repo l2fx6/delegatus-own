@@ -305,7 +305,7 @@ export function HeaderMenuPanel({ project, onClose }: { project: string | null; 
           </div>
         ) : (
           <>
-            <div role="group" aria-label={t("headerMenu.cells")} data-header-menu-cells="" className="grid grid-cols-4 gap-0.5 pb-1">
+            <div role="group" aria-label={t("headerMenu.cells")} data-header-menu-cells="" className="grid grid-cols-2 gap-0.5 pb-1">
               {/* Your time and your agents' time, per day and per project. */}
               <ClientNavLink href="/activity" data-rail-menu-activity="" title={t("activity.menu")} className={CELL}><Activity className="h-4 w-4 shrink-0" aria-hidden /><span className="max-w-full truncate">{t("headerMenu.cell.activity")}</span></ClientNavLink>
               {/* Members, who did what, sessions and invitations (sign-in-and-team §6.9). */}

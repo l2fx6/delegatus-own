@@ -327,13 +327,13 @@ function git(cwd: string, ...args: string[]): void {
   if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
 }
 
-function writeConversation(folder: string, id: string, title: string, body: string, busy: boolean, stamp: string): string {
+function writeConversation(folder: string, id: string, title: string, body: string, busy: boolean, stamp: string, cwd: string = REPO_DIR): string {
   const lines: unknown[] = [
-    { type: "user", uuid: `${id}-u1`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, message: { role: "user", content: `${title}.` } },
-    { type: "assistant", uuid: `${id}-a1`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, message: { role: "assistant", model: "claude-sonnet-4-5", content: [{ type: "text", text: body }] } },
+    { type: "user", uuid: `${id}-u1`, timestamp: stamp, cwd, sessionId: id, message: { role: "user", content: `${title}.` } },
+    { type: "assistant", uuid: `${id}-a1`, timestamp: stamp, cwd, sessionId: id, message: { role: "assistant", model: "claude-sonnet-4-5", content: [{ type: "text", text: body }] } },
   ];
-  if (busy) lines.push({ type: "user", uuid: `${id}-u2`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, message: { role: "user", content: "Continue with the next step." } });
-  else lines.push({ type: "result", subtype: "success", uuid: `${id}-r1`, timestamp: stamp, cwd: REPO_DIR, sessionId: id, is_error: false, duration_ms: 1200, num_turns: 1, result: body });
+  if (busy) lines.push({ type: "user", uuid: `${id}-u2`, timestamp: stamp, cwd, sessionId: id, message: { role: "user", content: "Continue with the next step." } });
+  else lines.push({ type: "result", subtype: "success", uuid: `${id}-r1`, timestamp: stamp, cwd, sessionId: id, is_error: false, duration_ms: 1200, num_turns: 1, result: body });
   const file = path.join(folder, `${id}.jsonl`);
   fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n") + "\n", "utf8");
   return file;
@@ -500,11 +500,13 @@ async function stop(server: ChildProcess | null): Promise<void> {
 
 const seedInit = () => {
   Object.defineProperty(globalThis, "EventSource", { configurable: true, value: undefined });
-  localStorage.clear();
-  sessionStorage.clear();
-  localStorage.setItem("llv_lang", "en");
-  localStorage.setItem("llvSound", "0");
-  localStorage.setItem("llvSchemeMode", "select");
+  try {
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem("llv_lang", "en");
+    localStorage.setItem("llvSound", "0");
+    localStorage.setItem("llvSchemeMode", "select");
+  } catch { /* a sandboxed report frame has no storage; its page seeds itself */ }
 };
 
 /* ------------------------------------------------------------------------- */
@@ -9674,8 +9676,10 @@ function seedReports(): void {
   fs.writeFileSync(path.join(second, "README.md"), "# play-market-tracker\n", "utf8");
   git(second, "add", "README.md");
   git(second, "commit", "-m", "play-market-tracker: first commit");
-  /* The project is known to the Viewer by its catalog entry, as a manually added folder is. */
-  fs.writeFileSync(path.join(STATE_DIR, "project-catalog.json"), JSON.stringify({ files: { reports: { cwd: second, projectRoot: second } } }), "utf8");
+  /* The project is known to the Viewer as any is: a session ran in its folder (the scanner prunes a catalog entry no session backs). */
+  const sessions = path.join(HOME, ".claude/projects", projectSlug(second));
+  fs.mkdirSync(sessions, { recursive: true });
+  writeConversation(sessions, `${String(9001).padStart(8, "0")}-1641-4000-8000-000000000000`, "researcher: weekly chart movers", "Collected the weekly chart movers.", false, "2100-01-03T09:00:05.000Z", second);
   const put = (root: string, rel: string, body: string, day: number) => {
     const file = path.join(root, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -9710,11 +9714,15 @@ async function reportsMain(): Promise<void> {
     await waitForServer(baseUrl, server);
     const guide = await fetch(`${baseUrl}/api/onboarding`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ dismissed: true, walk: "skipped" }) });
     if (!guide.ok) throw new Error(`the setup guide could not be marked done: ${guide.status}`);
+    /* The first-run telemetry notice sits over the menu sheet in a fresh home. */
+    const notice = await fetch(`${baseUrl}/api/telemetry`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ enabled: false, noticeDismissed: true }) });
+    if (!notice.ok) throw new Error(`dismissing the capture notice answered ${notice.status}`);
     await waitForBoard(baseUrl, false);
     /* The list is read from the real route; wait until it knows both folders. */
     for (let wait = 0; wait < 60; wait++) {
       const body = await (await fetch(`${baseUrl}/api/reports`)).json() as { reports?: { project: string }[] };
       if (new Set((body.reports ?? []).map((report) => report.project)).size >= 2) break;
+      if (wait === 59) throw new Error("the Reports list never knew both seeded projects");
       await Bun.sleep(1_000);
     }
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
@@ -9725,7 +9733,7 @@ async function reportsMain(): Promise<void> {
       const phone = viewport.width < 600;
       const context = await browser.newContext({ viewport, colorScheme, reducedMotion: "reduce", ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
       await context.addInitScript(seedInit);
-      await context.addInitScript((value: string) => localStorage.setItem("llv_lang", value), lang);
+      await context.addInitScript((value: string) => { try { localStorage.setItem("llv_lang", value); } catch { /* a sandboxed report frame has no storage */ } }, lang);
       const t = (name: Parameters<typeof translate>[1]) => translate(lang, name);
       try {
         for (const state of wanted) {
