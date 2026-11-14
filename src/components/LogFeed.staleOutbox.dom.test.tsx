@@ -38,7 +38,7 @@ const HOUR = 3_600_000;
 const T0 = Date.parse("2026-11-13T23:59:38.022Z");
 /** The moment the reader looks, a long night after the early message. */
 const NOW = T0 + 15.6 * HOUR + 60_000;
-const EARLY = "also check the session limitation, then report";
+const EARLY = "an early message from the operator";
 const LATER = "later message from the operator";
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 let serial = 0;
@@ -124,6 +124,19 @@ test("an unresolved send from hours ago is painted above the window, not after t
   expect(rows[1]!.key).toBe(`row:${WINDOW_START}:0`);
   expect(rows.findIndex((row) => row.text.includes(LATER))).toBeGreaterThan(1);
   expect(rows.at(-1)!.key).not.toBe("submission");
+});
+
+test("a delivered send whose receipt time is unknown is painted by its own time, with no spinner", async () => {
+  await mount(WINDOW_START, (path) => {
+    enqueueOutbox(path, { id: "sub-delivered", text: EARLY, images: 0, at: T0 + 1000, echoBaseline: 0 });
+    updateOutbox(path, "sub-delivered", { state: "delivered", receiptSettlement: "unknown", settledAt: undefined });
+  });
+  const rows = feedRows();
+  expect(submissionRows()).toHaveLength(1);
+  expect(rows.findIndex((row) => row.key === "submission")).toBe(0);
+  expect(rows[1]!.key).toBe(`row:${WINDOW_START}:0`);
+  expect(rows.at(-1)!.key).not.toBe("submission");
+  expect(host.querySelector("[data-outbox-progress]")).toBeNull();
 });
 
 test("an unresolved send from the middle of the window sits between the rows dated either side of it", async () => {
