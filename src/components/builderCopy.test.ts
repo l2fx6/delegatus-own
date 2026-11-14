@@ -16,7 +16,7 @@ test("workload controls have localized copy for every role while keeping selecto
       description: "Планування пам’яті для перевірок злиття та кампаній зі знімками екрана браузера.",
       options: ["Стандартне", "Перевірка злиття", "Знімки екрана браузера"],
     },
-  } as const;
+  };
   const values = ["standard", "merge-gate", "browser-screenshots"] as const;
 
   for (const role of ROLE_DEFAULTS) {
