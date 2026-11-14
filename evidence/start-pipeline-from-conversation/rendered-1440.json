@@ -479,7 +479,26 @@
             "sameAsLost": false,
             "sourceRevision": "rev-2"
           }
-        ]
+        ],
+        "workload": {
+          "label": "Workload",
+          "description": "Memory planning for merge gates and browser screenshot campaigns.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Standard"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Merge gate"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Browser screenshots"
+            }
+          ]
+        }
       },
       "pageErrors": []
     },
@@ -961,7 +980,26 @@
             "sameAsLost": false,
             "sourceRevision": "rev-2"
           }
-        ]
+        ],
+        "workload": {
+          "label": "Workload",
+          "description": "Memory planning for merge gates and browser screenshot campaigns.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Standard"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Merge gate"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Browser screenshots"
+            }
+          ]
+        }
       },
       "pageErrors": []
     },
@@ -1443,7 +1481,26 @@
             "sameAsLost": false,
             "sourceRevision": "rev-2"
           }
-        ]
+        ],
+        "workload": {
+          "label": "Навантаження",
+          "description": "Планування пам’яті для перевірок злиття та кампаній зі знімками екрана браузера.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Стандартне"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Перевірка злиття"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Знімки екрана браузера"
+            }
+          ]
+        }
       },
       "pageErrors": []
     },
@@ -1925,7 +1982,26 @@
             "sameAsLost": false,
             "sourceRevision": "rev-2"
           }
-        ]
+        ],
+        "workload": {
+          "label": "Навантаження",
+          "description": "Планування пам’яті для перевірок злиття та кампаній зі знімками екрана браузера.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Стандартне"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Перевірка злиття"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Знімки екрана браузера"
+            }
+          ]
+        }
       },
       "pageErrors": []
     }

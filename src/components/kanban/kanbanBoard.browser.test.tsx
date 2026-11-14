@@ -43392,6 +43392,29 @@ describe("start a pipeline from a conversation", () => {
       states.configureRead = read;
       expect(read).toEqual({ role: "reviewer", roleText: read.roleText, headerOutside: [], removeAlone: false, bodyClipped: false });
       expect(read.roleText).not.toBe(t("draft.noRole"));
+      const workload = await page.evaluate(([pane, label]) => {
+        const root = document.querySelector<HTMLElement>(pane)!;
+        const field = [...root.querySelectorAll("[role=group] label")].find((candidate) => candidate.querySelector("span")?.textContent === label);
+        const select = field?.querySelector<HTMLSelectElement>("select");
+        const spans = [...(field?.querySelectorAll("span") ?? [])];
+        return {
+          label: spans[0]?.textContent ?? null,
+          description: spans.at(-1)?.textContent ?? null,
+          selectedValue: select?.value ?? null,
+          options: [...(select?.options ?? [])].map((option) => ({ value: option.value, label: option.textContent })),
+        };
+      }, [pane, t("roleCopy.reviewer.param.workload.label" as never)] as const);
+      states.workload = workload;
+      expect(workload).toEqual({
+        label: t("roleCopy.reviewer.param.workload.label" as never),
+        description: t("roleCopy.reviewer.param.workload.description" as never),
+        selectedValue: "standard",
+        options: [
+          { value: "standard", label: t("roleCopy.reviewer.param.workload.option.standard" as never) },
+          { value: "merge-gate", label: t("roleCopy.reviewer.param.workload.option.merge-gate" as never) },
+          { value: "browser-screenshots", label: t("roleCopy.reviewer.param.workload.option.browser-screenshots" as never) },
+        ],
+      });
     };
     const openTask = async () => {
       if (phone(combo)) {
@@ -43603,7 +43626,7 @@ describe("start a pipeline from a conversation", () => {
   /* The three named widths, and a 700 px-tall desktop between 1440 and 915. */
   for (const [width, height] of [[1440, 900], [1000, 700], [915, 900], [390, 844]] as const) {
     browserTest(`every state at ${width}×${height} in en and uk, light and dark`, async () => {
-      const out = path.resolve(".artifacts/start-pipeline-from-conversation");
+      const out = path.resolve(process.env.LLV_EVIDENCE_DIR ?? ".artifacts/start-pipeline-from-conversation");
       fs.mkdirSync(out, { recursive: true });
       const server = await serveEvidenceFixture(out);
       const browser = await chromium.launch({ ...LAUNCH, ...(width < 600 ? {} : { ignoreDefaultArgs: ["--hide-scrollbars"] }) });
