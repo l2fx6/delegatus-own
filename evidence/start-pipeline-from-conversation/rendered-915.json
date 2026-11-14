@@ -48,8 +48,8 @@
               "selector": "[data-conversation-draft=\"creating\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
-              "height": 28,
+              "width": 576,
+              "height": 44,
               "text": "Preparing a pipeline from «CSV export retry and streaming writes» · fix/csv-export-retry-after-503-streaming…"
             }
           ],
@@ -62,15 +62,15 @@
               "selector": "[data-draft-message=\"p-export:builder\"] .btext",
               "missing": false,
               "cut": false,
-              "width": 451,
-              "height": 128,
+              "width": 459,
+              "height": 147,
               "text": "CSV export fails on large projects (over 50k rows): the worker runs out of memory. Decided in the conversation: the file format stays byte for byte, customers parse it. Done: streaming writes in chunks of 5,000 rows; retry on 503 with pauses of 1 → 2 → 4 s. Tests green (42 pass). Left: a test for the retry after 503, then a review of the three changed files."
             },
             {
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             }
@@ -80,7 +80,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             },
@@ -88,7 +88,7 @@
               "selector": "[data-draft-edit=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 55,
+              "width": 58,
               "height": 24,
               "text": "Edit"
             }
@@ -97,8 +97,8 @@
         },
         "editLayout": {
           "editBelowText": false,
-          "firstLineRight": 775,
-          "textRight": 869,
+          "firstLineRight": 774,
+          "textRight": 877,
           "editRight": 884
         },
         "firstMessageStatus": "First message · not sent yet",
@@ -108,7 +108,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 54,
+              "width": 59,
               "height": 28,
               "text": "Save"
             },
@@ -116,7 +116,7 @@
               "selector": "[data-draft-start-note=\"blocked\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Save or cancel the first message to start"
             }
@@ -126,7 +126,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 54,
+              "width": 59,
               "height": 28,
               "text": "Save"
             },
@@ -134,7 +134,7 @@
               "selector": "[data-draft-cancel=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 65,
+              "width": 71,
               "height": 28,
               "text": "Cancel"
             }
@@ -148,7 +148,7 @@
               "missing": false,
               "cut": false,
               "width": 526,
-              "height": 16,
+              "height": 32,
               "text": "Changed elsewhere since you began: «Keep the header row exactly as customers parse it today.»"
             }
           ],
@@ -169,7 +169,7 @@
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 86,
               "height": 32,
               "text": "Stage"
             }
@@ -179,7 +179,7 @@
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 86,
               "height": 32,
               "text": "Stage"
             },
@@ -187,7 +187,7 @@
               "selector": "[data-draft-add-role=\"verifier\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 76,
               "height": 32,
               "text": "Verifier"
             }
@@ -201,21 +201,40 @@
           "removeAlone": false,
           "bodyClipped": false
         },
+        "workload": {
+          "label": "Workload",
+          "description": "Memory planning for merge gates and browser screenshot campaigns.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Standard"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Merge gate"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Screenshots"
+            }
+          ]
+        },
         "configure": {
           "defining": [
             {
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 96,
-              "height": 28,
+              "width": 113,
+              "height": 32,
               "text": "Configure"
             },
             {
               "selector": "[data-draft-configure-pane=\"reviewer\"] [role=\"radiogroup\"]",
               "missing": false,
               "cut": false,
-              "width": 83,
+              "width": 90,
               "height": 19,
               "text": "ClaudeCodex"
             }
@@ -225,8 +244,8 @@
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 96,
-              "height": 28,
+              "width": 113,
+              "height": 32,
               "text": "Configure"
             }
           ],
@@ -238,7 +257,7 @@
               "selector": "[data-draft-start-note=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Not started: no signed-in account can run claude for this project"
             },
@@ -246,7 +265,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             }
@@ -256,7 +275,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             }
@@ -269,7 +288,7 @@
               "selector": "[data-pipeline=\"p-export\"][data-lane-state=\"running\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Builder→Reviewer→Verifier0s ago"
             }
@@ -283,7 +302,7 @@
               "selector": "[data-conversation-draft=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "Pipeline not created. This card no longer holds the conversation.Check the conversation againClose"
             }
@@ -293,7 +312,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 156,
+              "width": 184,
               "height": 24,
               "text": "Check the conversation again"
             }
@@ -306,7 +325,7 @@
               "selector": "[data-conversation-draft=\"unknown\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "No answer yet. The pipeline may already exist; «Check again» asks for the same one.Check again"
             }
@@ -316,7 +335,7 @@
               "selector": "[data-conversation-draft-check]",
               "missing": false,
               "cut": false,
-              "width": 65,
+              "width": 75,
               "height": 24,
               "text": "Check again"
             }
@@ -375,7 +394,7 @@
               "selector": "[data-conversation-draft=\"refused\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
+              "width": 560,
               "height": 16,
               "text": "Pipeline not created. The conversation changed after it was checked."
             }
@@ -385,7 +404,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 156,
+              "width": 184,
               "height": 24,
               "text": "Check the conversation again"
             },
@@ -393,7 +412,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 30,
+              "width": 33,
               "height": 24,
               "text": "Close"
             }
@@ -406,7 +425,7 @@
               "selector": "[data-conversation-draft=\"checking\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "CSV export retry and streaming writes · checking the branch…"
             }
@@ -420,7 +439,7 @@
               "selector": "[data-conversation-draft=\"checked\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
+              "width": 560,
               "height": 16,
               "text": "Checked again: CSV export retry and streaming writes · fix/csv-export-retry-after-503-streaming-v2."
             },
@@ -428,7 +447,7 @@
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 79,
+              "width": 95,
               "height": 24,
               "text": "Create pipeline"
             }
@@ -438,7 +457,7 @@
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 79,
+              "width": 95,
               "height": 24,
               "text": "Create pipeline"
             },
@@ -446,7 +465,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 30,
+              "width": 33,
               "height": 24,
               "text": "Close"
             }
@@ -530,8 +549,8 @@
               "selector": "[data-conversation-draft=\"creating\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
-              "height": 28,
+              "width": 576,
+              "height": 44,
               "text": "Preparing a pipeline from «CSV export retry and streaming writes» · fix/csv-export-retry-after-503-streaming…"
             }
           ],
@@ -544,15 +563,15 @@
               "selector": "[data-draft-message=\"p-export:builder\"] .btext",
               "missing": false,
               "cut": false,
-              "width": 451,
-              "height": 128,
+              "width": 459,
+              "height": 147,
               "text": "CSV export fails on large projects (over 50k rows): the worker runs out of memory. Decided in the conversation: the file format stays byte for byte, customers parse it. Done: streaming writes in chunks of 5,000 rows; retry on 503 with pauses of 1 → 2 → 4 s. Tests green (42 pass). Left: a test for the retry after 503, then a review of the three changed files."
             },
             {
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             }
@@ -562,7 +581,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             },
@@ -570,7 +589,7 @@
               "selector": "[data-draft-edit=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 55,
+              "width": 58,
               "height": 24,
               "text": "Edit"
             }
@@ -579,8 +598,8 @@
         },
         "editLayout": {
           "editBelowText": false,
-          "firstLineRight": 775,
-          "textRight": 869,
+          "firstLineRight": 774,
+          "textRight": 877,
           "editRight": 884
         },
         "firstMessageStatus": "First message · not sent yet",
@@ -590,7 +609,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 54,
+              "width": 59,
               "height": 28,
               "text": "Save"
             },
@@ -598,7 +617,7 @@
               "selector": "[data-draft-start-note=\"blocked\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Save or cancel the first message to start"
             }
@@ -608,7 +627,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 54,
+              "width": 59,
               "height": 28,
               "text": "Save"
             },
@@ -616,7 +635,7 @@
               "selector": "[data-draft-cancel=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 65,
+              "width": 71,
               "height": 28,
               "text": "Cancel"
             }
@@ -630,7 +649,7 @@
               "missing": false,
               "cut": false,
               "width": 526,
-              "height": 16,
+              "height": 32,
               "text": "Changed elsewhere since you began: «Keep the header row exactly as customers parse it today.»"
             }
           ],
@@ -651,7 +670,7 @@
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 86,
               "height": 32,
               "text": "Stage"
             }
@@ -661,7 +680,7 @@
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 86,
               "height": 32,
               "text": "Stage"
             },
@@ -669,7 +688,7 @@
               "selector": "[data-draft-add-role=\"verifier\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 76,
               "height": 32,
               "text": "Verifier"
             }
@@ -683,21 +702,40 @@
           "removeAlone": false,
           "bodyClipped": false
         },
+        "workload": {
+          "label": "Workload",
+          "description": "Memory planning for merge gates and browser screenshot campaigns.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Standard"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Merge gate"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Screenshots"
+            }
+          ]
+        },
         "configure": {
           "defining": [
             {
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 96,
-              "height": 28,
+              "width": 113,
+              "height": 32,
               "text": "Configure"
             },
             {
               "selector": "[data-draft-configure-pane=\"reviewer\"] [role=\"radiogroup\"]",
               "missing": false,
               "cut": false,
-              "width": 83,
+              "width": 90,
               "height": 19,
               "text": "ClaudeCodex"
             }
@@ -707,8 +745,8 @@
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 96,
-              "height": 28,
+              "width": 113,
+              "height": 32,
               "text": "Configure"
             }
           ],
@@ -720,7 +758,7 @@
               "selector": "[data-draft-start-note=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Not started: no signed-in account can run claude for this project"
             },
@@ -728,7 +766,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             }
@@ -738,7 +776,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 67,
+              "width": 74,
               "height": 28,
               "text": "Start"
             }
@@ -751,7 +789,7 @@
               "selector": "[data-pipeline=\"p-export\"][data-lane-state=\"running\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Builder→Reviewer→Verifier0s ago"
             }
@@ -765,7 +803,7 @@
               "selector": "[data-conversation-draft=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "Pipeline not created. This card no longer holds the conversation.Check the conversation againClose"
             }
@@ -775,7 +813,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 156,
+              "width": 184,
               "height": 24,
               "text": "Check the conversation again"
             }
@@ -788,7 +826,7 @@
               "selector": "[data-conversation-draft=\"unknown\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "No answer yet. The pipeline may already exist; «Check again» asks for the same one.Check again"
             }
@@ -798,7 +836,7 @@
               "selector": "[data-conversation-draft-check]",
               "missing": false,
               "cut": false,
-              "width": 65,
+              "width": 75,
               "height": 24,
               "text": "Check again"
             }
@@ -857,7 +895,7 @@
               "selector": "[data-conversation-draft=\"refused\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
+              "width": 560,
               "height": 16,
               "text": "Pipeline not created. The conversation changed after it was checked."
             }
@@ -867,7 +905,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 156,
+              "width": 184,
               "height": 24,
               "text": "Check the conversation again"
             },
@@ -875,7 +913,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 30,
+              "width": 33,
               "height": 24,
               "text": "Close"
             }
@@ -888,7 +926,7 @@
               "selector": "[data-conversation-draft=\"checking\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "CSV export retry and streaming writes · checking the branch…"
             }
@@ -902,7 +940,7 @@
               "selector": "[data-conversation-draft=\"checked\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
+              "width": 560,
               "height": 16,
               "text": "Checked again: CSV export retry and streaming writes · fix/csv-export-retry-after-503-streaming-v2."
             },
@@ -910,7 +948,7 @@
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 79,
+              "width": 95,
               "height": 24,
               "text": "Create pipeline"
             }
@@ -920,7 +958,7 @@
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 79,
+              "width": 95,
               "height": 24,
               "text": "Create pipeline"
             },
@@ -928,7 +966,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 30,
+              "width": 33,
               "height": 24,
               "text": "Close"
             }
@@ -1012,7 +1050,7 @@
               "selector": "[data-conversation-draft=\"creating\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 44,
               "text": "Готую пайплайн з розмови «Повтор експорту CSV і потоковий запис» · fix/csv-export-retry-after-503-streaming…"
             }
@@ -1026,15 +1064,15 @@
               "selector": "[data-draft-message=\"p-export:builder\"] .btext",
               "missing": false,
               "cut": false,
-              "width": 440,
-              "height": 128,
+              "width": 458,
+              "height": 147,
               "text": "Експорт CSV падає на великих проєктах (понад 50 тис. рядків): воркеру бракує пам’яті. У розмові вирішили: формат файлу лишається байт у байт, клієнти його розбирають. Зроблено: потоковий запис частинами по 5 000 рядків; повтор на 503 з паузами 1 → 2 → 4 с. Тести зелені (42 пройшли). Лишилося: тест на повтор після 503, потім рев’ю трьох змінених файлів."
             },
             {
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             }
@@ -1044,7 +1082,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             },
@@ -1052,7 +1090,7 @@
               "selector": "[data-draft-edit=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 78,
+              "width": 84,
               "height": 24,
               "text": "Змінити"
             }
@@ -1061,8 +1099,8 @@
         },
         "editLayout": {
           "editBelowText": false,
-          "firstLineRight": 755,
-          "textRight": 857,
+          "firstLineRight": 772,
+          "textRight": 876,
           "editRight": 884
         },
         "firstMessageStatus": "Перше повідомлення · ще не надіслано",
@@ -1072,7 +1110,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 89,
               "height": 28,
               "text": "Зберегти"
             },
@@ -1080,7 +1118,7 @@
               "selector": "[data-draft-start-note=\"blocked\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Збережіть або скасуйте перше повідомлення, щоб запустити"
             }
@@ -1090,7 +1128,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 89,
               "height": 28,
               "text": "Зберегти"
             },
@@ -1098,7 +1136,7 @@
               "selector": "[data-draft-cancel=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 88,
+              "width": 97,
               "height": 28,
               "text": "Скасувати"
             }
@@ -1126,14 +1164,14 @@
               "missing": false,
               "cut": false,
               "width": 865,
-              "height": 32,
+              "height": 70,
               "text": "ОркестраторРев'юерВерифікаторБілдерАрхітекторКлінерПрод-аудиторМерджерКритик вигляду"
             },
             {
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 75,
+              "width": 79,
               "height": 32,
               "text": "Етап"
             }
@@ -1143,7 +1181,7 @@
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 75,
+              "width": 79,
               "height": 32,
               "text": "Етап"
             },
@@ -1151,7 +1189,7 @@
               "selector": "[data-draft-add-role=\"verifier\"]",
               "missing": false,
               "cut": false,
-              "width": 103,
+              "width": 116,
               "height": 32,
               "text": "Верифікатор"
             }
@@ -1165,21 +1203,40 @@
           "removeAlone": false,
           "bodyClipped": false
         },
+        "workload": {
+          "label": "Навантаження",
+          "description": "Планування пам’яті для перевірок злиття та кампаній зі знімками екрана браузера.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Стандартне"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Гейт злиття"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Скріншоти"
+            }
+          ]
+        },
         "configure": {
           "defining": [
             {
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 119,
-              "height": 28,
+              "width": 141,
+              "height": 32,
               "text": "Налаштувати"
             },
             {
               "selector": "[data-draft-configure-pane=\"reviewer\"] [role=\"radiogroup\"]",
               "missing": false,
               "cut": false,
-              "width": 83,
+              "width": 90,
               "height": 19,
               "text": "ClaudeCodex"
             }
@@ -1189,8 +1246,8 @@
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 119,
-              "height": 28,
+              "width": 141,
+              "height": 32,
               "text": "Налаштувати"
             }
           ],
@@ -1202,7 +1259,7 @@
               "selector": "[data-draft-start-note=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Не запущено: no signed-in account can run claude for this project"
             },
@@ -1210,7 +1267,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             }
@@ -1220,7 +1277,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             }
@@ -1233,7 +1290,7 @@
               "selector": "[data-pipeline=\"p-export\"][data-lane-state=\"running\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Білдер→Рев'юер→Верифікатор0 с тому"
             }
@@ -1247,7 +1304,7 @@
               "selector": "[data-conversation-draft=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "Пайплайн не створено. Ця картка більше не містить розмову.Перевірити розмову ще разЗакрити"
             }
@@ -1257,7 +1314,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 151,
+              "width": 178,
               "height": 24,
               "text": "Перевірити розмову ще раз"
             }
@@ -1270,7 +1327,7 @@
               "selector": "[data-conversation-draft=\"unknown\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "Відповіді ще немає. Пайплайн міг уже з’явитися; «Перевірити ще раз» запитає той самий.Перевірити ще раз"
             }
@@ -1280,7 +1337,7 @@
               "selector": "[data-conversation-draft-check]",
               "missing": false,
               "cut": false,
-              "width": 102,
+              "width": 121,
               "height": 24,
               "text": "Перевірити ще раз"
             }
@@ -1339,7 +1396,7 @@
               "selector": "[data-conversation-draft=\"refused\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
+              "width": 560,
               "height": 16,
               "text": "Пайплайн не створено. Розмова змінилася після перевірки."
             }
@@ -1349,7 +1406,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 151,
+              "width": 178,
               "height": 24,
               "text": "Перевірити розмову ще раз"
             },
@@ -1357,7 +1414,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 44,
+              "width": 52,
               "height": 24,
               "text": "Закрити"
             }
@@ -1370,7 +1427,7 @@
               "selector": "[data-conversation-draft=\"checking\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Повтор експорту CSV і потоковий запис · перевіряю гілку…"
             }
@@ -1384,15 +1441,15 @@
               "selector": "[data-conversation-draft=\"checked\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
-              "height": 16,
+              "width": 560,
+              "height": 32,
               "text": "Перевірено ще раз: Повтор експорту CSV і потоковий запис · fix/csv-export-retry-after-503-streaming-v2."
             },
             {
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 108,
+              "width": 124,
               "height": 24,
               "text": "Створити пайплайн"
             }
@@ -1402,7 +1459,7 @@
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 108,
+              "width": 124,
               "height": 24,
               "text": "Створити пайплайн"
             },
@@ -1410,7 +1467,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 44,
+              "width": 52,
               "height": 24,
               "text": "Закрити"
             }
@@ -1494,7 +1551,7 @@
               "selector": "[data-conversation-draft=\"creating\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 44,
               "text": "Готую пайплайн з розмови «Повтор експорту CSV і потоковий запис» · fix/csv-export-retry-after-503-streaming…"
             }
@@ -1508,15 +1565,15 @@
               "selector": "[data-draft-message=\"p-export:builder\"] .btext",
               "missing": false,
               "cut": false,
-              "width": 440,
-              "height": 128,
+              "width": 458,
+              "height": 147,
               "text": "Експорт CSV падає на великих проєктах (понад 50 тис. рядків): воркеру бракує пам’яті. У розмові вирішили: формат файлу лишається байт у байт, клієнти його розбирають. Зроблено: потоковий запис частинами по 5 000 рядків; повтор на 503 з паузами 1 → 2 → 4 с. Тести зелені (42 пройшли). Лишилося: тест на повтор після 503, потім рев’ю трьох змінених файлів."
             },
             {
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             }
@@ -1526,7 +1583,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             },
@@ -1534,7 +1591,7 @@
               "selector": "[data-draft-edit=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 78,
+              "width": 84,
               "height": 24,
               "text": "Змінити"
             }
@@ -1543,8 +1600,8 @@
         },
         "editLayout": {
           "editBelowText": false,
-          "firstLineRight": 755,
-          "textRight": 857,
+          "firstLineRight": 772,
+          "textRight": 876,
           "editRight": 884
         },
         "firstMessageStatus": "Перше повідомлення · ще не надіслано",
@@ -1554,7 +1611,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 89,
               "height": 28,
               "text": "Зберегти"
             },
@@ -1562,7 +1619,7 @@
               "selector": "[data-draft-start-note=\"blocked\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Збережіть або скасуйте перше повідомлення, щоб запустити"
             }
@@ -1572,7 +1629,7 @@
               "selector": "[data-draft-save=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 80,
+              "width": 89,
               "height": 28,
               "text": "Зберегти"
             },
@@ -1580,7 +1637,7 @@
               "selector": "[data-draft-cancel=\"p-export:builder\"]",
               "missing": false,
               "cut": false,
-              "width": 88,
+              "width": 97,
               "height": 28,
               "text": "Скасувати"
             }
@@ -1608,14 +1665,14 @@
               "missing": false,
               "cut": false,
               "width": 865,
-              "height": 32,
+              "height": 70,
               "text": "ОркестраторРев'юерВерифікаторБілдерАрхітекторКлінерПрод-аудиторМерджерКритик вигляду"
             },
             {
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 75,
+              "width": 79,
               "height": 32,
               "text": "Етап"
             }
@@ -1625,7 +1682,7 @@
               "selector": "[data-draft-add-stage-toggle]",
               "missing": false,
               "cut": false,
-              "width": 75,
+              "width": 79,
               "height": 32,
               "text": "Етап"
             },
@@ -1633,7 +1690,7 @@
               "selector": "[data-draft-add-role=\"verifier\"]",
               "missing": false,
               "cut": false,
-              "width": 103,
+              "width": 116,
               "height": 32,
               "text": "Верифікатор"
             }
@@ -1647,21 +1704,40 @@
           "removeAlone": false,
           "bodyClipped": false
         },
+        "workload": {
+          "label": "Навантаження",
+          "description": "Планування пам’яті для перевірок злиття та кампаній зі знімками екрана браузера.",
+          "selectedValue": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Стандартне"
+            },
+            {
+              "value": "merge-gate",
+              "label": "Гейт злиття"
+            },
+            {
+              "value": "browser-screenshots",
+              "label": "Скріншоти"
+            }
+          ]
+        },
         "configure": {
           "defining": [
             {
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 119,
-              "height": 28,
+              "width": 141,
+              "height": 32,
               "text": "Налаштувати"
             },
             {
               "selector": "[data-draft-configure-pane=\"reviewer\"] [role=\"radiogroup\"]",
               "missing": false,
               "cut": false,
-              "width": 83,
+              "width": 90,
               "height": 19,
               "text": "ClaudeCodex"
             }
@@ -1671,8 +1747,8 @@
               "selector": "[data-draft-configure=\"reviewer\"]",
               "missing": false,
               "cut": false,
-              "width": 119,
-              "height": 28,
+              "width": 141,
+              "height": 32,
               "text": "Налаштувати"
             }
           ],
@@ -1684,7 +1760,7 @@
               "selector": "[data-draft-start-note=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Не запущено: no signed-in account can run claude for this project"
             },
@@ -1692,7 +1768,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             }
@@ -1702,7 +1778,7 @@
               "selector": "[data-draft-start=\"p-export\"]",
               "missing": false,
               "cut": false,
-              "width": 101,
+              "width": 111,
               "height": 28,
               "text": "Запустити"
             }
@@ -1715,7 +1791,7 @@
               "selector": "[data-pipeline=\"p-export\"][data-lane-state=\"running\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Білдер→Рев'юер→Верифікатор0 с тому"
             }
@@ -1729,7 +1805,7 @@
               "selector": "[data-conversation-draft=\"refused\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "Пайплайн не створено. Ця картка більше не містить розмову.Перевірити розмову ще разЗакрити"
             }
@@ -1739,7 +1815,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 151,
+              "width": 178,
               "height": 24,
               "text": "Перевірити розмову ще раз"
             }
@@ -1752,7 +1828,7 @@
               "selector": "[data-conversation-draft=\"unknown\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 56,
               "text": "Відповіді ще немає. Пайплайн міг уже з’явитися; «Перевірити ще раз» запитає той самий.Перевірити ще раз"
             }
@@ -1762,7 +1838,7 @@
               "selector": "[data-conversation-draft-check]",
               "missing": false,
               "cut": false,
-              "width": 102,
+              "width": 121,
               "height": 24,
               "text": "Перевірити ще раз"
             }
@@ -1821,7 +1897,7 @@
               "selector": "[data-conversation-draft=\"refused\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
+              "width": 560,
               "height": 16,
               "text": "Пайплайн не створено. Розмова змінилася після перевірки."
             }
@@ -1831,7 +1907,7 @@
               "selector": "[data-conversation-draft-retry]",
               "missing": false,
               "cut": false,
-              "width": 151,
+              "width": 178,
               "height": 24,
               "text": "Перевірити розмову ще раз"
             },
@@ -1839,7 +1915,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 44,
+              "width": 52,
               "height": 24,
               "text": "Закрити"
             }
@@ -1852,7 +1928,7 @@
               "selector": "[data-conversation-draft=\"checking\"]",
               "missing": false,
               "cut": false,
-              "width": 566,
+              "width": 576,
               "height": 28,
               "text": "Повтор експорту CSV і потоковий запис · перевіряю гілку…"
             }
@@ -1866,15 +1942,15 @@
               "selector": "[data-conversation-draft=\"checked\"] .msg-text",
               "missing": false,
               "cut": false,
-              "width": 550,
-              "height": 16,
+              "width": 560,
+              "height": 32,
               "text": "Перевірено ще раз: Повтор експорту CSV і потоковий запис · fix/csv-export-retry-after-503-streaming-v2."
             },
             {
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 108,
+              "width": 124,
               "height": 24,
               "text": "Створити пайплайн"
             }
@@ -1884,7 +1960,7 @@
               "selector": "[data-conversation-draft-create]",
               "missing": false,
               "cut": false,
-              "width": 108,
+              "width": 124,
               "height": 24,
               "text": "Створити пайплайн"
             },
@@ -1892,7 +1968,7 @@
               "selector": "[data-conversation-draft-dismiss]",
               "missing": false,
               "cut": false,
-              "width": 44,
+              "width": 52,
               "height": 24,
               "text": "Закрити"
             }

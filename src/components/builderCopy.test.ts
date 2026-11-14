@@ -9,12 +9,12 @@ test("workload controls have localized copy for every role while keeping selecto
     en: {
       label: "Workload",
       description: "Memory planning for merge gates and browser screenshot campaigns.",
-      options: ["Standard", "Merge gate", "Browser screenshots"],
+      options: ["Standard", "Merge gate", "Screenshots"],
     },
     uk: {
       label: "Навантаження",
       description: "Планування пам’яті для перевірок злиття та кампаній зі знімками екрана браузера.",
-      options: ["Стандартне", "Перевірка злиття", "Знімки екрана браузера"],
+      options: ["Стандартне", "Гейт злиття", "Скріншоти"],
     },
   };
   const values = ["standard", "merge-gate", "browser-screenshots"] as const;
