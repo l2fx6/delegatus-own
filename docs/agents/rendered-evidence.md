@@ -48,8 +48,9 @@ coverage with `coverage.kind: "partial"` and `coverage.finalEvidence: false`.
 Output includes the selection and the actual frame readings. A named state that
 produces no frame fails, including an incompatible viewport or theme. Creation
 frames on desktop exist at 1440×900/light in each language; the lifecycle frame
-exists at 1440×900/light/en. The board menu has different names at wide and
-narrow sizes. These special cases retain their original prerequisites.
+exists at 1440×900/light/en. The board-menu frame name depends on the rendered
+trigger; a conditional name such as `N2-board-more` may be absent from the supported viewport matrix. These
+special cases retain their original prerequisites.
 
 For desktop, run the existing agents case against an isolated production build:
 
@@ -101,3 +102,50 @@ sequence. That diagnostic selection already refuses to write the canonical
 coverage. Other board cases have their own filters, for example
 `LLV_BOARD_WIDTH`, `LLV_BOARD_LOCALE`, `LLV_BOARD_THEME` for `-t 'board columns: ready to merge'`.
 Case selection is not a substitute for the full required matrix within a case.
+
+## Selection timing (2026-11-14)
+
+Measured the final driver source at `03854d17a` in one scratch export, with
+three selected/full pairs per driver. Every run started with fresh `HOME`,
+`XDG_CONFIG_HOME`, `TMPDIR` and `LLV_STATE_DIR` and the same existing agents
+fixture corpus. Desktop seeded every Keeper in both modes. Runs were sequential
+through `scripts/gate-slot.sh --record`, with the Viewer control URL closed.
+Frames and their coverage records remain under
+`$LLV_EVIDENCE_DIR/verified-<driver>-<mode>-<run>`.
+
+The selected state was `K6-unchanged`, English/light, at 1440×900 on desktop
+and 390×844 on phone. Full runs unset all four `LLV_CAPTURE_*` filters. Commands
+were the desktop and phone commands above. The monotonic interval starts at
+driver launch and ends after exit and record validation; it excludes gate
+admission and the shared production build. This measures diagnostic iteration,
+not total lane time. The machine was shared: Linux, Bun 1.4.4, Chrome for Testing
+151.0.7922.34, a 6 GiB effective stage cap.
+
+| Driver | Mode | Run 1 (s) | Run 2 (s) | Run 3 (s) | Median (s) | Frames/run |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| desktop | selected | 52.647 | 51.859 | 51.094 | 51.859 | 1 |
+| desktop | full | 764.138 | 768.434 | 764.853 | 764.853 | 1125 |
+| phone | selected | 6.654 | 6.449 | 6.555 | 6.555 | 1 |
+| phone | full | 65.914 | 64.503 | 64.540 | 64.540 | 232 |
+
+The ratio of full to selected medians is **14.75× desktop** and **9.85× phone**.
+All twelve runs exited zero with no recorded failures; repeated runs had the
+same frame-name matrix. Reviewed the selected frames and the complete campaign
+contact sheets. Raw timings, source digests, commands, dimensions and artifact
+locations are in `evidence/screenshot-driver-selection/measurement.json`.
+That benchmark record declares `finalEvidence: false`; the selected UI records
+also declare partial coverage.
+
+The reused production bundle was built only in the scratch export, with a
+2560 MiB heap, one build CPU, webpack parallelism 1, cache disabled, and Next's
+memory optimizations/build worker enabled. Static type analysis was skipped for
+that driver-only build. These build settings changed no product configuration
+and were identical for every desktop timing.
+
+Focused verification, with fresh isolated state through the gate wrapper:
+`bun test src/test-helpers/evidenceSelection.test.ts` — 11 passed, zero failed.
+In scratch copies, disabling the partial marker caused three failures and
+disabling canonical-record protection caused two; both mutations were restored.
+The browser checks were the existing agents cases above, each run three times
+selected and three times full. Keep using selected runs for iteration and clear
+the filters for the final campaign on the final source head.
