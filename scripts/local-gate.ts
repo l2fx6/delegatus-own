@@ -1146,7 +1146,7 @@ async function main(mode: Mode, admitted = false, publicationPrepare = false): P
         const bundle = readFileSync(destination).toString("base64");
         console.error(`${mode}: Cloud checks`);
         const inputs = cloudCheckInputs(root, process.env);
-        const code = await runCloudChecks({ head, tree, base, inputs, bundle, timeoutMs: Math.max(1, (deadline?.at ?? Date.now() + 15 * 60_000) - Date.now()) },
+        const code = await runCloudChecks({ head, tree, base, gateMode: mode, inputs, bundle, timeoutMs: Math.max(1, (deadline?.at ?? Date.now() + 15 * 60_000) - Date.now()) },
           new AppServerCloudTransport(config), async () => {
             console.error(`${mode}: Cloud unavailable after confirmation; running the same checks locally once`);
             await localChecks(cancel); return 0;

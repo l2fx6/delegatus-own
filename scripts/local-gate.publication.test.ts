@@ -42,6 +42,19 @@ test.each(["deadline", "custody", "privacy"])("privacy preparation retains refus
   expect(fs.existsSync(f.receipt)).toBeFalse();
 });
 
+test("main custody publication selects the full plan while lane custody stays privacy-only", () => {
+  const lane = fixture();
+  const lanePrepared = lane.run(true);
+  expect(lanePrepared.status, lanePrepared.stderr).toBe(0);
+  expect(lane.calls().some(call => call.args[0] === "tsc")).toBeFalse();
+
+  const main = fixture();
+  main.env.LLV_GATE_PUBLICATION_REF = "refs/heads/main";
+  const prepared = main.run(true);
+  expect(prepared.status, prepared.stderr).toBe(0);
+  expect(main.calls().some(call => call.args[0] === "tsc")).toBeTrue();
+}, 120_000);
+
 test("prepared checks are consumed once by a fresh native hook, with fresh privacy and no second admission", () => {
   const f = fixture();
   const prepared = f.run(true);

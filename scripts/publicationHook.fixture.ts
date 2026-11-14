@@ -20,13 +20,13 @@ function fixture() {
   const receipt = path.join(f.dir, ".git", "publication.json");
   const env: NodeJS.ProcessEnv = { ...f.env, LLV_GATE_PUBLICATION_RECEIPT: receipt, LLV_GATE_PUBLICATION_ID: "operation-one",
     LLV_GATE_PUBLICATION_EPOCH: "1", LLV_GATE_PUBLICATION_FENCE: "custody-one", LLV_GATE_PUSH_HEAD: head,
-    LLV_GATE_PUBLICATION_REF: "refs/heads/main", LLV_GATE_PUBLICATION_REMOTE_HEAD: "0".repeat(40) };
+    LLV_GATE_PUBLICATION_REF: "refs/heads/pipeline/task-1-p0000001", LLV_GATE_PUBLICATION_REMOTE_HEAD: "0".repeat(40) };
   // This fixture owns a separate slot directory; a caller's lease cannot certify it.
   delete env.LLV_GATE_SLOT_LEASE;
   const run = (prepare: boolean, extra: Partial<NodeJS.ProcessEnv> = {}) => spawnSync(prepare ? "bun" : "bash", prepare
     ? ["scripts/local-gate.ts", "pre-push", "--publication-prepare"] : [".githooks/pre-push"], {
     cwd: f.dir, env: { ...env, ...(!prepare ? { PATH: `${f.git("--exec-path").toString().trim()}${path.delimiter}${env.PATH}` } : {}), ...extra }, encoding: "utf8", timeout: 45_000,
-    input: prepare ? undefined : `HEAD ${env.LLV_GATE_PUSH_HEAD} refs/heads/main ${"0".repeat(40)}\n`,
+    input: prepare ? undefined : `HEAD ${env.LLV_GATE_PUSH_HEAD} ${env.LLV_GATE_PUBLICATION_REF} ${"0".repeat(40)}\n`,
   });
   return { ...f, head, receipt, env, run, calls: () => fs.existsSync(env.HOOK_LOG!) ? f.calls() : [] };
 }

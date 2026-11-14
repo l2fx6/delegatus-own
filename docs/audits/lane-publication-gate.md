@@ -16,9 +16,10 @@ the full gate.
    accepted head, destination ref and observed remote head. Line 2415 executes
    `bun scripts/local-gate.ts pre-push --publication-prepare` before transport.
    Lines 2424 and 2425 validate the receipt and re-read the accepted head.
-3. At the captured base, `scripts/local-gate.ts:984` passes `publication: true`
+3. At the captured base, `scripts/local-gate.ts` passes `publication: true`
    for preparation, transport and the admitted custody child. Its planner at
-   lines 81–86 returned after privacy for every pre-push at the captured base.
+   lines 81–86 returned after privacy for ordinary lane pre-pushes; custody
+   publications to the exact main ref selected the full plan.
    This behavior was explicitly retained in commit `01e4e271d`, which moved
    ordinary push checks to merge; the current implementation adds a custody
    exception for the exact base ref below.
@@ -33,8 +34,9 @@ the full gate.
    tests and supply-chain audit (lines 150–153). An empty diff runs only privacy;
    prose skips types. Discovery at `scripts/local-gate.ts:206` and
    `scripts/gate-suites.json` supply scope, test membership and native versions.
-5. `scripts/local-gate.ts:1063` selects local or Cloud execution. That setting
-   changes where selected heavy checks run, not their membership. Tool presence
+5. `scripts/local-gate.ts` selects local or Cloud execution. Cloud carries the
+   caller's `pre-merge` or `pre-push` mode in its command and receipt digest, so
+   it runs the same selected plan as local execution. Tool presence
    affects media OCR and platform availability affects native checks. Pass
    receipts at line 1112 and `scripts/gate-cache.ts:60` can reuse heavy results
    only for their bound inputs; privacy is always fresh. Those are execution,
@@ -86,7 +88,7 @@ and remote reconciliation at `src/lib/pipelines/git.ts:2417` remain unchanged.
 
 The comparison artifact is `evidence/publication-gate/measurement.json`;
 `evidence/publication-gate/measure.ts.txt` preserves the exact driver. It ran on
-Linux with Bun 1.4.4, alternating before/after three times on one fixture's
+Linux with Bun 1.4.4 against the final gate source, alternating before/after three times on one fixture's
 captured head, base, tree, environment and dependency bytes. Each trial clears
 only that fixture's pass cache. Real privacy and the real compiler run on the
 tiny fixture; lint, touched tests and platform commands are fixed recorders.
@@ -121,14 +123,12 @@ test "$comparison/measure.test.ts"` with `LLV_GATE_RUNNER=off`. The exact
 starting revision, captured fixture revisions, gate-source SHA-256 values,
 per-step spans and recorded time live in the JSON artifact.
 
-Focused checks run from a scratch export, with fresh HOME, XDG_CONFIG_HOME,
-TMPDIR and LLV_STATE_DIR through `scripts/gate-slot.sh`. The command is
-`bun run test ./scripts/local-gate.publication.test.ts
-./scripts/local-gate.transport.test.ts ./scripts/local-gate.test.ts` (paths
-resolved inside the export). Launch capability, host and port variables are
-removed from the test process; signal-sandbox and check ownership variables
-remain. No project-wide typecheck, build or directory suite runs. The compiler
-invocation in the boundary test checks only the fixture's `example.ts`.
+Focused checks run from scratch exports, with fresh HOME, XDG_CONFIG_HOME,
+TMPDIR and LLV_STATE_DIR through `scripts/gate-slot.sh`. The publication and
+Cloud test files run by explicit path. The Cloud catalog-404 cases were
+repeated on base `565b6c338`; both failures reproduce there. The measurement
+driver also runs from a scratch export against the final source. No
+project-wide typecheck, build or directory suite runs.
 
 The three older lifecycle failures reproduced on the original base under the
 same isolation: two inherited slot leases could not certify their fixtures'
@@ -140,16 +140,12 @@ The publisher's credential-expiry control now advances during preparation
 privacy, replacing the removed typecheck trigger. A missing recorder log is
 an empty call list when the real scanner runs without any heavy recorders.
 
-Final focused run: **129 passed, 1 skipped, 0 failed** across the three touched
-test files, exit 0 (329.50 seconds). The skipped case is the host user-manager
-scope test described above. The measured comparison passed (one driver test,
-18 assertions; three before/after pairs). Restoring the original gate in the
-scratch export made the real type-error publication regression fail, as
-required for the negative control; the final gate was restored afterwards.
-
-After preserving the synthetic publisher's signal boundary and independent
-slot ownership for the negative control, the complete final transport file
-was rerun: **23 passed, 0 failed**, exit 0 (53.88 seconds). The negative
-control specifically failed on real compiler diagnostic TS2322 during
-publication. Commands, outcomes and final source hashes are retained in
-`evidence/publication-gate/checks.json`.
+The final lane-ref publication run passed **43 tests, 0 failed**. Cloud checks
+passed **93 tests** and retained two catalog-404 failures; both also fail on
+the pinned base `565b6c338` under the same isolated runner. The new Cloud-mode
+binding case passed independently. The measured comparison passed (one driver
+test, 18 assertions; three before/after pairs) against the final gate source.
+Its fixture selects a lane ref; an explicit main-custody test asserts that
+main retains the full plan. Final source hashes and commands are in
+`evidence/publication-gate/checks.json`; measurement samples and the gate hash
+are in `evidence/publication-gate/measurement.json`.

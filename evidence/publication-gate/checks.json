@@ -16,11 +16,13 @@
   ],
   "runner": "scripts/gate-slot.sh --record; wait_for_check once per run",
   "sourceSha256": {
-    "scripts/local-gate.ts": "b13731a550629df5d2de8dc4854341c861e5c83b8d401d7acc11b7120cf35985",
-    "scripts/local-gate.test.ts": "15b09d92f9f45c40027e90fd58065b71c73db6074aef3131fa41f41969dc71ba",
-    "scripts/local-gate.publication.test.ts": "ee9118f6483026b357eb71741365eca5e10e7e54813b5383c68c89b524e48060",
-    "scripts/local-gate.transport.test.ts": "c1ded40d86dfea71ec9947f32bcc964b2c75e2176adb0e81d3aea25e7e565d13",
-    "scripts/publicationHook.fixture.ts": "bcf0e88a0078e3f9ef918c15167038f80bc667aed73b9bc27aaa43871702c03a"
+    "scripts/local-gate.ts": "cc1a53af0e67edc3bc3bc4ae2e2a52b74f99e1ed7d5a1de1f25381c5fc3f7dff",
+    "scripts/local-gate.test.ts": "0b38fb9c7c61d9efae24401a231f3e0043a00ccdb8502866f32a55e5cb83820e",
+    "scripts/local-gate.publication.test.ts": "211908025af29cbb8d2a19fc9c084e504090bb93f3e64017a2ef8637380991f6",
+    "scripts/local-gate.transport.test.ts": "18c192df71496c430898c5718a03c68adcc7f43a0e29244ed557bf58c9bec82f",
+    "scripts/cloud-checks.ts": "35f8da65d11814a9e793edfcf8d7b7bacb70aa9e1322349e1c7eeffe32c7fa74",
+    "scripts/cloud-checks.test.ts": "6f2e46f460356f08e146713bb7351c7ea386e6f382c3352192d2ad442248f0f1",
+    "scripts/publicationHook.fixture.ts": "dff1a6db71da42832dbe7b13c457aea85c09f918de991f531bed7e5f985a5cd3"
   },
   "checks": [
     {
@@ -52,6 +54,31 @@
       "gateSource": "565b6c338 scripts/local-gate.ts only, restored in scratch",
       "result": "Expected regression failure: old publication runs the real compiler and refuses TS2322; final gate restored afterwards",
       "exit": 1
+    },
+    {
+      "command": "bun test --timeout=60000 ./scripts/local-gate.publication.test.ts",
+      "result": "43 pass, 0 fail",
+      "exit": 0
+    },
+    {
+      "command": "bun test --timeout=60000 ./scripts/cloud-checks.test.ts",
+      "result": "93 pass, 2 pre-existing catalog-404 failures; same result on 565b6c338",
+      "exit": 1
+    },
+    {
+      "command": "bun test --timeout=60000 ./scripts/cloud-checks.test.ts --test-name-pattern \"the Cloud receipt binds the gate mode\"",
+      "result": "1 pass",
+      "exit": 0
+    },
+    {
+      "command": "bun run test \"$comparison/measure.test.ts\"",
+      "result": "1 pass, 18 assertions; three alternating before/after pairs",
+      "exit": 0
+    },
+    {
+      "command": "bun test --timeout=60000 ./scripts/cloud-checks.test.ts focused Cloud receipt binding case",
+      "result": "1 pass, 6 assertions",
+      "exit": 0
     }
   ]
 }
