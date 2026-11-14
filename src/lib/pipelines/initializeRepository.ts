@@ -241,7 +241,7 @@ export async function preparePipelineRepository(
         detail: "initialization refused inside an existing repository's working tree; select its repository root",
       };
       const previous = initialize ? await readRepositoryInitialization(admission.repoDir) : undefined;
-      if (previous) { await report(admission.repoDir, previous); return { ...admission, repositoryInitialization: previous }; }
+      if (previous) await report(admission.repoDir, previous);
       return admission;
     }
     if (admission.code !== "not_git") return admission;

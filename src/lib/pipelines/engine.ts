@@ -160,7 +160,7 @@ import {
 import * as legacyReview from "./legacyReviewDefinition";
 import { laneMovedSince } from "./laneMovement";
 import { pipelineRepoPreflightError, pipelineRepoPreflightStatus } from "./preflight";
-import { preparePipelineRepository, readRepositoryInitialization } from "./initializeRepository";
+import { preparePipelineRepository } from "./initializeRepository";
 import { classifyProviderCondition, type ProviderCondition } from "./providerConditions";
 import { isStagePromptContext, pipelineDeliveryGuidance, renderCutRetryInput, renderDecisionInput, renderOutOfMemoryRetryInput } from "./prompts";
 import { composeStageInput } from "./stageInput";
@@ -15421,7 +15421,7 @@ async function createPipelineFromRequestImpl(
     const replay = pipelineDeliveryLookup({ requestKey: options.creationRequest.key });
     if (replay) {
       if (replay.creationRequest?.digest !== options.creationRequest.digest) return { error: "idempotency_conflict: creation arguments changed", status: 409 };
-      const repositoryInitialization = await readRepositoryInitialization(replay.repoDir);
+      const repositoryInitialization = replay.repositoryInitialization;
       return { pipeline: replay, ...(options.conversationSource ? { replayed: true } : {}), ...(repositoryInitialization ? { repositoryInitialization } : {}) };
     }
   }
@@ -15651,6 +15651,7 @@ async function createPipelineFromRequestImpl(
   const target = { repository, remote: origin, branch: targetInput?.branch ?? `refs/heads/${pipeline.branch}`,
     ...(targetInput?.pr ? { pr: targetInput.pr } : {}), ...(prRepository ? { prRepository } : {}), ...(rejectedHead ? { rejectedHead } : {}) };
   pipeline.creationRequest = options.creationRequest;
+  if (admission.repositoryInitialization) pipeline.repositoryInitialization = admission.repositoryInitialization;
   if (options.conversationSource) pipeline.conversationSource = { ...options.conversationSource };
   if (options.refreshOf) pipeline.refreshOf = { pipelineId: options.refreshOf.pipelineId, base: options.refreshOf.base };
   // Both creation paths finish task preflight before entering their pipeline
@@ -15680,7 +15681,8 @@ async function createPipelineFromRequestImpl(
       const entry = queuePipelineCreation(pipeline, target, targetInput?.comparison === true, error.message);
       return { pipeline, queued: { reason: entry.reason, queuedAt: entry.queuedAt }, ...(engineWarnings.length ? { warnings: engineWarnings } : {}), ...legacyAnswer, ...initializationAnswer };
     }
-    return { pipeline: created, ...(replayed && options.conversationSource ? { replayed: true } : {}), ...(engineWarnings.length ? { warnings: engineWarnings } : {}), ...legacyAnswer, ...initializationAnswer };
+    return { pipeline: created, ...(replayed && options.conversationSource ? { replayed: true } : {}), ...(engineWarnings.length ? { warnings: engineWarnings } : {}), ...legacyAnswer,
+      ...(created.repositoryInitialization ? { repositoryInitialization: created.repositoryInitialization } : {}) };
   }
   return withPipelineMutation(async (pipelines, persist) => {
     assertWorkspaceExecution(project);
