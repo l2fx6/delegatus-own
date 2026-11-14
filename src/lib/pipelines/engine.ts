@@ -7321,6 +7321,8 @@ async function continueRestoredClaudeStage(
     // Reconciliation can reveal a terminal report that raced the deadline.
     // Hand it back to ordinary settlement before deciding the continuation expired.
     if (hasFinalVerdict(durable)) return false;
+    const refreshedProvider = durable?.turn === "terminal" && durable.terminalProviderMessage;
+    if (refreshedProvider && classifyProviderCondition("claude", refreshedProvider.errorClass, refreshedProvider.text).kind !== "turn_cut") return false;
   }
   const operatorInput = durable?.operatorPrompts;
   const knownOperatorInput = operatorInput && (recovery.promptBoundary === null

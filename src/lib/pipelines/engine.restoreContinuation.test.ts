@@ -594,6 +594,31 @@ test("delivery reconciliation refreshes nudge authorship even without a transcri
   } finally { await r.f.end(); }
 });
 
+test("a provider failure revealed during delivery reconciliation keeps ordinary provider recovery", async () => {
+  const r = await restoredStage();
+  try {
+    await tickPipelines([], r.ports);
+    const lane = loadPipelines()[0]!;
+    lane.runs[0]!.attempts[0]!.providerRecoveryBudget = { tries: 3, startedAt: r.ports.now() };
+    savePipelines([lane]);
+    r.advance(WAIT);
+    r.ports.conversationDeliveryCompleted = () => {
+      r.records.push({ type: "assistant", timestamp: r.ports.now(), isApiErrorMessage: true, error: "overloaded",
+        message: { model: "claude-test", stop_reason: "end_turn", content: [{ type: "text", text: "The provider is overloaded" }] } });
+      r.write();
+      return true;
+    };
+
+    await tickPipelines([], r.ports);
+
+    const recovered = loadPipelines()[0]!;
+    const attempt = recovered.runs[0]!.attempts[0]!;
+    expect(recovered.state).toBe("running");
+    expect(attempt.providerWait?.condition.kind).toBe("transient");
+    expect(attempt.providerRecoveryBudget?.tries).toBe(3);
+  } finally { await r.f.end(); }
+});
+
 test.each(["plain", "queued", "unknown", "pending plain", "pending queued", "pending ledger", "large pending plain"] as const)("genuine %s input after a continuation still parks a live attempt", async shape => {
   const r = await restoredStage();
   try {
