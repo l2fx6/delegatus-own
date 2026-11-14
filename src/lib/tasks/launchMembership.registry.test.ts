@@ -170,7 +170,7 @@ test("a task-less pipeline reviewer joins its source's work at reservation", () 
   expect(loadTasks()[0]!.text).toBe("Keep this task title");
 });
 
-test("a task-less pipeline is described from its spec before a read-only launch fails, and retries reuse its card", () => {
+test("a task-less pipeline uses its title and spec description before a read-only launch fails, and retries reuse its card", () => {
   saveTasks([]);
   savePipelines([buildPipeline({ id: "described-lane", task: "Restore export retries", taskIds: [],
     spec: "---\nRestore retries after transient export failures.\nKeep completed exports unchanged.",
@@ -186,7 +186,7 @@ test("a task-less pipeline is described from its spec before a read-only launch 
     const first = registry.beginSpawnRequest(request);
     if (first.kind !== "created") throw new Error("expected reservation");
     const [card] = loadTasks();
-    expect(card!.text).toBe("Restore export retries · verify\nRestore retries after transient export failures.");
+    expect(card!.text).toBe("Restore export retries\nRestore retries after transient export failures.");
     expect(card!.origin?.refinement).toBe("titled");
     expect(card!.assignments).toHaveLength(1);
     registry.failStructuredSpawn(first.receipt.launchId, "host unavailable before first turn");

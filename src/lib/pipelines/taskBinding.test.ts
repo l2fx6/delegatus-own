@@ -93,6 +93,51 @@ test("inherited pipeline tasks survive project aliases on reservation replay and
   }
 });
 
+test.each(["parent", "held", "deleted-target"] as const)("a pipeline ignores foreign %s membership and replays onto its own placeholder", source => {
+  const pipeline = buildPipeline({ id: "local-lane", task: "Build local work", taskIds: [], project: "viewer", repoDir: "/repo",
+    stages: [{ id: "run", kind: "run", prompt: "Build", next: null, effectiveRole: role }], srcPath: null, srcConversationId: null, now: "now" });
+  const foreign: BoardTask = { ...task(), project: "foreign-project", assignments: [{
+    ...(source === "held" ? spawnIdentity : { conversationId: "conversation_creator" }),
+    path: null, panePid: null, state: "linked", error: null, at: "now",
+  }] };
+  const input = launchMembershipInput({ engine: "codex", cwd: "/repo", parentConversationId: "conversation_creator",
+    origin: { kind: "container", container: "pipeline", containerId: pipeline.id } }, spawnIdentity,
+  () => ({ taskIds: source === "deleted-target" ? ["removed-task"] : [], title: pipeline.task }), () => pipeline.project);
+  const first = ensureTaskMembership([foreign], input, { now: () => "now", id: () => "local-card" });
+  expect(first.ok).toBe(true);
+  if (!first.ok) throw new Error(first.error);
+  expect(first.taskIds).toEqual(["local-card"]);
+  expect(first.tasks[0]).toEqual(foreign);
+  expect(first.tasks[1]!.project).toBe(pipeline.project);
+  expect(adoptPipelineFallbackTask(pipeline, first.tasks)).toBe(true);
+  expect(pipeline.taskIds).toEqual(["local-card"]);
+  const replay = ensureTaskMembership(first.tasks, input, { now: () => "now", id: () => { throw new Error("duplicate placeholder"); } });
+  expect(replay.ok && replay.taskIds).toEqual(["local-card"]);
+  expect(replay.ok && replay.created).toEqual([]);
+});
+
+test("a foreign card with a matching pipeline origin is never adopted", () => {
+  const pipeline = buildPipeline({ id: "local-lane", task: "Build local work", taskIds: [], project: "viewer", repoDir: "/repo",
+    stages: [{ id: "run", kind: "run", prompt: "Build", next: null, effectiveRole: role }], srcPath: null, srcConversationId: null, now: "now" });
+  const foreign: BoardTask = { ...task(), project: "foreign-project", origin: { kind: "pipeline", key: pipeline.id, refinement: "titled" } };
+  expect(adoptPipelineFallbackTask(pipeline, [foreign])).toBe(false);
+  expect(pipeline.taskIds).toEqual([]);
+});
+
+test("a refused local inheritance cannot fall through to a pipeline placeholder", () => {
+  const local: BoardTask = { ...task(), assignments: [{ conversationId: "conversation_creator", path: null,
+    panePid: null, state: "linked", error: null, at: "now" }] };
+  const before = JSON.stringify(local);
+  const input = launchMembershipInput({ engine: "codex", cwd: "/repo", parentConversationId: "conversation_creator",
+    origin: { kind: "container", container: "pipeline", containerId: "local-lane" } }, spawnIdentity,
+  () => ({ taskIds: [] }), () => local.project);
+  const refusal = { error: "fixture admission refused", status: 403, code: "FIXTURE_REFUSAL" };
+  expect(ensureTaskMembership([local], { ...input, admit: () => refusal }, {
+    now: () => "now", id: () => { throw new Error("must retain the refusal"); },
+  })).toEqual({ ok: false, ...refusal });
+  expect(JSON.stringify(local)).toBe(before);
+});
+
 function task(): BoardTask {
   return {
     id: "task-binding-1",

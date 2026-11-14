@@ -97,6 +97,7 @@ const engineOf = (engine: string): "claude" | "codex" | null => (engine === "cla
 
 export interface PipelineLaunchContext {
   taskIds: readonly string[];
+  title?: string;
   brief?: string | null;
 }
 
@@ -155,7 +156,8 @@ export function launchMembershipInput(
       const pipelineDescription = description || oneLineDescription(pipeline?.brief);
       const pipelineText = { ...text, ...(pipelineDescription ? { description: pipelineDescription } : {}) };
       if (taskIds.length) return { project, origin: launchOrigin, ...pipelineText, identity, explicitTaskIds: taskIds, fallbackOrigin: { kind: "pipeline", key: containerId } };
-      return { project, origin: { kind: "pipeline", key: containerId }, ...pipelineText, identity, ...(reviewed.length ? { inherit: reviewed } : {}) };
+      return { project, origin: { kind: "pipeline", key: containerId }, ...pipelineText,
+        ...(pipeline?.title ? { title: pipeline.title, titled: true } : {}), identity, ...(reviewed.length ? { inherit: reviewed } : {}) };
     }
     return { project, origin: { kind: "flow", key: containerId }, ...text, identity, inherit: reviewed };
   }
@@ -177,7 +179,7 @@ export const productionLaunchMembershipPorts: LaunchMembershipPorts = {
   retainedTaskIds: proactiveConversationTaskIds,
   pipelineContext: (pipelineId) => {
     const pipeline = loadPipelinesForProjection().find((pipeline) => pipeline.id === pipelineId);
-    return pipeline ? { taskIds: pipeline.taskIds, brief: pipeline.spec?.trim() || pipeline.task } : null;
+    return pipeline ? { taskIds: pipeline.taskIds, title: pipeline.task, brief: pipeline.spec?.trim() || pipeline.task } : null;
   },
   projectForCwd: (cwd) => projectInfoFromCwd(cwd)?.project ?? null,
   seatIdentity: (project) => {

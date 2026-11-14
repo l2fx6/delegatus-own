@@ -181,6 +181,10 @@ function hasIdentity(identity: MembershipIdentity): boolean {
  */
 export function ensureTaskMembership(existing: readonly BoardTask[], input: MembershipInput, deps: { now?: () => string; id?: () => string } = {}): MembershipResult {
   const project = input.project.trim();
+  // A pipeline is work in one project. A cross-project creator's membership
+  // must not suppress that pipeline's own fallback card, including on recovery.
+  const inScope = (task: BoardTask) => input.origin.kind !== "pipeline"
+    || canonicalProject(task.project) === canonicalProject(project);
   if (!project && !input.explicitTaskIds?.length) return { ok: false, error: "project is required", status: 400 };
   if (!input.origin.key.trim()) return { ok: false, error: "membership origin key is required", status: 400 };
   if (!hasIdentity(input.identity)) return { ok: false, error: "membership needs a launch, conversation or path identity", status: 400 };
@@ -252,7 +256,7 @@ export function ensureTaskMembership(existing: readonly BoardTask[], input: Memb
      derives: a resume from another checkout keeps its conversation's task. */
   const held = tasks
     .map((task, index) => ({ task, index }))
-    .filter(({ task }) => task.assignments.some((assignment) => assignment.state !== "failed" && sameIdentity(assignment, input.identity)));
+    .filter(({ task }) => inScope(task) && task.assignments.some((assignment) => assignment.state !== "failed" && sameIdentity(assignment, input.identity)));
   if (held.length) {
     const refused = input.admit?.(held.map(({ task }) => task));
     if (refused) return { ok: false, ...refused };
@@ -265,7 +269,7 @@ export function ensureTaskMembership(existing: readonly BoardTask[], input: Memb
   const inherit = (input.inherit ?? []).filter(hasIdentity);
   const inherited = tasks
     .map((task, index) => ({ task, index }))
-    .filter(({ task }) => inherit.some((identity) => task.assignments.some((assignment) => assignment.state !== "failed" && sameIdentity(assignment, identity))));
+    .filter(({ task }) => inScope(task) && inherit.some((identity) => task.assignments.some((assignment) => assignment.state !== "failed" && sameIdentity(assignment, identity))));
   if (inherited.length) {
     const refused = input.admit?.(inherited.map(({ task }) => task));
     if (refused) return { ok: false, ...refused };
