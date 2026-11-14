@@ -15305,10 +15305,14 @@ describe("agents on the phone", () => {
       selection.assertCaptured(readings.filter(row => row.file).map(row => String(row.state)));
       const recordPath = evidenceRecordPath(selection.coverage, "evidence/agents-ui/phone.json", path.join(out, "agents-phone.partial.json"));
       fs.mkdirSync(path.dirname(recordPath), { recursive: true });
-      fs.writeFileSync(recordPath, JSON.stringify({ coverage: selection.coverage, driver: "src/components/mobile/issue1671Evidence.browser.test.tsx",
+      const record = JSON.stringify({ coverage: selection.coverage, driver: "src/components/mobile/issue1671Evidence.browser.test.tsx",
         revision: process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt: new Date().toISOString(),
         command: "LLV_SWIPE_BROWSER_TEST=1 CHROME_BIN=<browser> bun test src/components/mobile/issue1671Evidence.browser.test.tsx -t 'agents on the phone'",
-        viewport: "390x844 touch, en and uk, light and dark", failures, readings }, null, 2) + "\n");
+        viewports: selection.viewports, languages: selection.languages, themes: selection.themes, touch: true, failures, readings }, null, 2) + "\n";
+      fs.writeFileSync(recordPath, record);
+      // Keep the full record beside its frames too, so scratch exports can be
+      // removed without losing the measured coverage and failures.
+      if (selection.coverage.kind === "full") fs.writeFileSync(path.join(out, "agents-phone.json"), record);
       expect(failures).toEqual([]);
     } finally { await browser.close(); server.stop(); }
   }, 1_800_000);

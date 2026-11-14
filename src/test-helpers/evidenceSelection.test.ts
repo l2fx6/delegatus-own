@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { evidenceRecordPath, parseEvidenceSelection } from "./evidenceSelection";
 
 const catalog = { states: ["empty", "saved"], viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }] };
@@ -31,5 +34,20 @@ describe("diagnostic evidence selection", () => {
       expect(() => evidenceRecordPath(coverage, "evidence/agents-ui/phone.json", "evidence/agents-ui/partial.json")).toThrow("Partial coverage");
       expect(() => evidenceRecordPath(coverage, "frames/partial.json", "frames/partial.json")).toThrow("Partial coverage");
     }
+  });
+  test("writing a diagnostic preserves the final record and its persisted marker", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "llv-selection-"));
+    try {
+      const canonical = path.join(root, "final.json");
+      const diagnostic = path.join(root, "partial.json");
+      const full = parseEvidenceSelection({}, catalog).coverage;
+      fs.writeFileSync(evidenceRecordPath(full, canonical, diagnostic), JSON.stringify({ coverage: full }));
+      const before = fs.readFileSync(canonical, "utf8");
+      const partial = parseEvidenceSelection({ LLV_CAPTURE_STATES: "saved" }, catalog).coverage;
+      fs.writeFileSync(evidenceRecordPath(partial, canonical, diagnostic), JSON.stringify({ coverage: partial }));
+      expect(fs.readFileSync(canonical, "utf8")).toBe(before);
+      expect(JSON.parse(fs.readFileSync(diagnostic, "utf8")).coverage).toEqual({ ...full, kind: "partial", finalEvidence: false, states: ["saved"] });
+      expect(() => evidenceRecordPath(partial, canonical, path.join("evidence", "nested", "..", "partial.json"))).toThrow("Partial coverage");
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 });

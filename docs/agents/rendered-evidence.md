@@ -77,6 +77,8 @@ URL, and frames under `LLV_EVIDENCE_DIR`. Desktop copies frames and its marked
 Its selected record is `agents-phone.partial.json` beside the frames; it cannot
 overwrite `evidence/agents-ui/phone.json`. Desktop records always carry their
 coverage marker, including when copied into the committed evidence tree.
+Full phone runs also save `agents-phone.json` beside the frames, so removing
+the scratch export preserves the readings and coverage record.
 Never promote a partial record as final evidence. Clear all four filters for
 the final campaign and review every required state, size, language and theme.
 
