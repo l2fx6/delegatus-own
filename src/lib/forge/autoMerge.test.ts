@@ -39,6 +39,8 @@ const HEAD_C = "c".repeat(40);
 const HEAD_X = "e".repeat(40);
 const MAIN_1 = "1".repeat(40);
 const MAIN_2 = "2".repeat(40);
+// Recorded gh stderr from the private-repository merge failure (2026-11-12).
+const RULESET_PLAN_REFUSAL = "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)";
 const iso = (ms: number) => new Date(ms).toISOString();
 
 const BUILDER = { engine: "claude", model: null, effort: null, roleId: null, access: "read-write", promptScaffold: null };
@@ -93,7 +95,7 @@ const red = (name: string): Check => ({ name, status: "COMPLETED", conclusion: "
 
 /** A fake GitHub: pull requests, commits, the base's required contexts, and
     legacy update receipts; any new GitHub branch update is refused. */
-function harness(options: { setting?: Partial<MergeOnReviewSetting>; required?: string[]; classicRead?: string; rulesRead?: string; rulesRefusal?: boolean; queuedMerge?: "unreadable" | "open" | "malformed"; lanes: Pipeline[]; prs: PullRequest[]; tasks?: string[] }) {
+function harness(options: { setting?: Partial<MergeOnReviewSetting>; required?: string[]; classicRead?: string; rulesRead?: string; rulesRefusal?: boolean; rulesFailure?: string; queuedMerge?: "unreadable" | "open" | "malformed"; lanes: Pipeline[]; prs: PullRequest[]; tasks?: string[] }) {
   let clock = T0;
   const calls: string[][] = [];
   const logs: string[] = [];
@@ -148,6 +150,7 @@ function harness(options: { setting?: Partial<MergeOnReviewSetting>; required?: 
     if (args[0] === "api" && args[1]?.startsWith(`repos/${REPO}/rules/branches/`)) {
       expect(args.slice(2)).toEqual(["--paginate", "--jq", "@json"]);
       if (options.rulesRefusal) throw fail("branch rules unavailable");
+      if (options.rulesFailure) throw fail(options.rulesFailure);
       return options.rulesRead ?? "[]";
     }
     // The default fixture is current with main, including when GitHub has
@@ -1330,6 +1333,62 @@ describe("merge runner (#2187 §4.3-§4.4)", () => {
     expect(h.merges()).toHaveLength(1);
   });
 
+  test("the recorded ruleset plan refusal retains classic requirements", async () => {
+    const h = harness({ rulesFailure: RULESET_PLAN_REFUSAL, required: ["classic-ci"], lanes: [lane("L1")], prs: [openPr(11)] });
+    await h.run(MERGE_SETTLE_MS * 2);
+    expect(h.merge("L1")).toMatchObject({ state: "waiting-checks", reason: "waiting for classic-ci", readFailures: 0 });
+    expect(h.merges()).toEqual([]);
+    h.prs.get(11)!.checks.push(green("classic-ci"));
+    await h.run(MERGE_POLL_MS * 2, () => h.merges().length > 0);
+    expect(h.merge("L1")?.state).toBe("merged");
+  });
+
+  test.each([
+    ["permission", "gh: Resource not accessible by integration (HTTP 403)", "authentication failed"],
+    ["credentials", "gh: Bad credentials (HTTP 401)", "authentication failed"],
+    ["unknown forbidden", "gh: Forbidden (HTTP 403)", "authentication failed"],
+    ["upgrade text with wrong status", RULESET_PLAN_REFUSAL.replace("403", "401"), "authentication failed"],
+    ["upgrade text without status", RULESET_PLAN_REFUSAL.replace(" (HTTP 403)", ""), "read failed"],
+    ["mixed diagnostics", `${RULESET_PLAN_REFUSAL}\ngh: Resource not accessible by integration (HTTP 403)`, "authentication failed"],
+    ["rate limit", "gh: API rate limit exceeded (HTTP 403)", "rate limited"],
+  ])("rules discovery keeps the %s refusal and merges nothing", async (_name, rulesFailure, reason) => {
+    const h = harness({ rulesFailure, lanes: [lane("L1")], prs: [openPr(11)] });
+    await h.run(MERGE_SETTLE_MS * 2);
+    expect(h.merge("L1")).toMatchObject({ reason: expect.stringContaining(reason) });
+    expect(h.merge("L1")!.readFailures).toBeGreaterThan(0);
+    expect(h.merges()).toEqual([]);
+  });
+
+  test.each(["pr", "reviews", "classic"])("the plan diagnostic on the %s read cannot authorize a merge", async target => {
+    const h = harness({ lanes: [lane("L1")], prs: [openPr(11)] });
+    const run = h.ports.run;
+    h.ports.run = async args => {
+      if (target === "pr" && args[0] === "pr" && args[1] === "view"
+        || target === "reviews" && args[1]?.includes("/reviews")
+        || target === "classic" && args[1] === `repos/${REPO}/branches/main`) {
+        throw Object.assign(new Error("Command failed: gh"), { stderr: RULESET_PLAN_REFUSAL });
+      }
+      return run(args);
+    };
+    await h.run(MERGE_SETTLE_MS * 2);
+    expect(h.merge("L1")).toMatchObject({ state: "blocked", reason: expect.stringContaining("authentication failed") });
+    expect(h.merges()).toEqual([]);
+  });
+
+  test("a plan refusal expires from the cache and newly available rules are enforced", async () => {
+    const options = { rulesFailure: RULESET_PLAN_REFUSAL, rulesRead: "[]", lanes: [lane("L1")], prs: [openPr(11, { checks: [pending("ci")] })] };
+    const h = harness(options);
+    await h.sweep();
+    options.rulesFailure = "";
+    options.rulesRead = '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"ruleset-ci"}]}}]';
+    h.advance(31 * 60_000);
+    h.prs.get(11)!.checks = [green("ci")];
+    await h.sweep();
+    expect(h.merge("L1")).toMatchObject({ state: "waiting-checks", reason: "waiting for ruleset-ci" });
+    expect(h.calls.filter(args => args[1]?.includes("/rules/branches/"))).toHaveLength(2);
+    expect(h.merges()).toEqual([]);
+  });
+
   test.skipIf(!Bun.which("gh"))("required-check arguments are accepted by the installed GitHub CLI offline", async () => {
     const h = harness({ lanes: [lane("L1")], prs: [openPr(11)] });
     await h.sweep();
@@ -2086,6 +2145,30 @@ describe("the pre-merge gate on the exact head (operator decision 2026-11-10)", 
     }
   }
   const settled = MERGE_SETTLE_MS / MERGE_POLL_MS + 4;
+
+  test.each([true, false])("the recorded plan refusal still requires a repository gate pass (pass=%s)", async pass => {
+    const g = deferredGate();
+    const id = pass ? "plan-gate-pass" : "plan-gate-refuse";
+    const h = harness({ rulesFailure: RULESET_PLAN_REFUSAL, lanes: [lane(id)], prs: [openPr(11)] });
+    const ports = productionPortsWithGate({ ...h.ports, gate: g.gate });
+    await sweeps(h, ports, settled, () => g.requests.length > 0);
+    expect(h.calls).toContainEqual(["api", `repos/${REPO}/rules/branches/main`, "--paginate", "--jq", "@json"]);
+    expect(g.requests.map(request => request.head)).toEqual([HEAD_A]);
+    expect(h.merge(id)).toMatchObject({ state: "checking", readFailures: 0 });
+    expect(h.merges()).toEqual([]);
+    g.answer(pass ? { ok: true } : { ok: false, reason: "pre-merge: tests failed" });
+    await settle();
+    await sweeps(h, ports, 4, () => h.merges().length > 0);
+    if (pass) {
+      expect(h.merge(id)?.state).toBe("merged");
+      expect(h.merges()).toHaveLength(1);
+      const args = h.merges()[0]!;
+      expect(args[args.indexOf("--match-head-commit") + 1]).toBe(HEAD_A);
+    } else {
+      expect(h.merge(id)).toMatchObject({ state: "blocked", reason: "the pre-merge gate refused this head: pre-merge: tests failed" });
+      expect(h.merges()).toEqual([]);
+    }
+  });
 
   test("a passing gate on the head just read is followed by the merge of that exact head; until then the record says the gate is running", async () => {
     const g = deferredGate();

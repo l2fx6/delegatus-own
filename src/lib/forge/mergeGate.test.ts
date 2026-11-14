@@ -116,6 +116,34 @@ test("the repository's gate runs as a dry run on the exact head and passes on ex
   expect(calls).toEqual([{ command: "bun", args: ["scripts/merge-pr.ts", "11", "--repo", "acme/widgets", "--dry-run", "--expect-head", HEAD, "--reclaim"], cwd: dir, timeoutMs: MERGE_GATE_BUDGET_MS }]);
 });
 
+test.each([0, 1, 75])("the built-in dry run reaches local-gate pre-merge and preserves exit %s without merging", async code => {
+  const dir = repo(true);
+  // Use the real merge script and its real gate subprocess with offline forge
+  // and git ports. Only the repository's expensive local gate is a fixture.
+  const script = path.resolve(import.meta.dir, "../../../scripts/merge-pr.ts");
+  fs.writeFileSync(path.join(dir, "scripts/merge-pr.ts"), `
+    import { mergePullRequest, parseArgs, systemPorts } from ${JSON.stringify(script)};
+    const head = ${JSON.stringify(HEAD)};
+    process.exit(mergePullRequest(process.cwd(), parseArgs(process.argv.slice(2)), {
+      ...systemPorts,
+      gh(args) {
+        if (args[1] !== "view") throw new Error("dry run attempted a forge write");
+        return JSON.stringify({ number: 11, state: "OPEN", isDraft: false, baseRefName: "main", headRefOid: head });
+      },
+      git(_cwd, args) { return { ok: true, out: args[0] === "rev-parse" ? head : "" }; },
+    }));
+  `);
+  fs.writeFileSync(path.join(dir, "scripts/local-gate.ts"), `
+    import fs from "node:fs";
+    fs.writeFileSync("gate-receipt.json", JSON.stringify({ args: process.argv.slice(2), head: process.env.LLV_GATE_PUSH_HEAD }));
+    process.exit(${code});
+  `);
+  const verdict = await runRepositoryGate(request(dir));
+  expect(JSON.parse(fs.readFileSync(path.join(dir, "gate-receipt.json"), "utf8"))).toEqual({ args: ["pre-merge"], head: HEAD });
+  expect(verdict.ok).toBe(code === 0);
+  if (code === 75) expect(verdict).toMatchObject({ reason: expect.stringContaining("no verdict") });
+});
+
 test("a failing, timed out or unavailable gate refuses; a repository with no gate scripts has none to run", async () => {
   const dir = repo(true);
   expect(await runRepositoryGate(request(dir), async () => ({ code: 1, stdout: "", stderr: "pre-merge: tests failed" }))).toEqual({ ok: false, reason: "pre-merge: tests failed" });
