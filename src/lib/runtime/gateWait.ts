@@ -98,9 +98,8 @@ async function observeGate(log: string, timeoutMs: number, signal?: AbortSignal,
   });
 }
 
-/** One engine callback, through queueing, execution and cleanup. The recorder
- * pins the original deadline; callers cannot extend it by asking again. */
-export async function waitForGateCompletion(log: string, signal?: AbortSignal): Promise<ReturnType<typeof gateSnapshot>> {
+/** Shared identity check for completion waits and caller-scoped discovery. */
+export function gateCompletionProof(log: string) {
   log = path.join(fs.realpathSync(path.dirname(log)), path.basename(log));
   const dir = directory(log);
   const directoryIdentity = physical(dir);
@@ -118,6 +117,14 @@ export async function waitForGateCompletion(log: string, signal?: AbortSignal): 
         : ticket.clockBootEpoch !== gateCompletionBootEpoch())) throw new Error("gate completion ticket identity changed");
   };
   validate();
+  return { ticket, validate };
+}
+
+/** One engine callback, through queueing, execution and cleanup. The recorder
+ * pins the original deadline; callers cannot extend it by asking again. */
+export async function waitForGateCompletion(log: string, signal?: AbortSignal): Promise<ReturnType<typeof gateSnapshot>> {
+  log = path.join(fs.realpathSync(path.dirname(log)), path.basename(log));
+  const { ticket, validate } = gateCompletionProof(log);
   const remaining = Math.max(0, ticket.deadlineUptimeMs + CUSTODY_CLEANUP_MS - custodyClock());
   const result = await observeGate(log, remaining, signal, ticket.clockBootEpoch);
   validate();

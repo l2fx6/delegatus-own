@@ -27,6 +27,123 @@ function finish(dir: string, exit: number) {
   fs.renameSync(path.join(dir, "exit.tmp"), path.join(dir, "exit"));
 }
 
+test.each(["outside", "literal-variable", "absolute-variable", "missing-log", "missing-parent"])("mistyped %s path can be corrected without losing the recorded result", async kind => {
+  const f = fixture(), foreign = fixture();
+  const before = fs.readFileSync(path.join(f.dir, "completion.json"));
+  const log = kind === "outside" ? foreign.log : kind === "literal-variable" ? "${TMPDIR}/check.log"
+    : path.join(f.root, kind === "absolute-variable" ? "${TMPDIR}/check.log" : kind === "missing-parent" ? "absent/check.log" : "absent.log");
+  const answer = await runGateCheckTool({ log, reason: "mistyped path" }, f.binding, new AbortController().signal);
+  expect(answer.success).toBe(false);
+  expect(answer.contentItems[0].text).not.toContain("Check result unknown");
+  expect(JSON.parse(answer.contentItems[0].text)).toMatchObject({ status: "invalid_log", retryable: true, validLogs: [f.log] });
+  expect(fs.readFileSync(path.join(f.dir, "completion.json"))).toEqual(before);
+  expect(fs.existsSync(path.join(f.dir, "exit"))).toBe(false);
+  const waiting = f.call();
+  finish(f.dir, 37);
+  expect(JSON.parse((await waiting).contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+});
+
+test("path correction lists owned nested recordings without selecting an ambiguous result", async () => {
+  const f = fixture(), nested = fixture(false, f.root), foreign = fixture();
+  finish(f.dir, 0); finish(nested.dir, 37); finish(foreign.dir, 99);
+  fs.symlinkSync(foreign.root, path.join(f.root, "foreign"), "dir");
+  fs.symlinkSync(foreign.dir, path.join(f.root, "foreign.log.gate"), "dir");
+  const wait = spyOn(gateWait, "waitForGateCompletion");
+  try {
+    const answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "ambiguous typo" }, f.binding, new AbortController().signal);
+    const payload = JSON.parse(answer.contentItems[0].text);
+    expect(payload).toMatchObject({ status: "invalid_log", retryable: true, validLogs: [f.log, nested.log].sort(), truncated: false });
+    expect(payload.terminal).toBeUndefined();
+    expect(payload.code).toBeUndefined();
+    expect(wait).not.toHaveBeenCalled();
+    for (const [log, code] of [[f.log, 0], [nested.log, 37]] as const) {
+      const result = await runGateCheckTool({ log, reason: "selected recording" }, f.binding, new AbortController().signal);
+      expect(JSON.parse(result.contentItems[0].text)).toMatchObject({ terminal: true, code });
+    }
+  } finally { wait.mockRestore(); }
+});
+
+test("a path refusal does not invent a recording when no valid ticket exists", async () => {
+  const f = fixture(); fs.unlinkSync(path.join(f.dir, "completion.json"));
+  const answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "missing ticket" }, f.binding, new AbortController().signal);
+  expect(JSON.parse(answer.contentItems[0].text)).toMatchObject({ status: "invalid_log", validLogs: [] });
+  expect((await f.call()).contentItems[0].text).toContain("Check result unknown");
+});
+
+test("a lost log with a remaining ticket stays unknown", async () => {
+  const f = fixture(); fs.unlinkSync(f.log); finish(f.dir, 0);
+  const answer = await f.call();
+  expect(answer.success).toBe(false);
+  expect(answer.contentItems[0].text).toContain("Check result unknown");
+});
+
+test("a lost recorder without an exit record stays unknown", async () => {
+  const f = fixture();
+  const ticket = JSON.parse(fs.readFileSync(path.join(f.dir, "completion.json"), "utf8"));
+  ticket.recorder.pid = 2_147_483_647;
+  fs.writeFileSync(path.join(f.dir, "completion.json"), JSON.stringify(ticket));
+  fs.writeFileSync(path.join(f.dir, "owner.json"), JSON.stringify(ticket.recorder));
+  const answer = await f.call();
+  expect(answer.success).toBe(false);
+  expect(answer.contentItems[0].text).toContain("Check result unknown");
+  expect(fs.existsSync(path.join(f.dir, "exit"))).toBe(false);
+});
+
+test("unreadable parent evidence is not classified as a missing path", async () => {
+  const f = fixture(), parent = path.join(f.root, "blocked"); fs.mkdirSync(parent);
+  const realpath = fs.realpathSync;
+  const read = spyOn(fs, "realpathSync").mockImplementation(((filename: fs.PathLike, ...args: unknown[]) => {
+    if (filename === parent) throw Object.assign(new Error("parent read refused: EACCES"), { code: "EACCES" });
+    return realpath(filename, ...args as []);
+  }) as typeof realpath);
+  try {
+    const answer = await runGateCheckTool({ log: path.join(parent, "check.log"), reason: "unreadable path" }, f.binding, new AbortController().signal);
+    expect(answer.success).toBe(false);
+    expect(answer.contentItems[0].text).toContain("Check result unknown");
+    expect(answer.contentItems[0].text).toContain("EACCES");
+  } finally { read.mockRestore(); }
+});
+
+test("path suggestions remain bounded without observing any result", async () => {
+  const f = fixture();
+  for (let i = 0; i < 50; i++) fixture(false, f.root);
+  const answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "many recordings" }, f.binding, new AbortController().signal);
+  const payload = JSON.parse(answer.contentItems[0].text);
+  expect(payload).toMatchObject({ status: "invalid_log", truncated: true });
+  expect(payload.validLogs).toHaveLength(50);
+  expect(payload.terminal).toBeUndefined();
+  expect(fs.existsSync(path.join(f.dir, "exit"))).toBe(false);
+});
+
+test("a discovery read failure cannot turn an invalid path into an unknown run", async () => {
+  const f = fixture();
+  const listing = spyOn(fs.promises, "readdir").mockRejectedValue(Object.assign(new Error("listing refused: EACCES"), { code: "EACCES" }));
+  try {
+    const answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "listing failure" }, f.binding, new AbortController().signal);
+    expect(JSON.parse(answer.contentItems[0].text)).toMatchObject({ status: "invalid_log", retryable: true, validLogs: [], truncated: true,
+      discoveryError: "listing refused: EACCES" });
+    finish(f.dir, 37);
+    expect(JSON.parse((await f.call()).contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+  } finally { listing.mockRestore(); }
+});
+
+test("discovery rechecks the launch root after its asynchronous listing", async () => {
+  const f = fixture(), foreign = fixture(); finish(foreign.dir, 0);
+  const readdir = fs.promises.readdir;
+  const listing = spyOn(fs.promises, "readdir").mockImplementation((async (...args: Parameters<typeof readdir>) => {
+    const result = await readdir(...args);
+    fs.renameSync(f.root, `${f.root}.retained`); roots.push(`${f.root}.retained`);
+    fs.renameSync(foreign.root, f.root);
+    return result;
+  }) as typeof readdir);
+  try {
+    const answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "replaced root" }, f.binding, new AbortController().signal);
+    expect(answer.success).toBe(false);
+    expect(answer.contentItems[0].text).toContain("Check result unknown");
+    expect(answer.contentItems[0].text).toContain("root identity changed");
+  } finally { listing.mockRestore(); }
+});
+
 test.each(["physical", "alias"] as const)("a %s temporary root yields the same terminal answer while indirect check paths stay refused", async kind => {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-tool-alias-"))); roots.push(base);
   const link = path.join(base, "alias"); fs.symlinkSync(base, link);
@@ -148,7 +265,9 @@ test.each(["missing", "malformed", "owner", "directory"])("unusable %s proof rem
     fs.writeFileSync(path.join(f.dir, "completion.json"), JSON.stringify({ ...ticket, directoryIdentity: "0:0" }));
   }
   finish(f.dir, 0);
-  expect((await f.call()).success).toBe(false);
+  const result = await f.call();
+  expect(result.success).toBe(false);
+  expect(result.contentItems[0].text).toContain("Check result unknown");
 });
 
 test.each(["owner.json", "completion.json"])("proof %s replaced during the wait refuses its late result", async file => {
@@ -203,8 +322,10 @@ for (const shape of ["absolute", "parent", "symlink", "prefix"] as const) test(`
   }
   const result = await runGateCheckTool({ log, reason: "foreign check" }, bindGateCheckRoot(root), new AbortController().signal);
   expect(result.success).toBe(false);
-  expect(result.contentItems[0].text).toContain(`root=${JSON.stringify(root)}`);
-  expect(result.contentItems[0].text).toContain(`log=${JSON.stringify(log)}`);
+  const refusal = JSON.parse(result.contentItems[0].text);
+  expect(refusal).toMatchObject({ status: "invalid_log", validLogs: [f.log] });
+  expect(refusal.error).toContain(`root=${JSON.stringify(root)}`);
+  expect(refusal.error).toContain(`log=${JSON.stringify(log)}`);
   const owned = shape === "prefix" ? log : other.log;
   expect((await runGateCheckTool({ log: owned, reason: "owner control" }, bindGateCheckRoot(path.dirname(owned)), new AbortController().signal)).success).toBe(true);
 });
@@ -223,8 +344,9 @@ test.each(["root", "parent"])("a missing %s diagnoses both paths without waiting
   const log = missing === "parent" ? path.join(f.root, "absent/check.log") : f.log;
   const result = await runGateCheckTool({ log, reason: "missing path" }, bindGateCheckRoot(root), new AbortController().signal);
   expect(result.success).toBe(false);
-  expect(result.contentItems[0].text).toContain(`root=${missing === "root" ? "null" : JSON.stringify(root)}`);
-  expect(result.contentItems[0].text).toContain(`log=${JSON.stringify(log)}`);
+  const diagnostic = missing === "parent" ? JSON.parse(result.contentItems[0].text).error : result.contentItems[0].text;
+  expect(diagnostic).toContain(`root=${missing === "root" ? "null" : JSON.stringify(root)}`);
+  expect(diagnostic).toContain(`log=${JSON.stringify(log)}`);
 });
 
 for (const shape of ["symlink", "directory", "alias", "moved-root-link"] as const) test(`a bound root replaced by ${shape} refuses before reading a recording`, async () => {

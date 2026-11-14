@@ -3,11 +3,11 @@ import path from "node:path";
 import { readEnvelope, writeEnvelope } from "../recordedChecks/wire";
 import { procBackend } from "@/lib/proc";
 import { codexSocketPath, verifiedCodexSocketOwner, type CodexSocketOwner } from "./codexSocketTransport";
-import { waitForGateCompletion } from "./gateWait";
+import { gateCompletionProof, waitForGateCompletion } from "./gateWait";
 
 export const gateCheckTool = {
   type: "function", name: "wait_for_check",
-  description: "Wait once for an existing recorded gate check through admission, execution and cleanup. Call after gate-slot.sh --record LOG reports recording started. Supply its absolute log path and the check reason. The recorder pins the deadline. This foreground wait works without recorded-check custody; keep the stage alive. A nonterminal result or refusal is unknown: retain evidence and stop, without polling or restarting the command.",
+  description: "Wait once for an existing recorded gate check through admission, execution and cleanup. Call after gate-slot.sh --record LOG reports recording started. Supply its absolute log path and the check reason. The recorder pins the deadline. This foreground wait works without recorded-check custody; keep the stage alive. An invalid_log refusal permits retry with a listed valid log path. A nonterminal result or other refusal is unknown: retain evidence and stop, without polling or restarting the command.",
   inputSchema: { type: "object", properties: { log: { type: "string" }, reason: { type: "string" } }, required: ["log", "reason"], additionalProperties: false },
 } as const;
 
@@ -79,27 +79,73 @@ export function socketGateCheckRoot(owner: CodexSocketOwner, launchBinding?: Gat
   } catch { return null; }
 }
 
+class InvalidGateLog extends Error {}
+
+function insideRoot(root: string, filename: string): boolean {
+  const relative = path.relative(root, filename);
+  return !!relative && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
+}
+
+/** Discover only physically owned recording tickets, never following links.
+ * This runs only for a rejected path, asynchronously and with bounded work. */
+async function recordedLogs(binding: GateCheckRoot, signal: AbortSignal) {
+  const pending = [binding.physicalRoot], logs: string[] = [];
+  let entries = 0;
+  while (pending.length) {
+    signal.throwIfAborted();
+    validateGateCheckRoot(binding);
+    const directory = pending.pop()!;
+    // A descendant may have been replaced since its parent's listing.
+    if (fs.realpathSync(directory) !== directory) throw new Error("gate log discovery directory changed");
+    const children = await fs.promises.readdir(directory, { withFileTypes: true });
+    validateGateCheckRoot(binding);
+    for (const child of children.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+      if (++entries > 100_000 || logs.length >= 50) return { validLogs: logs.sort(), truncated: true };
+      if (!child.isDirectory()) continue;
+      const filename = path.join(directory, child.name);
+      pending.push(filename);
+      if (!child.name.endsWith(".gate")) continue;
+      const log = filename.slice(0, -".gate".length);
+      // The completion reader rejects indirect parents and replaced tickets.
+      // A suggestion identifies a run; it never supplies that run's result.
+      try {
+        gateCompletionProof(log);
+        const stat = fs.lstatSync(log);
+        if (stat.isFile() && stat.nlink === 1 && (!process.getuid || stat.uid === process.getuid())) logs.push(log);
+      } catch { /* Unproved recordings are not valid suggestions. */ }
+    }
+  }
+  return { validLogs: logs.sort(), truncated: false };
+}
+
 /** A read-only tool bound to the native stage's own temporary root. */
 export async function runGateCheckTool(args: unknown, binding: GateCheckRoot | null, signal: AbortSignal) {
   try {
     const input = args as { log?: unknown; reason?: unknown } | null;
-    if (!input || typeof input.log !== "string" || !path.isAbsolute(input.log)
+    if (!input || typeof input.log !== "string"
       || typeof input.reason !== "string" || !input.reason.trim() || input.reason.length > 500)
       throw new Error("log and a bounded check reason are required");
     if (!binding) throw new Error(`stage temporary root is unavailable: the verified listener's launch TMPDIR or directory identity proof is unavailable or does not match (root=null, log=${JSON.stringify(input.log)})`);
     const { root, physicalRoot: ownerRoot } = binding;
     validateGateCheckRoot(binding);
+    if (!path.isAbsolute(input.log) || /\$(?:\{[^}]+\}|[A-Za-z_][A-Za-z0-9_]*)/.test(input.log))
+      throw new InvalidGateLog(`gate log requires an expanded absolute path (root=${JSON.stringify(root)}, log=${JSON.stringify(input.log)})`);
     let parent: string;
     try {
       parent = fs.realpathSync(path.dirname(input.log));
     } catch (error) {
+      if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? ""))
+        throw new InvalidGateLog(`gate log parent does not exist (root=${JSON.stringify(root)}, log=${JSON.stringify(input.log)})`);
       throw new Error(`gate paths cannot be resolved (root=${JSON.stringify(root)}, log=${JSON.stringify(input.log)}): ${error instanceof Error ? error.message : String(error)}`);
     }
     const log = path.join(parent, path.basename(input.log));
-    const relative = path.relative(ownerRoot, log);
-    if (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative))
-      throw new Error(`gate log is outside this stage's temporary root (root=${JSON.stringify(root)}, log=${JSON.stringify(input.log)}, resolvedRoot=${JSON.stringify(ownerRoot)}, resolvedLog=${JSON.stringify(log)})`);
+    if (!insideRoot(ownerRoot, log))
+      throw new InvalidGateLog(`gate log is outside this stage's temporary root (root=${JSON.stringify(root)}, log=${JSON.stringify(input.log)}, resolvedRoot=${JSON.stringify(ownerRoot)}, resolvedLog=${JSON.stringify(log)})`);
     validateGateCheckRoot(binding);
+    // A remaining log or ticket could be a damaged/lost run. Keep those on
+    // the unknown-result path rather than treating lost evidence as a typo.
+    if (!fs.lstatSync(log, { throwIfNoEntry: false }) && !fs.lstatSync(`${log}.gate`, { throwIfNoEntry: false }))
+      throw new InvalidGateLog(`gate log does not exist (root=${JSON.stringify(root)}, log=${JSON.stringify(input.log)})`);
     const result = await waitForGateCompletion(log, signal);
     validateGateCheckRoot(binding);
     return { success: true, contentItems: [{ type: "inputText" as const, text: JSON.stringify({ reason: input.reason, ...result,
@@ -107,6 +153,21 @@ export async function runGateCheckTool(args: unknown, binding: GateCheckRoot | n
       ...(!result.state.startsWith("finished") ? { instruction: "No terminal result. Preserve this run and its evidence; do not poll or restart it." } : {}),
     }) }] };
   } catch (error) {
+    if (error instanceof InvalidGateLog && binding) {
+      try {
+        let suggestions: { validLogs: string[]; truncated: boolean; discoveryError?: string };
+        try { suggestions = await recordedLogs(binding, signal); }
+        catch (discoveryError) {
+          suggestions = { validLogs: [], truncated: true, discoveryError: discoveryError instanceof Error ? discoveryError.message : String(discoveryError) };
+        }
+        validateGateCheckRoot(binding);
+        signal.throwIfAborted();
+        return { success: false, contentItems: [{ type: "inputText" as const, text: JSON.stringify({ status: "invalid_log", retryable: true,
+          error: error.message, ...suggestions,
+          instruction: "No run was observed or changed. Retry wait_for_check with the intended valid log path; do not restart the command.",
+        }) }] };
+      } catch (discoveryError) { error = discoveryError; }
+    }
     return { success: false, contentItems: [{ type: "inputText" as const, text: `Check result unknown: ${error instanceof Error ? error.message : String(error)}. Preserve the original run and evidence.` }] };
   }
 }
