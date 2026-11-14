@@ -649,3 +649,33 @@ test("a cancelled capacity retry keeps the ended turn visibly stopped", () => {
     expect(host.querySelector('.st-running, [data-stage-state="running"]')).toBeNull();
   }
 });
+
+/* A head with no checks: the runner's wait past the settle window, and the stop it writes at its next read. */
+const noChecksLane = (merge: Record<string, unknown>) => searchPipeline({
+  state: "completed", closedAt: iso(1800), cursor: null,
+  merge: { state: "waiting-checks", requestedAt: iso(720), prNumber: 74, repository: "acme/widgets", updates: [], seenChecks: [], chain: [], head: "a".repeat(40), headSeenAt: iso(720), lastChecks: [], reason: "waiting for checks to settle", blockedAt: null, updatedAt: iso(60), ...merge } as unknown as Pipeline["merge"],
+});
+
+test.each(["en", "uk"] as const)("a lane with no checks says ready to merge, and its note names the actor the state line does (%s)", lang => {
+  setLocale(lang);
+  try {
+    for (const by of ["you", "seat"] as const) {
+      const waiting = mount(<PipelineBlock summary={summarizePipeline(noChecksLane({}))} density="task" nowMs={NOW_MS} mergeBy={by} />);
+      expect(waiting.querySelector(".pb-merge")?.textContent).toBe(translate(lang, "pipelineBlock.merge.ready"));
+      expect(waiting.querySelector("[data-merge-note]")?.textContent).toBe(translate(lang, `pipelineBlock.merge.readyHint.${by}`));
+      expect(waiting.textContent).not.toContain(translate(lang, `pipelineBlock.merge.readyHint.${by === "you" ? "seat" : "you"}`));
+      /* After the runner's next read the stop stands, and the word stays the same. */
+      const stopped = mount(<PipelineBlock summary={summarizePipeline(noChecksLane({ state: "blocked", reason: "no checks configured; merge through the project's merge gate", blockedAt: iso(480) }))} density="task" nowMs={NOW_MS} mergeBy={by} />);
+      expect(stopped.querySelector(".pb-merge")?.textContent).toBe(translate(lang, "pipelineBlock.merge.ready"));
+      expect(stopped.textContent).not.toContain(translate(lang, "pipelineBlock.merge.stopped"));
+      expect(stopped.querySelector("[data-merge-note]")?.textContent).toBe(translate(lang, `pipelineBlock.merge.readyHint.${by}`));
+      expect(stopped.querySelector("[data-merge-stop]")).toBeNull();
+    }
+    /* A stop for another reason keeps its word. */
+    const failed = mount(<PipelineBlock summary={summarizePipeline(noChecksLane({ state: "blocked", reason: 'check "build" failed', blockedAt: iso(480) }))} density="task" nowMs={NOW_MS} mergeBy="you" />);
+    expect(failed.querySelector(".pb-merge")?.textContent).toBe(translate(lang, "pipelineBlock.merge.stopped"));
+    expect(failed.querySelector("[data-merge-stop]")?.textContent).toContain(translate(lang, "pipelineBlock.mergeReason.check", { name: "build" }));
+  } finally {
+    setLocale("en");
+  }
+});

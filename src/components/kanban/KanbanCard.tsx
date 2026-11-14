@@ -39,6 +39,7 @@ import { TaskMotionLine } from "./TaskMotionLine";
 import { TaskStepsLine } from "./TaskStepsLine";
 import { isSeatTickNotice, requestSeatTickPanel } from "@/components/orchestrator/openSeatTick";
 import { useSeatSignal } from "./kanbanSeatStore";
+import { cardHasNoChecks, useMergeBy } from "./useMergeBy";
 import { useTaskChipAttached, useTaskChipsFull, type TaskChip } from "@/components/orchestrator/taskChips";
 import { askOrchestratorAboutTask } from "./askOrchestrator";
 import { TaskStatusNote } from "@/components/tasks/TaskStatusNote";
@@ -498,10 +499,11 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
   /* The flag's Dismiss and its Undo live in the card's ⋯ (§2.2). */
   const dismissable = (card.needsYou && card.reasons.length > 0) || (!card.needsYou && card.cleared.length > 0);
   /* Who has the card now (§5): the state line, the dot and «Answer» read it. */
-  const state = cardState(card, nowMs / 1000);
+  const by = useMergeBy(card.project, cardHasNoChecks(card.pipelines, nowMs));
+  const state = cardState(card, nowMs / 1000, by);
   const answers = collapsed && cardAnswers(state) && props.onAnswerCard ? props.onAnswerCard : null;
   /* The waiting signal (board-columns.md §4): yellow exactly when the hint has words. */
-  const hintText = card.task ? waitHint(t, card, { column: status, ready: card.ready, nowMs, clock: (ms) => clockText(ms, locale, browserZone()), locale }) : null;
+  const hintText = card.task ? waitHint(t, card, { column: status, ready: card.ready, nowMs, by, clock: (ms) => clockText(ms, locale, browserZone()), locale }) : null;
   const waitAnchor = useRef<HTMLElement | null>(null);
   const hint = useWaitHint(hintText, `wait-hint-${card.id}`, waitAnchor);
   const opensReview = status === "ready" && card.ready && props.onOpenReview ? props.onOpenReview : null;
@@ -555,6 +557,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
       summary={summary}
       density="task"
       nowMs={nowMs}
+      mergeBy={by}
       taskTitle={card.titlePending ? null : card.title}
       taskId={card.task?.id ?? null}
       selected={selectedStages(summary.pipeline, readerKeys, openDrafts)}
@@ -784,6 +787,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
             summary={topLane}
             density="card"
             nowMs={nowMs}
+            mergeBy={by}
             taskTitle={card.titlePending ? null : card.title}
             reasonLine={false}
             mergeInLine={status === "ready" || status === "done"}

@@ -1157,7 +1157,7 @@ if (KANBAN) {
       blockedAt: null, updatedAt: iso(60), ...over,
     });
     const lanes: Array<[string, string, string, Record<string, unknown>, number]> = [
-      ["t-merge-wait", "assigned", L("Deploy failure notifies the seat and the phone", "Сповіщення, коли деплой падає"), merge("waiting-checks", 720), 720],
+      ["t-merge-wait", "assigned", L("Deploy failure notifies the seat and the phone", "Сповіщення, коли деплой падає"), merge("waiting-checks", 720, { lastChecks: ["bun-runtime"], reason: "waiting for bun-runtime" }), 720],
       ["t-merge-update", "assigned", L("Composer model pills: one width at 390", "Кнопки моделі в композері однієї ширини"), merge("updating", 1_200, { updates: [{ requestedAt: iso(120), head: null }] }), 1_200],
       ["t-merge-stop", "assigned", L("Per-feature screenshot catalog and one capture command", "Каталог скриншотів по фічах і одна команда зйомки"), merge("blocked", 2_700, { reason: 'check "privacy-publication" failed', blockedAt: iso(1_800) }), 2_700],
       ["t-merge-done", "done", L("Conversation: wider agent replies", "Ширші відповіді агентів"), merge("merged", 5_400, { by: "auto-merge", mergedHead: HEAD, method: "squash", mergedAt: iso(4_200) }), 5_400],

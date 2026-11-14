@@ -23,7 +23,7 @@ import { patchTask } from "@/lib/tasks/commands";
 import { loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/store";
 
 import { forgeCacheView } from "./cache";
-import { checkFailedReason, gateRefusedReason, gateRunningReason, MERGE_REASONS } from "./mergeReasons";
+import { checkFailedReason, gateRefusedReason, gateRunningReason, MERGE_REASONS, MERGE_SETTLE_MS } from "./mergeReasons";
 import { mergeGateJobs, runRepositoryGate, type MergeGate } from "./mergeGate";
 import { lanePullRequest, pipelineRepository, pipelineWorkLinks } from "./resolve";
 import { type PullRequestState } from "./workLinks";
@@ -54,8 +54,9 @@ import { githubReadBackoff, githubReadFailure } from "./githubReadFailure";
  */
 
 export const MERGE_POLL_MS = 60_000;
-/** The least time a head's checks must have had to register (§4.3). */
-export const MERGE_SETTLE_MS = 3 * 60_000;
+/** The least time a head's checks must have had to register (§4.3). Declared in
+    mergeReasons.ts so the board reads the same window the runner uses. */
+export { MERGE_SETTLE_MS };
 /** Give GitHub one registration window to compute mergeability before checking ancestry. */
 export const MERGE_UNKNOWN_WAIT_MS = MERGE_SETTLE_MS;
 /** The most time a current head may take to settle, from its first read on a current base. */

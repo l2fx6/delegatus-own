@@ -4,7 +4,7 @@ import { withoutArchivedPredecessors } from "@/lib/accounts/identity";
 import type { SeatTickWorkerAskInput } from "@/lib/monitor/types";
 import { canonicalOrchestratorProject } from "@/lib/orchestrator/seats";
 import type { Pipeline } from "@/lib/pipelines/types";
-import { MERGE_REASON_PATTERNS, MERGE_REASONS } from "@/lib/forge/mergeReasons";
+import { isMergeReason, MERGE_REASON_PATTERNS, MERGE_REASONS } from "@/lib/forge/mergeReasons";
 import { laneStopKind } from "@/lib/pipelines/laneStop";
 import { indexMergeSuccessors, mergeSuccessor } from "@/lib/pipelines/mergeSuccessor";
 import { cleanTitle } from "@/lib/title";
@@ -79,7 +79,10 @@ function mergeStep(pipeline: Pipeline): string {
   if (reason === MERGE_REASONS.conflict || reason === MERGE_REASONS.mainMoving || reason === MERGE_REASONS.headChanged) {
     return "refresh it first: a lane that merges current main into this branch, resolves the conflict and has one review of the resolution, then pipeline_action retry-merge";
   }
-  if (reason === MERGE_REASONS.checksTimeout || reason === MERGE_REASONS.noChecks || (reason && MERGE_REASON_PATTERNS.check.test(reason))) {
+  if (isMergeReason(reason, "noChecks")) {
+    return "a retry stops again, since no checks exist on this head to wait for: merge it with the project's own gate once the review has passed, or ask the operator to";
+  }
+  if (reason === MERGE_REASONS.checksTimeout || (reason && MERGE_REASON_PATTERNS.check.test(reason))) {
     return "pipeline_action retry-merge once the PR's checks are green; re-run or fix a red check first";
   }
   return "repair it and pipeline_action retry-merge";

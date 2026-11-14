@@ -1945,3 +1945,19 @@ test("desktop and phone partitions remain complete while PR events move Ready to
   expect(model([moved], [], { pipelines: [lane], pullRequest: pr("open") }).board.assigned.cards.map(card => card.task!.id)).toEqual(["ready"]);
   expect(rows[0]!.status).toBe("assigned");
 });
+
+test("a lane stopped on zero checks asks the operator nothing, while any other merge stop still does", () => {
+  const stopped = (id: string, reason: string) => linkedPipeline(id, [{ state: "passed", startedAt: iso(NOW - 3000), completedAt: iso(NOW - 2400) }], {
+    taskIds: ["t-nochecks"], state: "completed", cursor: null, closedAt: iso(NOW - 2400),
+    merge: { state: "blocked", requestedAt: iso(NOW - 900), prNumber: 74, repository: "o/r", updates: [], seenChecks: [], chain: [], head: "a", headSeenAt: iso(NOW - 900), lastChecks: [], reason, blockedAt: iso(NOW - 300), updatedAt: iso(NOW - 300) },
+  } as unknown as Partial<Pipeline>);
+  const cardOf = (pipelines: Pipeline[]) => model([task("t-nochecks", "assigned")], [], { pipelines }).columns.assigned.cards.find((entry) => entry.task?.id === "t-nochecks")!;
+  for (const reason of ["no checks configured; merge through the project's merge gate", "no checks reported on this head"]) {
+    const card = cardOf([stopped("p-nochecks", reason)]);
+    expect(card.reasons).toEqual([]);
+    expect(card.needsYou).toBe(false);
+  }
+  const failed = cardOf([stopped("p-red", 'check "build" failed')]);
+  expect(failed.reasons.map((need) => need.kind)).toEqual(["lane-merge"]);
+  expect(failed.needsYou).toBe(true);
+});
