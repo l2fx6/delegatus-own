@@ -98,10 +98,10 @@ async function observeGate(log: string, timeoutMs: number, signal?: AbortSignal,
   });
 }
 
-/** One engine callback, through queueing, execution and cleanup. The recorder
- * pins the original deadline; callers cannot extend it by asking again. */
-export async function waitForGateCompletion(log: string, signal?: AbortSignal): Promise<ReturnType<typeof gateSnapshot>> {
-  log = path.join(fs.realpathSync(path.dirname(log)), path.basename(log));
+/** Shared identity check for completion waits and caller-scoped discovery.
+ * Callers supply a canonical log path. Resolving it again could follow a
+ * replaced parent and bind the proof to a different recording. */
+export function gateCompletionProof(log: string) {
   const dir = directory(log);
   const directoryIdentity = physical(dir);
   const ticket = readEnvelope(path.join(dir, "completion.json")) as { deadlineUptimeMs: number; recorder: unknown; directoryIdentity: string; clockBootEpoch?: string };
@@ -118,6 +118,14 @@ export async function waitForGateCompletion(log: string, signal?: AbortSignal): 
         : ticket.clockBootEpoch !== gateCompletionBootEpoch())) throw new Error("gate completion ticket identity changed");
   };
   validate();
+  return { ticket, validate };
+}
+
+/** One engine callback, through queueing, execution and cleanup. The recorder
+ * pins the original deadline; callers cannot extend it by asking again. */
+export async function waitForGateCompletion(log: string, signal?: AbortSignal): Promise<ReturnType<typeof gateSnapshot>> {
+  log = path.join(fs.realpathSync(path.dirname(log)), path.basename(log));
+  const { ticket, validate } = gateCompletionProof(log);
   const remaining = Math.max(0, ticket.deadlineUptimeMs + CUSTODY_CLEANUP_MS - custodyClock());
   const result = await observeGate(log, remaining, signal, ticket.clockBootEpoch);
   validate();
