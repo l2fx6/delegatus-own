@@ -11,9 +11,13 @@ A pipeline runs one to eight stages in one dedicated git worktree; compose them 
 A project folder can start without Git. Creation initializes a local repository on
 `main` and makes one baseline commit authored by Delegatus before provisioning.
 The board's directory check is read-only; creating the draft performs initialization.
-The creation answer includes `repositoryInitialization`: the commit, committed
-files, excluded paths and baseline ignore patterns. The project's bridge log
-keeps the same inventory in a complete status report.
+Only the call that initializes the repository includes `repositoryInitialization`
+in its creation answer: the message, commit, committed files, excluded paths and
+baseline ignore patterns. Later creates omit the field. Replaying the same
+`clientRequestId` returns that call's original initialization answer, including
+after a restart. Concurrent creates converge on one baseline commit; only the
+call that installs it reports initialization. The project's bridge log keeps
+the same inventory in a complete status report.
 
 Delegatus appends exclusions to existing `.gitignore` files and preserves their
 original rules. It omits environment files, credentials, keys, dependencies,

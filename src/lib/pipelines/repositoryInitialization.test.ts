@@ -15,6 +15,8 @@ import { resetBlockingWaitsForTests } from "@/lib/blockingWaits";
 import { clearPipelinePreflightCache } from "./preflight";
 import { realProvisionExec } from "./git";
 import { realExec } from "@/lib/workflows/provision";
+import { BASELINE_IGNORE_PATTERNS } from "./initializeRepository";
+import * as pipelineStore from "./store";
 import { POST as preflight } from "@/app/api/pipelines/preflight/route";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "pipeline-init-"));
@@ -58,9 +60,105 @@ test("A: board eligibility is read-only; creation initializes main and reports i
   expect(git(dir, "ls-tree", "-r", "--name-only", "HEAD").split("\n")).toEqual([".gitignore", "readme.txt"]);
   expect(fs.readFileSync(path.join(dir, ".gitignore"), "utf8")).toStartWith("custom-output/\n");
   expect(JSON.stringify(result)).toContain("committedFiles");
+  expect(result.repositoryInitialization).toEqual({
+    message: "Delegatus initialized a local Git repository on main and created its first baseline commit.",
+    project: result.pipeline!.project, commit: git(dir, "rev-parse", "HEAD"),
+    committedFiles: [".gitignore", "readme.txt"],
+    ignoredPaths: [".docker", ".env", ".env.example", ".gitconfig", ".npmrc", "auth.json", "credentials.json", "node_modules", "private.key", "private.ppk"],
+    defaultIgnorePatterns: [...BASELINE_IGNORE_PATTERNS],
+  });
   const reports = readBridgeReportLog().reports.filter(report => report.project === result.pipeline!.project);
   expect(JSON.stringify(reports)).toContain("readme.txt");
   expect(JSON.stringify(reports)).toContain(".env");
+});
+
+test("A/C: later creation omits initialization and each request replays its own answer after restart", async () => {
+  const dir = folder();
+  const h = ports();
+  const request = { task: "Initialize once", repoDir: dir, autoStart: false, stages: RUN_STAGES as never };
+  const firstKey = { key: "create_pipeline:initial-creation", digest: "initial-creation" };
+  const laterKey = { key: "create_pipeline:later-creation", digest: "later-creation" };
+  const first = await createPipelineFromRequest(request, h.ports, { creationRequest: firstKey });
+  expect(first.error).toBeUndefined();
+  expect(first.repositoryInitialization?.commit).toBe(git(dir, "rev-parse", "HEAD"));
+  expect(pipelineStore.isStoredPipeline(first.pipeline)).toBe(true);
+  expect(pipelineStore.isStoredPipeline({ ...first.pipeline,
+    repositoryInitialization: { ...first.repositoryInitialization, commit: "main" } })).toBe(false);
+  expect(pipelineStore.isStoredPipeline({ ...first.pipeline,
+    repositoryInitialization: { ...first.repositoryInitialization, committedFiles: null } })).toBe(false);
+  const later = await createPipelineFromRequest(request, h.ports, { creationRequest: laterKey });
+  expect(later.error).toBeUndefined();
+  expect(later.pipeline!.id).not.toBe(first.pipeline!.id);
+  expect(later).not.toHaveProperty("repositoryInitialization");
+  expect(git(dir, "rev-list", "--count", "HEAD")).toBe("1");
+
+  // Recovery belongs to the original request, independently of the Git receipt.
+  fs.unlinkSync(path.join(dir, ".git", "delegatus-initialization.json"));
+  const child = Bun.spawn([process.execPath, "-e", `
+    const {createPipelineFromRequest}=await import("./src/lib/pipelines/engine");
+    const [request, keys] = JSON.parse(process.argv[1]);
+    const answers = [];
+    for (const creationRequest of keys) answers.push(await createPipelineFromRequest(request, undefined, {creationRequest}));
+    console.log(JSON.stringify(answers));
+  `, JSON.stringify([request, [firstKey, laterKey]])], { env: process.env, stdout: "pipe", stderr: "pipe" });
+  const output = await new Response(child.stdout).text();
+  expect(await child.exited).toBe(0);
+  const [firstReplay, laterReplay] = JSON.parse(output);
+  expect(firstReplay.pipeline.id).toBe(first.pipeline!.id);
+  expect(firstReplay.repositoryInitialization).toEqual(first.repositoryInitialization);
+  expect(laterReplay.pipeline.id).toBe(later.pipeline!.id);
+  expect(laterReplay).not.toHaveProperty("repositoryInitialization");
+  expect(loadPipelines().filter(pipeline => pipeline.repoDir === dir)).toHaveLength(2);
+  // A peer can store the request after the early lookup, before writer admission.
+  const missedReplay = spyOn(pipelineStore, "pipelineDeliveryLookup").mockReturnValueOnce(null);
+  try {
+    const racedReplay = await createPipelineFromRequest(request, h.ports, { creationRequest: firstKey });
+    expect(racedReplay.pipeline!.id).toBe(first.pipeline!.id);
+    expect(racedReplay.repositoryInitialization).toEqual(first.repositoryInitialization);
+  } finally { missedReplay.mockRestore(); }
+  expect(await createPipelineFromRequest(request, h.ports, { creationRequest: { ...firstKey, digest: "changed" } }))
+    .toMatchObject({ status: 409, error: "idempotency_conflict: creation arguments changed" });
+});
+
+test("A/C: same-key peer admission retains the initializer receipt for its answer and later replays", async () => {
+  const dir = folder();
+  const h = ports();
+  const request = { task: "Initialize once during admission", repoDir: dir, autoStart: false, stages: RUN_STAGES as never };
+  const creationRequest = { key: "create_pipeline:admission-race", digest: "admission-race" };
+  let release!: () => void;
+  let reached!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { reached = resolve; });
+  const realExecPort = h.ports.exec;
+  let firstExec = true;
+  h.ports.exec = async (...args) => {
+    if (firstExec) {
+      firstExec = false;
+      reached();
+      await blocked;
+    }
+    return realExecPort(...args);
+  };
+
+  const initializing = createPipelineFromRequest(request, h.ports, { creationRequest });
+  await entered;
+  const peer = await createPipelineFromRequest(request, h.ports, { creationRequest });
+  release();
+  expect(peer.error).toBeUndefined();
+  expect(peer).not.toHaveProperty("repositoryInitialization");
+  const initialized = await initializing;
+
+  expect(initialized.error).toBeUndefined();
+  expect(initialized.pipeline?.id).toBe(peer.pipeline?.id);
+  expect(initialized.repositoryInitialization?.commit).toBe(git(dir, "rev-parse", "HEAD"));
+  expect(git(dir, "rev-list", "--count", "HEAD")).toBe("1");
+  const stored = loadPipelines().find(pipeline => pipeline.id === peer.pipeline?.id);
+  expect(stored?.repositoryInitialization).toEqual(initialized.repositoryInitialization);
+
+  const replay = await createPipelineFromRequest(request, h.ports, { creationRequest });
+  expect(replay.pipeline?.id).toBe(peer.pipeline?.id);
+  expect(replay.repositoryInitialization).toEqual(initialized.repositoryInitialization);
+  expect(loadPipelines().filter(pipeline => pipeline.repoDir === dir)).toHaveLength(1);
 });
 
 test("B: refuses home and state roots with a reason and without modifying their files", async () => {
@@ -371,15 +469,19 @@ test("B: inherited author, hooks and templates cannot affect the baseline commit
   }
 });
 
-test("A/C: concurrent creators and a restarted process reuse the one initial commit and report", async () => {
+test("A/C: concurrent creators and a restarted process reuse one commit and report; only its installer reports fresh initialization", async () => {
   const dir = folder();
   const results = await Promise.all([admit(dir), admit(dir)]);
   expect(results.every(result => result.ok)).toBe(true);
   const head = git(dir, "rev-parse", "HEAD");
+  const initializations = results.flatMap(result => result.ok && result.repositoryInitialization ? [result.repositoryInitialization] : []);
+  expect(initializations).toHaveLength(1);
+  expect(initializations[0]!.commit).toBe(head);
   const child = Bun.spawn([process.execPath, "-e", 'const {defaultPipelinePorts}=await import("./src/lib/pipelines/engine"); console.log(JSON.stringify(await defaultPipelinePorts().preflightRepo(process.argv[1])));', dir], { env: process.env, stdout: "pipe", stderr: "pipe" });
   const output = await new Response(child.stdout).text();
   expect(await child.exited).toBe(0);
-  expect(JSON.parse(output)).toMatchObject({ ok: true, repositoryInitialization: { commit: head } });
+  expect(JSON.parse(output)).toMatchObject({ ok: true });
+  expect(JSON.parse(output)).not.toHaveProperty("repositoryInitialization");
   expect(git(dir, "rev-list", "--count", "HEAD")).toBe("1");
   expect(readBridgeReportLog().reports.filter(report => report.project === localRepositoryProjectId(dir))).toHaveLength(1);
 });
