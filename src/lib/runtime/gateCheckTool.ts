@@ -89,7 +89,7 @@ function insideRoot(root: string, filename: string): boolean {
 /** Discover only physically owned recording tickets, never following links.
  * This runs only for a rejected path, asynchronously and with bounded work. */
 async function recordedLogs(binding: GateCheckRoot, signal: AbortSignal) {
-  const pending = [binding.physicalRoot], logs: string[] = [];
+  const pending = [binding.physicalRoot], logs: string[] = [], discoveryErrors: string[] = [];
   let entries = 0;
   while (pending.length) {
     signal.throwIfAborted();
@@ -97,8 +97,19 @@ async function recordedLogs(binding: GateCheckRoot, signal: AbortSignal) {
     const directory = pending.pop()!;
     // A descendant may have been replaced since its parent's listing.
     if (fs.realpathSync(directory) !== directory) throw new Error("gate log discovery directory changed");
-    const children = await fs.promises.readdir(directory, { withFileTypes: true });
-    validateGateCheckRoot(binding);
+    let children: fs.Dirent[];
+    try {
+      children = await fs.promises.readdir(directory, { withFileTypes: true });
+      validateGateCheckRoot(binding);
+    } catch (error) {
+      // A failed descendant listing must not discard proofs found in earlier
+      // directories. Revalidate after the await so replacement and
+      // cancellation still take the unknown-result path.
+      validateGateCheckRoot(binding);
+      signal.throwIfAborted();
+      discoveryErrors.push(error instanceof Error ? error.message : String(error));
+      continue;
+    }
     for (const child of children.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       if (++entries > 100_000 || logs.length >= 50) return { validLogs: logs.sort(), truncated: true };
       if (!child.isDirectory()) continue;
@@ -115,7 +126,7 @@ async function recordedLogs(binding: GateCheckRoot, signal: AbortSignal) {
       } catch { /* Unproved recordings are not valid suggestions. */ }
     }
   }
-  return { validLogs: logs.sort(), truncated: false };
+  return { validLogs: logs.sort(), truncated: discoveryErrors.length > 0, ...(discoveryErrors.length ? { discoveryError: discoveryErrors.join("; ") } : {}) };
 }
 
 /** A read-only tool bound to the native stage's own temporary root. */
@@ -128,7 +139,7 @@ export async function runGateCheckTool(args: unknown, binding: GateCheckRoot | n
     if (!binding) throw new Error(`stage temporary root is unavailable: the verified listener's launch TMPDIR or directory identity proof is unavailable or does not match (root=null, log=${JSON.stringify(input.log)})`);
     const { root, physicalRoot: ownerRoot } = binding;
     validateGateCheckRoot(binding);
-    if (!path.isAbsolute(input.log) || /\$(?:\{[^}]+\}|[A-Za-z_][A-Za-z0-9_]*)/.test(input.log))
+    if (!path.isAbsolute(input.log))
       throw new InvalidGateLog(`gate log requires an expanded absolute path (root=${JSON.stringify(root)}, log=${JSON.stringify(input.log)})`);
     let parent: string;
     try {

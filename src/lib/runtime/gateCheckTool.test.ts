@@ -10,9 +10,9 @@ import * as completionIdentity from "./gateCompletionIdentity";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
-function fixture(bootSession = false, temporaryRoot = os.tmpdir()) {
+function fixture(bootSession = false, temporaryRoot = os.tmpdir(), logName = "check.log") {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(temporaryRoot), "gate-tool-")); roots.push(root);
-  const log = path.join(root, "check.log"), dir = `${log}.gate`;
+  const log = path.join(root, logName), dir = `${log}.gate`;
   fs.mkdirSync(dir); fs.writeFileSync(log, "working\n");
   const recorder = cpuOwnerIdentity(process.pid);
   fs.writeFileSync(path.join(dir, "owner.json"), JSON.stringify(recorder));
@@ -125,6 +125,31 @@ test("a discovery read failure cannot turn an invalid path into an unknown run",
     finish(f.dir, 37);
     expect(JSON.parse((await f.call()).contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
   } finally { listing.mockRestore(); }
+});
+
+test("a descendant listing error retains proved logs and leaves their result waitable", async () => {
+  const f = fixture(), blocked = path.join(f.root, "z-unreadable"); fs.mkdirSync(blocked);
+  const readdir = fs.promises.readdir;
+  const listing = spyOn(fs.promises, "readdir").mockImplementation((async (directory: Parameters<typeof readdir>[0], ...args: unknown[]) => {
+    if (directory === blocked) throw Object.assign(new Error("listing refused: EACCES"), { code: "EACCES" });
+    return await readdir(directory, ...args as []) as never;
+  }) as typeof readdir);
+  try {
+    const answer = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "partial discovery" }, f.binding, new AbortController().signal);
+    expect(JSON.parse(answer.contentItems[0].text)).toMatchObject({ status: "invalid_log", retryable: true,
+      validLogs: [f.log], truncated: true, discoveryError: "listing refused: EACCES" });
+    const waiting = f.call(); finish(f.dir, 37);
+    expect(JSON.parse((await waiting).contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
+  } finally { listing.mockRestore(); }
+});
+
+test("a suggested literal dollar-variable filename remains waitable", async () => {
+  const f = fixture(false, os.tmpdir(), "check-$RESULT.log");
+  const typo = await runGateCheckTool({ log: "${TMPDIR}/check.log", reason: "literal filename correction" }, f.binding, new AbortController().signal);
+  expect(JSON.parse(typo.contentItems[0].text)).toMatchObject({ status: "invalid_log", retryable: true, validLogs: [f.log] });
+  const waiting = runGateCheckTool({ log: f.log, reason: "literal filename" }, f.binding, new AbortController().signal);
+  finish(f.dir, 37);
+  expect(JSON.parse((await waiting).contentItems[0].text)).toMatchObject({ terminal: true, code: 37 });
 });
 
 test("discovery rechecks the launch root after its asynchronous listing", async () => {
