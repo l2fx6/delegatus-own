@@ -1,4 +1,5 @@
 import { appendOwnershipFailure, compareTests, execFileSync, expect, fixture, gateTemporaryRoot, mkdirSync, parseReport, path, readFileSync, root, roots, source, spawnSync, spyOn, symlinkSync, test, type TestRun, type TestSite, touchedTests, writeFileSync } from "./local-gate-tests.fixture";
+import { withoutInheritedGate } from "../src/lib/testing/inheritedGateEnv";
 
 
 test("review evidence names the exact base and head without changing repository refs", async () => {
@@ -221,8 +222,10 @@ test("detached worker", async () => {
   const result = await f.run();
   expect(result.introduced).toHaveLength(1);
   expect(result.introduced[0]!.kind).toBe("error");
+  expect(result.introduced[0]!.name).toStartWith("<ownership error> ");
   expect(result.introduced[0]!.name).toContain("owned runner: surviving owned processes:");
   expect(result.introduced[0]!.name).toMatch(/\d+ \(\d+:\d+\)/);
+  expect(result.flaky).toHaveLength(0);
 });
 test.skipIf(process.platform !== "linux")("a green head skips an old surviving-helper baseline", async () => {
   const f = fixture(source(true) + `\nimport { spawn } from "node:child_process";
@@ -243,7 +246,7 @@ test.skipIf(process.platform === "win32")("a surviving test helper fails the run
     expect(probe.status !== 0 || probe.stdout.trim().startsWith("Z")).toBeTrue();
   }
 });
-test("real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/types/lint", async () => {
+test.each(["inherited sandbox", "portable shell"])("real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/types/lint: %s", async boundary => {
   const f = fixture(source(false));
   for (const leaf of [".githooks", "shims"]) mkdirSync(path.join(f.dir, leaf), { recursive: true });
   mkdirSync(path.join(f.dir, "scripts"));
@@ -251,6 +254,9 @@ test("real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/ty
   writeFileSync(path.join(f.dir, ".githooks/pre-push"), readFileSync(path.join(root, ".githooks/pre-push")));
   const calls = path.join(f.dir, "phases.log");
   for (const name of ["bun", "bunx"]) writeFileSync(path.join(f.dir, "shims", name), `#!/bin/bash\nif [[ "$1" == scripts/local-gate.ts || "$1" == scripts/local-gate-tests.ts ]]; then exec "$FIXTURE_BUN" "$@"; fi\nprintf '%s\\n' "$*" >> "$FIXTURE_CALLS"\n`, { mode: 0o700 });
+  // Admission runs locally; the fixture must never start host services.
+  writeFileSync(path.join(f.dir, "shims/systemctl"), "#!/bin/bash\nexit 1\n", { mode: 0o700 });
+  writeFileSync(path.join(f.dir, "shims/systemd-run"), "#!/bin/bash\nexit 97\n", { mode: 0o700 });
   writeFileSync(path.join(f.dir, ".gitignore"), "env/\nshims/\nphases.log\ncache/\n");
   f.git("add", ".githooks", "scripts", ".gitignore"); f.git("commit", "-m", "hook fixture");
   const hookBase = f.git("rev-parse", "HEAD");
@@ -259,14 +265,16 @@ test("real pre-merge entry permits PRE-EXISTING and refuses NEW after privacy/ty
   execFileSync("git", ["--git-dir", remote, "fetch", f.dir, "HEAD:main"], { env: f.env, stdio: "pipe" });
   f.git("remote", "set-url", "origin", remote); f.git("update-ref", "refs/remotes/origin/main", hookBase);
   writeFileSync(path.join(f.dir, "example.test.ts"), `// harmless\n${source(false)}`);
-  const env = { ...f.env, PATH: `${path.join(f.dir, "shims")}:${f.env.PATH}`, FIXTURE_BUN: process.execPath, LLV_GATE_BUN: process.execPath, FIXTURE_CALLS: calls, LLV_SKIP_HOOKS: "0", LLV_GATE_LOCK_DIR: f.dir,
-    LLV_GATE_CHECK_ENV: "FIXTURE_BUN,FIXTURE_CALLS" };
+  // A private lock directory cannot reuse the enclosing gate's lease. Cover
+  // both namespace cleanup and normal-shell portable cleanup without services.
+  const env = withoutInheritedGate({ ...f.env, PATH: `${path.join(f.dir, "shims")}:${f.env.PATH}`, FIXTURE_BUN: process.execPath, LLV_GATE_BUN: process.execPath, FIXTURE_CALLS: calls, LLV_SKIP_HOOKS: "0", LLV_GATE_LOCK_DIR: f.dir,
+    DELEGATUS_AGENT_CPU: "off", DELEGATUS_CPU_PRESSURE: "off", LLV_GATE_CHECK_ENV: "FIXTURE_BUN,FIXTURE_CALLS" }, { keepSandbox: boundary === "inherited sandbox" });
   const hook = () => { const result = spawnSync(path.join(f.dir, "shims", "bun"), ["scripts/local-gate.ts", "pre-merge"], { cwd: f.dir, env, encoding: "utf8" }); return { ...result, stdout: result.stdout + result.stderr }; };
   const accepted = hook(); if (accepted.status !== 0) throw new Error(accepted.stdout + accepted.stderr); expect(accepted.status).toBe(0);
   expect(accepted.stdout).toContain("PRE-EXISTING example.test.ts: contract > same name & Unicode Ω");
   expect(accepted.stdout).toContain("0 new failures, 1 pre-existing failures, 0 fixed, 0 removed/skipped, 0 flaky");
   expect(readFileSync(calls, "utf8")).toContain("--check-commits");
-  expect(readFileSync(calls, "utf8")).toContain("tsc --noEmit");
+  expect(readFileSync(calls, "utf8")).toContain("scripts/gate-types.ts");
   expect(readFileSync(calls, "utf8")).toContain("scripts/eslint-changes.ts");
   writeFileSync(path.join(f.dir, "example.test.ts"), `${source(false)}\ntest("new red", () => expect(false).toBe(true));`);
   const refused = hook(); expect(refused.status).toBe(1);

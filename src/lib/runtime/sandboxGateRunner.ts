@@ -14,6 +14,27 @@ type Gate = { root: string; inode: string; owner: ProcessIdentity; parent: Proce
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 const handles = new WeakMap<Gate, number>();
 
+/** Read the workload tree before cleanup, including nested gate leaves. These
+ * are namespace-local PIDs, matching captureProcessIdentity's proc backend. */
+export function sandboxGateSurvivors(root: string): string[] {
+  const pids = new Set<number>();
+  const visit = (directory: string) => {
+    for (const pid of fs.readFileSync(path.join(directory, "cgroup.procs"), "utf8").trim().split(/\s+/)) {
+      if (/^[1-9]\d*$/.test(pid)) pids.add(Number(pid));
+    }
+    for (const child of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!child.isDirectory()) continue;
+      try { visit(path.join(directory, child.name)); }
+      catch (error) {
+        // A nested runner may have removed its empty leaf during this read.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
+  };
+  visit(root);
+  return [...pids].sort((a, b) => a - b).map(pid => `${pid} (${captureProcessIdentity(pid).startIdentity})`);
+}
+
 function verifiedRoot(gate: Gate): string {
   const context = signalSandboxContext();
   const prefix = context ? `${context.cgroupRoot}/` : "";
@@ -186,7 +207,10 @@ export async function runSandboxGate(command: string[], timeoutMs: number, entry
     }
     const code = await Promise.race([finished, guarded.then(code => code || 1)]);
     const survivors = /^populated 1$/m.test(fs.readFileSync(path.join(verifiedRoot(gate), "cgroup.events"), "utf8"));
-    if (survivors && code === 0) console.error("owned runner: surviving owned processes in namespace cgroup");
+    if (survivors && code === 0) {
+      const identities = sandboxGateSurvivors(verifiedRoot(gate));
+      console.error(`owned runner: surviving owned processes: ${identities.join(", ") || "namespace cgroup populated; identities no longer available"}`);
+    }
     fs.writeFileSync(path.join(directory, "done"), "done");
     await empty(gate);
     const guardCode = await guarded;
