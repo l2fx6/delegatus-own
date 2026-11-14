@@ -9731,6 +9731,9 @@ async function reportsMain(): Promise<void> {
       const wanted = REPORTS_STATES.filter((state) => selection.wants(state, size, lang, colorScheme));
       if (!wanted.length) continue;
       const phone = viewport.width < 600;
+      /* The board adopts a language the server holds as chosen over the browser's own, so the server is told. */
+      const localeWrite = await fetch(`${baseUrl}/api/operator/settings`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ locale: lang, source: "chosen" }) });
+      if (!localeWrite.ok) throw new Error(`the capture language could not be set: ${localeWrite.status}`);
       const context = await browser.newContext({ viewport, colorScheme, reducedMotion: "reduce", ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
       await context.addInitScript(seedInit);
       await context.addInitScript((value: string) => { try { localStorage.setItem("llv_lang", value); } catch { /* a sandboxed report frame has no storage */ } }, lang);
