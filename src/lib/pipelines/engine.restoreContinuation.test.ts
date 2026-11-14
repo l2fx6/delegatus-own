@@ -599,7 +599,8 @@ test("a provider failure revealed during delivery reconciliation keeps ordinary 
   try {
     await tickPipelines([], r.ports);
     const lane = loadPipelines()[0]!;
-    lane.runs[0]!.attempts[0]!.providerRecoveryBudget = { tries: 3, startedAt: r.ports.now() };
+    lane.runs[0]!.attempts[0]!.restoreContinuation!.count = 3;
+    lane.runs[0]!.attempts[0]!.providerRecoveryBudget = { tries: 2, startedAt: r.ports.now() };
     savePipelines([lane]);
     r.advance(WAIT);
     r.ports.conversationDeliveryCompleted = () => {
@@ -615,7 +616,8 @@ test("a provider failure revealed during delivery reconciliation keeps ordinary 
     const attempt = recovered.runs[0]!.attempts[0]!;
     expect(recovered.state).toBe("running");
     expect(attempt.providerWait?.condition.kind).toBe("transient");
-    expect(attempt.providerRecoveryBudget?.tries).toBe(3);
+    expect(attempt.providerRecoveryBudget?.tries).toBe(2);
+    expect(attempt.restoreContinuation?.count).toBe(3);
   } finally { await r.f.end(); }
 });
 
