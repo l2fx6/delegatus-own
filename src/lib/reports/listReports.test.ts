@@ -329,6 +329,27 @@ test("a primary lost at the title read uses its next copy and recomputes orderin
   } finally { fault.mockRestore(); }
 });
 
+test("an older main lost at the title read promotes its newer fallback ahead of accepted reports", async () => {
+  const checkout = path.join(sandbox, "checkout");
+  const main = write("reports/research/index.html", "<title>Vanished main</title>", 1);
+  const fallback = write("reports/research/index.html", "<title>Newest fallback</title>", 9, checkout);
+  const middle = write("reports/middle.html", "<title>Middle report</title>", 5);
+  const open = fsp.open;
+  let count = 0;
+  const fault = spyOn(fsp, "open").mockImplementation(async (file, flags, mode) => {
+    if (String(file) === main && ++count >= 2) throw new Error("invented later read failure");
+    return open(file, flags, mode);
+  });
+  try {
+    const read = await list(REPORT_LIMITS, [{ project: "alpha", root, isMainCheckout: true }, { project: "alpha", root: checkout }]);
+    expect(count).toBe(2);
+    expect(read.reports.map(report => report.modifiedMs)).toEqual([9, 5].map(day => (EPOCH + day * 86_400) * 1000));
+    expect(read.reports.map(report => report.path)).toEqual([fallback, middle]);
+    expect(read.reports.map(report => report.title)).toEqual(["Newest fallback", "Middle report"]);
+    expect(read.truncated).toBe(false);
+  } finally { fault.mockRestore(); }
+});
+
 test("a child changed to a link after enumeration and a failed directory identity check preserve safe reports", async () => {
   const external = path.join(sandbox, "external");
   write("index.html", "<title>Outside</title>", 0, external);

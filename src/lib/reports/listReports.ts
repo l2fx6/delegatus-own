@@ -296,6 +296,8 @@ export async function listReportsIn(roots: readonly ReportRoot[], limits: Report
     counts.set(entry.project, count + 1);
   }
   if (pending.length) truncated = true;
+  // A fallback can be newer than reports accepted before its title was read.
+  reports.sort(reportOrder);
   return { reports, truncated };
 }
 
