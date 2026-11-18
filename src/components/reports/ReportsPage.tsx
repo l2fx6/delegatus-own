@@ -94,10 +94,12 @@ export function ReportsPage({ initial }: { initial?: ReportsData }) {
   const scrolled = useRef<string | null>(null);
   useEffect(() => {
     if (!activePath) { scrolled.current = null; return; }
-    if (!selected || category !== selected.category || scrolled.current === activePath) return;
+    // Resizing the sheet can wrap tabs and earlier rows above this report.
+    const scrollKey = JSON.stringify([activePath, sheetSpace]);
+    if (!selected || category !== selected.category || scrolled.current === scrollKey) return;
     const frame = requestAnimationFrame(() => {
       rows.current.get(selected.id)?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
-      scrolled.current = activePath;
+      scrolled.current = scrollKey;
     });
     return () => cancelAnimationFrame(frame);
   }, [activePath, selected, category, expanded, sheetSpace]);

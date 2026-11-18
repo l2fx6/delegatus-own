@@ -9779,7 +9779,7 @@ async function reportsMain(): Promise<void> {
           page.on("pageerror", (error) => pageErrors.push(error.message));
           const fail = (message: string) => failures.push(`${tag}: ${message}`);
           try {
-            let entries = state === "R16-fragment-offscreen" ? inventory.reports : normal;
+            let entries = ["R16-fragment-offscreen", "R19-resized"].includes(state) ? inventory.reports : normal;
             const category = state.includes("task") ? "task" : state.includes("other") ? "other" : "research";
             if (state === "R2-empty") entries = [];
             if (state.startsWith("R6-") || state.startsWith("R7-") || state.startsWith("R8-")) entries = normal.filter(report => report.category !== category);
@@ -9821,7 +9821,7 @@ async function reportsMain(): Promise<void> {
               console.log(`reports: ${tag}`);
               continue;
             }
-            const fragment = ["R16-fragment-offscreen", "R21-fragment-closed"].includes(state) ? `#a=${encodeURIComponent(state === "R16-fragment-offscreen" ? offscreen.path : companion.path)}` : "";
+            const fragment = ["R16-fragment-offscreen", "R19-resized", "R21-fragment-closed"].includes(state) ? `#a=${encodeURIComponent(state === "R21-fragment-closed" ? companion.path : offscreen.path)}` : "";
             await page.goto(`${baseUrl}/reports${fragment}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
             await page.waitForSelector("[data-reports-page=ready], [data-reports-failed]", { timeout: 120_000 });
             if (state === "R20-retry") { readFailed = false; await page.locator("[data-reports-retry]").click(); await page.waitForSelector("[data-report-row]"); }
