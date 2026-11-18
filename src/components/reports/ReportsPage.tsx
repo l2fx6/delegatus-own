@@ -155,7 +155,7 @@ export function ReportsPage({ initial }: { initial?: ReportsData }) {
                       className="flex min-h-11 w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40">
                       <span className="min-w-0 break-words text-ui font-semibold text-primary">{report.title}</span>
                       {reading ? <span data-report-reading="" className="text-label font-semibold text-accent">{t("fork.reports.reading")}</span> : null}
-                      <span className="text-[11px] text-muted">{dateText(locale, report.modifiedMs)} · {kindText(report.kind)}</span>
+                      <span className={`text-[11px] ${reading ? "text-secondary" : "text-muted"}`}>{dateText(locale, report.modifiedMs)} · {kindText(report.kind)}</span>
                       <span className="break-all font-mono text-[10.5px] text-secondary">{report.file}</span>
                     </button>
                     {report.files.length > 1 ? <>
@@ -168,7 +168,7 @@ export function ReportsPage({ initial }: { initial?: ReportsData }) {
                           onClick={() => openArtifactPreview(file.path)}
                           className={`flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-control px-2 py-2 text-left text-ui hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${file.path === activePath ? "bg-accent/10 text-primary" : "text-secondary"}`}>
                           <span className="min-w-0 break-all">{file.file.slice("reports/".length)}</span>
-                          <span className="text-label text-muted">{kindText(file.kind)}</span>
+                          <span className={`text-label ${file.path === activePath ? "text-secondary" : "text-muted"}`}>{kindText(file.kind)}</span>
                           {file.path === report.path ? <span className="text-label font-semibold">{t("fork.reports.main")}</span> : null}
                         </button></li>)}
                       </ul> : null}

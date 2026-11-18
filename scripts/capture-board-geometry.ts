@@ -9963,7 +9963,6 @@ async function reportsMain(): Promise<void> {
       } finally { await context.close(); }
     }
   } finally { await browser?.close().catch(() => {}); await stop(server); }
-  selection.assertCaptured(captured);
   const record = {
     coverage: selection.coverage, driver: "scripts/capture-board-geometry.ts", case: "reports", commit: captureCommit(), recordedAt: new Date().toISOString(),
     command: "BOARD_CAPTURE_CASE=reports bun scripts/capture-board-geometry.ts", serverMode: "production", viewports: selection.viewports, languages: selection.languages, themes: selection.themes,
@@ -9976,6 +9975,7 @@ async function reportsMain(): Promise<void> {
   fs.writeFileSync(path.join(evidenceDir, selection.coverage.finalEvidence ? "reports.json" : "reports.partial.json"), JSON.stringify(scrub(record), null, 2) + "\n", "utf8");
   console.log(`reports: ${frames.length} frames in ${evidenceDir}; record ${file}; ${failures.length} failures`);
   for (const failure of failures) console.log(`  - ${failure}`);
+  selection.assertCaptured(captured);
   if (failures.length) process.exitCode = 1;
 }
 
