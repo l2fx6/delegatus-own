@@ -215,7 +215,7 @@ export function CardStateLine({ state, nowMs, title, motion, priority, spend, on
     </span>
   ) : <span className="card-state-words motion" data-card-state-text="">{motion}</span>;
   return (
-    <div className={`card-state${phone ? " phone" : ""}`} data-card-state={state.owner} data-card-state-subject={state.subject.kind}>
+    <div className={`card-state${phone ? " phone" : ""}`} data-card-state={state.owner} data-card-state-subject={state.subject.kind} data-task-merge={ready?.progress?.state}>
       <CardStateDot state={state} nowMs={nowMs} title={title} interactive={!phone} estimate={progress} ready={Boolean(ready)} />
       {progress ? <TaskProgressBar info={progress} title={title} nowMs={nowMs} /> : null}
       {onToggle && !phone ? (
