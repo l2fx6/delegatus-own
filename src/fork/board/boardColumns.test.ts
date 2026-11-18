@@ -183,3 +183,10 @@ test("a merger permission remains actionable in Ready while an unrelated convers
  const unrelated={...file,path:"fixture-builder",durableLineage:{...file.durableLineage!,role:"builder"}};
  expect(boardColumnOf({...subject,reasons:[{subject:"conversation",key:"permission",file:unrelated}]}).column).toBe("assigned");
 });
+
+
+test("a merger decision's plain lane attention key remains in Ready", () => {
+ const merger=lane("decision-merger",{state:"needs_decision",closedAt:null,stages:[{id:"prepare",kind:"run",role:{roleId:"merger"}} as Pipeline["stages"][number]]});
+ const input=card({status:"assigned",reasons:[{subject:"pipeline",key:"pipeline:decision-merger"}]},[lane("delivery"),merger]);
+ expect(boardColumnOf(input)).toMatchObject({column:"ready",ready:{mergeProgress:{state:"decision"}}});
+});

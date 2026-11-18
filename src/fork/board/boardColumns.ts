@@ -89,7 +89,7 @@ export function readySubject(card: ReadyInput, pullRequest?: LanePullRequestLook
   const subject = projection.outstanding[0]!;
   const knownMergeIds = new Set(projection.mergeProgress.pipelineIds);
   if (card.reasons.some(reason => {
-    if (reason.subject === "pipeline") return ![...knownMergeIds].some(id => reason.key.startsWith(`pipeline:${id}:`));
+    if (reason.subject === "pipeline") return ![...knownMergeIds].some(id => reason.key === `pipeline:${id}` || reason.key.startsWith(`pipeline:${id}:`));
     const file = reason.file;
     return !file || !(file.durableLineage?.role === "merger" || card.pipelines.some(({pipeline: lane}) => knownMergeIds.has(lane.id) && (mergerLane(lane) || lane.refreshOf) && lane.runs.some(run => run.attempts.some(a => !!a.conversationId && a.conversationId === file.conversationId || !!a.agentPath && a.agentPath === file.path))));
   })) return null;
