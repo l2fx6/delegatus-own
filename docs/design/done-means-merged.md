@@ -592,3 +592,20 @@ renders Done; this change renders waiting-to-merge for that completed code
 fixture. The other failures concern timeline strip counts and a retired
 review-loop fixture. They are preserved as baseline limitations, not evidence
 against the new completion transitions.
+
+Final implementation verification passed: the explicit touched test files,
+`bun scripts/gate-types.ts`, the affected API/selection tests on SQLite 3.39,
+changed-file lint and publication checks. Regression assertions fail on the
+original base and with verified landing deliberately bypassed in a scratch
+export. Checks ran through the stage gate wrapper with isolated home, config,
+temp and state directories.
+
+The final browser campaign passed 3,520 assertions: 19 states at 390, 695,
+1000, 1200 and 1440 px, each in en/uk and light/dark. Its 380 card frames,
+60 review-dialog frames and 20 expanded-phase frames total 460. Every card's
+viewport bounds and state text were checked for clipping/foreign overlap and
+contrast of at least 4.5. Review cases exercised disabled Merge, a real refused
+press, Enter/Space, focus trapping, inert background and Escape. All frames
+were inspected through contact sheets, with full-size review/phase spot checks.
+The canonical manifest's source digests match the committed product sources;
+subsequent changes are this verification record and the evidence metadata.
