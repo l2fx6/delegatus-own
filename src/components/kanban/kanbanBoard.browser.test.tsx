@@ -46529,9 +46529,10 @@ describe("task integration: Done means merged", () => {
     const server = await serveEvidenceFixture(out, undefined, {
       "/api/pipelines/integration-build/merge-readiness": () => Response.json({
         pr: ["internal", "corrected", "intermediate", "sibling"].includes(state) ? null : { number: 2701, url: "https://github.com/acme/atlas/pull/2701", state: "open", isDraft: false, head },
-        reviewedHead: head, headInChain: true, reviewPassed: state !== "refused", checks: [{ name: "review", verdict: state === "checks" ? "pending" : "green" }], reviews: [{ stageId: "review", verdict: "passed", summary: "Export review passed" }], readAt: "2026-11-18T10:00:00Z",
+        reviewedHead: head, headInChain: true, reviewPassed: state !== "refused", checks: [{ name: "review", verdict: state === "checks" ? "pending" : "green" }], reviews: [{ stageId: "review", verdict: state === "refused" ? "failed" : "passed", summary: state === "refused" ? "Export review refused" : "Export review passed" }], readAt: "2026-11-18T10:00:00Z",
       }),
       "/api/tasks/integration-task/album": () => Response.json({ items: [] }),
+      "/api/tasks/integration-task/prototypes": () => Response.json({ rounds: [] }),
       "/api/pipelines/integration-build": () => Response.json({error:"lane has not met the review merge bar"},{status:409}),
     });
     const browser = await chromium.launch(LAUNCH);
@@ -46585,7 +46586,8 @@ describe("task integration: Done means merged", () => {
             const dialog = page.locator('[data-merge-review="integration-build"]');
             await dialog.waitFor();
             const button = dialog.locator('[data-merge-review-button]');
-            await page.waitForFunction(() => {const state=document.querySelector("[data-merge-state]")?.getAttribute("data-merge-state");return state && state!=="loading";});
+            await dialog.locator("[data-pr-checks], [data-pr-check]").first().waitFor();
+            await dialog.locator('[data-merge-review-media="loading"]').waitFor({state:"detached"});
             if (state === "internal" || state === "refused") expect(await button.isDisabled()).toBe(true);
             const actionBox=await button.boundingBox();
             if(state === "ready") {
