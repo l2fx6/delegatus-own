@@ -1,5 +1,5 @@
+import { taskCompletion } from "@/lib/pipelines/taskFinish";
 import type { Pipeline } from "@/lib/pipelines/types";
-import { currentPrototypeSummary, prototypeReviewSummary, prototypeWaitsOnOperator } from "@/lib/prototypeReview/model";
 import type { BoardTask, TaskStatus } from "@/lib/tasks/types";
 import type { FileEntry } from "@/lib/types";
 
@@ -24,10 +24,6 @@ export type ConversationFinishState = { kind: "finished"; at: number } | { kind:
 export interface FinishedWorkPorts {
   prMerged?: (lane: Pipeline) => boolean;
   prOpen?: (lane: Pipeline) => boolean;
-}
-
-function laneMerged(lane: Pipeline, ports: FinishedWorkPorts): boolean {
-  return lane.merge?.state === "merged" || ports.prMerged?.(lane) === true;
 }
 
 /** Build once per changed board input, with lookups bounded by its memberships. */
@@ -59,27 +55,9 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
     }
   }
   const deriveTaskStatus = (task: BoardTask): TaskStatus => {
-      if ((task.status !== "assigned" && task.status !== "inbox") || task.machine || task.hold) return task.status;
-      const attached = taskLanes.get(task.id) ?? [];
-      if (!attached.length) return task.status;
-      const times = attached.map(lane => laneTimes.get(lane.id) ?? null);
-      if (!times.every((time): time is number => time !== null)) return task.status;
-      // A completed lane can still owe a merge; its operator decision stays.
-      if (attached.some(lane => lane.merge && !laneMerged(lane, ports) && !["merged", "cancelled"].includes(lane.merge.state))) return task.status;
-      const at = Math.max(...times);
-      const references = [...task.assignments, ...attached.flatMap(lane => lane.runs.flatMap(run => run.attempts.map(attempt => ({ path: attempt.agentPath, conversationId: attempt.conversationId }))))];
-      if (references.some(reference => {
-        const file = filesByKey.get(reference.conversationId ? canonical(reference.conversationId) : reference.path ?? "") ?? filesByKey.get(reference.path ?? "");
-        return file && conversationHasHost(file) && (file.pendingPermission || file.pendingQuestion || file.waitingInput || (file.lastTurn?.startedAt ?? 0) > at);
-      })) return task.status;
-      if (Date.parse(task.statusBy?.at ?? "") > at) return task.status;
-      if (task.assignments.some(assignment => assignment.state !== "failed" && Date.parse(assignment.at) > at)) return task.status;
-      // A merge settles code, not an unanswered task decision. Keep the form
-      // actionable; desktop placement keeps this unfinished task In Progress.
-      const review = currentPrototypeSummary(task.prototypeReview ?? prototypeReviewSummary(task.prototypeReviews ?? []) ?? task.prototypeReviewReplica?.summary);
-      if (prototypeWaitsOnOperator(review, task)) return "inbox";
-      /* Merged work is Done; a lane whose PR still waits keeps it out (it reads Ready). */
-      return attached.some(lane => laneMerged(lane, ports)) && !attached.some(lane => !laneMerged(lane, ports) && ports.prOpen?.(lane) === true) ? "done" : "inbox";
+      return taskCompletion(task, taskLanes.get(task.id) ?? [], {
+        prState: lane => ports.prOpen?.(lane) ? "open" : ports.prMerged?.(lane) ? "merged" : null,
+      }, files).status;
   };
   const conversationFinishState = (file: FileEntry): ConversationFinishState => {
     const id = file.conversationId ? canonical(file.conversationId) : file.path;
@@ -130,10 +108,8 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
     /** When derived Done began: the newest merge of the task's lanes, else the
      * newest end of a lane. Null when the task has no finished lane. */
     mergedAt(task: BoardTask): string | null {
-      const attached = taskLanes.get(task.id) ?? [];
-      const merged = attached.map(lane => Date.parse(lane.merge?.mergedAt ?? "")).filter(Number.isFinite);
-      const ends = merged.length ? merged : attached.map(lane => laneTimes.get(lane.id) ?? Number.NaN).filter(Number.isFinite);
-      return ends.length ? new Date(Math.max(...ends)).toISOString() : null;
+      const times = (taskLanes.get(task.id) ?? []).map(lane => Date.parse(lane.taskLanding?.verifiedAt ?? "")).filter(Number.isFinite);
+      return times.length ? new Date(Math.max(...times)).toISOString() : null;
     },
   };
 }

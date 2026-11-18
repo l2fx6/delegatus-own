@@ -1,3 +1,5 @@
+import { taskCompletion, type CompletionPorts } from "@/lib/pipelines/taskFinish";
+import type { Pipeline } from "@/lib/pipelines/types";
 import { matchesShortId } from "@/lib/shortIds";
 import crypto from "node:crypto";
 import { readFindingKey } from "./finding";
@@ -45,7 +47,7 @@ export const BOARD_TASKS_PER_PROJECT_LIMIT = 300;
     can mint a twin (documented, durability beyond the cap is deferred). */
 export const RECENT_CREATES_CAP = 100;
 
-export type TaskRefusal = { ok: false; error: string; status: number; code?: string; field?: string };
+export type TaskRefusal = { ok: false; error: string; status: number; code?: string; field?: string; task?: Pick<import("@/lib/pipelines/taskFinish").TaskCompletion,"status" | "column" | "completionBasis" | "mergeProgress"> };
 
 export type TaskCommandResult =
   /* `notes` says what a write normalized instead of refusing. */
@@ -173,6 +175,10 @@ export interface TaskWorkLinkContext {
 export type SeatHolding = "holds" | "free" | "unknown";
 
 export interface PatchTaskOptions {
+  /** Server-owned facts captured before the task transaction. */
+  completionLanes?: readonly Pipeline[];
+  completionPorts?: CompletionPorts;
+  completionValid?: (task: BoardTask) => boolean;
   /** Trusted transport attribution, never read from the request body. */
   noteAuthor?: TaskNoteAuthor;
   requirePlacementGuards?: boolean;
@@ -591,6 +597,9 @@ export function patchTask(existing: BoardTask[], id: string, input: PatchTaskInp
   const index = existing.findIndex((task) => task.id === id);
   if (index < 0) return { ok: false, error: "task not found", status: 404 };
   const task = existing[index]!;
+  for (const key of ["column", "completionBasis", "mergeProgress", "taskLanding", "statusBy", "operatorStatusAt"]) if (Object.hasOwn(input,key))
+    return { ok:false,status:400,code:"TASK_READ_ONLY_FIELD",field:key,error:`${key} is a server-owned read field` };
+
   if (input.status === "done" && task.status !== "done" && hasUndeliveredDecision(task)) {
     const error = new TaskDecisionUndeliveredError();
     return { ok: false, status: error.status, code: error.code, field: "status", error: error.message };
@@ -681,6 +690,12 @@ export function patchTask(existing: BoardTask[], id: string, input: PatchTaskInp
   if (Object.hasOwn(input, "status")) {
     const status = normalizeStatus(input.status);
     if (!status) return { ok: false, error: "invalid task status", status: 400 };
+    if (status === "done" && options.statusActor?.kind !== "operator" && options.actor !== "operator") {
+      if (options.completionValid?.(task) === false) return {ok:false,status:409,code:"TASK_COMPLETION_CHANGED",field:"status",error:"Completion evidence changed; read the task and retry."};
+      const completion = taskCompletion(task, options.completionLanes ?? [], options.completionPorts);
+      if (completion.outstanding.length || (options.completionLanes ?? []).some(l => l.taskIds.includes(id) && !["completed", "closed", "draft"].includes(l.state)))
+        return { ok: false, status: 409, code: "TASK_MERGE_UNVERIFIED", field: "status", task:{status:completion.status,column:completion.column,completionBasis:completion.completionBasis,mergeProgress:completion.mergeProgress}, error: "Code delivery has no verified integration; completion remains unchanged." };
+    }
     patch.status = status;
   }
   if (Object.hasOwn(input, "restoreHold")) {
@@ -804,7 +819,7 @@ export function patchTask(existing: BoardTask[], id: string, input: PatchTaskInp
     delete updated.boardAutoHidden;
     updated.boardChoice = true;
   }
-  const reaffirmedAssignment = (patch.status === "assigned" || patch.status === "inbox") && task.status === patch.status
+  const reaffirmedAssignment = (patch.status === "assigned" || patch.status === "inbox" || patch.status === "done") && task.status === patch.status
     && options.statusActor?.kind === "operator"
     && Object.keys(input).every(key => ["status", "expectedProject", "expectedRevision"].includes(key));
   if (updated.status !== task.status || reaffirmedAssignment) {

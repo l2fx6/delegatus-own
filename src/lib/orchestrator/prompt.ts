@@ -123,7 +123,8 @@ export const ORCHESTRATOR_SPAWN_WORK_BULLET = "- Work no pipeline can host (a de
 
 // v65: a marked lane with a PR finishes its task when the PR merges, whatever the merge setting.
 // v66 tells seats the operator's agents exist and how to ask them (agents-entity.md §6.1).
-export const ORCHESTRATOR_PROMPT_VERSION = 66;
+// v67: code completion requires verified integration, including internal delivery.
+export const ORCHESTRATOR_PROMPT_VERSION = 67;
 
 /** Whether a seat's recorded mandate version is behind the current default —
     the one question rotation, the seat card and `rotate_orchestrator` ask
@@ -579,7 +580,8 @@ const ORCHESTRATOR_TASK_CURRENT_BULLET = "- Keep each task current: on change, a
 
 /** When a marked lane finishes its task; the shipped v64 wording upgrades by exact match. */
 const SHIPPED_TASK_FINISH_RULE = "With the merge setting on, a marked lane's task moves to Done when its PR merges; with it off, when the lane completes.";
-const ORCHESTRATOR_TASK_FINISH_RULE = "A marked lane's task moves to Done when its PR merges, or when the lane completes if it has no PR and the merge setting is off.";
+const SHIPPED_V66_TASK_FINISH_RULE = "A marked lane's task moves to Done when its PR merges, or when the lane completes if it has no PR and the merge setting is off.";
+const ORCHESTRATOR_TASK_FINISH_RULE = "Code reaches Done only after verified PR or Git integration of its approved head; unmerged delivery stays Ready to Merge while merging. No-code completion is unchanged.";
 
 /** Review and merge policy shared by fresh mandates and exact shipped-text
     upgrades. A terminal advance gate owes the last fixed head one check. */
@@ -796,7 +798,7 @@ export function orchestratorMandateUpgraded(mandate: string): string {
   mandate = mandate.split(SHIPPED_PREPARATION_CONSENT_RULE).join(ORCHESTRATOR_BUG_REPORT_RULE);
   mandate = mandate.split(SHIPPED_WORKING_RULE_16).join(WORKING_RULE_16);
   for (const previous of SHIPPED_TASK_CURRENT_BULLETS) mandate = mandate.split(previous).join(ORCHESTRATOR_TASK_CURRENT_BULLET);
-  mandate = mandate.split(SHIPPED_TASK_FINISH_RULE).join(ORCHESTRATOR_TASK_FINISH_RULE);
+  mandate = mandate.split(SHIPPED_TASK_FINISH_RULE).join(ORCHESTRATOR_TASK_FINISH_RULE).split(SHIPPED_V66_TASK_FINISH_RULE).join(ORCHESTRATOR_TASK_FINISH_RULE);
   if (!mandate.includes(ORCHESTRATOR_MAINTENANCE_PRACTICE)) mandate = mandate.replace(ORCHESTRATOR_OUTPUTS_BULLET, `${ORCHESTRATOR_OUTPUTS_BULLET}\n${ORCHESTRATOR_MAINTENANCE_PRACTICE}`);
   mandate = mandate.split(SHIPPED_SPAWN_WORK_BULLET).join(ORCHESTRATOR_SPAWN_WORK_BULLET);
   return mandate.includes(OPERATOR_CORRECTION_RULE) ? mandate : `${mandate}\n\n${OPERATOR_CORRECTION_RULE}`;

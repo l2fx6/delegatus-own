@@ -1,3 +1,5 @@
+import { taskCompletionPorts } from "@/lib/forge/taskCompletionPorts";
+import { projectTaskPipelineIds } from "@/lib/pipelines/taskBinding";
 import { finishedWorkIndex } from "@/lib/attention/finishedWork";
 import { withFinishedAttention } from "@/lib/attention/finishedAttention";
 import { stateWriteHealth } from "@/lib/state/diskFull";
@@ -47,7 +49,7 @@ import { projectRestoredFlows } from "@/lib/reviewHistory/visibility";
 import { reconcileEmbeddedReviewFlows } from "@/lib/pipelines/engine";
 import type { Pipeline } from "@/lib/pipelines/types";
 import { workLinksForBoard } from "@/lib/forge/resolve";
-import { finishedWorkForgePorts, withDerivedDoneAt } from "@/fork/board/forgePorts";
+import { finishedWorkForgePorts } from "@/fork/board/forgePorts";
 import { pathForPanePid, reconcileTasks } from "@/lib/tasks/reconcile";
 import { projectSupersededTaskHandoffs } from "@/lib/tasks/supersedence";
 import { reportRunIdFromAttemptId, TELEGRAM_REPORT_PROJECT } from "@/lib/telegram/reportLineage";
@@ -826,6 +828,7 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
      the whole files poll down with it. */
   let pipelines: Pipeline[] = [];
   let terminalPipelines: Pipeline[] = [];
+  let completionPipelines: readonly Pipeline[] = [];
   let terminalOwnershipComplete = true;
   let pipelinesError: string | undefined;
   try {
@@ -841,6 +844,7 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
       memberships: registrySnapshot.memberships,
     });
     terminalPipelines = loaded;
+    completionPipelines = routeDependencies.loadCompletionPipelines?.() ?? loaded;
     try {
       const archivedOwnerIds = new Set<string>();
       for (const file of files) {
@@ -973,7 +977,10 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
   /* The task column receives the same terminal ownership projection as the
      conversation card. Visible pipelines may omit a closed or archived owner,
      so leaving this derivation to the client would keep the task assigned. */
-  boardTasks = boardTasks.map(task => withDerivedDoneAt(task, finished.taskStatus(task), finished.mergedAt));
+  boardTasks = projectTaskPipelineIds(boardTasks, completionPipelines.length ? completionPipelines : terminalPipelines, taskCompletionPorts());
+  const outstandingIds = new Set(boardTasks.flatMap(task => (task as import("@/lib/pipelines/taskBinding").TaskPipelineReadModel).mergeProgress?.pipelineIds ?? []));
+  const visibleIds = new Set(pipelines.map(lane => lane.id));
+  pipelines = [...pipelines,...completionPipelines.filter(lane => outstandingIds.has(lane.id) && !visibleIds.has(lane.id))];
   projected.files = projected.files.map(file => withFinishedAttention(file, Date.now() / 1000, finished));
   markTiming("files-finished-attention");
   /* Who answers each wait (docs/design/attention-auto-resolve.md): a worker's

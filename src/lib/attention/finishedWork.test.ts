@@ -53,9 +53,10 @@ test("old dead-host stage decisions expire with their lane; deliveries and later
   expect(attentionSystemClears([delivery], now, facts([task], [lane]))).toEqual([]);
 });
 
-test("terminal lane work returns unfinished assigned tasks to Inbox; Done, later work, reopenings and active lanes keep their column", () => {
-  expect(finishedWorkIndex([task], [lane]).taskStatus(task)).toBe("inbox");
-  for (const state of ["closed", "completed"] as const) expect(finishedWorkIndex([task], [{ ...lane, state }]).taskStatus(task)).toBe("inbox");
+test("completed code waits for integration; no-code and closed lanes return to Inbox while later work stays open", () => {
+  expect(finishedWorkIndex([task], [lane]).taskStatus(task)).toBe("assigned");
+  expect(finishedWorkIndex([task], [{ ...lane, state:"closed" }]).taskStatus(task)).toBe("inbox");
+  expect(finishedWorkIndex([task], [{ ...lane, baseRef:"a".repeat(40),lastPassedCommit:"a".repeat(40) }]).taskStatus(task)).toBe("inbox");
   expect(finishedWorkIndex([task], [lane]).taskStatus({ ...task, status: "done" })).toBe("done");
   expect(finishedWorkIndex([task], [lane]).taskStatus({ ...task, machine: "peer-install" })).toBe("assigned");
   expect(finishedWorkIndex([task], [lane]).taskStatus({ ...task, hold: { kind: "operator", note: "Pick the release", since: at, by: "operator" } })).toBe("assigned");
@@ -133,7 +134,8 @@ test("a revived host with the same permission id reappears despite the earlier a
 
 /* docs/design/board-columns.md §5.2: merged work reads Done, derived on read. */
 const mergedAt = "2026-10-12T08:00:00Z";
-const merged = { ...lane, merge: { state: "merged", mergedAt, prNumber: 7 } } as unknown as Pipeline;
+const receipt = { source:"pr" as const,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:mergedAt,method:"pr" as const };
+const merged = { ...lane, repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40),taskLanding:receipt, merge: { state: "merged", mergedAt, prNumber: 7 } } as unknown as Pipeline;
 const plain = { ...lane, runs: [] } as unknown as Pipeline;
 
 test("a merged lane derives Done with the merge time; a newer status write, an open lane and an open PR keep their column", () => {
@@ -141,7 +143,7 @@ test("a merged lane derives Done with the merge time; a newer status write, an o
   expect(index.taskStatus(task)).toBe("done");
   expect(index.mergedAt(task)).toBe(new Date(mergedAt).toISOString());
   /* A PR merged outside the runner, seen through the forge port. */
-  expect(finishedWorkIndex([task], [plain], undefined, [], true, { prMerged: row => row.id === "lane" }).taskStatus(task)).toBe("done");
+  expect(finishedWorkIndex([task], [plain], undefined, [], true, { prMerged: row => row.id === "lane" }).taskStatus(task)).toBe("assigned");
   /* Someone moved the task after the lane ended: the stored status decides. */
   const moved = { ...task, statusBy: { actor: { kind: "operator" }, from: "inbox", at: "2026-10-13T00:00:00Z" } } as BoardTask;
   expect(finishedWorkIndex([moved], [{ ...merged, runs: [] } as Pipeline]).taskStatus(moved)).toBe("assigned");
@@ -150,21 +152,21 @@ test("a merged lane derives Done with the merge time; a newer status write, an o
   expect(finishedWorkIndex([task], [{ ...merged, runs: [] } as Pipeline, running]).taskStatus(task)).toBe("assigned");
   /* One lane merged, a later lane completed with its PR still open: not Done (it reads Ready). */
   const later = { ...plain, id: "later" } as Pipeline;
-  expect(finishedWorkIndex([task], [{ ...merged, runs: [] } as Pipeline, later], undefined, [], true, { prOpen: row => row.id === "later" }).taskStatus(task)).toBe("inbox");
+  expect(finishedWorkIndex([task], [{ ...merged, runs: [] } as Pipeline, later], undefined, [], true, { prOpen: row => row.id === "later" }).taskStatus(task)).toBe("assigned");
   /* A cancelled merge with no merged PR returns to Inbox as before. */
   const cancelled = { ...plain, merge: { state: "cancelled", mergedAt: null } } as unknown as Pipeline;
-  expect(finishedWorkIndex([task], [cancelled]).taskStatus(task)).toBe("inbox");
+  expect(finishedWorkIndex([task], [cancelled]).taskStatus(task)).toBe("assigned");
   /* A blocked merge still owes the operator: the stored status stays. */
   const blocked = { ...plain, merge: { state: "blocked", mergedAt: null } } as unknown as Pipeline;
   expect(finishedWorkIndex([task], [blocked]).taskStatus(task)).toBe("assigned");
   /* Without a merge time, Done dates from the lane's end. */
-  expect(finishedWorkIndex([task], [plain], undefined, [], true, { prMerged: () => true }).mergedAt(task)).toBe(new Date(finishedAt).toISOString());
+  expect(finishedWorkIndex([task], [plain], undefined, [], true, { prMerged: () => true }).mergedAt(task)).toBeNull();
 });
 
 
 test("an Inbox task with a Ready lane becomes Done after an external merge, even before its old merge record catches up", () => {
   const inbox = { ...task, status: "inbox" as const };
-  const stale = { ...plain, merge: { state: "waiting-checks" } } as unknown as Pipeline;
+  const stale = { ...merged, merge: { state: "waiting-checks" } } as unknown as Pipeline;
   expect(finishedWorkIndex([inbox], [stale], undefined, [], true, { prMerged: () => true }).taskStatus(inbox)).toBe("done");
 });
 

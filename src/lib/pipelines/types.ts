@@ -1335,11 +1335,13 @@ export type Pipeline = {
       was queued to merge under its project's "merge when the review passes"
       setting, or once its PR was seen merged by anyone. */
   merge?: PipelineMerge;
+  /** Server-observed integration evidence, independent of merge permission. */
+  taskLanding?: TaskLanding;
   /** The linked tasks this pipeline finishes (#2187 §5.1), a subset of
       `taskIds`. When the lane is finished (§5.2) each moves to Done, once no
       other started pipeline on it is still open. Absent reads as none. */
   finishesTaskIds?: string[];
-  /** Each task this pipeline moved to Done, or found there already, once
+  /** Each task this pipeline moved to Done, or found there already. Corrected historical entries remain before a later genuine finish
       (§5.3): a task the operator reopens afterwards is left open. */
   taskFinishes?: PipelineTaskFinish[];
   /** A finished marked pipeline's tasks whose move waits on other open
@@ -1349,7 +1351,20 @@ export type Pipeline = {
   refreshOf?: PipelineRefreshOf;
 };
 
+export type TaskLanding = {
+  source: "git" | "pr";
+  repository: string;
+  head: string;
+  baseBranch: string;
+  baseTip: string;
+  commit: string;
+  verifiedAt: string;
+  method: "ancestry" | "fast-forward" | "replay" | "pr";
+};
+
 export type PipelineTaskFinish = {
+  /** Historical automatic move corrected by done-means-merged-v1. */
+  reclassifiedAt?: string;
   taskId: string;
   at: string;
   /** `moved`: this pipeline moved the task to Done; `already-done`: the task
@@ -1514,11 +1529,14 @@ export const PIPELINE_ACTIONS = [
   "attach-link",
   "detach-link",
   "retry-merge",
+  "verify-task-merge",
 ] as const;
 
 export type PipelineAction = (typeof PIPELINE_ACTIONS)[number];
 
 export type PatchPipelineRequest = {
+  /** Hint only: the server verifies the actual target and approved head. */
+  landingCommit?: string;
   /** Required for resolve-decision, continue-review and accept-head, preserved as its durable receipt key. */
   clientRequestId?: string;
   /** for retry-merge: the operator's own press on the review screen. It stands

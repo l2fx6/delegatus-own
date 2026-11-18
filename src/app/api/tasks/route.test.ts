@@ -9,6 +9,8 @@ import type { Pipeline } from "@/lib/pipelines/types";
 import type { BoardTask } from "@/lib/tasks/types";
 
 const previousStateDir = process.env.LLV_STATE_DIR;
+const previousOperatorToken=process.env.LLV_OPERATOR_TOKEN;
+const operatorToken=crypto.randomUUID();process.env.LLV_OPERATOR_TOKEN=operatorToken;
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "llv-tasks-read-model-"));
 process.env.LLV_STATE_DIR = sandbox;
 
@@ -19,6 +21,7 @@ const { loadTasks, loadTasksForList, mutateTasks, saveTasks } = await import("@/
 afterAll(() => {
   if (previousStateDir === undefined) delete process.env.LLV_STATE_DIR;
   else process.env.LLV_STATE_DIR = previousStateDir;
+  if(previousOperatorToken===undefined)delete process.env.LLV_OPERATOR_TOKEN;else process.env.LLV_OPERATOR_TOKEN=previousOperatorToken;
   fs.rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -58,9 +61,9 @@ test("GET derives pipelineIds including closed history and filters stale task id
   savePipelines([pipeline]);
 
   const response = await route.GET(new NextRequest("http://localhost/api/tasks"));
-  const body = await response.json() as { tasks: Array<BoardTask & { pipelineIds: string[] }> };
+  const body = await response.json() as { tasks: import("@/lib/pipelines/taskBinding").TaskPipelineReadModel[] };
 
-  expect(body.tasks).toEqual([{ ...task, pipelineIds: [pipeline.id] }]);
+  expect(body.tasks).toEqual([{ ...task, status:"inbox", column:"inbox",completionBasis:"unfinished",mergeProgress:null,pipelineIds: [pipeline.id] }]);
   /* The read model is derived per answer; neither store is written with it. */
   expect((loadTasks()[0] as BoardTask & { pipelineIds?: string[] }).pipelineIds).toBeUndefined();
   expect((loadPipelines()[0] as Pipeline).taskIds).toEqual([task.id, "deleted-task"]);
@@ -78,7 +81,7 @@ test("GET answers from the shared frozen list without writing into it, and a wri
   expect(Object.isFrozen(shared[0])).toBe(true);
   const snapshot = JSON.stringify(shared);
 
-  const read = async (url: string) => (await (await route.GET(new NextRequest(url))).json()) as { tasks: Array<BoardTask & { pipelineIds: string[] }> };
+  const read = async (url: string) => (await (await route.GET(new NextRequest(url))).json()) as { tasks: import("@/lib/pipelines/taskBinding").TaskPipelineReadModel[] };
   const first = await read("http://localhost/api/tasks?project=viewer");
   expect(first.tasks.map((task) => [task.id, task.pipelineIds])).toEqual([["shared-1", []]]);
   expect(loadTasksForList()).toBe(shared);
@@ -107,7 +110,7 @@ test("empty-project health read loads a board larger than 4 MiB and answers a bo
   expect(await bounded.text()).toBe('{"tasks":[]}');
   // Empty projects cannot own tasks, so the probe remains empty as the board grows.
   const refused = await route.POST(new NextRequest("http://localhost/api/tasks", {
-    method: "POST", headers: { "content-type": "application/json", host: "localhost" },
+    method: "POST", headers: { "x-llv-operator-token":operatorToken, "content-type": "application/json", host: "localhost" },
     body: JSON.stringify({ project: "", text: "Invalid project", placement: "unplaced" }),
   }));
   expect(refused.status).toBe(400);
@@ -117,14 +120,14 @@ test("empty-project health read loads a board larger than 4 MiB and answers a bo
 
 test("REST creates, patches, lists and undoes a hold without changing another hidden card", async () => {
   const { PATCH } = await import("./[id]/route");
-  const createdResponse = await route.POST(new NextRequest("http://localhost/api/tasks", { method: "POST", headers: { "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ project: "motion-fixture", text: "Wait for capacity", placement: "unplaced", hold: { kind: "worker", note: "After a worker is free" } }) }));
+  const createdResponse = await route.POST(new NextRequest("http://localhost/api/tasks", { method: "POST", headers: { "x-llv-operator-token":operatorToken, "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ project: "motion-fixture", text: "Wait for capacity", placement: "unplaced", hold: { kind: "worker", note: "After a worker is free" } }) }));
   expect(createdResponse.status).toBe(200);
   const created = (await createdResponse.json()).task as BoardTask & { revision: string };
   expect(created.status).toBe("blocked");
   expect(created.hold?.kind).toBe("worker");
   const hidden: BoardTask = { ...created, id: "hidden-hold-fixture", text: "Hidden older work", hold: undefined, groupHidden: { at: created.createdAt, by: "operator", admitted: [] } };
   saveTasks([...loadTasks(), hidden]);
-  const send = (row: BoardTask & { revision: string }, body: Record<string, unknown>) => PATCH(new NextRequest("http://localhost/api/tasks", { method: "PATCH", headers: { "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ ...body, expectedProject: row.project, expectedRevision: row.revision }) }), { params: Promise.resolve({ id: row.id }) });
+  const send = (row: BoardTask & { revision: string }, body: Record<string, unknown>) => PATCH(new NextRequest("http://localhost/api/tasks", { method: "PATCH", headers: { "x-llv-operator-token":operatorToken, "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ ...body, expectedProject: row.project, expectedRevision: row.revision }) }), { params: Promise.resolve({ id: row.id }) });
   const movedResponse = await send(created, { status: "assigned" });
   expect(movedResponse.status).toBe(200);
   const moved = (await movedResponse.json()).task;
@@ -145,11 +148,11 @@ test("REST round-trips the 5-of-8 checklist through create, patch and list", asy
     ...Array.from({ length: 5 }, (_, index) => ({ id: `fixed-${index + 1}`, text: `Fixed cause ${index + 1}`, state: "done" })),
     ...Array.from({ length: 3 }, (_, index) => ({ id: `open-${index + 1}`, text: `Remaining cause ${index + 1}`, state: "open", hold: { kind: "worker", note: "When capacity is free" } })),
   ];
-  const createdResponse = await route.POST(new NextRequest("http://localhost/api/tasks", { method: "POST", headers: { "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ project: "motion-fixture", text: "Resolve the audit", placement: "unplaced", steps }) }));
+  const createdResponse = await route.POST(new NextRequest("http://localhost/api/tasks", { method: "POST", headers: { "x-llv-operator-token":operatorToken, "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ project: "motion-fixture", text: "Resolve the audit", placement: "unplaced", steps }) }));
   expect(createdResponse.status).toBe(200);
   const created = (await createdResponse.json()).task as BoardTask & { revision: string };
   expect(created.steps).toHaveLength(8);
-  const patchedResponse = await PATCH(new NextRequest("http://localhost/api/tasks", { method: "PATCH", headers: { "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ steps, expectedProject: created.project, expectedRevision: created.revision }) }), { params: Promise.resolve({ id: created.id }) });
+  const patchedResponse = await PATCH(new NextRequest("http://localhost/api/tasks", { method: "PATCH", headers: { "x-llv-operator-token":operatorToken, "content-type": "application/json", host: "localhost" }, body: JSON.stringify({ steps, expectedProject: created.project, expectedRevision: created.revision }) }), { params: Promise.resolve({ id: created.id }) });
   expect(patchedResponse.status).toBe(200);
   const patched = (await patchedResponse.json()).task as BoardTask;
   expect(patched.steps).toHaveLength(8);
@@ -164,7 +167,7 @@ test("REST replaces and clears the status note, deriving the operator author", a
   const now = "2026-10-02T10:00:00.000Z";
   const task: BoardTask = { id: "note-rest", project: "viewer", text: "Review the card", status: "inbox", placement: "unplaced", assignments: [], createdAt: now, updatedAt: now };
   saveTasks([task]);
-  const patch = (body: unknown) => PATCH(new NextRequest("http://localhost/api/tasks/note-rest", { method: "PATCH", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: "http://localhost", host: "localhost" } }), { params: Promise.resolve({ id: task.id }) });
+  const patch = (body: unknown) => PATCH(new NextRequest("http://localhost/api/tasks/note-rest", { method: "PATCH", body: JSON.stringify(body), headers: { "x-llv-operator-token":operatorToken, "content-type": "application/json", origin: "http://localhost", host: "localhost" } }), { params: Promise.resolve({ id: task.id }) });
   const response = await patch({ note: "Waiting for review.", author: { kind: "agent" }, updatedAt: "spoof" });
   expect(response.status).toBe(200);
   const written = await response.json();
@@ -185,7 +188,7 @@ test("operator creates without a picked date receive a fresh 72-hour default", a
   setSystemTime(now);
   try {
     expect(updateOperatorSettings({ timeZone: "Asia/Tokyo" })).not.toBeNull();
-    const request = (body: object) => new NextRequest("http://localhost/api/tasks", { method: "POST", headers: { "content-type": "application/json", host: "localhost" }, body: JSON.stringify(body) });
+    const request = (body: object) => new NextRequest("http://localhost/api/tasks", { method: "POST", headers: { "x-llv-operator-token":operatorToken, "content-type": "application/json", host: "localhost" }, body: JSON.stringify(body) });
     const body = { project: "operator-default", text: "New dated work", placement: "unplaced", clientRequestId: "operator-default-date", defaultDue: false };
     const response = await route.POST(request(body));
     expect(response.status).toBe(200);

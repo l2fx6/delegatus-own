@@ -664,6 +664,7 @@ test("regression: task finishes continue while the optional post-merge forge rea
   const completed = lane("L1");
   completed.taskIds = ["task-1", "task-2"];
   completed.finishesTaskIds = ["task-1"];
+  Object.assign(completed,{repoDir:"fixture-repo",baseBranch:"main",branch:"work/L1",baseRef:HEAD_B});
   const h = harness({ lanes: [completed], prs: [openPr(11)], tasks: ["task-1", "task-2"] });
   await h.run(MERGE_SETTLE_MS + MERGE_POLL_MS * 2, () => h.merges().length > 0);
   expect(h.merge("L1")?.state).toBe("merged");
@@ -997,6 +998,7 @@ describe("merge runner (#2187 §4.3-§4.4)", () => {
     const completed = lane("L1");
     completed.taskIds = ["task-1"];
     completed.finishesTaskIds = ["task-1"];
+    Object.assign(completed,{repoDir:"fixture-repo",baseBranch:"main",branch:"work/L1",baseRef:HEAD_B});
     completed.stages[1]!.access = "read-write";
     completed.stages[1]!.effectiveRole = BUILDER as Pipeline["stages"][number]["effectiveRole"];
     completed.runs[1]!.attempts[0]!.effectiveRole = BUILDER as Pipeline["runs"][number]["attempts"][number]["effectiveRole"];

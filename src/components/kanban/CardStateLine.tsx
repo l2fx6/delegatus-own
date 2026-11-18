@@ -1,5 +1,6 @@
 "use client";
 
+import { mergeReasonText } from "@/components/pipelines/pipelineBlockModel";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -178,7 +179,7 @@ export function PriorityMark({ priority }: { priority: TaskPriority }) {
   );
 }
 
-export function CardStateLine({ state, nowMs, title, motion, priority, spend, onToggle, expanded, phone = false, progress, ready }: {
+export function CardStateLine({ state, nowMs, title, motion, priority, spend, onToggle, expanded, phone = false, progress, ready, completionBasis }: {
   state: CardState;
   nowMs: number;
   /** The card's title, for the dot's and the toggle's labels. */
@@ -196,13 +197,14 @@ export function CardStateLine({ state, nowMs, title, motion, priority, spend, on
   /** The agent's estimate for the task, drawn as a short bar beside the dot; absent when nobody reported one. */
   progress?: CardProgress;
   /** Set on a Ready To Merge card: its finished state reads as ready, not as the Done column's word. */
-  ready?: { draft: boolean };
+  completionBasis?: import("@/lib/pipelines/taskFinish").CompletionBasis;
+  ready?: { draft: boolean; progress?: import("@/lib/pipelines/taskFinish").MergeProgress };
 }) {
   const { t, locale } = useLocale();
   const clock = (ms: number) => clockText(ms, locale, browserZone());
   /* The footer badge of a Ready or finished card names its PR, so the line does not repeat the number. */
   const stateText = cardStateText(t, state, clock, !ready && state.owner !== "done");
-  const text = ready && state.owner === "done" && stateText !== null ? t(ready.draft ? "fork.board.cardDraft" : "fork.board.cardReady") : stateText;
+  const text = completionBasis && ["operator", "no-code", "legacy"].includes(completionBasis) && state.owner === "done" ? t("cardState.done.plain") : completionBasis === "merged" ? t("taskMerge.merged") : ready?.progress ? t(`taskMerge.${ready.progress.state}`) + (ready.progress.reason ? ` · ${mergeReasonText(t, ready.progress.reason)}` : "") : ready && state.owner === "done" && stateText !== null ? t(ready.draft ? "fork.board.cardDraft" : "fork.board.cardReady") : stateText;
   const timed = state.subject.kind === "lane" && state.subject.lane.retryAtMs !== null;
   const age = text && !timed && state.sinceMs !== null ? fmtAgeSeconds(Math.max(0, (nowMs - state.sinceMs) / 1000)) : "";
   const prio = priority ? <PriorityMark priority={priority} /> : null;

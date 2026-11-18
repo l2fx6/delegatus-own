@@ -46512,3 +46512,112 @@ describe("task keys on cards", () => {
     } finally { await browser.close(); server.stop(); }
   }), 600_000);
 });
+
+describe("task integration: Done means merged", () => {
+  browserTest("integration states and review remain whole across the shipping matrix", async () => {
+    const states = ["internal", "checks", "ready", "preparing", "merging", "active", "refresh", "failed", "refused", "decision", "permission", "unverified", "merged", "corrected", "manual", "report", "resumed", "intermediate", "sibling"];
+    const selected = process.env.LLV_INTEGRATION_STATE;
+    if (selected && !states.includes(selected)) throw new Error(`Unknown integration state ${selected}`);
+    const widths = process.env.LLV_BOARD_WIDTH ? [Number(process.env.LLV_BOARD_WIDTH)] : [390, 695, 1000, 1200, 1440];
+    const locales = process.env.LLV_BOARD_LOCALE ? [process.env.LLV_BOARD_LOCALE as "en" | "uk"] : ["en", "uk"] as const;
+    const themes = process.env.LLV_BOARD_THEME ? [process.env.LLV_BOARD_THEME as "light" | "dark"] : ["light", "dark"] as const;
+    const partial = Boolean(selected || process.env.LLV_BOARD_WIDTH || process.env.LLV_BOARD_LOCALE || process.env.LLV_BOARD_THEME);
+    const out = path.join(process.env.LLV_EVIDENCE_DIR!, "task-integration", partial ? `partial-${selected ?? "all"}` : "final");
+    fs.mkdirSync(out, { recursive: true });
+    let state = "internal";
+    const head = "a".repeat(40);
+    const server = await serveEvidenceFixture(out, undefined, {
+      "/api/pipelines/integration-build/merge-readiness": () => Response.json({
+        pr: ["internal", "corrected", "intermediate", "sibling"].includes(state) ? null : { number: 2701, url: "https://github.com/acme/atlas/pull/2701", state: "open", isDraft: false, head },
+        reviewedHead: head, headInChain: true, reviewPassed: state !== "refused", checks: [{ name: "review", verdict: state === "checks" ? "pending" : "green" }], reviews: [{ stageId: "review", verdict: "passed", summary: "Export review passed" }], readAt: "2026-11-18T10:00:00Z",
+      }),
+      "/api/tasks/integration-task/album": () => Response.json({ items: [] }),
+      "/api/pipelines/integration-build": () => Response.json({error:"lane has not met the review merge bar"},{status:409}),
+    });
+    const browser = await chromium.launch(LAUNCH);
+    const frames: unknown[] = [];
+    try {
+      for (const width of widths) for (const locale of locales) for (const theme of themes) for (const next of selected ? [selected] : states) {
+        state = next;
+        const height = width === 390 ? 844 : 900;
+        const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=task-integration&integration=${state}&lang=${locale}`, { width, height }, theme, locale, "reduce", width === 390, 1, new Date("2026-11-18T10:00:00Z"));
+        try {
+          const column = ["manual", "report", "merged"].includes(state) ? "done" : state === "resumed" ? "assigned" : "ready";
+          const tab = page.locator(`.tabs-nav [data-tab="${column}"]`);
+          if (await tab.isVisible()) await tab.click();
+          const card = page.locator('[data-id="task:integration-task"]');
+          await card.waitFor();
+          await card.scrollIntoViewIfNeeded();
+          expect(await card.evaluate(e => e.closest(".column")?.getAttribute("data-status"))).toBe(column);
+          const text = card.locator('[data-card-state-text]');
+          await text.waitFor();
+          const reading = await card.evaluate(element => {
+            const rect = element.getBoundingClientRect();
+            const words = element.querySelector<HTMLElement>("[data-card-state-text]")!;
+            const title = element.querySelector<HTMLElement>("h3.title .clamp");
+            const range = document.createRange(); range.selectNodeContents(words);
+            const ink = [...range.getClientRects()].filter(r => r.width && r.height).map(r => ({ left:r.left, right:r.right, top:r.top, bottom:r.bottom }));
+            const clipped = ink.some(r => r.left < rect.left - 1 || r.right > rect.right + 1 || r.top < rect.top - 1 || r.bottom > rect.bottom + 1 || r.bottom > innerHeight);
+            const foreign = ink.some(r => {
+              const hit = document.elementFromPoint((r.left+r.right)/2, (r.top+r.bottom)/2);
+              return hit && !words.contains(hit) && !hit.contains(words);
+            });
+            const rgb = (color: string) => color.match(/[\d.]+/g)?.slice(0,3).map(Number) ?? [255,255,255];
+            const lum = (color: number[]) => color.map(v=>v/255).map(v=>v<=.04045 ? v/12.92 : ((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i]!,0);
+            let background: Element | null = words; let bg = "";
+            while(background) { bg=getComputedStyle(background).backgroundColor; if(bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") break; background=background.parentElement; }
+            const a=lum(rgb(getComputedStyle(words).color)), b=lum(rgb(bg));
+            const targets=[...element.querySelectorAll<HTMLElement>("button")].filter(e=>e.getBoundingClientRect().width>0).map(e=>({label:e.getAttribute("aria-label") ?? e.textContent?.trim(),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}));
+            return { text:words.innerText, ink, clipped, foreign, contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05), targets, card:{ x:rect.x,y:rect.y,width:rect.width,height:rect.height }, title: title?.innerText ?? element.textContent?.slice(0,80) };
+          });
+          expect(reading.clipped).toBe(false);
+          expect(reading.foreign).toBe(false);
+          expect(reading.contrast).toBeGreaterThanOrEqual(4.5);
+          const expected: Record<string, string> = { internal:"waiting", checks:"checks", ready:"ready", preparing:"preparing", merging:"merging", active:"merging", refresh:"preparing", failed:"stopped", refused:"stopped", decision:"decision", permission:"decision", unverified:"unverified", corrected:"waiting", intermediate:"waiting", sibling:"waiting" };
+          if (expected[state]) expect(reading.text).toContain(translate(locale, `taskMerge.${expected[state]}` as keyof typeof en));
+          if (state === "merged") expect(reading.text).toContain(translate(locale, "taskMerge.merged" as keyof typeof en));
+          if (["manual", "report"].includes(state)) expect(reading.text).not.toContain(translate(locale, "taskMerge.merged" as keyof typeof en));
+          const name = `${state}-${width}-${locale}-${theme}`;
+          await page.screenshot({ path: path.join(out, `${name}.png`) });
+          frames.push({ state, width, height, locale, theme, column, ...reading, image: `${name}.png` });
+          if (["internal", "ready", "refused"].includes(state)) {
+            await card.focus(); await page.keyboard.press("Enter");
+            const dialog = page.locator('[data-merge-review="integration-build"]');
+            await dialog.waitFor();
+            const button = dialog.locator('[data-merge-review-button]');
+            await page.waitForFunction(() => {const state=document.querySelector("[data-merge-state]")?.getAttribute("data-merge-state");return state && state!=="loading";});
+            if (state === "internal" || state === "refused") expect(await button.isDisabled()).toBe(true);
+            const actionBox=await button.boundingBox();
+            if(state === "ready") {
+              expect(await button.isEnabled()).toBe(true);await button.click();
+              await dialog.locator("[data-merge-review-refusal]").waitFor();
+              expect(await dialog.locator("[data-merge-review-button]").isDisabled()).toBe(true);
+            }
+            for (let i=0;i<12;i++) { await page.keyboard.press("Tab"); expect(await dialog.evaluate(e=>e.contains(document.activeElement))).toBe(true); }
+            expect(await page.locator(".kb").evaluate(e=>!!e.querySelector(".board-rest[inert]") || e.closest("[inert]") !== null || [...e.children].some(child => child.hasAttribute("inert")))).toBe(true);
+            await page.screenshot({ path: path.join(out, `${name}-review.png`) });
+            frames.push({state,variant:state === "ready" ? "refused-after-press" : "review",width,height,locale,theme,column,image:`${name}-review.png`,actionBox,mergeDisabled:await dialog.locator("[data-merge-review-button]").isDisabled()});
+            await page.keyboard.press("Escape");
+            await dialog.waitFor({ state:"hidden" });
+            await card.locator(".title-trigger").focus();await page.keyboard.press("Space");await dialog.waitFor();await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
+          }
+          if(state === "preparing") {
+            await card.locator("[data-card-state-toggle]").click();
+            const phase=card.locator('[data-pipeline="integration-merger"]');await phase.waitFor();await phase.scrollIntoViewIfNeeded();
+            const phaseReading=await phase.evaluate(e=>{const r=e.getBoundingClientRect();return {text:(e as HTMLElement).innerText,whole:r.top>=0 && r.bottom<=innerHeight};});
+            expect(phaseReading.whole).toBe(true);await page.screenshot({path:path.join(out,`${name}-expanded.png`)});
+            frames.push({state,variant:"expanded-phase",width,height,locale,theme,column,...phaseReading,image:`${name}-expanded.png`});
+          }
+          expect(pageErrors).toEqual([]);
+        } catch (error) {
+          fs.writeFileSync(path.join(out, "failure.txt"), JSON.stringify({ error:String(error), pageErrors, body:await page.locator("body").innerText() }, null, 2));
+          await page.screenshot({path:path.join(out,"failure.png")}); throw error;
+        } finally { await context.close(); }
+      }
+      const sources = ["src/lib/pipelines/taskFinish.ts", "src/fork/board/boardColumns.ts", "src/components/kanban/KanbanCard.tsx", "src/components/kanban/CardStateLine.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx", "src/app/globals.css", "src/components/kanban/kanbanModel.ts", "src/components/pipelines/pipelineBlockModel.ts", "src/fork/board/MergeReview.tsx", "src/components/mobile/MobileKanban.tsx", "src/lib/i18n/en.ts", "src/lib/i18n/uk.ts"];
+      const record = { revision:process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt:new Date().toISOString(), coverage:{kind:partial ? "partial" : "full",finalEvidence:!partial}, command:"LLV_KANBAN_BROWSER_TEST=1 bun test --timeout=60000 src/components/kanban/kanbanBoard.browser.test.tsx -t 'task integration: Done means merged'",sources:Object.fromEntries(sources.map(file=>[file,createHash("sha256").update(fs.readFileSync(file)).digest("hex")])),frames };
+      fs.writeFileSync(path.join(out,"manifest.json"),JSON.stringify(record,null,2)+"\n");
+      if (!partial) { fs.mkdirSync("evidence/task-integration", {recursive:true});fs.writeFileSync("evidence/task-integration/built.json",JSON.stringify(record,null,2)+"\n"); }
+    } finally { await browser.close(); server.stop(); }
+  }, 900_000);
+});

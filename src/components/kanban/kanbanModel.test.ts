@@ -1864,7 +1864,7 @@ test("completed lanes with unanswered forms stay In Progress through derived Inb
   for (const status of ["inbox", "assigned"] as const) for (const merged of [false, true]) {
     const row = task("form", status, [], { prototypeReview: review });
     const lane = { ...pipeline(), id: "form-lane", taskIds: [row.id], state: "completed", closedAt: at(1200), stages: [], runs: [],
-      ...(merged ? { merge: { state: "merged", mergedAt: at(600) } } : {}) } as Pipeline;
+      ...(merged ? { repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40), taskLanding:{source:"pr",repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:at(600),method:"pr"}, merge: { state: "merged", mergedAt: at(600) } } : {}) } as Pipeline;
     const options = { pipelines: [lane], pullRequest: () => ({ number: 24, state: merged ? "merged" as const : "open" as const, url: "https://github.com/acme/atlas/pull/24" }) };
     const board = model([row], [], options);
     const [card] = board.board.assigned.cards;
@@ -1899,8 +1899,8 @@ test("finished lanes leave In progress and dead asks stop counting on desktop an
   const endedAt = new Date((NOW - 6 * 86400) * 1000).toISOString();
   const dead = file(900, { proc: "killed", mtime: NOW - 7 * 86400, pendingPermission: { id: "old-permission", since: at, tool: "Bash", command: "make" } as FileEntry["pendingPermission"], lastTurn: { startedAt: Date.parse(at), endedAt: null } });
   const owned = task("900", "assigned", [dead.path], { createdAt: at, updatedAt: at });
-  const lane = { id: "ended", project: "fixture", state: "completed", closedAt: endedAt, createdAt: at, task: "Finished lane", taskIds: [owned.id], stages: [], runs: [
-    { stageId: "review", attempts: [{ n: 1, state: "needs_decision", effectiveRole: { roleId: "reviewer", engine: "codex" }, conversationId: dead.conversationId, agentPath: dead.path, startedAt: at, completedAt: endedAt }] },
+  const lane = { id: "ended", project: "fixture", state: "completed", closedAt: endedAt, createdAt: at, task: "Finished lane", taskIds: [owned.id], stages: [{id:"review",kind:"run"}], runs: [
+    { stageId: "review", attempts: [{ n: 1, state: "needs_decision", effectiveRole: { roleId: "reviewer", engine: "codex",access:"read-only" }, conversationId: dead.conversationId, agentPath: dead.path, startedAt: at, completedAt: endedAt }] },
   ] } as unknown as Pipeline;
   const board = model([owned], [dead], { pipelines: [lane] });
   expect(board.columns.assigned.cards).toHaveLength(0);
@@ -1938,7 +1938,9 @@ test("desktop and phone partitions remain complete while PR events move Ready to
   const inventory = Object.values(ready.board).flatMap(column => column.cards.map(card => card.id)).sort();
   expect(inventory).toEqual(Object.values(ready.columns).flatMap(column => column.cards.map(card => card.id)).sort());
   expect(new Set(inventory).size).toBe(rows.length);
-  const merged = model(rows, [], { pipelines: [lane], pullRequest: pr("merged") });
+  expect(model(rows, [], { pipelines:[lane],pullRequest:pr("merged") }).board.ready.cards).toHaveLength(1);
+  const landed = { ...lane,repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40),taskLanding:{source:"pr",repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:iso(NOW-500),method:"pr"} } as Pipeline;
+  const merged = model(rows, [], { pipelines: [landed], pullRequest: pr("merged") });
   expect(merged.board.ready.cards).toHaveLength(0);
   expect(merged.board.done.cards.some(card => card.task!.id === "ready")).toBe(true);
   const moved = { ...rows[0]!, statusBy: { actor: { kind: "operator" as const }, from: "assigned" as const, at: new Date((NOW - 300) * 1000).toISOString() } };

@@ -4,6 +4,17 @@ import type { Dictionary } from "./core";
    Plural entries use Intl.LDMLPluralRule forms; {name} placeholders are
    filled from t()'s params. uk.ts must mirror this key set. */
 export const en = {
+  "taskMerge.merged": "Merged",
+  "taskMerge.waiting": "Waiting to merge",
+  "taskMerge.ready": "Ready to merge",
+  "taskMerge.preparing": "Merging · preparing",
+  "taskMerge.merging": "Merging",
+  "taskMerge.checks": "Waiting to merge · checks",
+  "taskMerge.stopped": "Merge stopped",
+  "taskMerge.decision": "Merging · needs decision",
+  "taskMerge.paused": "Waiting to merge · paused",
+  "taskMerge.unverified": "Merge not verified",
+
   "projectSetup.title": "Project setup",
   "projectSetup.running": "Project setup running",
   "projectSetup.passed": "Project setup done",
@@ -3243,7 +3254,7 @@ export const en = {
   "pipelineBlock.finish.waits": { one: "finishes the task once {count} other pipeline ends", other: "finishes the task once {count} other pipelines end" },
   "pipelineBlock.finish.cardWaits": { one: "Done waits for {count} more pipeline", other: "Done waits for {count} more pipelines" },
   "pipelineBlock.finish.menu": "Finishes the task",
-  "pipelineBlock.finish.menuWhy": "When the pipeline completes and its PR merges, the task moves to Done.",
+  "pipelineBlock.finish.menuWhy": "Moves the task to Done after verified integration, or completion when there is no code to merge.",
   "pipelineBlock.finish.menuOpen": { one: "{count} other pipeline on this task is open; Done waits for it.", other: "{count} other pipelines on this task are open; Done waits for them." },
   "pipelineBlock.finish.set": "{title} now finishes the task.",
   "pipelineBlock.finish.cleared": "{title} no longer finishes the task.",

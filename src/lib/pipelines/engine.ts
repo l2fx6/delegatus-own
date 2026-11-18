@@ -1,3 +1,5 @@
+import { verifyGitLanding } from "@/lib/forge/taskLanding";
+import { integrationBase, mergerLane } from "./taskFinish";
 import { passEdgeTaken } from "./edgeFreeze";
 import { notifyPipelineWrite } from "@/fork/pipelines/notifyPipelineWrite";
 import { conversationWorkspacePrincipal, memberWorkspacePrincipal, requireMemberWorkspacePrincipal, workspacePrincipalAllows } from "@/lib/team/workspacePrincipal";
@@ -16836,6 +16838,31 @@ async function patchPipelineImpl(
     });
     if (result.pipeline) requestPipelineTick();
     return result;
+  }
+
+  if (req.action === "verify-task-merge") {
+    if (typeof req.landingCommit !== "string" || !/^[0-9a-f]{40}$/i.test(req.landingCommit)) return { error: "landingCommit must be a full commit SHA", status: 400 };
+    const snapshot = await loadPipelinesAsync();
+    const read = snapshot.find(lane => lane.id === id);
+    if (!read) return { error: "pipeline not found", status: 404 };
+    const callerId = actor?.kind === "agent" ? actor.conversationId : null;
+    const allowed = (lane: Pipeline, rows: readonly Pipeline[]) => Boolean(mayAnswerPipelineDecision(lane, actor, "decision")) || !!callerId
+      && rows.some(other => mergerLane(other) && other.project === lane.project && other.taskIds.some(task => lane.taskIds.includes(task))
+        && other.runs.some(run => run.attempts.some(a => a.state === "running" && a.conversationId === callerId)));
+    if (!allowed(read, snapshot)) return { error: "only the creator, project seat, operator or an attached active merger can verify this landing", status: 403 };
+    if (!req.expectedRevision || !matchesShortId(pipelineRevision(read), req.expectedRevision)) return { error: "read the pipeline and supply its current expectedRevision", status: 409 };
+    const proof = await verifyGitLanding(read, snapshot, req.landingCommit, () => Date.parse(ports.now()), ports.exec);
+    assertAuthority?.();
+    if (!proof) return { error: "merge not verified on the recorded integration base", status: 409 };
+    return scopedMutation(async (rows, persist) => {
+      const live = rows.find(lane => lane.id === id);
+      if (!live || !allowed(live, rows)) return { error: "landing authority changed during verification", status: 403 };
+      if (pipelineRevision(live) !== pipelineRevision(read) || integrationBase(live, rows) !== proof.baseBranch) return { error: "pipeline changed during landing verification; retry observation", status: 409 };
+      live.taskLanding = proof;
+      await persist();
+      nudgeAutoMerge();
+      return { pipeline: live };
+    });
   }
 
   if (req.action === "publish") {

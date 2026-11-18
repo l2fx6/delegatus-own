@@ -1,3 +1,4 @@
+import { taskCompletion, type CompletionBasis } from "@/lib/pipelines/taskFinish";
 import { withFinishedAttention } from "@/lib/attention/finishedAttention";
 import { finishedWorkIndex } from "@/lib/attention/finishedWork";
 import { prototypeWaitsOnOperator } from "@/lib/prototypeReview/model";
@@ -91,6 +92,7 @@ export interface KanbanCard {
   column: BoardColumnKey;
   /** The lane the Ready To Merge review opens, when the card is in that column. */
   ready: ReadySubject | null;
+  completionBasis?: CompletionBasis;
   title: string;
   /** A placeholder task still waiting for its first real title. */
   titlePending: boolean;
@@ -1047,6 +1049,8 @@ function deriveKanbanModel(input: KanbanModelInput, cache?: ModelCache): KanbanM
     const placement = boardColumnOf(card, { override: overridden, pullRequest: input.pullRequest });
     card.column = placement.column;
     card.ready = placement.ready;
+    if (card.task) card.completionBasis = (card.task as Partial<import("@/lib/pipelines/taskBinding").TaskPipelineReadModel>).completionBasis
+      ?? taskCompletion(card.task,summaries.map(s=>s.pipeline),{prState:lane=>input.pullRequest?.(lane.id)?.state,now:now*1000}).completionBasis;
     if (cache && cacheable) cache.next.set(band.id, { band, dependencies, card });
     return [card];
   });

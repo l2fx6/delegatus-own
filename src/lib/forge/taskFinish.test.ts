@@ -43,12 +43,15 @@ function lane(id: string, state: PipelineState, extra: Partial<Pipeline> = {}): 
     hiddenAt: null,
     createdAt: iso(T0 - 3_600_000),
     lastPassedCommit: "a".repeat(40),
+    baseRef: "a".repeat(40), repoDir: "fixture-repo", baseBranch: "develop", branch: `work/${id}`,
     stages: [],
     runs: [],
     ...extra,
+    ...(extra.merge?.state === "merged" ? { taskLanding: landing() } : {}),
   } as unknown as Pipeline;
 }
 
+const landing = (): NonNullable<Pipeline["taskLanding"]> => ({ source: "pr", repository: "fixture-repo", head: "a".repeat(40), baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: iso(T0), method: "pr" });
 const merged = (): PipelineMerge => ({ state: "merged", by: "auto-merge", prNumber: 7, repository: "acme/widgets" } as unknown as PipelineMerge);
 
 function harness(options: { lanes: Pipeline[]; setting?: boolean; pr?: boolean; cached?: "merged" | "open"; tasks?: Record<string, BoardTask["status"]> }) {
@@ -102,6 +105,9 @@ describe("§5.2: when a marked lane finishes its task", () => {
     expect(h.pipeline("marked").taskFinishes).toBeUndefined();
     h.ports.cachedState = () => "merged";
     await h.sweep();
+    expect(h.status()).toBe("assigned"); // A coarse cache observation is not landing proof.
+    h.set("marked", pipeline => { pipeline.taskLanding = landing(); });
+    await h.sweep();
     expect(h.status()).toBe("done");
     expect(h.moves).toEqual([{ taskId: TASK, pipelineId: "marked" }]);
     expect(h.pipeline("marked").taskFinishes).toEqual([{ taskId: TASK, at: iso(T0), outcome: "moved" }]);
@@ -125,16 +131,19 @@ describe("§5.2: when a marked lane finishes its task", () => {
     const h = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK], merge: { ...merged(), state: "cancelled", by: null } })], setting: false, pr: false, cached: "open" });
     await h.sweep();
     expect(h.status()).toBe("assigned");
-    h.set("marked", (pipeline) => { pipeline.merge = merged(); });
+    h.set("marked", (pipeline) => { pipeline.merge = merged(); pipeline.taskLanding = landing(); });
     await h.sweep();
     expect(h.status()).toBe("done");
   });
 
-  test("setting off, no PR: a lane with commits and nothing to merge finishes on completion", async () => {
+  test("setting off, no PR: a lane with commits waits for verified integration", async () => {
     const h = harness({ lanes: [lane("unpublished", "completed", { finishesTaskIds: [TASK], baseRef: "b".repeat(40) })], setting: false, pr: false });
     await h.sweep();
+    expect(h.status()).toBe("assigned");
+    expect(h.moves).toHaveLength(0);
+    h.set("unpublished", pipeline => { pipeline.taskLanding = { ...landing(), source: "git", method: "ancestry" }; });
+    await h.sweep();
     expect(h.status()).toBe("done");
-    expect(h.moves).toEqual([{ taskId: TASK, pipelineId: "unpublished" }]);
   });
 
   test("setting off: a lane carrying several PR links that none of the lookups picks out keeps its task open", async () => {
@@ -182,6 +191,7 @@ describe("§5.2: when a marked lane finishes its task", () => {
     expect(h.status()).toBe("assigned");
     expect(h.moves).toHaveLength(0);
     h.ports.cachedState = () => "merged";
+    h.set("awaiting-merge", pipeline => { pipeline.taskLanding = landing(); });
     await h.sweep();
     expect(h.status()).toBe("done");
     expect(h.moves).toHaveLength(1);
@@ -192,12 +202,12 @@ describe("§5.2: when a marked lane finishes its task", () => {
     await byRunner.sweep();
     expect(byRunner.status()).toBe("assigned");
     expect(byRunner.pipeline("marked").taskFinishes).toBeUndefined();
-    byRunner.set("marked", (pipeline) => { pipeline.merge = merged(); });
+    byRunner.set("marked", (pipeline) => { pipeline.merge = merged(); pipeline.taskLanding = landing(); });
     await byRunner.sweep();
     expect(byRunner.status()).toBe("done");
     expect(byRunner.moves).toHaveLength(1);
 
-    const byAnyone = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK] })], setting: true, pr: true, cached: "merged" });
+    const byAnyone = harness({ lanes: [lane("marked", "completed", { finishesTaskIds: [TASK], taskLanding: landing() })], setting: true, pr: true, cached: "merged" });
     await byAnyone.sweep();
     expect(byAnyone.status()).toBe("done");
   });
@@ -326,4 +336,14 @@ describe("the production move", () => {
     expect(finishBoardTask(created.id)).toBe("already-done");
     expect(finishBoardTask("no-such-task")).toBe("missing");
   });
+});
+
+test("a corrected finish can finish genuinely later without erasing the earlier move",async()=>{
+ const before=iso(T0-500);
+ const old={taskId:TASK,at:before,outcome:"moved" as const,reclassifiedAt:iso(T0-200)};
+ const h=harness({lanes:[lane("corrected-history","completed",{finishesTaskIds:[TASK],baseRef:"b".repeat(40),taskLanding:landing(),taskFinishes:[old]})]});
+ await h.sweep();expect(h.status()).toBe("done");
+ const receipts=h.pipeline("corrected-history").taskFinishes!;expect(receipts).toHaveLength(2);expect(receipts[0]).toEqual(old);expect(receipts[1]!.reclassifiedAt).toBeUndefined();
+ const events=projectPipelineEvents([h.pipeline("corrected-history")]).filter(e=>e.type==="task_finished");
+ expect(events.map(e=>e.at)).toEqual([before,iso(T0)]);expect(new Set(events.map(e=>e.key)).size).toBe(2);
 });

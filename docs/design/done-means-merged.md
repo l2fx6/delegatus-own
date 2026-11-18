@@ -559,3 +559,36 @@ docs/design/done-means-merged.md` check passed (exit 0); rerun it after the last
 document edit. No hook
 configuration, staging, commit, branch change or production mutation belongs
 to this read-only design stage.
+
+## 12. Implementation record
+
+The implementation shares completion classification across automatic task
+finishing, task write guards, MCP indexed/fallback reads, REST and the board.
+Ready and Merging remain derived. Optional `taskLanding` receipts bind observed
+PR/Git integration to the approved head, repository and outer base; the Git
+observer verifies in scratch and never dispatches a merge. An authorized
+`verify-task-merge` action accepts a commit hint and repeats authority/revision
+checks after observation.
+
+The repair considers owners of historical automatic move receipts, protects
+operator decisions and ambiguous history, and corrects at most 32 tasks per
+cycle. Task writes precede receipt acknowledgements; interrupted or refused
+acknowledgements remain replayable. Existing read-only, unchanged-head and
+terminal published-prototype exemptions share their original completion rule.
+The incremental task selection index applies effective status before filters
+and pagination, including parent-target and forge/readiness invalidation.
+
+Card integration text is translated in en/uk and uses the existing state line.
+The existing kanban browser driver includes the 19 states specified above,
+review-dialog keyboard/refusal checks, and an expanded preparation phase.
+Its final source revision, digests, geometry, contrast, control measurements and
+full matrix are recorded in `evidence/task-integration/built.json`.
+
+Additional baseline probes found existing failures outside the touched test
+set: three cases in `src/components/mobile/MobileKanban.dom.test.tsx` and one
+in `src/lib/lifecycle/projector.test.ts`. They fail on the original design
+basis too. The phone state-line case expects stopped work while that base
+renders Done; this change renders waiting-to-merge for that completed code
+fixture. The other failures concern timeline strip counts and a retired
+review-loop fixture. They are preserved as baseline limitations, not evidence
+against the new completion transitions.

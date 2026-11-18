@@ -577,17 +577,17 @@ both lists.
 
 A marked pipeline finishes its tasks when:
 
-| Merge setting | Lane has a PR | Finishes when |
+| Merge setting | Outcome | Finishes when |
 |---|---|---|
-| off | no | the lane is `completed` |
-| off | yes | the lane is `completed` **and** its PR merged (operator decision, 2026-11-12; until then the card reads Ready To Merge) |
-| on | no, exact base/head equality proves no commits | the lane is `completed` |
-| on | no, executed stages are read-only or a later output settlement proves writers left the accepted head at the base | the lane is `completed`, including controller-committed declared outputs |
-| on | no, its terminal passed attempt published a prototype decision form at the final head | the lane is `completed` |
-| on | no, commits remain or the base is unproved | waits for its PR to be opened or attached and merged |
-| on | yes | the lane is `completed` **and** `merge.state` is `merged` (by the runner or anyone) |
+| either | code, with or without a PR | completed and the approved revision has a verified landing receipt on its recorded integration branch |
+| either | exact base/head equality, existing read-only output proof, or published terminal prototype; no PR | completed, preserving the existing no-code policy |
 
-A closed, unmerged PR never finishes the task, whatever the setting.
+Completion, API reads and the board share `pipelines/taskFinish.ts`. A cached
+merged flag, an internal build finishing, or an automatic merge starting is not
+landing proof. Outstanding deliveries stay Ready To Merge; merge activity has
+its own waiting, preparing, merging, stopped and decision substates. A manual
+operator Done remains an explicit override, without a merged claim. See
+[Done means merged](done-means-merged.md) for proof, repair and API contracts.
 
 A completed reviewed implementation lane with changes and no uniquely linked PR records a
 blocked merge with `prNumber: null` and the reason to open or attach its PR.
@@ -645,13 +645,12 @@ on, which is still open while they do.
 
 ### 5.4 How orchestrators use it
 
-The mandate (`prompt.ts`) gains one paragraph: "Set `finishesTask: true` when
-this lane's PR delivers the whole task. For a task split into slices, mark only
-the lane of the last slice, or mark none and move the task yourself. A marked
-lane's task moves to Done when its PR merges, or when the lane completes if it
-has no PR and the merge setting is off. Either way it waits for every other
-started lane on the task to end." Nothing is backfilled for pipelines already
-in flight.
+The mandate marks the lane delivering the whole task, waits for other started
+lanes, and requires verified integration for code completion. The merge setting
+controls permission to merge. Internal unpublished delivery remains Ready To
+Merge. Existing no-code outcomes and operator reopen decisions are preserved.
+Only provable obsolete automatic Done moves are corrected by the migration in
+[Done means merged](done-means-merged.md).
 
 ## 6. Part 4: board and phone
 
