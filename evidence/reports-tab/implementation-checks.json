@@ -1,0 +1,98 @@
+{
+  "coverage": {
+    "kind": "partial",
+    "finalEvidence": false
+  },
+  "recordedAt": "2026-11-18T17:18:30.930197+00:00",
+  "sourceSha256": {
+    "src/lib/reports/listReports.ts": "f0b31f7a155fea1191fc56185d9997f320a242f45f10ad7d420eea8444efdce2",
+    "src/components/reports/ReportsPage.tsx": "4cd4d3db392914358da5343828158fb00bb40458e1afc3b216d30c2bafa5975f",
+    "src/components/preview/ArtifactPreviewHost.tsx": "11d71fa7daba68246b9155c99c04966a5f6cb3908ea515111b7fb17e2aab27b0",
+    "src/lib/i18n/fork.en.ts": "7fa06ef6e7e6be2cca863544b2de8068cdeddf6b10d37f109d52124455394d9d",
+    "src/lib/i18n/fork.uk.ts": "41cb119d35cc851cd245119d68e138f44aca219bfa706db4c9a1ce3b8a3317af",
+    "scripts/capture-board-geometry.ts": "9343a79841aa79ad7c68bdaf7655782da58bf9fd082b09bf22dc7f534b94ac0d"
+  },
+  "tests": {
+    "command": "bun run test <explicit-file> through scripts/gate-slot.sh, isolated HOME/XDG_CONFIG_HOME/TMPDIR/LLV_STATE_DIR",
+    "files": {
+      "src/lib/reports/listReports.test.ts": 22,
+      "src/app/api/reports/route.test.ts": 4,
+      "src/components/reports/ReportsPage.dom.test.tsx": 8,
+      "src/components/preview/ArtifactPreviewHost.dom.test.tsx": 23,
+      "src/lib/i18n/fork.test.ts": 5
+    },
+    "passed": 62,
+    "failed": 0
+  },
+  "listingProbe": {
+    "command": "bun probe-reports.ts",
+    "recordedAt": "2026-11-18T17:15:59.141Z",
+    "runtime": "1.4.4",
+    "records": [
+      {
+        "checkouts": 31,
+        "filesPerCheckout": 69,
+        "candidates": 2139,
+        "logicalReports": 23,
+        "retainedReports": 23,
+        "truncated": false,
+        "elapsedMs": 1893.065247,
+        "descriptorOpens": 2162,
+        "titleReadCalls": 23,
+        "titleBytesRead": 753664,
+        "rssBeforeBytes": 76947456,
+        "rssAfterBytes": 76644352,
+        "sampledPeakRssBytes": 80723968
+      },
+      {
+        "checkouts": 31,
+        "filesPerCheckout": 315,
+        "candidates": 9765,
+        "logicalReports": 105,
+        "retainedReports": 100,
+        "truncated": true,
+        "elapsedMs": 8554.059999,
+        "descriptorOpens": 9865,
+        "titleReadCalls": 100,
+        "titleBytesRead": 3276800,
+        "rssBeforeBytes": 88973312,
+        "rssAfterBytes": 82485248,
+        "sampledPeakRssBytes": 88973312
+      }
+    ]
+  },
+  "browserPreflight": {
+    "runtime": "Chromium headless shell 159.0.8154.6",
+    "screenshot": "$LLV_EVIDENCE_DIR/preflight/browser.png",
+    "scratchLibraries": [
+      "libnspr4",
+      "libnss3",
+      "libasound2t64"
+    ]
+  },
+  "renderBlocker": {
+    "sourceServerStoppedRssBytes": 4543901696,
+    "operatorStopThresholdBytes": 4294967296,
+    "phaseAtStop": "Compiling /instrumentation",
+    "currentSourcePreviewFrames": 0,
+    "earlierDiagnosticListFrames": 1,
+    "finalCampaignRun": false,
+    "requiredCampaign": {
+      "states": 22,
+      "widths": [
+        390,
+        900,
+        1440
+      ],
+      "languages": [
+        "en",
+        "uk"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    "nextStep": "Provide an isolated production build of this source or explicitly authorize the necessary scratch build; run one state with server memory monitoring before the full campaign."
+  }
+}

@@ -95,15 +95,13 @@
  * their markdown heading or HTML element id, and a sibling `retry.ts:180` /
  * `retry.ts:180:5` link opens the file at that line.
  *
- * With BOARD_CAPTURE_CASE=reports it renders the Reports tab (/reports) on a
- * home with two projects that keep invented HTML and Markdown reports in their
- * top-level reports/ folders: the list grouped by project (R1-list), the empty
- * state (R2-empty), an HTML report opened in the preview's sandboxed report
- * frame (R3-html-open), a Markdown report rendered (R4-md-open) and the ⋯
- * menu's Reports entry that leads there (R5-menu), at 1440 × 900 and 390 × 844,
- * en and uk, light and dark. Select with LLV_CAPTURE_STATES, LLV_CAPTURE_VIEWPORTS,
- * LLV_CAPTURE_LANGUAGES and LLV_CAPTURE_THEMES; a selection is partial and
- * never writes evidence/reports-tab/reports.json.
+ * With BOARD_CAPTURE_CASE=reports it renders grouped researches, tasks and
+ * other reports, companion disclosure, empty/error/retry states and preview
+ * selection/scroll/focus/resize lifecycles. Invented main/worktree folders pass
+ * the real listing validators and route before capture. The matrix is
+ * 1440×900, 900×900 and 390×844, en/uk, light/dark. Select one state with the
+ * four LLV_CAPTURE_* filters; selected runs never write the canonical record.
+ * Run against an existing isolated production build.
  *
  * With BOARD_CAPTURE_CASE=resources it renders the resources footer (#2110,
  * #1817) from a fixture served through LLV_RESOURCES_FIXTURE: a session table
@@ -9665,21 +9663,33 @@ async function agentsMain(): Promise<void> {
 /* BOARD_CAPTURE_CASE=reports: the Reports tab                                */
 /* ------------------------------------------------------------------------- */
 
-const REPORTS_STATES = ["R1-list", "R2-empty", "R3-html-open", "R4-md-open", "R5-menu"] as const;
-const REPORTS_VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const;
+const REPORTS_STATES = [
+  "R1-list", "R2-empty", "R3-html-open", "R4-md-open", "R5-menu",
+  "R6-empty-research", "R7-empty-task", "R8-empty-other", "R9-failed",
+  "R10-one-research", "R11-one-task", "R12-one-other", "R13-many-task", "R14-many-other",
+  "R15-expanded", "R16-fragment-offscreen", "R17-switched", "R18-closed", "R19-resized",
+  "R20-retry", "R21-fragment-closed", "R22-preview-reload",
+] as const;
+const REPORTS_VIEWPORTS = [{ width: 1440, height: 900 }, { width: 900, height: 900 }, { width: 390, height: 844 }] as const;
 
-/** Invented reports for two projects, with fixed modification times. */
-function seedReports(): void {
+/** Real-shaped, invented report bodies; the scanner discovers every checkout
+ * through transcripts, not through a catalog the next scan overwrites. */
+async function seedReports(): Promise<void> {
   const second = path.join(HOME, "Projects", "play-market-tracker");
   fs.mkdirSync(second, { recursive: true });
   git(second, "init", "--initial-branch=main", ".");
   fs.writeFileSync(path.join(second, "README.md"), "# play-market-tracker\n", "utf8");
   git(second, "add", "README.md");
-  git(second, "commit", "-m", "play-market-tracker: first commit");
-  /* The project is known to the Viewer as any is: a session ran in its folder (the scanner prunes a catalog entry no session backs). */
-  const sessions = path.join(HOME, ".claude/projects", projectSlug(second));
-  fs.mkdirSync(sessions, { recursive: true });
-  writeConversation(sessions, `${String(9001).padStart(8, "0")}-1641-4000-8000-000000000000`, "researcher: weekly chart movers", "Collected the weekly chart movers.", false, "2100-01-03T09:00:05.000Z", second);
+  git(second, "commit", "-m", "fixture: initial project");
+  const session = (cwd: string, id: number) => {
+    const folder = path.join(HOME, ".claude/projects", projectSlug(cwd));
+    fs.mkdirSync(folder, { recursive: true });
+    writeConversation(folder, `${String(id).padStart(8, "0")}-1641-4000-8000-000000000000`, "researcher: weekly chart movers", "Collected invented weekly chart movers.", false, "2100-01-03T09:00:05.000Z", cwd);
+  };
+  session(second, 9001);
+  const checkout = path.join(HOME, "Projects", "market-pipeline-fixture");
+  git(second, "worktree", "add", "--detach", checkout, "HEAD");
+  session(checkout, 9002);
   const put = (root: string, rel: string, body: string, day: number) => {
     const file = path.join(root, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -9687,19 +9697,36 @@ function seedReports(): void {
     const at = new Date(Date.UTC(2026, 10, day, 8, 30));
     fs.utimesSync(file, at, at);
   };
-  const html = (title: string, rows: [string, string][]) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>body{font:15px system-ui;margin:24px;color:#1b2430}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5dbe3;padding:6px 8px;text-align:left}h1{font-size:22px}</style></head><body><h1>${title}</h1><table><tr><th>App</th><th>Change</th></tr>${rows.map(([name, change]) => `<tr><td>${name}</td><td>${change}</td></tr>`).join("")}</table></body></html>`;
-  put(second, "reports/2026-W46/index.html", html("Play Market chart movers, week 46", [["Lantern Notes", "+12 places"], ["Tidal Planner", "-4 places"], ["Orchard Budget", "new in top 100"]]), 14);
-  put(second, "reports/2026-W45/index.html", html("Play Market chart movers, week 45", [["Lantern Notes", "+3 places"], ["Tidal Planner", "+1 place"]]), 7);
-  put(second, "reports/2026-W46.md", "# Week 46 summary\n\nThree apps moved more than ten places.\n\n## Movers\n\n| App | Change |\n| --- | --- |\n| Lantern Notes | +12 |\n| Tidal Planner | -4 |\n\n- Orchard Budget entered the top 100.\n- No app left the chart.\n", 13);
-  put(REPO_DIR, "reports/release-readiness.md", "# Release readiness: harbor 0.9\n\nAll blocking checks pass. Two known issues are tracked.\n\n## Open items\n\n- Slow cold start on the first launch.\n- A missing translation in the settings page.\n", 12);
-  put(REPO_DIR, "reports/latency-audit.html", html("Harbor latency audit, a deliberately long title to wrap on a narrow phone screen", [["GET /boards", "p95 180 ms"], ["POST /tasks", "p95 95 ms"]]), 10);
+  const html = (title: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>body{font:15px system-ui;margin:24px;color:#1b2430}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5dbe3;padding:6px 8px;text-align:left}h1{font-size:22px}</style></head><body><h1>${title}</h1><table><tr><th>App</th><th>Change</th></tr><tr><td>Lantern Notes</td><td>+12 places</td></tr><tr><td>Tidal Planner</td><td>-4 places</td></tr></table></body></html>`;
+  put(second, "reports/2026-W46/index.html", html("Play Market chart movers, week 46"), 14);
+  put(second, "reports/2026-W45/index.html", html("Play Market chart movers, week 45"), 7);
+  put(second, "reports/2026-W46.md", "# Week 46 summary\n\nThree invented apps moved more than ten places.\n\n| App | Change |\n| --- | --- |\n| Lantern Notes | +12 |\n| Tidal Planner | -4 |\n", 13);
+  put(checkout, "reports/2026-W46/index.html", html("Unpublished draft, same logical report"), 18);
+  put(checkout, "reports/2026-W46/plan.md", "# Weekly collection plan\n\nCollect the next chart snapshot.\n", 12);
+  put(second, "reports/chart-refresh/report.html", html("Chart refresh completed"), 12);
+  put(second, "reports/chart-refresh/plan.md", "# Refresh plan\n", 11);
+  put(second, "reports/notes.md", "# Chart notes\n\nThree fixtures were reviewed.\n", 8);
+  put(REPO_DIR, "reports/overnight-analysis/index.html", html("Harbor overnight analysis"), 10);
+  put(REPO_DIR, "reports/sbn-230/report.html", html("Harbor drainage recovery"), 11);
+  put(REPO_DIR, "reports/sbn-230/plan.md", "# Drainage plan\n\nVerify each drain.\n", 9);
+  put(REPO_DIR, "reports/bomb-plinko-2026-11-16/implementation.md", "# Harbor implementation\n\nThe recovery now finishes safely.\n", 10);
+  put(REPO_DIR, "reports/bomb-plinko-2026-11-16/design.md", "# Recovery design\n", 9);
+  put(REPO_DIR, "reports/release-readiness.md", "# Release readiness: harbor 0.9\n\nTwo known issues are tracked.\n", 12);
+  put(REPO_DIR, "reports/latency-audit.html", html("Harbor latency audit, a deliberately long title to wrap on a narrow phone screen"), 10);
+  for (let index = 1; index <= 12; index++) put(REPO_DIR, `reports/archive-ideas-${String(index).padStart(2, "0")}/index.html`, html(`Archived idea collection ${index}`), 1);
+  // Real listing validators open these through the same descriptor checks used
+  // by production. Validate grouping before spending time starting a browser.
+  const { listReportsIn } = await import("../src/lib/reports/listReports");
+  const validated = await listReportsIn([{ project: "harbor", root: REPO_DIR, isMainCheckout: true }, { project: "market", root: second, isMainCheckout: true }, { project: "market", root: checkout }]);
+  if (validated.reports.length !== 21 || validated.truncated) throw new Error(`report fixture validation: ${validated.reports.length} entries, truncated=${validated.truncated}`);
+  const week = validated.reports.find(report => report.file === "reports/2026-W46/index.html")!;
+  if (week.path !== path.join(second, week.file) || week.files.length !== 3 || week.category !== "research") throw new Error("report fixture copy/group validation failed");
 }
 
 async function reportsMain(): Promise<void> {
   const selection = parseEvidenceSelection(process.env, { states: REPORTS_STATES, viewports: REPORTS_VIEWPORTS });
-  const { tasks, reviewers } = seedHome();
-  seedState(PROJECT_NAME, tasks, reviewers);
-  seedReports();
+  seedHome();
+  await seedReports();
   const evidenceDir = process.env.REPORTS_RENDER_DIR?.trim() || (process.env.LLV_EVIDENCE_DIR ? path.join(process.env.LLV_EVIDENCE_DIR, "reports-tab") : path.join(OUT_DIR, "reports-tab"));
   fs.mkdirSync(evidenceDir, { recursive: true });
   const port = await freePort();
@@ -9718,13 +9745,19 @@ async function reportsMain(): Promise<void> {
     const notice = await fetch(`${baseUrl}/api/telemetry`, { method: "PUT", headers: { "content-type": "application/json", origin: baseUrl }, body: JSON.stringify({ enabled: false, noticeDismissed: true }) });
     if (!notice.ok) throw new Error(`dismissing the capture notice answered ${notice.status}`);
     await waitForBoard(baseUrl, false);
-    /* The list is read from the real route; wait until it knows both folders. */
+    let inventory: import("../src/components/reports/ReportsPage").ReportsData | null = null;
     for (let wait = 0; wait < 60; wait++) {
-      const body = await (await fetch(`${baseUrl}/api/reports`)).json() as { reports?: { project: string }[] };
-      if (new Set((body.reports ?? []).map((report) => report.project)).size >= 2) break;
-      if (wait === 59) throw new Error("the Reports list never knew both seeded projects");
+      const body = await (await fetch(`${baseUrl}/api/reports`)).json() as import("../src/components/reports/ReportsPage").ReportsData;
+      if (body.reports?.length === 21 && new Set(body.reports.map(report => report.project)).size === 2) { inventory = body; break; }
+      if (wait === 59) throw new Error("the Reports route never listed the validated fixture corpus");
       await Bun.sleep(1_000);
     }
+    if (!inventory) throw new Error("missing Reports inventory");
+    const normal = inventory.reports.filter(report => !report.file.includes("archive-ideas"));
+    const primary = normal.find(report => report.file === "reports/2026-W46/index.html")!;
+    if (!primary.path.includes("play-market-tracker/") || primary.files.length !== 3) throw new Error("real route lost main-copy provenance or companions");
+    const companion = primary.files.find(file => file.file === "reports/2026-W46.md")!;
+    const offscreen = inventory.reports.find(report => report.file.includes("archive-ideas-12/"))!;
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
     for (const viewport of REPORTS_VIEWPORTS) for (const lang of selection.languages) for (const colorScheme of selection.themes) {
       const size = `${viewport.width}x${viewport.height}`;
@@ -9746,7 +9779,15 @@ async function reportsMain(): Promise<void> {
           page.on("pageerror", (error) => pageErrors.push(error.message));
           const fail = (message: string) => failures.push(`${tag}: ${message}`);
           try {
-            if (state === "R2-empty") await page.route("**/api/reports", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, reports: [], truncated: false, names: {} }) }));
+            let entries = state === "R16-fragment-offscreen" ? inventory.reports : normal;
+            const category = state.includes("task") ? "task" : state.includes("other") ? "other" : "research";
+            if (state === "R2-empty") entries = [];
+            if (state.startsWith("R6-") || state.startsWith("R7-") || state.startsWith("R8-")) entries = normal.filter(report => report.category !== category);
+            if (state.includes("-one-")) entries = normal.filter(report => report.category === category && report.project === primary.project);
+            let readFailed = state === "R9-failed" || state === "R20-retry";
+            await page.route("**/api/reports", route => readFailed
+              ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+              : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...inventory, reports: entries, truncated: state === "R1-list" || state === "R13-many-task" || state === "R14-many-other" }) }));
             if (state === "R5-menu") {
               await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded", timeout: 120_000 });
               if (phone) { await page.waitForSelector('[data-mobile2-open="menu"]', { timeout: 120_000 }); await page.waitForTimeout(800); await page.tap('[data-mobile2-open="menu"]'); }
@@ -9780,71 +9821,138 @@ async function reportsMain(): Promise<void> {
               console.log(`reports: ${tag}`);
               continue;
             }
-            await page.goto(`${baseUrl}/reports`, { waitUntil: "domcontentloaded", timeout: 120_000 });
-            if (state === "R2-empty") await page.waitForSelector("[data-reports-empty]", { timeout: 30_000 });
-            else await page.waitForSelector("[data-report-row]", { timeout: 30_000 });
-            await page.waitForTimeout(250);
+            const fragment = ["R16-fragment-offscreen", "R21-fragment-closed"].includes(state) ? `#a=${encodeURIComponent(state === "R16-fragment-offscreen" ? offscreen.path : companion.path)}` : "";
+            await page.goto(`${baseUrl}/reports${fragment}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+            await page.waitForSelector("[data-reports-page=ready], [data-reports-failed]", { timeout: 120_000 });
+            if (state === "R20-retry") { readFailed = false; await page.locator("[data-reports-retry]").click(); await page.waitForSelector("[data-report-row]"); }
+            if (category !== "research") await page.locator(`[data-reports-tab=${category}]`).click();
+            if (["R15-expanded", "R4-md-open"].includes(state)) await page.locator("[data-report-files-toggle]").first().click();
             let opened: Record<string, unknown> = {};
-            if (state === "R3-html-open" || state === "R4-md-open") {
-              const kind = state === "R3-html-open" ? "html" : "md";
-              const row = page.locator(`[data-report-row][data-report-kind="${kind}"]`).first();
-              await (phone ? row.tap() : row.click());
-              await page.waitForSelector("[data-artifact-preview]", { timeout: 30_000 });
-              if (kind === "html") {
-                const deadline = Date.now() + 30_000;
-                let inside = page.frames().find((candidate) => candidate.url().includes("/api/artifact/frame/"));
-                while (!inside && Date.now() < deadline) { await page.waitForTimeout(200); inside = page.frames().find((candidate) => candidate.url().includes("/api/artifact/frame/")); }
-                if (!inside) throw new Error("the report frame never loaded");
-                await inside.waitForSelector("table", { timeout: 30_000 });
-                opened = { frameTitle: await inside.title(), frameRows: await inside.locator("tr").count() };
-                if (!String(opened.frameTitle).startsWith("Play Market chart movers")) fail(`the report frame is titled «${String(opened.frameTitle)}»`);
-              } else {
-                await page.waitForSelector("[data-md-document]", { timeout: 30_000 });
-                opened = { heading: await page.locator("[data-md-document] h1").first().textContent(), tables: await page.locator("[data-md-document] table").count() };
-                if (opened.heading !== "Week 46 summary") fail(`the Markdown heading reads «${String(opened.heading)}»`);
+            const previewStates = ["R3-html-open", "R4-md-open", "R16-fragment-offscreen", "R17-switched", "R18-closed", "R19-resized", "R21-fragment-closed", "R22-preview-reload"];
+            if (state === "R22-preview-reload") await page.route("**/api/artifact?*", route => route.request().url().includes("mode=meta") ? route.fulfill({ status: 500, body: "{}" }) : route.continue());
+            if (previewStates.includes(state)) {
+              if (!fragment) {
+                const target = state === "R4-md-open" ? page.locator(`[data-report-file="${companion.file}"]`) : page.locator("[data-report-row]").first();
+                await target.click();
               }
-              await page.waitForTimeout(400);
-              const sheet = await page.evaluate(() => { const r = document.querySelector("[data-artifact-preview]")!.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
-              opened = { ...opened, sheet };
-              if (sheet.right > viewport.width + 1 || sheet.left < -1 || sheet.bottom > viewport.height + 1) fail(`the preview leaves the window ${JSON.stringify(sheet)}`);
+              await page.waitForSelector("[data-artifact-preview]");
+              if (state === "R22-preview-reload") {
+                await page.locator('[data-artifact-preview][data-artifact-state="error"]').waitFor();
+                const before = await page.locator("[data-report-row][aria-current]").count();
+                await page.unroute("**/api/artifact?*");
+                await page.getByRole("button", { name: t("preview.reload"), exact: true }).click();
+                if (before !== 1) fail("failed preview lost its report selection");
+              }
+              await page.locator('[data-artifact-preview][data-artifact-state="ready"]').waitFor({ timeout: 60_000 });
+              const markdown = state === "R4-md-open" || state === "R21-fragment-closed";
+              if (markdown) {
+                await page.waitForSelector("[data-md-document] h1");
+                opened = { heading: await page.locator("[data-md-document] h1").first().textContent() };
+                if (opened.heading !== "Week 46 summary") fail("wrong Markdown companion");
+              } else {
+                const frame = page.frameLocator("[data-artifact-preview] iframe");
+                await frame.locator("table").waitFor({ timeout: 60_000 });
+                opened = { frameHeading: await frame.locator("h1").textContent() };
+              }
+              if (state === "R17-switched") {
+                // The real host's second entry point switches the document even
+                // while the background is inert.
+                await page.evaluate(path => { location.hash = `a=${encodeURIComponent(path)}`; }, companion.path);
+                await page.waitForSelector("[data-md-document] h1");
+                if (await page.locator('[data-report-file][aria-current="true"]').getAttribute("data-report-file") !== companion.file) fail("switch did not select companion");
+              }
+              if (state === "R19-resized" && !phone) {
+                const grip = page.getByRole("separator"); const box = await grip.boundingBox();
+                if (!box) throw new Error("missing resize grip");
+                await page.mouse.move(box.x + 2, box.y + 120); await page.mouse.down(); await page.mouse.move(box.x - 90, box.y + 120); await page.mouse.up();
+              }
+              await page.waitForTimeout(100);
+              const selectedBefore = await page.evaluate(() => {
+                const root = document.querySelector<HTMLElement>("[data-reports-page]")!;
+                const row = root.querySelector<HTMLElement>("[data-report-row][aria-current]")!;
+                const r = row.getBoundingClientRect(); const box = root.getBoundingClientRect();
+                return { selected: root.querySelectorAll("[data-report-selected]").length, id: row.closest("li")?.getAttribute("data-report-entry"), path: root.querySelector("[data-report-file][aria-current]")?.getAttribute("data-report-file"), inert: root.inert, scrollTop: root.scrollTop, insideScroll: r.top >= box.top - .5 && r.bottom <= box.bottom + .5 };
+              });
+              opened = { ...opened, selectedBefore };
+              if (selectedBefore.selected !== 1 || !selectedBefore.inert || !selectedBefore.insideScroll) fail("preview selection/inertness/scroll failed");
+              for (let tab = 0; tab < 6; tab++) await page.keyboard.press("Tab");
+              if (!await page.evaluate(() => document.querySelector("[data-artifact-preview]")!.contains(document.activeElement))) fail("focus left the preview");
+              // A tap outside the sheet must not activate a background tab.
+              if (!phone) {
+                const tab = await page.locator("[data-reports-tab=task]").boundingBox();
+                if (tab) await page.mouse.click(tab.x + tab.width / 2, tab.y + tab.height / 2);
+                if (await page.locator('[data-reports-tab=research]').getAttribute("aria-selected") !== "true") fail("background tab answered a click");
+              }
+              if (["R18-closed", "R21-fragment-closed"].includes(state)) {
+                if (state === "R21-fragment-closed") await page.evaluate(() => { location.hash = ""; });
+                else await page.keyboard.press("Escape");
+                await page.locator("[data-artifact-preview]").waitFor({ state: "detached" });
+                if (await page.locator("[data-report-row][aria-current]").count()) fail("close left selected report");
+                if (await page.locator("[data-reports-page]").evaluate(element => (element as HTMLElement).inert)) fail("close left background inert");
+                if (state === "R18-closed" && !await page.locator("[data-report-row]").first().evaluate(element => element === document.activeElement)) fail("close did not restore opener focus");
+              }
             }
+            await page.waitForTimeout(100);
             const reading = await page.evaluate(() => {
               const root = document.querySelector<HTMLElement>("[data-reports-page]")!;
-              const rects = (element: Element) => {
-                const out: DOMRect[] = [];
-                const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-                  if (!node.textContent?.trim()) continue;
-                  const range = document.createRange(); range.selectNodeContents(node);
-                  out.push(...[...range.getClientRects()].filter((rect) => rect.width && rect.height));
-                }
-                return out;
+              const box = root.getBoundingClientRect();
+              const sheet = document.querySelector<HTMLElement>("[data-artifact-preview]");
+              const sheetBox = sheet?.getBoundingClientRect();
+              const phone = innerWidth < 600;
+              const surface = phone && sheet ? sheet : root;
+              const selected = root.querySelector<HTMLElement>("[data-report-selected]");
+              const measured = root.scrollTop > 0 && selected && surface === root ? selected : surface;
+              const visible = (element: Element) => { const r = element.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(element).visibility !== "hidden"; };
+              const cuts: string[] = [];
+              const contrasts: { text: string; ratio: number }[] = [];
+              const canvas = document.createElement("canvas"); canvas.width = canvas.height = 1;
+              const paint = canvas.getContext("2d")!;
+              const luminance = (rgb: Uint8ClampedArray) => [...rgb].slice(0, 3).map(value => { const s = value / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index]!, 0);
+              const contrast = (element: Element) => {
+                paint.clearRect(0, 0, 1, 1); paint.fillStyle = "white"; paint.fillRect(0, 0, 1, 1);
+                const ancestors: Element[] = []; for (let node: Element | null = element; node; node = node.parentElement) ancestors.unshift(node);
+                for (const node of ancestors) { paint.fillStyle = getComputedStyle(node).backgroundColor; paint.fillRect(0, 0, 1, 1); }
+                const background = luminance(paint.getImageData(0, 0, 1, 1).data);
+                paint.fillStyle = getComputedStyle(element).color; paint.fillRect(0, 0, 1, 1);
+                const foreground = luminance(paint.getImageData(0, 0, 1, 1).data);
+                return (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05);
               };
-              const rows = [...document.querySelectorAll<HTMLElement>("[data-report-row]")];
-              const cut = rows.flatMap((row) => rects(row)).filter((rect) => rect.left < -0.5 || rect.right > innerWidth + 0.5).length;
+              const rects: { text: string; left: number; right: number; top: number; bottom: number }[] = [];
+              const walker = document.createTreeWalker(measured, NodeFilter.SHOW_TEXT);
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (!node.textContent?.trim() || !node.parentElement || !visible(node.parentElement) || node.parentElement.closest("[data-md-document]")) continue;
+                const range = document.createRange(); range.selectNodeContents(node);
+                for (const rect of range.getClientRects()) {
+                  if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) continue;
+                  const text = node.textContent.trim();
+                  if (!contrasts.some(value => value.text === text)) contrasts.push({ text, ratio: contrast(node.parentElement) });
+                  rects.push({ text, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+                  if (rect.left < box.left - .5 && !sheet || rect.right > (phone && sheet ? innerWidth : box.right) + .5 || rect.top < Math.max(0, box.top) - .5 || rect.bottom > Math.min(innerHeight, box.bottom) + .5) cuts.push(text);
+                }
+              }
+              const controls = [...measured.querySelectorAll<HTMLElement>("button, [role=tab]")].filter(visible).map(element => { const r = element.getBoundingClientRect(); return { text: element.textContent?.trim() || element.getAttribute("aria-label"), height: r.height, left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
               return {
-                text: (root.textContent ?? "").replace(/\s+/g, " ").trim(),
-                groups: [...document.querySelectorAll("[data-reports-project] h2")].map((heading) => (heading.textContent ?? "").trim()),
-                rows: rows.map((row) => ({ kind: row.getAttribute("data-report-kind"), text: (row.textContent ?? "").replace(/\s+/g, " ").trim(), height: Math.round(row.getBoundingClientRect().height) })),
-                overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-                cut,
+                text: surface.textContent?.replace(/\s+/g, " ").trim(),
+                tabs: [...root.querySelectorAll("[role=tab]")].map(tab => ({ text: tab.textContent, selected: tab.getAttribute("aria-selected") })),
+                groups: [...root.querySelectorAll("[data-reports-project] h2")].map(heading => heading.textContent?.trim()),
+                rows: [...root.querySelectorAll<HTMLElement>("[data-report-row]")].map(row => ({ text: row.textContent?.trim(), selected: row.getAttribute("aria-current"), id: row.closest("li")?.getAttribute("data-report-entry") })),
+                selectedFiles: [...root.querySelectorAll("[data-report-file][aria-current]")].map(file => file.getAttribute("data-report-file")),
+                root: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
+                sheet: sheetBox ? { left: sheetBox.left, right: sheetBox.right, top: sheetBox.top, bottom: sheetBox.bottom } : null,
+                cuts, rects, controls, contrasts, overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
               };
             });
             await page.screenshot({ path: path.join(evidenceDir, `${tag}.png`) });
             frames.push({ tag, state, lang, colorScheme, width: viewport.width, ...reading, ...opened, pageErrors: [...pageErrors] });
             captured.push(state);
-            if (state === "R2-empty") {
-              if (!reading.text.includes(t("fork.reports.empty"))) fail("the empty state does not say there are no reports");
-            } else {
-              if (reading.groups.length !== 2) fail(`${reading.groups.length} project groups, expected two`);
-              if (reading.rows.length !== 5) fail(`${reading.rows.length} reports listed, expected five`);
-              if (reading.rows.some((row) => !row.text.includes(row.kind === "html" ? t("fork.reports.kindHtml") : t("fork.reports.kindMd")))) fail("a row does not name its kind");
-              if (reading.rows.some((row) => row.height < 44)) fail("a row is under 44px tall");
-              if (!reading.groups.some((group) => group.includes("play-market-tracker"))) fail(`no group is named for the second project (${JSON.stringify(reading.groups)})`);
-              if (!reading.rows[0]?.text.includes("week 46")) fail("the newest report is not first");
-            }
-            if (reading.cut) fail(`${reading.cut} text lines are cut by the window's edge`);
-            if (reading.overflowX > 1) fail(`the page overflows sideways by ${reading.overflowX}`);
+            if (reading.cuts.length) fail(`text cut by surface edge: ${reading.cuts.join(" | ")}`);
+            if (reading.contrasts.some(value => value.ratio < 4.5)) fail(`text contrast below 4.5: ${JSON.stringify(reading.contrasts.filter(value => value.ratio < 4.5))}`);
+            if (reading.overflowX > 1) fail(`sideways overflow ${reading.overflowX}`);
+            if (reading.controls.some(control => control.height < 44 && (!reading.sheet || phone))) fail("a Reports control is under 44px");
+            if (reading.sheet && !phone && Math.abs(reading.root.right - reading.sheet.left) > 1) fail("Reports list does not reserve sheet width");
+            if (state.includes("-one-") && reading.groups.length !== 1) fail("one-project fixture did not render one project");
+            if (["R1-list", "R13-many-task", "R14-many-other"].includes(state) && reading.groups.length !== 2) fail("many-project fixture did not render both projects");
+            if (state === "R15-expanded" && !reading.text?.includes(t("fork.reports.main"))) fail("expanded group does not identify Main");
             if (pageErrors.length) fail(pageErrors.join("; "));
             console.log(`reports: ${tag}`);
           } catch (error) {
@@ -9858,13 +9966,14 @@ async function reportsMain(): Promise<void> {
   selection.assertCaptured(captured);
   const record = {
     coverage: selection.coverage, driver: "scripts/capture-board-geometry.ts", case: "reports", commit: captureCommit(), recordedAt: new Date().toISOString(),
-    command: "BOARD_CAPTURE_CASE=reports bun scripts/capture-board-geometry.ts", viewports: selection.viewports, languages: selection.languages, themes: selection.themes,
+    command: "BOARD_CAPTURE_CASE=reports bun scripts/capture-board-geometry.ts", serverMode: "production", viewports: selection.viewports, languages: selection.languages, themes: selection.themes,
     frames: frames.length, failures, readings: frames,
   };
   const scrub = (value: unknown) => JSON.parse(JSON.stringify(value).split(HOME).join("$HOME"));
   const file = evidenceRecordPath(selection.coverage, path.join(repoRoot, "evidence", "reports-tab", "reports.json"), path.join(evidenceDir, "reports.partial.json"));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(scrub(record), null, 2) + "\n", "utf8");
+  fs.writeFileSync(path.join(evidenceDir, selection.coverage.finalEvidence ? "reports.json" : "reports.partial.json"), JSON.stringify(scrub(record), null, 2) + "\n", "utf8");
   console.log(`reports: ${frames.length} frames in ${evidenceDir}; record ${file}; ${failures.length} failures`);
   for (const failure of failures) console.log(`  - ${failure}`);
   if (failures.length) process.exitCode = 1;
