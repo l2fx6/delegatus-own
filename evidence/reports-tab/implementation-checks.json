@@ -1,16 +1,22 @@
 {
   "coverage": {
-    "kind": "partial",
-    "finalEvidence": false
+    "kind": "full",
+    "finalEvidence": true
   },
-  "recordedAt": "2026-11-18T17:18:30.930197+00:00",
+  "recordedAt": "2026-11-18T18:16:49.940876+00:00",
   "sourceSha256": {
-    "src/lib/reports/listReports.ts": "f0b31f7a155fea1191fc56185d9997f320a242f45f10ad7d420eea8444efdce2",
-    "src/components/reports/ReportsPage.tsx": "4cd4d3db392914358da5343828158fb00bb40458e1afc3b216d30c2bafa5975f",
+    "scripts/capture-board-geometry.ts": "c2eaaef1bb14d90af908f9f7c1c35896b93928f75425069a7d103045809ecc09",
+    "src/app/api/reports/route.test.ts": "d1c880d291bed10b7ab3e1e4aa29838be802e8bf5e2d3f16bba4758915de4dc9",
+    "src/app/api/reports/route.ts": "5ff4a30b5c226271be658d9fa693e92121758c512b9def9ccbf1fe9d7fba4364",
+    "src/components/preview/ArtifactPreviewHost.dom.test.tsx": "606e4e60d46ff5e8fa5c86693d0b00a39b313f8eaec49e6e3b0b0bc14095af8d",
     "src/components/preview/ArtifactPreviewHost.tsx": "11d71fa7daba68246b9155c99c04966a5f6cb3908ea515111b7fb17e2aab27b0",
+    "src/components/reports/ReportsPage.dom.test.tsx": "83dab64ff0a1972f56a67d1f69b0af7d4e1047e0dd2dc500fdeba079dba50c52",
+    "src/components/reports/ReportsPage.tsx": "930db1a131f02ba1f2fdea83ee0ea15794a85036bb676a64d1e7f9a8567e2c84",
     "src/lib/i18n/fork.en.ts": "7fa06ef6e7e6be2cca863544b2de8068cdeddf6b10d37f109d52124455394d9d",
+    "src/lib/i18n/fork.test.ts": "7b46914dd3dfdb82e10c573ae8b42e1eee8a0eebecc23a7ccb339b6dd909f5c1",
     "src/lib/i18n/fork.uk.ts": "41cb119d35cc851cd245119d68e138f44aca219bfa706db4c9a1ce3b8a3317af",
-    "scripts/capture-board-geometry.ts": "9343a79841aa79ad7c68bdaf7655782da58bf9fd082b09bf22dc7f534b94ac0d"
+    "src/lib/reports/listReports.test.ts": "9584dddf64da0c15252ed814a08f54fb77c2bb54bbf50b435145a4169d968001",
+    "src/lib/reports/listReports.ts": "f0b31f7a155fea1191fc56185d9997f320a242f45f10ad7d420eea8444efdce2"
   },
   "tests": {
     "command": "bun run test <explicit-file> through scripts/gate-slot.sh, isolated HOME/XDG_CONFIG_HOME/TMPDIR/LLV_STATE_DIR",
@@ -22,7 +28,15 @@
       "src/lib/i18n/fork.test.ts": 5
     },
     "passed": 62,
-    "failed": 0
+    "failed": 0,
+    "sourceCommit": "7282f2756cfbca0fc317ac804af8ebf1f4432535",
+    "recordedAt": "2026-11-18T18:06:40.400010+00:00",
+    "stateIsolation": [
+      "HOME",
+      "XDG_CONFIG_HOME",
+      "TMPDIR",
+      "LLV_STATE_DIR"
+    ]
   },
   "listingProbe": {
     "command": "bun probe-reports.ts",
@@ -59,30 +73,86 @@
         "rssAfterBytes": 82485248,
         "sampledPeakRssBytes": 88973312
       }
-    ]
+    ],
+    "sourceSha256": {
+      "src/lib/reports/listReports.ts": "f0b31f7a155fea1191fc56185d9997f320a242f45f10ad7d420eea8444efdce2"
+    },
+    "comparisonRun": false
   },
   "browserPreflight": {
     "runtime": "Chromium headless shell 159.0.8154.6",
-    "screenshot": "$LLV_EVIDENCE_DIR/preflight/browser.png",
     "scratchLibraries": [
       "libnspr4",
       "libnss3",
       "libasound2t64"
-    ]
+    ],
+    "screenshotRecorded": true
   },
-  "renderBlocker": {
-    "sourceServerStoppedRssBytes": 4543901696,
-    "operatorStopThresholdBytes": 4294967296,
-    "phaseAtStop": "Compiling /instrumentation",
-    "currentSourcePreviewFrames": 0,
-    "earlierDiagnosticListFrames": 1,
-    "finalCampaignRun": false,
-    "requiredCampaign": {
-      "states": 22,
-      "widths": [
-        390,
-        900,
-        1440
+  "sourceCommit": "7282f2756cfbca0fc317ac804af8ebf1f4432535",
+  "productionBuild": {
+    "command": "bun run build in scratch export, through scripts/gate-slot.sh",
+    "sourceCommit": "7282f2756cfbca0fc317ac804af8ebf1f4432535",
+    "recordedAt": "2026-11-18T18:11:25.636252+00:00",
+    "measurement": {
+      "sampledPeakAggregateRssBytes": 4576673792,
+      "samples": 454,
+      "exit": 0
+    },
+    "scratchCompilerConfiguration": {
+      "heapMiB": 6144,
+      "cpus": 1,
+      "webpackParallelism": 1,
+      "webpackCache": false,
+      "webpackMemoryOptimizations": true,
+      "webpackBuildWorker": true,
+      "typeAnalysisSkipped": true,
+      "agentUpgradePrompts": false
+    },
+    "stateIsolation": [
+      "HOME",
+      "XDG_CONFIG_HOME",
+      "TMPDIR",
+      "LLV_STATE_DIR"
+    ],
+    "stateOwnerEnvironmentSet": false
+  },
+  "renderVerification": {
+    "record": "evidence/reports-tab/reports.json",
+    "sourceCommit": "7282f2756cfbca0fc317ac804af8ebf1f4432535",
+    "recordedAt": "2026-11-18T18:14:23.040Z",
+    "command": "BOARD_CAPTURE_CASE=reports bun scripts/capture-board-geometry.ts",
+    "serverMode": "production",
+    "coverage": {
+      "kind": "full",
+      "finalEvidence": true,
+      "states": [
+        "R1-list",
+        "R2-empty",
+        "R3-html-open",
+        "R4-md-open",
+        "R5-menu",
+        "R6-empty-research",
+        "R7-empty-task",
+        "R8-empty-other",
+        "R9-failed",
+        "R10-one-research",
+        "R11-one-task",
+        "R12-one-other",
+        "R13-many-task",
+        "R14-many-other",
+        "R15-expanded",
+        "R16-fragment-offscreen",
+        "R17-switched",
+        "R18-closed",
+        "R19-resized",
+        "R20-retry",
+        "R21-fragment-closed",
+        "R22-preview-reload"
+      ],
+      "viewports": [
+        "1440x900",
+        "900x900",
+        "390x844"
       ],
       "languages": [
         "en",
@@ -93,6 +163,45 @@
         "dark"
       ]
     },
-    "nextStep": "Provide an isolated production build of this source or explicitly authorize the necessary scratch build; run one state with server memory monitoring before the full campaign."
+    "frames": 264,
+    "failures": [],
+    "selectedReadings": 96,
+    "minimumMeasuredTextContrast": 4.52018513524881,
+    "minimumMeasuredPhoneTargetHeight": 44,
+    "measurement": {
+      "sampledPeakAggregateRssBytes": 1533575168,
+      "samples": 265,
+      "exit": 0
+    },
+    "inspectedFrames": 264,
+    "contactSheetsInspected": 22
+  },
+  "regressions": {
+    "offscreenResize": {
+      "driverSha256": "c2eaaef1bb14d90af908f9f7c1c35896b93928f75425069a7d103045809ecc09",
+      "state": "R19-resized",
+      "width": 900,
+      "language": "en",
+      "theme": "dark",
+      "before": {
+        "productCommit": "a3eb9439cd7aac58be011c5c7c60d8c454bf7da4",
+        "frames": 1,
+        "failures": [
+          "reports-R19-resized-en-dark-900: preview selection/inertness/scroll failed",
+          "reports-R19-resized-en-dark-900: text cut by surface edge: reports/archive-ideas-12/index.html"
+        ],
+        "insideScroll": false,
+        "clippedText": [
+          "reports/archive-ideas-12/index.html"
+        ]
+      },
+      "after": {
+        "productCommit": "7282f2756cfbca0fc317ac804af8ebf1f4432535",
+        "frames": 1,
+        "failures": [],
+        "insideScroll": true,
+        "clippedText": []
+      }
+    }
   }
 }
