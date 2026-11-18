@@ -4,7 +4,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { htmlTitle, listReportsIn, markdownTitle, REPORT_LIMITS, type ReportRoot, type ReportLimits } from "./listReports";
+import { htmlTitle, listReportsIn, markdownTitle, REPORT_LIMITS, type ReportCategory, type ReportRoot, type ReportLimits } from "./listReports";
 
 /* Temp directories only: the listing reads the roots it is handed, never the
    operator's registry. Times are set with utimes, so ordering is deterministic. */
@@ -201,7 +201,7 @@ test("newest first across projects, with a stable order for equal times", async 
 
 
 test("real-shaped groups classify by name before supporting documents, with canonical primaries and companions", async () => {
-  const shapes: [string, string[], string, string][] = [
+  const shapes: [string, string[], ReportCategory, string][] = [
     ["2026-W47", ["index.html", "summary.md"], "research", "index.html"],
     ["2026-11-14-game-ideas", ["index.html"], "research", "index.html"],
     ["2026-11-15-hit-ideas-wave2", ["standalone.html", "index.htm"], "research", "index.htm"],
