@@ -600,7 +600,7 @@ original base and with verified landing deliberately bypassed in a scratch
 export. Checks ran through the stage gate wrapper with isolated home, config,
 temp and state directories.
 
-The final browser campaign passed 3,520 assertions: 19 states at 390, 695,
+The final browser campaign passed 4,660 assertions: 19 states at 390, 695,
 1000, 1200 and 1440 px, each in en/uk and light/dark. Its 380 card frames,
 60 review-dialog frames and 20 expanded-phase frames total 460. Every card's
 viewport bounds and state text were checked for clipping/foreign overlap and
@@ -644,3 +644,20 @@ The Ready column header lets counters wrap while keeping its name readable.
 The existing integration browser case now measures heading text ranges as well
 as card text. Its complete matrix contains 380 card frames, 60 review frames and
 20 expanded-phase frames; the 380 card frames include heading measurements.
+
+
+Final correction verification used the project type gate, explicit affected test
+files, SQLite 3.39.4, changed-file lint and the publication gate in isolated state.
+The six selected behavior regressions fail on the pre-fix source and with their
+mechanisms disabled; the heading regression fails with the old header styles.
+Three fresh-process 80-task comparisons each read 81 full tasks before the fix
+and one afterwards. Warm keyed reads reuse their context across unrelated lane
+changes, invalidate related changes and exercise the 64-task eviction bound.
+
+The committed-source browser campaign passed 4,660 assertions and produced 460
+frames. Heading ranges were checked in 380 card frames. The final rerun has 438
+frames byte-identical to the inspected campaign; the other 22 were inspected too.
+The files API retains the same 153 passes and three failing assertions on the
+pre-fix and final source. An optional busy-admission probe fails during fixture
+initialization on both sources, before the admission assertions; it is not used
+as evidence about changed behavior.
