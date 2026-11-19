@@ -737,3 +737,42 @@ Compared with the prior independent review capture, 548 frames are byte-identica
 the 32 differing frames were inspected. Source digests match. The source and
 verification record are named in `evidence/task-integration/fix-verification.json`;
 subsequent edits update only this design and the evidence metadata.
+
+## Expanded lane titles and refused retries
+
+Narrow desktop shelf headers give the lane title two lines above its state and
+age, with the opener chevron beside the metadata. The title no longer competes
+with the timestamp for one line. The integration driver requires the first
+three title words at 1000, 1200 and 1440 px in both languages and themes, in
+addition to metadata containment and zero visible character collisions.
+
+A stopped merge without a conversation or lane need now supplies the card's
+attention state and its column count. Its Answer opens merge review; the
+separate phone view opens the task's delivery lane. A newer queued or active
+merger reservation clears the earlier refusal's attention. Existing dismissed
+and routed lane stops retain their handling. This adds no stored state or
+completion rule and changes no pipeline phase words.
+
+The driver compares the rendered edge, dot, card background, needs-you count
+and action for failed, refused and retry-failed merges on each surface. It
+also activates the retry-failed action by click, Enter and Space, and checks
+that queued and active retries retain their existing treatment.
+
+Focused verification passed 220 tests and 4,579 assertions in seven explicit
+files, each in a separate isolated process. The type gate passed; the project's
+changed-file lint introduced zero errors against the starting source (66
+existing errors remain on the baseline). Both new regressions fail against
+the starting source and with their mechanisms disabled. DOM fixtures were
+corrected for the current waiting wording, the browser button global used by
+merge-review focus handling, and a single observed work strip while retaining
+both the completed and resumed stage bars.
+
+The final-source browser campaign passed 6,504 assertions and regenerated 580
+frames: 500 cards, 60 review dialogs and 20 expanded cards. The 24 desktop
+lane headers show their first three words; all 40 expanded headers have zero
+visible text collisions. Failed, refused and retry-failed merges have matching
+attention readings on each of the 20 viewport/language/theme surfaces.
+Inspected the campaign through 29 contact sheets and eight detail sheets for
+the 57 frames differing from the preceding critic capture; 523 are byte-identical.
+Final source digests match. See `evidence/task-integration/built.json` and
+`evidence/task-integration/attention-titles-verification.json`.
