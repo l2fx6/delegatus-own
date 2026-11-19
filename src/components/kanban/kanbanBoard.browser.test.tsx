@@ -46515,7 +46515,7 @@ describe("task keys on cards", () => {
 
 describe("task integration: Done means merged", () => {
   browserTest("integration states and review remain whole across the shipping matrix", async () => {
-    const states = ["internal", "checks", "ready", "preparing", "merging", "active", "refresh", "failed", "refused", "decision", "permission", "unverified", "merged", "corrected", "manual", "report", "resumed", "intermediate", "sibling"];
+    const states = ["internal", "checks", "ready", "preparing", "merging", "active", "refresh", "failed", "refused", "decision", "permission", "unverified", "merged", "corrected", "manual", "report", "resumed", "intermediate", "sibling", "agent-running", "agent-head", "agent-delivery", "retry-queued", "retry-active", "retry-failed"];
     const selected = process.env.LLV_INTEGRATION_STATE;
     if (selected && !states.includes(selected)) throw new Error(`Unknown integration state ${selected}`);
     const widths = process.env.LLV_BOARD_WIDTH ? [Number(process.env.LLV_BOARD_WIDTH)] : [390, 695, 1000, 1200, 1440];
@@ -46544,7 +46544,7 @@ describe("task integration: Done means merged", () => {
         const height = width === 390 ? 844 : 900;
         const { page, context, pageErrors } = await openFixture(browser, `${server.base}?scenario=task-integration&integration=${state}&lang=${locale}`, { width, height }, theme, locale, "reduce", width === 390, 1, new Date("2026-11-18T10:00:00Z"));
         try {
-          const column = ["manual", "report", "merged"].includes(state) ? "done" : state === "resumed" ? "assigned" : "ready";
+          const column = ["manual", "report", "merged"].includes(state) ? "done" : ["resumed", "agent-running"].includes(state) ? "assigned" : "ready";
           const tab = page.locator(`.tabs-nav[role="tablist"] [data-tab="${column}"]`);
           if (await tab.isVisible()) await tab.click();
           else {
@@ -46593,7 +46593,7 @@ describe("task integration: Done means merged", () => {
           expect(reading.clipped).toBe(false);
           expect(reading.foreign).toBe(false);
           expect(reading.contrast).toBeGreaterThanOrEqual(4.5);
-          const expected: Record<string, string> = { internal:"waiting", checks:"checks", ready:"ready", preparing:"preparing", merging:"merging", active:"merging", refresh:"preparing", failed:"stopped", refused:"stopped", decision:"decision", permission:"decision", unverified:"unverified", corrected:"waiting", intermediate:"waiting", sibling:"waiting" };
+          const expected: Record<string, string> = { internal:"waiting", checks:"checks", ready:"ready", preparing:"preparing", merging:"merging", active:"merging", refresh:"preparing", failed:"stopped", refused:"stopped", decision:"decision", permission:"decision", unverified:"unverified", corrected:"waiting", intermediate:"waiting", sibling:"waiting", "agent-head":"waiting", "agent-delivery":"waiting", "retry-queued":"waiting", "retry-active":"merging", "retry-failed":"stopped" };
           if (expected[state]) expect(reading.text).toContain(translate(locale, `taskMerge.${expected[state]}` as keyof typeof en));
           if (state === "merged") expect(reading.text).toContain(translate(locale, "taskMerge.merged" as keyof typeof en));
           if (["manual", "report"].includes(state)) expect(reading.text).not.toContain(translate(locale, "taskMerge.merged" as keyof typeof en));

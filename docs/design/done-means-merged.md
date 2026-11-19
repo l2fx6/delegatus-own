@@ -570,16 +570,24 @@ observer verifies in scratch and never dispatches a merge. An authorized
 `verify-task-merge` action accepts a commit hint and repeats authority/revision
 checks after observation.
 
-The repair considers owners of historical automatic move receipts, protects
-operator decisions and ambiguous history, and corrects at most 32 tasks per
-cycle. Task writes precede receipt acknowledgements; interrupted or refused
-acknowledgements remain replayable. Existing read-only, unchanged-head and
+The repair considers historical automatic moves and known agent Done writes,
+protects operator decisions and ambiguous history, and visits at most 32 owners
+per cycle. The v2 marker and task-key cursor use existing migration rows.
+Task and lane snapshot indexes reconcile at most 32 records each per cycle;
+task membership and parent-branch indexes restrict evaluation to relevant
+lanes. Initial owner pages use the store's indexed keyset reader, and only
+changed owners and branch dependents are queued after the initial pass. Task writes precede receipt acknowledgements; interrupted or refused
+acknowledgements remain replayable, and the durable cursor advances only after
+acknowledgement. Known agent Done provenance reopens renewed code obligations
+without requiring a lane finish receipt. A later merger reservation supersedes
+an older failed reservation; equal timestamps preserve the refusal. Existing read-only, unchanged-head and
 terminal published-prototype exemptions share their original completion rule.
 The incremental task selection index applies effective status before filters
 and pagination, including parent-target and forge/readiness invalidation.
 
 Card integration text is translated in en/uk and uses the existing state line.
-The existing kanban browser driver includes the 19 states specified above,
+The existing kanban browser driver includes the original 19 states plus six
+agent-Done renewal and merger-retry states,
 review-dialog keyboard/refusal checks, and an expanded preparation phase.
 Its final source revision, digests, geometry, contrast, control measurements and
 full matrix are recorded in `evidence/task-integration/built.json`.

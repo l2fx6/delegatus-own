@@ -165,3 +165,41 @@ test("a later implementation admission cannot be retired by an older verified la
  const task=completionTask({assignments:[{path:"fixture-new-worker",conversationId:"conversation_new_worker",panePid:null,state:"spawning",error:null,at:MOVED}]});
  expect(taskCompletion(task,[delivery({taskLanding:proof()})])).toMatchObject({status:"assigned",column:"assigned",completionBasis:"unfinished"});
 });
+
+test("a real agent Done write without a finish receipt reopens for each renewed code obligation", () => {
+  const landed = delivery({ taskLanding: proof() });
+  const write = patchTask([completionTask()], TASK, { status: "done" }, MOVED, {
+    actor: "agent", statusActor: { kind: "agent", role: "builder", conversationId: null }, completionLanes: [landed],
+  });
+  expect(write.ok).toBe(true);
+  if (!write.ok) throw new Error("fixture Done was refused");
+  expect(landed.taskFinishes).toBeUndefined();
+  const renewed = [
+    [landed, delivery({ id: "renewed", state: "running", closedAt: null })],
+    [{ ...landed, lastPassedCommit: "d".repeat(40) }],
+    [landed, delivery({ id: "renewed" })],
+  ];
+  for (const [i, rows] of renewed.entries()) {
+    expect(taskCompletion(write.task, rows)).toMatchObject({ status: "assigned", column: i ? "ready" : "assigned", corrected: true });
+    expect(taskCompletion({ ...write.task, operatorStatusAt: MOVED, statusBy: { actor: { kind: "operator" }, from: "done", at: MOVED } }, rows).status).toBe("done");
+    expect(taskCompletion({ ...write.task, statusBy: undefined, doneAt: "2026-11-18T12:00:00Z" }, rows).status).toBe("done");
+  }
+  expect(taskCompletion(write.task, [landed])).toMatchObject({ status: "done", completionBasis: "merged" });
+  expect(taskCompletion(write.task, [delivery({ baseRef: HEAD })])).toMatchObject({ status: "done", completionBasis: "no-code" });
+});
+
+test("a newer merger reservation supersedes an old refusal through queue, running and current refusal", () => {
+  const old = { path: "spawn:old", conversationId: "conversation_old", panePid: null, state: "failed" as const, error: "Old refusal", at: END };
+  const retry = { ...old, path: "spawn:retry", conversationId: "conversation_retry", state: "spawning" as const, at: MOVED, error: null };
+  const ports = { assignmentRole: () => "merger" };
+  expect(taskCompletion(completionTask({ assignments: [old] }), [delivery()], ports).mergeProgress).toMatchObject({ state: "stopped", reason: "Old refusal" });
+  for (const assignments of [[old, retry], [retry, old]]) {
+    const task = completionTask({ assignments });
+    expect(taskCompletion(task, [delivery()], ports)).toMatchObject({ column: "ready", mergeProgress: { state: "waiting", reason: null } });
+    const active = delivery({ id: "retry", state: "running", closedAt: null, cursor: { stageId: "merge" } as Pipeline["cursor"], stages: [{ id: "merge", kind: "run", role: { roleId: "merger" } } as Pipeline["stages"][number]], runs: [{ stageId: "merge", attempts: [{ state: "running", conversationId: retry.conversationId }] } as Pipeline["runs"][number]] });
+    expect(taskCompletion(task, [delivery(), active], ports)).toMatchObject({ column: "ready", mergeProgress: { state: "merging", reason: null } });
+    const failed = { ...task, assignments: assignments.map(a => a === retry ? { ...a, state: "failed" as const, error: "Current refusal" } : a) };
+    expect(taskCompletion(failed, [delivery()], ports)).toMatchObject({ column: "ready", mergeProgress: { state: "stopped", reason: "Current refusal" } });
+  }
+  expect(taskCompletion(completionTask({ assignments: [old, { ...retry, at: END }] }), [delivery()], ports).mergeProgress?.state).toBe("stopped");
+});

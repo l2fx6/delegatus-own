@@ -4031,13 +4031,13 @@ if (SCENARIO === "task-integration") {
     if (state === "failed" || state === "refused") build.merge.reason = L("The required review refused this merge", "Обов'язкове рев'ю відхилило цей мердж");
     if (state === "unverified") build.merge.effectUncertain = true;
   }
-  if (["preparing", "merging", "decision", "permission", "refresh", "resumed"].includes(state)) {
+  if (["preparing", "merging", "decision", "permission", "refresh", "resumed", "agent-running", "retry-active"].includes(state)) {
     const merger: Pipeline = { ...running, id: "integration-merger", taskIds: [card.id], task: L("Prepare and publish the reviewed export delivery with independent review", "Підготувати й опублікувати перевірений експорт із незалежним рев'ю"), branch: "delivery/integration", baseBranch: "develop", repoDir: build.repoDir };
     const stageId = merger.cursor!.stageId;
     const first = merger.stages.find(s => s.id === stageId)!;
     const longPhase = "prepare-approved-export-publication-and-integration";
     first.id = longPhase; merger.cursor = { ...merger.cursor!, stageId: longPhase };
-    first.role = { roleId: state === "resumed" ? "builder" : "merger" }; first.effectiveRole.roleId = first.role.roleId;
+    first.role = { roleId: ["resumed", "agent-running"].includes(state) ? "builder" : "merger" }; first.effectiveRole.roleId = first.role.roleId;
     const worker = structuredClone(running.runs[0]!.attempts[0]!);
     worker.effectiveRole = { ...worker.effectiveRole, roleId: first.role.roleId };
     worker.agentPath = null; worker.conversationId = null;
@@ -4057,6 +4057,21 @@ if (SCENARIO === "task-integration") {
       files.push(secondFile);pipelines.push(second);card.assignments.push({path:secondFile.path,conversationId:secondFile.conversationId,panePid:null,state:"linked",at:iso(2*MIN),error:null});
     }
     if (state === "preparing") { build.merge = mergeRecord("updating"); }
+  }
+  if (["agent-running", "agent-head", "agent-delivery"].includes(state)) {
+    card.status = "done"; card.doneAt = moved;
+    card.statusBy = { actor: { kind: "agent", role: "builder", conversationId: null }, from: "assigned", at: moved };
+    build.taskLanding = proof;
+    if (state === "agent-head") build.lastPassedCommit = "d".repeat(40);
+    if (state === "agent-delivery") pipelines.push({ ...structuredClone(build), id: "integration-renewed", taskLanding: undefined, lastPassedCommit: "d".repeat(40), closedAt: iso(MIN) });
+  }
+  if (["retry-queued", "retry-active", "retry-failed"].includes(state)) {
+    const old = { path: "spawn:integration-old", conversationId: "conversation_integration_old", panePid: null, state: "failed" as const, at: ended, error: L("Previous merge refused", "Попередній мердж відхилено") };
+    card.assignments.push(old);
+    const current = card.assignments.find(a => a.path !== old.path) ?? { path: "spawn:integration-retry", conversationId: "conversation_integration_retry", panePid: null, state: "spawning" as const, at: iso(2*MIN), error: null };
+    if (!card.assignments.includes(current)) card.assignments.push(current);
+    if (state === "retry-failed") { current.state = "failed"; current.error = L("Current merge refused", "Поточний мердж відхилено"); }
+    Object.assign(card, { completionWorkers: [old, current].map(a => ({ conversationId: a.conversationId, path: a.path, role: "merger" })) });
   }
   if (state === "corrected") { card.status = "done"; card.doneAt = ended; build.taskFinishes = [{ taskId: card.id, at: moved, outcome: "moved" }]; }
   if (state === "manual") { card.status = "done"; card.doneAt = moved; card.operatorStatusAt = moved; card.statusBy = { actor: { kind: "operator" }, from: "assigned", at: moved }; }

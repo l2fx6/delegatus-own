@@ -135,6 +135,9 @@ test("standalone merger lifecycle agrees across indexed and fallback MCP, REST, 
   const begun = agentRegistry().beginSpawnRequest({engine:"codex",cwd:scratch,role:"merger",explicitProject:"fixture",launchProfile:{title:"Integrate export"}});
   if (begun.kind !== "created") throw new Error("fixture merger was not reserved");
   const conversationId = begun.receipt.conversationId;
+  const previous = agentRegistry().beginSpawnRequest({engine:"codex",cwd:scratch,role:"merger",explicitProject:"fixture",launchProfile:{title:"Previous integration"}});
+  if (previous.kind !== "created") throw new Error("fixture previous merger was not reserved");
+  const previousId = previous.receipt.conversationId;
   const indexed = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
   const fallback = createMcpToolService(viewerMcpBindings(undefined, undefined, {...productionDomainDependencies,taskSelectionSource:()=>null,pipelineSelectionSource:()=>null} as never), new MemoryMcpReceiptStore());
   let sequence = 0;
@@ -142,7 +145,7 @@ test("standalone merger lifecycle agrees across indexed and fallback MCP, REST, 
     for (const state of ["active", "idle", "queued", "failed"]) {
       const delivery = {...lane("standalone"),taskFinishes:[]};
       const worker = {path:"fixture-merger",conversationId,proc:"running",activity:state === "active" ? "live" : "idle",mtime:now/1000,lastTurn:{startedAt:now-1000,endedAt:state === "active" ? null : now},agentActivity:{lastRecordAt:now,turnStartedAt:now-1000},durableLineage:{kind:"spawn",role:"merger",parentConversationId:null,reviewsConversationId:null,memberships:[]}} as unknown as import("@/lib/types").FileEntry;
-      const t = task("standalone",{status:"assigned",doneAt:undefined,assignments:[{path:worker.path,conversationId,panePid:null,state:state === "queued" ? "spawning" : state === "failed" ? "failed" : "linked",at:MOVE,error:state === "failed" ? "Merge refused" : null}]});
+      const t = task("standalone",{status:"assigned",doneAt:undefined,assignments:[{path:"spawn:previous-refusal",conversationId:previousId,panePid:null,state:"failed",at:AT,error:"Previous refusal"},{path:worker.path,conversationId,panePid:null,state:state === "queued" ? "spawning" : state === "failed" ? "failed" : "linked",at:MOVE,error:state === "failed" ? "Merge refused" : null}]});
       saveTasks([t]); savePipelines([delivery]);
       resetFilesRouteCacheForTests();
       setFileScanRunnerForTests(async()=>({files:state === "queued" || state === "failed" ? [] : [worker],projectCatalog:[],complete:true}));
@@ -261,4 +264,36 @@ test("link acknowledgement keeps archived parent context for a merger reservatio
   expect(ack.ok).toBe(true);expect(ack.task).toMatchObject({status:"assigned",column:"ready"});
   const read=await service.callTool("get_task",{taskId:"link-context",compact:true,clientRequestId:"link-context-read"}) as unknown as TaskAnswer;
   expect(read.task.column).toBe(ack.task.column);
+});
+
+test("direct MCP agent Done is reevaluated without a finish receipt across reads, filters, REST and board", async () => {
+  const { setSystemTime } = await import("bun:test");
+  const { boardColumnOf } = await import("@/fork/board/boardColumns");
+  const id = "direct-done";
+  const landed = { ...lane(id), taskFinishes: [], taskLanding: { source: "git" as const, repository: "fixture-repo", head: "a".repeat(40), baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: AT, method: "ancestry" as const } };
+  const indexed = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
+  const fallback = createMcpToolService(viewerMcpBindings(undefined, undefined, { ...productionDomainDependencies, taskSelectionSource: () => null, pipelineSelectionSource: () => null } as never), new MemoryMcpReceiptStore());
+  let seq = 0;
+  const call = (service: typeof indexed, name: string, args: Record<string, unknown>) => service.callTool(name, { ...args, clientRequestId: `direct-done-${++seq}` }) as unknown as Promise<TaskAnswer>;
+  setSystemTime(new Date(MOVE));
+  try {
+    for (const state of ["running", "head", "delivery"]) {
+      saveTasks([task(id, { status: "assigned", doneAt: undefined })]); savePipelines([landed]);
+      const written = await call(indexed, "update_task", { taskId: id, status: "done" });
+      expect(written.ok).toBe(true); expect(loadTasks()[0]!.statusBy?.actor.kind).toBe("agent");
+      expect(loadPipelines()[0]!.taskFinishes).toEqual([]);
+      const renewed = { ...lane("direct-renewed"), taskIds: [id], taskFinishes: [], closedAt: MOVE };
+      const rows = state === "head" ? [{ ...landed, lastPassedCommit: "d".repeat(40) }] : [landed, { ...renewed, ...(state === "running" ? { state: "running" as const, closedAt: null, cursor: { stageId: "build", state: "spawning" as const, input: null, activatedBy: null } } : {}) }];
+      savePipelines(rows);
+      const expected = { status: "assigned" as const, column: state === "running" ? "assigned" as const : "ready" as const };
+      for (const service of [indexed, fallback]) {
+        expect((await call(service, "get_task", { taskId: id, compact: true })).task).toMatchObject(expected);
+        expect((await call(service, "list_tasks", { project: "fixture", openOnly: true })).tasks[0]).toMatchObject(expected);
+        expect((await call(service, "list_tasks", { project: "fixture", statuses: ["done"] })).tasks).toEqual([]);
+      }
+      const response = await rest.GET(new NextRequest("http://localhost/api/tasks?project=fixture&status=assigned"));
+      const row = (await response.json()).tasks[0]; expect(row).toMatchObject(expected);
+      expect(boardColumnOf({ task: row, status: row.status, pipelines: rows.map(pipeline => ({ pipeline })), members: [], working: 0, reasons: [] }).column).toBe(expected.column);
+    }
+  } finally { setSystemTime(); }
 });

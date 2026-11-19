@@ -185,11 +185,12 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   const manualDone = task.statusBy?.actor.kind === "operator" || operatorDecisionAt(task) >= ms(task.doneAt ?? task.updatedAt);
   const refreshIds = new Set(attached.flatMap(l => l.merge?.refresh?.pipelineId ?? []));
   const newImplementation = attached.some(l => TASK_FINISH_HOLDING_STATES.has(l.state) && !mergerLane(l) && !refreshIds.has(l.id));
-  const knownAutomaticDone = task.status === "done" && !manualDone && attached.some(l => l.taskFinishes?.some(f => f.taskId === task.id && f.outcome === "moved"
-    && ms(task.doneAt) >= laneEnd(l) && ms(task.doneAt) <= ms(f.at)));
+  const knownAutomaticDone = task.status === "done" && !manualDone && (task.statusBy?.actor.kind === "agent"
+    || attached.some(l => l.taskFinishes?.some(f => f.taskId === task.id && f.outcome === "moved"
+      && ms(task.doneAt) >= laneEnd(l) && ms(task.doneAt) <= ms(f.at))));
   const resumed = knownAutomaticDone && (outstanding.length > 0 || newImplementation);
   const status = corrected || resumed ? (task.hold ? "blocked" : "assigned") : task.status;
-  const base: TaskCompletion = { status, column: status === "done" ? "done" : status === "inbox" ? "inbox" : "assigned", completionBasis: "unfinished", mergeProgress: null, outstanding, corrected };
+  const base: TaskCompletion = { status, column: status === "done" ? "done" : status === "inbox" ? "inbox" : "assigned", completionBasis: "unfinished", mergeProgress: null, outstanding, corrected: corrected || resumed };
   if (status === "done") return { ...base, completionBasis: manualDone ? "operator"
     : deliveries.length && !outstanding.length ? "merged" : attached.some(l => l.state === "completed" && noCodeDelivery(l,p)) ? "no-code" : "legacy" };
   const review = currentPrototypeSummary(task.prototypeReview ?? prototypeReviewSummary(task.prototypeReviews ?? []) ?? task.prototypeReviewReplica?.summary);
@@ -227,7 +228,12 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   if (genericWork) return base;
   const candidates: { state: MergeProgress["state"]; reason: string | null }[] = [];
   const add = (state: MergeProgress["state"], reason: string | null = null) => candidates.push({ state, reason });
-  for (const assignment of task.assignments) if (assignment.state === "failed" && mergeAssignment(assignment)) add("stopped", assignment.error);
+  // Membership retains failed reservations. A later merger reservation owns the retry,
+  // even before its transcript or first running attempt exists. Equal times retain
+  // the refusal: there is no evidence that one superseded the other.
+  const mergeAssignments = task.assignments.filter(mergeAssignment);
+  const latestReservation = Math.max(-Infinity, ...mergeAssignments.map(a => ms(a.at)).filter(Number.isFinite));
+  for (const assignment of mergeAssignments) if (assignment.state === "failed" && !(ms(assignment.at) < latestReservation)) add("stopped", assignment.error);
   if (formIsMerge || ownedFiles.some(f => isMergeFile(f) && (f.pendingPermission || f.pendingQuestion))) add("decision");
   for (const lane of merges) {
     const attempt = lane.runs.find(r => r.stageId === lane.cursor?.stageId)?.attempts.at(-1);
