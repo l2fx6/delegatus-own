@@ -18,9 +18,10 @@ function compactProactive(value: BoardTask["proactive"]) {
     scopeHash: value.scopeHash, scopeRevision: value.scopeRevision, sourcesOmitted: value.sources.length };
 }
 
-export function compactTask(task: BoardTask & { pipelineIds?: string[] }) {
+export function compactTask(task: BoardTask & { pipelineIds?: string[]; column?: string; completionBasis?: string; mergeProgress?: import("@/lib/pipelines/taskFinish").MergeProgress | null }) {
   return {
     id: task.id, ...(task.key ? { key: task.key } : {}), project: task.project, status: task.status, text: firstLine(task.text),
+    ...(task.column ? { column: task.column, completionBasis: task.completionBasis, mergeProgress: task.mergeProgress } : {}),
     updatedAt: task.updatedAt, revision: taskRevision(task), placement: task.placement,
     ...(task.pipelineIds ? { pipelineIds: task.pipelineIds.slice(0, 20), pipelineIdsOmitted: Math.max(0, task.pipelineIds.length - 20) } : {}), assignmentCount: task.assignments?.length ?? 0,
     ...(task.note ? { note: task.note } : {}),

@@ -26,6 +26,22 @@ function sqliteDatabase(): typeof import("bun:sqlite").Database {
 export class BoardSelection {
   private db: Database;
   private revision = -1;
+  private effectiveStatuses = new Map<string, string>();
+  private effectiveGeneration = "";
+  private storedStatuses = new Map<string, string>();
+  /** Apply status before SQL filters and pagination; no full row reads here. */
+  setEffectiveStatuses(statuses: ReadonlyMap<string, string>, generation: string) {
+    if (generation === this.effectiveGeneration) return;
+    const affected = new Set([...this.effectiveStatuses.keys(), ...statuses.keys()]);
+    this.db.transaction(() => {
+      for (const id of affected) {
+        const status = statuses.get(id) ?? this.storedStatuses.get(id);
+        if (status) this.db.query("UPDATE rows SET status=? WHERE id=?").run(status, id);
+      }
+    })();
+    this.effectiveStatuses = new Map(statuses);
+    this.effectiveGeneration = generation;
+  }
   readonly work = { metadataRows: 0, recordReads: 0, rebuilds: 0 };
   constructor(private filename: string, private collection: "tasks" | "pipelines" | "flows", private projects: ProjectSelection = defaultProjects) {
     const Database = sqliteDatabase();
@@ -55,6 +71,7 @@ export class BoardSelection {
       FROM state_rows WHERE collection = ? ${task ? "AND row_key GLOB 't:*'" : ""}`;
   }
   private remove(id: string) {
+    this.storedStatuses.delete(id);
     this.db.query("DELETE FROM rows WHERE id=?").run(id);
     this.db.query("DELETE FROM terms WHERE id=?").run(id);
     this.db.query("DELETE FROM links WHERE pipeline=?").run(id);
@@ -62,7 +79,8 @@ export class BoardSelection {
   private put(row: Metadata, source: Database) {
     this.work.metadataRows++;
     this.remove(row.id);
-    this.db.query("INSERT INTO rows VALUES (?,?,?,?,?,?,?,?)").run(row.id, row.time, row.project, row.status, row.placement, row.priority, row.hidden, row.text.toLowerCase());
+    this.storedStatuses.set(row.id, row.status);
+    this.db.query("INSERT INTO rows VALUES (?,?,?,?,?,?,?,?)").run(row.id, row.time, row.project, this.effectiveStatuses.get(row.id) ?? row.status, row.placement, row.priority, row.hidden, row.text.toLowerCase());
     const add = this.db.query("INSERT OR IGNORE INTO terms VALUES (?,?)");
     for (const term of grams(row.text.toLowerCase())) add.run(term, row.id);
     if (this.collection === "pipelines") for (const task of parseSqliteJson(row.links, source) as string[]) {
@@ -147,7 +165,7 @@ export class BoardSelection {
     } finally { if (!source.database) database.close(); }
   }
   page<T, Row>(source: Source<T>, scope: BoardScope, cursor: unknown, limit: number, project: (record: T) => Row) {
-    const hash = createHash("sha256").update(JSON.stringify(scope)).digest("hex").slice(0, 16);
+    const hash = createHash("sha256").update(JSON.stringify([scope, this.effectiveGeneration])).digest("hex").slice(0, 16);
     let boundary: { id: string; time: string } | null = null, cursorReset = false;
     if (cursor) try {
       const decoded = JSON.parse(Buffer.from(String(cursor).slice(0, 2048), "base64url").toString());

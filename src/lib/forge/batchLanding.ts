@@ -8,11 +8,15 @@ import { realExec } from "@/lib/workflows/provision";
  * then reverse-merge it from the base tree and compare the whole resulting
  * change. Already reverted hunks become no-ops and cannot pass.
  * Git writes only objects; the checkout, index and branch refs stay untouched. */
-async function patchPresent(repoDir: string, head: string, landing: string, base: string): Promise<boolean> {
+export async function patchPresent(repoDir: string, head: string, landing: string, base: string): Promise<boolean> {
   if (![head, landing, base].every((sha) => /^[0-9a-f]{40}$/i.test(sha))) return false;
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "llv-batch-patch-"));
-  const env = { GIT_NO_REPLACE_OBJECTS: "1" };
-  const git = (args: string[]) => realExec("git", args, repoDir, env, { timeoutMs: 30_000 });
+  const env = { GIT_NO_REPLACE_OBJECTS: "1", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
+  const objects = path.join(scratch, "objects.git");
+  const cloned = await realExec("git", ["-c", "core.hooksPath=/dev/null", "clone", "--bare", "--shared", "--", repoDir, objects], scratch, env, { timeoutMs: 30_000 });
+  if (cloned.code !== 0) { fs.rmSync(scratch, { recursive: true, force: true }); throw new Error("batch landing Git evidence is unavailable"); }
+  const remote = await realExec("git", ["config", "--get", "remote.origin.url"], repoDir, env, { timeoutMs: 30_000 });
+  const git = (args: string[]) => realExec("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], scratch, { ...env, GIT_DIR: objects, GIT_WORK_TREE: scratch }, { timeoutMs: 30_000 });
   const checked = async (args: string[]) => {
     const result = await git(args);
     if (result.code !== 0) throw new Error("batch landing Git evidence is unavailable");
@@ -23,7 +27,7 @@ async function patchPresent(repoDir: string, head: string, landing: string, base
     for (const sha of new Set([head, landing, base])) {
       if ((await git(["cat-file", "-e", `${sha}^{commit}`])).code !== 0) missing.push(sha);
     }
-    if (missing.length) await checked(["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "origin", ...missing]);
+    if (missing.length) await checked(["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", remote.code === 0 ? remote.stdout.trim() : repoDir, ...missing]);
     const parents = (await checked(["rev-list", "--parents", "-n", "1", landing])).split(" ");
     if (parents.length !== 2) return false;
     const fork = await checked(["merge-base", parents[1]!, head]);

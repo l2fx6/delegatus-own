@@ -19,6 +19,7 @@ import { buildKanbanModel, createKanbanModel, cardHasLiveWork, holdsOnlyDrafts, 
 import { pipelineProgress } from "./PipelineSection";
 import { translate, type TFunction } from "@/lib/i18n";
 import { waitHint } from "@/fork/board/waitHint";
+import { cardAnswers, cardState, cardStateText } from "./cardState";
 
 /* Pure projection tests: invented tasks, transcripts and pipelines, a layout
    built the way the scheme builds it, and the real band projection on top. */
@@ -1864,7 +1865,7 @@ test("completed lanes with unanswered forms stay In Progress through derived Inb
   for (const status of ["inbox", "assigned"] as const) for (const merged of [false, true]) {
     const row = task("form", status, [], { prototypeReview: review });
     const lane = { ...pipeline(), id: "form-lane", taskIds: [row.id], state: "completed", closedAt: at(1200), stages: [], runs: [],
-      ...(merged ? { merge: { state: "merged", mergedAt: at(600) } } : {}) } as Pipeline;
+      ...(merged ? { repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40), taskLanding:{source:"pr",prRepository:"acme/atlas",prNumber:24,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:at(600),method:"pr"}, merge: { state: "merged", mergedAt: at(600) } } : {}) } as Pipeline;
     const options = { pipelines: [lane], pullRequest: () => ({ number: 24, state: merged ? "merged" as const : "open" as const, url: "https://github.com/acme/atlas/pull/24" }) };
     const board = model([row], [], options);
     const [card] = board.board.assigned.cards;
@@ -1899,8 +1900,8 @@ test("finished lanes leave In progress and dead asks stop counting on desktop an
   const endedAt = new Date((NOW - 6 * 86400) * 1000).toISOString();
   const dead = file(900, { proc: "killed", mtime: NOW - 7 * 86400, pendingPermission: { id: "old-permission", since: at, tool: "Bash", command: "make" } as FileEntry["pendingPermission"], lastTurn: { startedAt: Date.parse(at), endedAt: null } });
   const owned = task("900", "assigned", [dead.path], { createdAt: at, updatedAt: at });
-  const lane = { id: "ended", project: "fixture", state: "completed", closedAt: endedAt, createdAt: at, task: "Finished lane", taskIds: [owned.id], stages: [], runs: [
-    { stageId: "review", attempts: [{ n: 1, state: "needs_decision", effectiveRole: { roleId: "reviewer", engine: "codex" }, conversationId: dead.conversationId, agentPath: dead.path, startedAt: at, completedAt: endedAt }] },
+  const lane = { id: "ended", project: "fixture", state: "completed", closedAt: endedAt, createdAt: at, task: "Finished lane", taskIds: [owned.id], stages: [{id:"review",kind:"run"}], runs: [
+    { stageId: "review", attempts: [{ n: 1, state: "needs_decision", effectiveRole: { roleId: "reviewer", engine: "codex",access:"read-only" }, conversationId: dead.conversationId, agentPath: dead.path, startedAt: at, completedAt: endedAt }] },
   ] } as unknown as Pipeline;
   const board = model([owned], [dead], { pipelines: [lane] });
   expect(board.columns.assigned.cards).toHaveLength(0);
@@ -1938,7 +1939,9 @@ test("desktop and phone partitions remain complete while PR events move Ready to
   const inventory = Object.values(ready.board).flatMap(column => column.cards.map(card => card.id)).sort();
   expect(inventory).toEqual(Object.values(ready.columns).flatMap(column => column.cards.map(card => card.id)).sort());
   expect(new Set(inventory).size).toBe(rows.length);
-  const merged = model(rows, [], { pipelines: [lane], pullRequest: pr("merged") });
+  expect(model(rows, [], { pipelines:[lane],pullRequest:pr("merged") }).board.ready.cards).toHaveLength(1);
+  const landed = { ...lane,repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40),taskLanding:{source:"pr",prRepository:"acme/atlas",prNumber:24,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:iso(NOW-500),method:"pr"} } as Pipeline;
+  const merged = model(rows, [], { pipelines: [landed], pullRequest: pr("merged") });
   expect(merged.board.ready.cards).toHaveLength(0);
   expect(merged.board.done.cards.some(card => card.task!.id === "ready")).toBe(true);
   const moved = { ...rows[0]!, statusBy: { actor: { kind: "operator" as const }, from: "assigned" as const, at: new Date((NOW - 300) * 1000).toISOString() } };
@@ -1960,4 +1963,37 @@ test("a lane stopped on zero checks asks the operator nothing, while any other m
   const failed = cardOf([stopped("p-red", 'check "build" failed')]);
   expect(failed.reasons.map((need) => need.kind)).toEqual(["lane-merge"]);
   expect(failed.needsYou).toBe(true);
+});
+
+test("the current refused merger reservation needs an answer before a transcript exists; a newer retry clears it", () => {
+  const delivery = linkedPipeline("delivery", [{ state: "passed", completedAt: iso(NOW - 600) }], {
+    taskIds: ["merge-retry"], state: "completed", cursor: null, closedAt: iso(NOW - 600),
+    repoDir: "/fixture-repo", branch: "delivery/export", baseBranch: "develop", baseRef: "b".repeat(40), lastPassedCommit: "a".repeat(40), merge: undefined,
+  });
+  const old = { path: "spawn:old", conversationId: "conversation_old", state: "failed" as const, panePid: null, at: iso(NOW - 300), error: "Previous merge refused" };
+  for (const state of ["failed", "spawning", "linked"] as const) {
+    const current = { ...old, path: "spawn:current", conversationId: "conversation_current", at: iso(NOW - 60), state, error: state === "failed" ? "Current merge refused" : null };
+    const row = Object.assign(task("merge-retry", "assigned", [], { assignments: [old, current] }), {
+      completionWorkers: [old, current].map(a => ({ path: a.path, conversationId: a.conversationId, role: "merger" })),
+    });
+    const board = model([row], [], { pipelines: [delivery] });
+    const card = board.board.ready.cards[0]!;
+    expect(card.ready?.mergeProgress?.state).toBe(state === "failed" ? "stopped" : "waiting");
+    expect(card.needsYou).toBe(state === "failed");
+    expect(board.board.ready.needsYou).toBe(state === "failed" ? 1 : 0);
+    expect(board.totals.needsYou).toBe(state === "failed" ? 1 : 0);
+    const status = cardState(card, NOW)!;
+    expect(cardAnswers(status)).toBe(state === "failed");
+    if (state === "failed") {
+      expect(card.motion.key).toBe("needs-you");
+      expect(status).toMatchObject({ owner: "you", subject: { kind: "merge-review", pipelineId: delivery.id } });
+      for (const locale of ["en", "uk"] as const) {
+        const t = ((key: string) => translate(locale, key as never)) as TFunction;
+        expect(cardStateText(t, status, () => "12:00")).toBe(translate(locale, "taskMerge.stopped"));
+      }
+    }
+    const phone = buildPhoneKanban({ model: board, now: NOW });
+    expect(phone.columns.assigned.needsYou).toBe(state === "failed" ? 1 : 0);
+    if (state === "failed") expect(phone.columns.assigned.pinned[0]).toMatchObject({ edge: "warning", card: { id: card.id } });
+  }
 });

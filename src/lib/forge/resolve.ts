@@ -171,3 +171,10 @@ export function taskWorkLinkContext(loadPipelines: () => readonly Pipeline[]): (
     };
   };
 }
+
+/** Observation may only certify the intended integration repository. */
+export function taskPullRequestMatches(pipeline: Pipeline, pr: { repository: string; number: number | null } | null): boolean {
+  const intended = pipelineRepository(pipeline);
+  const canonical = canonicalRepository();
+  return !!pr && !!pr.number && !!intended && canonical(pr.repository).toLowerCase() === canonical(intended).toLowerCase();
+}

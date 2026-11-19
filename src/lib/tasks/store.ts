@@ -591,6 +591,23 @@ export function loadTasksFile(filePath = TASKS_FILE): TasksFileState {
   return stateFromBody(bodyFromRows(collection.snapshot()));
 }
 
+/** Keyed migration reads avoid decoding the task archive for a cursor/marker.
+ * These use the same validated row reader as task writes and rollback mirrors. */
+export function loadTaskMigration(name: string, filePath = TASKS_FILE): string | undefined {
+  const collection = taskCollection(filePath, "read");
+  if (!collection) return readLegacyTasksFile(filePath).migrations?.[name];
+  const row = collection.get(`m:${name}`);
+  return row && "appliedAt" in row && typeof row.appliedAt === "string" ? row.appliedAt : undefined;
+}
+
+/** Stable keyset page for cooperative migrations, independent of task ordering. */
+export function loadTaskIdsAfter(after: string, limit: number, filePath = TASKS_FILE): string[] {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 512) throw new Error("invalid task migration page limit");
+  const collection = taskCollection(filePath, "read");
+  if (!collection) return readLegacyTasksFile(filePath).tasks.map(task => task.id).filter(id => id > after).sort().slice(0, limit);
+  return collection.keyRangeEntries(`t:${after}`, "t;", limit).map(row => row.key.slice(2));
+}
+
 /** The tick reads only overdue payloads, independently of the board snapshot. */
 export type OverdueBoardTask = BoardTask & { overdueSweep?: string };
 export function overdueTasks(project: string, nowMs: number, filePath = TASKS_FILE, shown: readonly string[] = [], cursor: OverdueTaskCursor | null = null, known: readonly string[] = shown): OverdueBoardTask[] {

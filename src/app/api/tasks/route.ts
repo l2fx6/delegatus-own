@@ -1,3 +1,4 @@
+import { taskCompletionPorts } from "@/lib/forge/taskCompletionPorts";
 import { operatorTimeZone } from "@/lib/operator/settings";
 import { requestWorkspaceScope, filterWorkspaceRows, workspaceRoute, assertWorkspaceProject } from "@/lib/team/workspaceRoute";
 import fs from "node:fs";
@@ -8,7 +9,7 @@ import { recordOperatorRequest } from "@/lib/activity/requestLedger";
 import { directOperatorActivityAuthority } from "@/lib/agent/operatorAuthority";
 import { recordTeamEvent, refuseAnonymous, teamActor } from "@/lib/team";
 import { attachmentPath, sweepAttachments } from "@/lib/tasks/attachments";
-import { loadPipelinesForList } from "@/lib/pipelines/store";
+import { loadCompletionPipelinesForList } from "@/lib/pipelines/store";
 import { projectTaskPipelineIds, type TaskPipelineReadModel } from "@/lib/pipelines/taskBinding";
 import { taskSeatHoldingSnapshot } from "@/lib/tasks/seatHolding";
 import { createTask, type CreateTaskInput, type CreateTaskResult } from "@/lib/tasks/commands";
@@ -57,9 +58,9 @@ async function workspaceGET(req: NextRequest): Promise<NextResponse<{ tasks: Tas
        Both reads are the shared list caches, never a copy of every stored row:
        the projection below copies each task it returns and only reads the
        pipelines. */
-    const tasks = filterWorkspaceRows(requestWorkspaceScope(req), loadTasksForList()).filter((task) => (projects.size === 0 || projects.has(task.project))
+    const tasks = filterWorkspaceRows(requestWorkspaceScope(req), projectTaskPipelineIds(loadTasksForList(), loadCompletionPipelinesForList(), taskCompletionPorts())).filter((task) => (projects.size === 0 || projects.has(task.project))
       && (statuses.size === 0 || statuses.has(task.status)));
-    const projected = withPrototypeReviewSummaries(projectTaskPipelineIds(tasks, loadPipelinesForList()));
+    const projected = withPrototypeReviewSummaries(projectTaskPipelineIds(tasks, loadCompletionPipelinesForList(), taskCompletionPorts()));
     // Agents read prototype contents through the project-scoped review tool.
     if (req.headers.has(VIEWER_SPAWN_CAPABILITY_HEADER)) for (const task of projected) delete task.prototypeReview;
     return NextResponse.json({ tasks: projected });

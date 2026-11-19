@@ -1,3 +1,7 @@
+import { taskCompletionPorts } from "./taskCompletionPorts";
+import { taskCompletionFence, integrationBase } from "@/lib/pipelines/taskFinish";
+import { observeTaskLandings } from "./taskLanding";
+import { repairAutomaticDone } from "@/lib/tasks/doneMeansMergedMigration";
 import { proactiveResultReview } from "@/lib/tasks/proactiveLane";
 import { assertProactivePipelineExecution, proactivePipelineExecutionError } from "@/lib/tasks/proactiveExecution";
 import { controllerCommitIdentityEnv } from "@/lib/git/controllerCommitIdentity";
@@ -15,9 +19,9 @@ import { realExec } from "@/lib/workflows/provision";
 import { githubRunner, type GithubRunner } from "@/lib/monitor/githubEvidence";
 import { ForgeAppWriteRefused, forgeAppWriter, forgeWriter, type ForgeAppWriter } from "./appWrite";
 import { failEdgeExhaustion } from "@/lib/pipelines/failEdgeBudget";
-import { loadArchivedPipelinesForOwnership, loadPipelinesForList, loadPipelinesForListAsync, pipelineDeliveryLookup, withPipelineMutation } from "@/lib/pipelines/store";
-import { openPipelinesOnTask } from "@/lib/pipelines/taskFinish";
-import { PIPELINE_MERGE_LIVE_STATES, type Pipeline, type PipelineMerge, type PipelineMergeMethod, type PipelineStage } from "@/lib/pipelines/types";
+import { loadCompletionPipelinesForList, mutateArchivedTaskCompletion, loadArchivedPipelinesForListAsync, loadArchivedPipelinesForOwnership, loadPipelinesForList, loadPipelinesForListAsync, pipelineDeliveryLookup, withPipelineMutation } from "@/lib/pipelines/store";
+import { laneNeedsNoPr as needsNoPr, TASK_FINISH_HOLDING_STATES, finishesTask, lanePublishedPrototype, noCodeDelivery, verifiedLanding, taskCompletion, openPipelinesOnTask } from "@/lib/pipelines/taskFinish";
+import { PIPELINE_MERGE_LIVE_STATES, type Pipeline, type PipelineMerge, type PipelineMergeMethod, type PipelineStage, type TaskLanding } from "@/lib/pipelines/types";
 import { mergeOnReviewSetting, type MergeOnReviewSetting } from "@/lib/projects/settings";
 import { patchTask } from "@/lib/tasks/commands";
 import { loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/store";
@@ -25,7 +29,7 @@ import { loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/
 import { forgeCacheView } from "./cache";
 import { checkFailedReason, gateRefusedReason, gateRunningReason, MERGE_REASONS, MERGE_SETTLE_MS } from "./mergeReasons";
 import { mergeGateJobs, runRepositoryGate, type MergeGate } from "./mergeGate";
-import { lanePullRequest, pipelineRepository, pipelineWorkLinks } from "./resolve";
+import { lanePullRequest, taskPullRequestMatches, pipelineRepository, pipelineWorkLinks } from "./resolve";
 import { type PullRequestState } from "./workLinks";
 import { readBatchLanding } from "./batchLanding";
 import { githubReadBackoff, githubReadFailure } from "./githubReadFailure";
@@ -532,13 +536,25 @@ function block(merge: PipelineMerge, reason: string, now: number): void {
 
 /** Write `change` against the record read again under the lock, only while
     it is still the merge the runner read. */
-async function commit(ports: AutoMergePorts, read: Pipeline, change: (merge: PipelineMerge, live: Pipeline) => void, reconcileOwner = false): Promise<boolean> {
+/** The existing PR observer can persist its verified result in the same
+ * checkpoint, so task finishing never waits on optional post-merge checks. */
+function observedPrLanding(lane:Pipeline,view:PullRequestView,ports:AutoMergePorts,chain:readonly string[] = lane.merge?.chain ?? []):TaskLanding|undefined {
+  const base=integrationBase(lane,ports.loadPipelines === loadPipelinesForList ? loadCompletionPipelinesForList() : ports.loadPipelines());
+  if(!taskPullRequestMatches(lane, lane.merge ? {repository:lane.merge.repository,number:lane.merge.prNumber} : null) || view.state!=="MERGED" || !base || view.baseRefName!==base || !/^[0-9a-f]{40}$/i.test(view.mergeCommit ?? "")
+    || !/^[0-9a-f]{40}$/i.test(lane.lastPassedCommit) || !(view.headRefOid===lane.lastPassedCommit || lane.merge?.reviewedHead===lane.lastPassedCommit && chain.includes(view.headRefOid))) return;
+  return {source:"pr",repository:lane.repoDir,head:lane.lastPassedCommit,baseBranch:base,baseTip:view.mergeCommit!,commit:view.mergeCommit!,verifiedAt:view.mergedAt ?? iso(ports.now()),method:"pr",prRepository:pipelineRepository(lane)!,prNumber:lane.merge!.prNumber!};
+}
+
+async function commit(ports: AutoMergePorts, read: Pipeline, change: (merge: PipelineMerge, live: Pipeline) => void, reconcileOwner = false, landing?: TaskLanding): Promise<boolean> {
   const readAt = read.merge!.updatedAt;
   let status: string | undefined;
   const changed = await ports.mutate(read.id, (live) => {
     if ((live.state !== "completed" && !read.merge!.effectUncertain && !(reconcileOwner && live.state === read.state && live.merge?.state === "merging"))
       || !live.merge || live.merge.updatedAt !== readAt || live.merge.state !== read.merge!.state || live.merge.attempts !== read.merge!.attempts) return false;
     change(live.merge, live);
+    if(landing && live.lastPassedCommit===read.lastPassedCommit && live.repoDir===read.repoDir && live.baseBranch===read.baseBranch
+      && integrationBase(live,ports.loadPipelines === loadPipelinesForList ? loadCompletionPipelinesForList() : ports.loadPipelines())===landing.baseBranch && taskPullRequestMatches(live,{repository:landing.prRepository!,number:landing.prNumber!})
+      && live.merge.repository===read.merge!.repository && live.merge.prNumber===read.merge!.prNumber) live.taskLanding=landing;
     live.merge.updatedAt = iso(Math.max(ports.now(), Date.parse(readAt) + 1));
     status = mergeStatus(live.merge, Boolean(live.hiddenAt));
     return true;
@@ -993,7 +1009,7 @@ async function stepLane(read: Pipeline, ports: AutoMergePorts, mayMerge = true, 
       live.reason = null;
       live.blockedAt = null;
       live.nextReadAt = null;
-    });
+    }, false, observedPrLanding(read,view!,ports,merge.chain));
     return;
   }
   if (step.kind === "block") {
@@ -1144,7 +1160,7 @@ async function stepLane(read: Pipeline, ports: AutoMergePorts, mayMerge = true, 
     } else if (failure) block(live, failure, ports.now());
     /* Otherwise the merge was accepted and the PR does not read merged yet:
        the next read in `merging` settles it. */
-  });
+  }, false, after ? observedPrLanding(current,after,ports) : undefined);
 }
 
 /** Create without the lock, then attach the answer to this reservation only. */
@@ -1715,73 +1731,34 @@ async function reconcileBatchLanding(read: Pipeline, pr: { repository: string; n
     live.blockedAt = null;
     live.nextReadAt = null;
     live.readFailures = 0;
-  }, read.merge!.state === "merging");
+  }, read.merge!.state === "merging", view ? observedPrLanding(read,view,ports,merge.chain) : undefined);
 }
 
 /* ── A pipeline that finishes its task (#2187 §5) ───────────────────────── */
 
-/** Exact base/head equality proves a lane has nothing to merge. Legacy
-    symbolic or missing bases provide no such evidence. */
-function laneHasNoCommits(pipeline: Pipeline): boolean {
-  return /^[0-9a-f]{40}$/i.test(pipeline.baseRef ?? "") && pipeline.lastPassedCommit === pipeline.baseRef;
-}
-
-function laneNeedsNoPr(pipeline: Pipeline, ports: Pick<AutoMergePorts, "hasPublishedPrototype">): boolean {
-  if (laneHasNoCommits(pipeline)) return true;
-  const attempts = pipeline.runs.flatMap((run) => run.attempts
-    .filter((attempt) => !attempt.historical && attempt.state !== "pending" && attempt.state !== "skipped")
-    .map((attempt) => ({ attempt, readOnly: pipeline.stages.some((stage) => stage.id === run.stageId && stage.kind === "run")
-      && attempt.effectiveRole.access === "read-only" })));
-  // Read-only outputs are committed by the controller. Those commits do not
-  // turn a research or design lane into an implementation awaiting a PR.
-  if (attempts.length && attempts.every((entry) => entry.readOnly)) return true;
-  // outputBaseHead is observed at settlement, after the preceding writers.
-  // A stage report alone precedes settlement and cannot prove no later commit.
-  const writers = attempts.filter((entry) => !entry.readOnly);
-  if (/^[0-9a-f]{40}$/i.test(pipeline.baseRef ?? "") && attempts.some(({ attempt: output, readOnly }) => readOnly
-    && output.state === "passed" && output.outputBaseHead === pipeline.baseRef
-    && writers.every(({ attempt: writer }) => Date.parse(writer.completedAt ?? "") < Date.parse(output.completedAt ?? "")))) return true;
-  return ports.hasPublishedPrototype?.(pipeline) === true;
-}
+function laneNeedsNoPr(lane: Pipeline, ports: Pick<AutoMergePorts, "hasPublishedPrototype">): boolean { return needsNoPr(lane, ports.hasPublishedPrototype?.(lane)); }
 
 function hasPublishedPrototype(pipeline: Pipeline): boolean {
   if (!pipeline.taskIds.length) return false;
-  const terminal = pipeline.stages.filter((stage) => stage.next === null).flatMap((stage) => {
-    const attempt = pipeline.runs.find((run) => run.stageId === stage.id)?.attempts.filter((item) => !item.historical).at(-1);
-    return attempt?.state === "passed" && attempt.report?.provenance.head === pipeline.lastPassedCommit
-      ? [{ stageId: stage.id, attempt: attempt.n }] : [];
-  });
-  if (!terminal.length) return false;
+
   const source = taskSelectionSource();
   const tasks = source ? pipeline.taskIds.map((id) => source.read(id)) : loadTasksForList().filter((task) => pipeline.taskIds.includes(task.id));
-  return tasks.some((task) => task?.prototypeReviews?.some((round) => round.source.pipelineId === pipeline.id
-    && terminal.some((end) => end.stageId === round.source.stageId && end.attempt === round.source.attempt)));
+  return tasks.some(task => lanePublishedPrototype(pipeline, task?.prototypeReviews));
 }
 
-/**
- * Whether a marked lane has finished its tasks (§5.2): it completed, and when
- * it has a pull request, that PR merged, by the runner or by anyone, whatever
- * the merge setting; a closed, unmerged PR never finishes it. Without a PR
- * (no PR link at all), a lane in a project that does not merge automatically
- * finishes on completion; with the setting on, only unchanged lanes, read-only outputs
- * and published prototypes do. The setting is read now.
- */
-export function laneFinishedForTasks(pipeline: Pipeline, ports: Pick<AutoMergePorts, "setting" | "pullRequestOf" | "cachedState" | "hasPublishedPrototype">): boolean {
+/** A completed code delivery needs bound integration evidence. Existing
+ * no-code exemptions remain independent of the automatic merge setting. */
+export function laneFinishedForTasks(pipeline: Pipeline, ports: Pick<AutoMergePorts, "setting" | "pullRequestOf" | "cachedState" | "hasPublishedPrototype">, lanes: readonly Pipeline[] = [pipeline]): boolean {
   if (pipeline.state !== "completed") return false;
-  if (pipeline.merge?.state === "merged") return true;
-  const pr = ports.pullRequestOf(pipeline)
-    ?? (pipeline.merge?.prNumber ? { repository: pipeline.merge.repository, number: pipeline.merge.prNumber } : null);
-  if (!pr) {
-    /* "No PR" means no PR link at all: a lane carrying several that none of the lookups picks out still waits. */
-    if (!ports.setting(pipeline.project).enabled) return !pipelineWorkLinks(pipeline).links.some((link) => link.kind === "pr");
-    return laneNeedsNoPr(pipeline, ports);
-  }
-  return ports.cachedState(pr.repository, pr.number) === "merged";
+  return verifiedLanding(pipeline, lanes) || noCodeDelivery(pipeline, {
+    prState: lane => { const pr = ports.pullRequestOf(lane); return pr ? ports.cachedState(pr.repository, pr.number) ?? "unknown" : null; },
+    publishedPrototype: ports.hasPublishedPrototype,
+  });
 }
 
 /** The marked tasks a pipeline has not finished yet. */
 function unfinishedMarkedTasks(pipeline: Pipeline): string[] {
-  const finished = new Set((pipeline.taskFinishes ?? []).map((finish) => finish.taskId));
+  const finished = new Set((pipeline.taskFinishes ?? []).filter(finish => !finish.reclassifiedAt).map((finish) => finish.taskId));
   return (pipeline.finishesTaskIds ?? []).filter((taskId) => pipeline.taskIds.includes(taskId) && !finished.has(taskId));
 }
 
@@ -1804,7 +1781,7 @@ export async function sweepTaskFinishes(ports: AutoMergePorts): Promise<void> {
   const now = ports.now();
   for await (const pipeline of mergeRows(pipelines)) {
     const marked = unfinishedMarkedTasks(pipeline);
-    const finished = marked.length > 0 && laneFinishedForTasks(pipeline, ports);
+    const finished = marked.length > 0 && laneFinishedForTasks(pipeline, ports, pipelines);
     /* A wait whose lane no longer finishes the task (unmarked, reopened
        lane, closed) says nothing true any more. */
     const staleWaits = (pipeline.taskFinishWaits ?? []).filter((wait) => !finished || !marked.includes(wait.taskId));
@@ -1821,7 +1798,7 @@ export async function sweepTaskFinishes(ports: AutoMergePorts): Promise<void> {
     if (!finished) continue;
     for (const taskId of marked) {
       const open = openPipelinesOnTask(pipelines, taskId, pipeline.id);
-      if (open.length) {
+      if (open.length || pipelines.some(lane => lane.id !== pipeline.id && lane.taskIds.includes(taskId) && lane.state === "completed" && !laneFinishedForTasks(lane, ports, pipelines))) {
         await ports.mutate(pipeline.id, (live) => {
           if (!unfinishedMarkedTasks(live).includes(taskId)) return false;
           const waits = live.taskFinishWaits ?? [];
@@ -1838,7 +1815,7 @@ export async function sweepTaskFinishes(ports: AutoMergePorts): Promise<void> {
         continue;
       }
       await ports.mutate(pipeline.id, (live) => {
-        if ((live.taskFinishes ?? []).some((finish) => finish.taskId === taskId)) return false;
+        if ((live.taskFinishes ?? []).some((finish) => finish.taskId === taskId && !finish.reclassifiedAt)) return false;
         live.taskFinishes = [...(live.taskFinishes ?? []), { taskId, at: iso(ports.now()), outcome }];
         const waits = (live.taskFinishWaits ?? []).filter((wait) => wait.taskId !== taskId);
         if (waits.length) live.taskFinishWaits = waits;
@@ -1851,12 +1828,18 @@ export async function sweepTaskFinishes(ports: AutoMergePorts): Promise<void> {
 }
 
 /** The production move: the task's own store, under its own lock. */
-export function finishBoardTask(taskId: string): TaskFinishOutcome {
+export function finishBoardTask(taskId: string, pipelineId?: string): TaskFinishOutcome {
+  const lanes = loadCompletionPipelinesForList();
+  if(pipelineId && !lanes.some(l=>l.id===pipelineId && finishesTask(l,taskId))) return "refused";
   return mutateTasks((tasks) => {
     const task = tasks.find((candidate) => candidate.id === taskId);
     if (!task) return { tasks: undefined, result: "missing" as const };
-    if (task.status === "done") return { tasks: undefined, result: "already-done" as const };
-    const moved = patchTask(tasks, taskId, { status: "done" });
+    const projection = taskCompletion(task, lanes, taskCompletionPorts());
+    if (task.status === "done" && !projection.corrected) return { tasks: undefined, result: "already-done" as const };
+    if (projection.implementationPending || projection.outstanding.length || projection.status !== "done" && lanes.some(l => l.taskIds.includes(taskId) && TASK_FINISH_HOLDING_STATES.has(l.state))) return { tasks: undefined, result: "refused" as const };
+    const at = lanes.flatMap(l => l.taskFinishes ?? []).filter(f => f.taskId === taskId && !f.reclassifiedAt).map(f => Date.parse(f.at));
+    if (at.some(stamp => stamp <= Date.parse(task.operatorStatusAt ?? ""))) return { tasks: undefined, result: "refused" as const };
+    const moved = patchTask(tasks, taskId, { status: "done" }, undefined, { actor: "agent", statusActor: { kind: "agent", role: "task-finisher", conversationId: pipelineId ?? null }, completionLanes: lanes,completionPorts:taskCompletionPorts(),completionValid:()=>taskCompletionFence(taskId,lanes)===taskCompletionFence(taskId,loadCompletionPipelinesForList()) });
     return moved.ok ? { tasks: moved.tasks, result: "moved" as const } : { tasks: undefined, result: "refused" as const };
   });
 }
@@ -1874,7 +1857,7 @@ export function productionAutoMergePorts(overrides: Partial<AutoMergePorts> & Pi
     refreshConcurrency: Number(process.env.LLV_MERGE_REFRESH_CONCURRENCY ?? 1),
     run,
     write: forgeWriter(run, forgeAppWriter(os.tmpdir(), GH_TIMEOUT_MS)),
-    prepareRead: overrides.loadPipelines === loadPipelinesForList ? async () => { await loadPipelinesForListAsync(); } : undefined,
+    prepareRead: overrides.loadPipelines === loadPipelinesForList ? async () => { await loadPipelinesForListAsync(); await loadArchivedPipelinesForListAsync(); } : undefined,
     mutate: async (pipelineId, change) => {
       const changed = await withControllerPipelineScope([pipelineId], () => withPipelineMutation(async (pipelines, persist) => {
       const pipeline = pipelines.find((candidate) => candidate.id === pipelineId);
@@ -1882,6 +1865,7 @@ export function productionAutoMergePorts(overrides: Partial<AutoMergePorts> & Pi
       await persist();
       return true;
       }));
+      if (!changed && !loadPipelinesForList().some(l => l.id === pipelineId)) return mutateArchivedTaskCompletion(pipelineId, change);
       // Promise continuations can otherwise take every due lane's lease before
       // the loop gets a timer opportunity. No lease spans this yield.
       await yieldToRuntime();
@@ -1941,7 +1925,10 @@ export function scheduleAutoMerge(overrides: Partial<AutoMergePorts> & Pick<Auto
      finishes its task in the same pass. */
   const run = sweepAutoMerge(ports)
     .catch((error) => ports.log?.("[auto merge] sweep failed", error))
-    .then(() => sweepTaskFinishes(ports))
+    .then(() => {
+      const completionPorts = { ...ports, loadPipelines: ports.loadPipelines === loadPipelinesForList ? loadCompletionPipelinesForList : ports.loadPipelines };
+      return observeTaskLandings(completionPorts).then(() => repairAutomaticDone(completionPorts)).then(() => sweepTaskFinishes(completionPorts));
+    })
     .catch((error) => ports.log?.("[task finish] sweep failed", error))
     .finally(() => { scheduleHost.__llvAutoMergeRunning = null; });
   scheduleHost.__llvAutoMergeRunning = run;

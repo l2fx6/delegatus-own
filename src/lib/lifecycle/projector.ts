@@ -112,10 +112,13 @@ export function projectPipelineEvents(pipelines: Pipeline[]): LifecycleEventInpu
         summary: `pull request #${merge.prNumber} merged${merge.by === "auto-merge" ? " by Delegatus" : ""}, head ${merge.mergedHead ?? "unavailable"} — ${pipeline.task}`,
       });
     }
+    const seenFinishes = new Set<string>();
     for (const finish of pipeline.taskFinishes ?? []) {
+      const repeated = seenFinishes.has(finish.taskId);
+      seenFinishes.add(finish.taskId);
       if (finish.outcome !== "moved") continue;
       events.push({
-        key: `pipeline:${pipeline.id}:finished-task:${finish.taskId}`,
+        key: `pipeline:${pipeline.id}:finished-task:${finish.taskId}${repeated ? `:${finish.at}` : ""}`,
         type: "task_finished",
         at: finish.at,
         project: pipeline.project,

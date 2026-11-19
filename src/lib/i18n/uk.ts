@@ -4,6 +4,17 @@ import type { en } from "./en";
 /* Ukrainian mirror of en.ts. The `Record<keyof typeof en, …>` annotation fails
    the build if a key is missing or extra, keeping both locales in lockstep. */
 export const uk: Record<keyof typeof en, Message> = {
+  "taskMerge.merged": "Змерджено",
+  "taskMerge.waiting": "Очікує на мердж",
+  "taskMerge.ready": "Готово до мерджу",
+  "taskMerge.preparing": "Мердж · підготовка",
+  "taskMerge.merging": "Виконується мердж",
+  "taskMerge.checks": "Очікує на мердж · перевірки",
+  "taskMerge.stopped": "Мердж зупинено",
+  "taskMerge.decision": "Мердж · потрібне рішення",
+  "taskMerge.paused": "Очікує на мердж · пауза",
+  "taskMerge.unverified": "Мердж не підтверджено",
+
   "projectSetup.title": "Підготовка проєкту",
   "projectSetup.running": "Підготовка проєкту триває",
   "projectSetup.passed": "Підготовку проєкту виконано",
@@ -3200,7 +3211,7 @@ export const uk: Record<keyof typeof en, Message> = {
   "pipelineBlock.finish.waits": { one: "завершить задачу, коли закінчиться ще {count} пайплайн", few: "завершить задачу, коли закінчаться ще {count} пайплайни", many: "завершить задачу, коли закінчаться ще {count} пайплайнів", other: "завершить задачу, коли закінчаться ще {count} пайплайна" },
   "pipelineBlock.finish.cardWaits": { one: "«Готово» чекає ще {count} пайплайн", few: "«Готово» чекає ще {count} пайплайни", many: "«Готово» чекає ще {count} пайплайнів", other: "«Готово» чекає ще {count} пайплайна" },
   "pipelineBlock.finish.menu": "Завершує задачу",
-  "pipelineBlock.finish.menuWhy": "Коли конвеєр завершиться і його PR змерджено, задача перейде в «Готово».",
+  "pipelineBlock.finish.menuWhy": "Переміщує задачу до завершених після підтвердженої інтеграції або завершення роботи без коду для мерджу.",
   "pipelineBlock.finish.menuOpen": { one: "На задачі відкритий ще {count} конвеєр; «Готово» дочекається його.", few: "На задачі відкриті ще {count} конвеєри; «Готово» дочекається їх.", many: "На задачі відкрито ще {count} конвеєрів; «Готово» дочекається їх.", other: "На задачі відкрито ще {count} конвеєра; «Готово» дочекається їх." },
   "pipelineBlock.finish.set": "{title} тепер завершує задачу.",
   "pipelineBlock.finish.cleared": "{title} більше не завершує задачу.",

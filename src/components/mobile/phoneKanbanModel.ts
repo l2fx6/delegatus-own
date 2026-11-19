@@ -171,7 +171,7 @@ function cardNeeds(card: KanbanCard, closing: ReadonlySet<string>): boolean {
   const live = liveReasons(card, closing);
   const motionReason = typeof card.motion.reason === "object" ? card.motion.reason : null;
   return live.length > 0 || prototypeWaits(card) || (card.motion.key === "needs-you"
-    && (motionReason?.kind === "operator" || (card.stepSummary?.needsYou ?? 0) > 0));
+    && (motionReason?.kind === "operator" || (card.stepSummary?.needsYou ?? 0) > 0 || card.ready?.mergeProgress?.state === "stopped"));
 }
 
 /** Where a reason stands in the attention queue, or Infinity when the queue

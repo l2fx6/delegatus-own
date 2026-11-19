@@ -1,3 +1,5 @@
+import { KanbanBoard } from "./KanbanBoard";
+import { WorkLinksProvider } from "@/components/workLinks/workLinksContext";
 import { stageDigestInput } from "@/lib/pipelines/stageDigestInput";
 import { passEdgeTaken } from "@/lib/pipelines/edgeFreeze";
 import { CommandPalette } from "@/fork/palette/CommandPalette";
@@ -604,7 +606,7 @@ const ROLE_AVATARS = SCENARIO === "role-avatars";
    the product; every other scenario starts them open (`&cards=closed` closes
    them too), so the blocks that read lane rows keep their setup. */
 const BOARD_COLUMNS_SCENE = SCENARIO === "board-columns";
-const CALM = SCENARIO === "calm-cards" || BOARD_COLUMNS_SCENE;
+const CALM = SCENARIO === "calm-cards" || SCENARIO === "task-integration" || BOARD_COLUMNS_SCENE;
 setKanbanCardsOpenByDefault(!CALM && new URLSearchParams(location.search).get("cards") !== "closed");
 /* Five states no single press reaches (`?naseed=`): a handoff draft, restored the way the product restores
    a tab's drafts, continuing the conversation «Worker waiting for a seat»; the same draft when the source's
@@ -4006,6 +4008,82 @@ if (BOARD_COLUMNS_SCENE) {
   protoPublish();
 }
 
+/* Integration states reuse the real kanban board, lane rows and review dialog. */
+if (SCENARIO === "task-integration") {
+  const state = params.get("integration") ?? "internal";
+  const head = "a".repeat(40), base = "b".repeat(40), tip = "c".repeat(40);
+  const ended = iso(12 * MIN), moved = iso(11 * MIN);
+  const title = L("Export delivery", "Інтеграція експорту");
+  const source = structuredClone(pipelines.find(l => l.id === "p-calm-done")!);
+  const running = structuredClone(pipelines.find(l => l.id === "p-calm-run")!);
+  const activeTemplate = structuredClone(files.find(file => file.path === running.runs[0]!.attempts[0]!.agentPath)!);
+  const build: Pipeline = { ...source, id: "integration-build", taskIds: ["integration-task"], finishesTaskIds: ["integration-task"], task: title,
+    repoDir: "/fixture-repo", branch: "delivery/export", baseBranch: "develop", baseRef: base, lastPassedCommit: head, closedAt: ended, merge: undefined, delivery: undefined, workLinks: [], taskFinishes: undefined };
+  for (const run of build.runs) for (const row of run.attempts) { row.agentPath = null; row.conversationId = null; row.completedAt = ended; }
+  const card = task("integration-task", "assigned", title, L("The reviewed export change is complete and awaits integration.", "Перевірену зміну експорту завершено, вона очікує інтеграції."), 40 * MIN, [], {});
+  tasks.splice(0, tasks.length, card); pipelines.splice(0, pipelines.length, build); files.splice(0, files.length, orchestrator);
+  const proof = { source: "git" as const, repository: build.repoDir, head, baseBranch: "develop", baseTip: tip, commit: tip, verifiedAt: moved, method: "ancestry" as const };
+  const mergeRecord = (mergeState: string) => ({ ...source.merge!, state: mergeState, reviewedHead: head, chain: [head], head, prNumber: 2701, reason: null, mergedAt: null } as NonNullable<Pipeline["merge"]>);
+  if (["checks", "ready", "failed", "refused", "active", "refresh", "unverified"].includes(state)) {
+    build.workLinks = [{ kind: "pr", number: 2701, repository: "acme/atlas", addedAt: ended, addedBy: "operator" }];
+    build.merge = mergeRecord(({ checks: "waiting-checks", ready: "blocked", failed: "blocked", refused: "blocked", active: "merging", refresh: "refreshing", unverified: "merged" } as Record<string,string>)[state]!);
+    if (state === "ready") { build.merge.reason = "no checks configured; merge through the project's merge gate"; build.merge.lastChecks = []; build.merge.headSeenAt = iso(5 * MIN); }
+    if (state === "failed" || state === "refused") build.merge.reason = L("The required review refused this merge", "Обов'язкове рев'ю відхилило цей мердж");
+    if (state === "unverified") build.merge.effectUncertain = true;
+  }
+  if (["preparing", "merging", "decision", "permission", "refresh", "resumed", "agent-running", "retry-active"].includes(state)) {
+    const merger: Pipeline = { ...running, id: "integration-merger", taskIds: [card.id], task: L("Prepare and publish the reviewed export delivery with independent review", "Підготувати й опублікувати перевірений експорт із незалежним рев'ю"), branch: "delivery/integration", baseBranch: "develop", repoDir: build.repoDir };
+    const stageId = merger.cursor!.stageId;
+    const first = merger.stages.find(s => s.id === stageId)!;
+    const longPhase = "prepare-approved-export-publication-and-integration";
+    first.id = longPhase; merger.cursor = { ...merger.cursor!, stageId: longPhase };
+    first.role = { roleId: ["resumed", "agent-running"].includes(state) ? "builder" : "merger" }; first.effectiveRole.roleId = first.role.roleId;
+    const worker = structuredClone(running.runs[0]!.attempts[0]!);
+    worker.effectiveRole = { ...worker.effectiveRole, roleId: first.role.roleId };
+    worker.agentPath = null; worker.conversationId = null;
+    merger.runs = [{ stageId: first.id, attempts: [worker] }];
+    if (state === "decision") { merger.state = "needs_decision"; worker.state = "needs_decision"; worker.error = L("Approve the integration target", "Схвалити ціль інтеграції"); }
+    if (state === "refresh") { merger.refreshOf = { pipelineId: build.id, base }; build.merge!.refresh = { pipelineId: merger.id, base, head, key: "fixture-refresh", digest: "fixture", attempt: 1, requestedAt: ended }; }
+    const workerFile = { ...activeTemplate,path:"/fixture/integration-worker-a.jsonl",conversationId:"conversation_integration_worker_a",title:L("Prepare export integration", "Підготувати інтеграцію експорту"),durableLineage:{kind:"spawn" as const,role:first.role.roleId,parentConversationId:null,reviewsConversationId:null,memberships:[]} };
+    worker.agentPath=workerFile.path;worker.conversationId=workerFile.conversationId;
+    if (state === "decision" || state === "permission") {workerFile.activity="idle";workerFile.lastTurn={...workerFile.lastTurn!,endedAt:now*1000};}
+    if (state === "permission") workerFile.pendingPermission = { id: "integration-permission", tool: "Bash", command: "git push", reason: L("Approve the integration target", "Схвалити ціль інтеграції"), reasonType: "safetyCheck", since: iso(MIN) };
+    files.push(workerFile);card.assignments.push({path:workerFile.path,conversationId:workerFile.conversationId,panePid:null,state:"linked",at:iso(2*MIN),error:null});
+    pipelines.push(merger);
+    if (state === "preparing") {
+      const second=structuredClone(merger);second.id="integration-merge-review";second.task=L("Review the approved publication before it lands", "Перевірити схвалену публікацію перед інтеграцією");
+      const secondFile={...workerFile,path:"/fixture/integration-worker-b.jsonl",conversationId:"conversation_integration_worker_b",title:L("Review export integration", "Перевірити інтеграцію експорту")};
+      second.runs[0]!.attempts[0]!.agentPath=secondFile.path;second.runs[0]!.attempts[0]!.conversationId=secondFile.conversationId;
+      files.push(secondFile);pipelines.push(second);card.assignments.push({path:secondFile.path,conversationId:secondFile.conversationId,panePid:null,state:"linked",at:iso(2*MIN),error:null});
+    }
+    if (state === "preparing") { build.merge = mergeRecord("updating"); }
+  }
+  if (["agent-running", "agent-head", "agent-delivery"].includes(state)) {
+    card.status = "done"; card.doneAt = moved;
+    card.statusBy = { actor: { kind: "agent", role: "builder", conversationId: null }, from: "assigned", at: moved };
+    build.taskLanding = proof;
+    if (state === "agent-head") build.lastPassedCommit = "d".repeat(40);
+    if (state === "agent-delivery") pipelines.push({ ...structuredClone(build), id: "integration-renewed", taskLanding: undefined, lastPassedCommit: "d".repeat(40), closedAt: iso(MIN) });
+  }
+  if (["retry-queued", "retry-active", "retry-failed"].includes(state)) {
+    const old = { path: "spawn:integration-old", conversationId: "conversation_integration_old", panePid: null, state: "failed" as const, at: ended, error: L("Previous merge refused", "Попередній мердж відхилено") };
+    card.assignments.push(old);
+    const current = card.assignments.find(a => a.path !== old.path) ?? { path: "spawn:integration-retry", conversationId: "conversation_integration_retry", panePid: null, state: "spawning" as const, at: iso(2*MIN), error: null };
+    if (!card.assignments.includes(current)) card.assignments.push(current);
+    if (state === "retry-failed") { current.state = "failed"; current.error = L("Current merge refused", "Поточний мердж відхилено"); }
+    Object.assign(card, { completionWorkers: [old, current].map(a => ({ conversationId: a.conversationId, path: a.path, role: "merger" })) });
+  }
+  if (state === "corrected") { card.status = "done"; card.doneAt = ended; build.taskFinishes = [{ taskId: card.id, at: moved, outcome: "moved" }]; }
+  if (state === "manual") { card.status = "done"; card.doneAt = moved; card.operatorStatusAt = moved; card.statusBy = { actor: { kind: "operator" }, from: "assigned", at: moved }; }
+  if (state === "report") { card.status = "done"; card.doneAt = moved; build.baseRef = head; }
+  if (state === "merged") { build.taskLanding = proof; build.merge = { ...mergeRecord("merged"), mergedAt: moved }; }
+  if (state === "intermediate") {
+    const child = { ...structuredClone(build), id: "integration-child", branch: "delivery/child", baseBranch: build.branch, taskLanding: { ...proof, baseBranch: build.branch } };
+    pipelines.push(child);
+  }
+  if (state === "sibling") pipelines.push({ ...structuredClone(build), id: "integration-sibling", branch: "delivery/sibling", taskLanding: proof });
+}
+
 /* The links go through the board's own resolver, over an invented forge
    cache: the same rules and the same shapes `/api/files` answers with. */
 function fixtureWorkLinks(): FilesWorkLinks {
@@ -4014,6 +4092,7 @@ function fixtureWorkLinks(): FilesWorkLinks {
     number, url: `https://github.com/${repository}/pull/${number}`, headRefName: head, createdAt: iso(openedAgo * MIN), state, closes, checkedAt: iso(2 * MIN),
   });
   const prs = [
+    ...(SCENARIO === "task-integration" && ["checks","ready","failed","refused","active","refresh","unverified","merged"].includes(params.get("integration") ?? "") ? [pr(2701, "delivery/export", params.get("integration") === "unverified" || params.get("integration") === "merged" ? "merged" : "open", [], 60)] : []),
     ...(BOARD_COLUMNS_SCENE ? ["summary", "visual", "pending", "blocked", "draft"].map((key, index) => pr(2400 + index, `pipeline/p-board-${key}`, key === "draft" ? "draft" : "open", [], 60)) : []),
     ...(BOARD_COLUMNS_SCENE ? ["inbox", "assigned"].map((key, index) => pr(2410 + index, `pipeline/p-board-merged-${key}`, "merged", [], 60)) : []),
     pr(2201, "pipeline/p-many-pills", "open", [2059, 2060]),
@@ -4293,6 +4372,8 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (SCENARIO === "buildstation" && url.pathname === "/api/fork/buildstation/verify") return serverFetch(url.pathname, init);
   if (SCENARIO === "spend-credits" && url.pathname.startsWith("/api/accounts")) return serverFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
+  if (SCENARIO === "task-integration" && method === "PATCH" && url.pathname === "/api/pipelines/integration-build") return serverFetch(url.pathname,init);
+  if (SCENARIO === "task-integration" && (url.pathname.endsWith("/merge-readiness") || url.pathname.endsWith("/album"))) return serverFetch(url.pathname + url.search, init);
   if (BOARD_COLUMNS_SCENE && /^\/api\/pipelines\/p-board-[^/]+$/.test(url.pathname) && method === "GET") return json({ pipeline: pipelines.find(lane => lane.id === url.pathname.split("/").at(-1)) });
   if (BOARD_COLUMNS_SCENE && (/^\/api\/pipelines\/p-board-/.test(url.pathname) || /^\/api\/tasks\/t-board-(?!merged-)/.test(url.pathname))) return serverFetch(url.pathname + url.search, init);
 
@@ -5718,7 +5799,14 @@ function BuildStationScene() {
   </div>;
 }
 
-createRoot(document.getElementById("root")!).render(SCENARIO === "buildstation" ? <BuildStationScene /> : SCENARIO === "spend-credits" ? <SpendCreditsScene /> : SCENARIO === "retired-review" && new URLSearchParams(location.search).has("surface") ? <RetiredReviewScene /> : SCENARIO === "workspaces-team" ? <TeamPage initialTab={WORKSPACE_PARAMS.has("members") ? "members" : "workspaces"} initialCreate={WORKSPACE_PARAMS.has("create")} />
+function TaskIntegrationScene() {
+  return <div style={{height:"100dvh", display:"flex"}}><WorkLinksProvider value={fixtureWorkLinks()}><KanbanBoard
+    project={PROJECT} groups={[]} manual={files.filter(file => file !== orchestrator)} files={files} flows={[]} pipelines={pipelines}
+    tasks={tasks} allTasks={tasks} drafts={[]} now={now} loaded catalogFailures={0} selection={new Set()} seatRefs={null} initialOpen={false}
+  /></WorkLinksProvider></div>;
+}
+
+createRoot(document.getElementById("root")!).render(SCENARIO === "task-integration" ? <TaskIntegrationScene /> : SCENARIO === "buildstation" ? <BuildStationScene /> : SCENARIO === "spend-credits" ? <SpendCreditsScene /> : SCENARIO === "retired-review" && new URLSearchParams(location.search).has("surface") ? <RetiredReviewScene /> : SCENARIO === "workspaces-team" ? <TeamPage initialTab={WORKSPACE_PARAMS.has("members") ? "members" : "workspaces"} initialCreate={WORKSPACE_PARAMS.has("create")} />
   : SCENARIO === "workspaces-page" ? <WorkspacePage id={FIXTURE_WORKSPACE_IDS[(WORKSPACE_PARAMS.get("page") ?? "client") as keyof typeof FIXTURE_WORKSPACE_IDS]} />
   /* `attach`: the draft is created and attaching its issue fails, so the picker keeps it with the reason. */
   : PIPELINE_LINK ? <PipelineTemplatePicker repoDir="/project" onCreate={async () => (PIPELINE_LINK === "attach" ? { pipeline: linkDraft, warning: "the pipeline store is busy; retry" } : {})} onCreated={() => {}} onClose={() => {}} />

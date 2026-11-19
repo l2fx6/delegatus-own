@@ -485,7 +485,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
   /* A card that waits with no reason of its own waits on its prototype
      review: its review button says so in words, and the card's label names
      it for assistive tech. The choice clears it, so there is no dismissal. */
-  const reasons = !card.needsYou ? "" : card.reasons.length ? reasonsText(t, card.reasons) : t(card.task?.prototypeReview?.asks === "questions" ? "proto.notice.questions" : "proto.notice.ready");
+  const reasons = !card.needsYou ? "" : card.reasons.length ? reasonsText(t, card.reasons) : card.ready?.mergeProgress?.state === "stopped" ? t("taskMerge.stopped") : t(card.task?.prototypeReview?.asks === "questions" ? "proto.notice.questions" : "proto.notice.ready");
   const remote = card.task ? props.remote ?? null : null;
   /* The task's key (docs/design/task-keys.md §5): a stored `PREFIX-n` only. */
   const taskKey = card.task?.key && /^[A-Z]{2,5}-[1-9]\d{0,6}$/.test(card.task.key) ? card.task.key : null;
@@ -749,6 +749,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
       {state ? (
         <CardStateLine
           state={state}
+          completionBasis={card.completionBasis}
           nowMs={nowMs}
           title={title}
           motion={motionLine(!motionLinks)}
@@ -757,7 +758,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
           onToggle={motionLinks ? undefined : () => props.onToggleCollapsed(card.id)}
           expanded={!collapsed}
           progress={card.task?.progress ? { progress: card.task.progress, running: card.workingSinceMs !== null, color: hex } : undefined}
-          ready={status === "ready" ? { draft: card.ready?.pr?.state === "draft" } : undefined}
+          ready={status === "ready" ? { draft: card.ready?.pr?.state === "draft", progress: card.ready?.mergeProgress } : undefined}
         />
       ) : collapsed && card.task && card.priority !== "normal" ? (
         /* A closed card that has not started keeps its priority mark, which is how the Inbox reads at a glance. */

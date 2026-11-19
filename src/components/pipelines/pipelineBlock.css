@@ -151,8 +151,9 @@
 .kb .board.narrow .card.shelf .pblock .pb-tail { flex-shrink: 1; min-width: 0; margin-right: -4px; }
 .kb .board.narrow .card.shelf .pblock .pb-tail .pb-open { margin-right: 0; }
 /* Word over age, one line each and no separator: a wrapped «word ·» left the
-   dot at the end of the first line and the age alone on the next. */
-.kb .board.narrow .card.shelf .pblock .pb-meta { flex-shrink: 1; min-width: 0; flex-direction: column; align-items: flex-end; gap: 0; }
+   dot at the end of the first line and the age alone on the next. Keep the
+   full text width so the title ellipsis stops before the timestamp ink. */
+.kb .board.narrow .card.shelf .pblock .pb-meta { flex-shrink: 0; min-width: min-content; flex-direction: column; align-items: flex-end; gap: 0; }
 .kb .board.narrow .card.shelf .pblock .pb-meta .pb-sep { display: none; }
 
 .pblock .stage-report { margin: 2px 0 0; font-size: var(--text-label); color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -243,6 +244,14 @@
   --pb-rail: var(--border-strong);
 }
 @container pb-lane (max-width: 379.98px) {
+  /* Give the lane name its own two lines before its state and age. Use the
+     lane's width: the scrolling board also has narrow shelf cards. */
+  .kb .board .card.shelf .pblock .pb-head > .pb-open { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px; }
+  .kb .board .card.shelf .pblock .pb-head .pb-title { grid-column: 1 / -1; width: 100%; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .kb .board .card.shelf .pblock .pb-head .pb-meta { grid-column: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 0; }
+  .kb .board .card.shelf .pblock .pb-head .pb-meta .pb-sep { display: none; }
+  .kb .board .card.shelf .pblock .pb-head .pb-open > svg { grid-column: 2; grid-row: 2; }
+
   .pblock .pb-chain { flex-wrap: wrap; row-gap: 4px; }
   .pblock .pb-chain > .pb-pills { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: var(--pb-chain-gap); }
   .pblock .pb-chain .pb-arrow { display: none; }

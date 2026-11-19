@@ -21,7 +21,7 @@ export interface FinishesTaskOffer {
     that already finished this task. */
 export function finishesTaskOffer(pipeline: Pipeline, taskId: string | null | undefined, pipelines: readonly Pipeline[]): FinishesTaskOffer | null {
   if (!taskId || pipeline.state === "closed" || !(pipeline.taskIds ?? []).includes(taskId)) return null;
-  if ((pipeline.taskFinishes ?? []).some((finish) => finish.taskId === taskId)) return null;
+  if ((pipeline.taskFinishes ?? []).some((finish) => finish.taskId === taskId && !finish.reclassifiedAt)) return null;
   return { checked: finishesTask(pipeline, taskId), open: openPipelinesOnTask(pipelines, taskId, pipeline.id).length };
 }
 

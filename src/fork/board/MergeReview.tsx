@@ -186,6 +186,14 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
   const media = useMemo(() => (data.rounds && data.album ? reviewMedia(fullLane, data.rounds, data.album) : null), [fullLane, data.rounds, data.album]);
   const state = mediaState(media);
   const view = refusedView(mergeView({ pipeline: fullLane, pr, readiness: data.readiness, requested: data.requested }), data.refusal);
+  // Disabling the pressed Merge button can move Chromium's focus to body.
+  // Keep the error and its remaining controls inside the modal's focus cycle.
+  useEffect(() => {
+    const dialog=dialogRef.current;
+    if(!dialog || open || albumOpen) return;
+    const active=document.activeElement;
+    if(!dialog.contains(active) || active instanceof HTMLButtonElement && active.disabled) dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus({preventScroll:true});
+  },[data.sending,view.enabled,view.key,open,albumOpen]);
   const names = useMemo(() => {
     const named = stageNames(t, fullLane);
     const roles = fullLane.stages.map((stage) => [stage.id, stageChipLabel(t, stage)] as const);
@@ -209,7 +217,8 @@ export function MergeReview({ task, title, pipeline, pr, others, nowMs, onClose,
     const items = [...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
     if (!items.length) return;
     const first = items[0]!, last = items.at(-1)!;
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    if (!items.includes(document.activeElement as HTMLElement)) {event.preventDefault();(event.shiftKey ? last : first).focus();}
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
   if (typeof document === "undefined") return null;

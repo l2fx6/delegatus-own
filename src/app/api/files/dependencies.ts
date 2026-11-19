@@ -1,5 +1,5 @@
 import { loadFlows } from "@/lib/flows/store";
-import { loadArchivedPipelinesForOwnership, loadPipelinesForProjection } from "@/lib/pipelines/store";
+import { loadCompletionPipelinesForList, loadArchivedPipelinesForOwnership, loadPipelinesForProjection } from "@/lib/pipelines/store";
 import { filterPipelinesForFileScan } from "@/lib/pipelines/visibility";
 import { loadTasksForList } from "@/lib/tasks/store";
 import type { BoardTask } from "@/lib/tasks/types";
@@ -10,6 +10,7 @@ import { tmuxEndpointHealth } from "@/lib/tmux";
 export interface FilesResponseDependencies {
   loadFlows: typeof loadFlows;
   loadPipelinesForProjection: typeof loadPipelinesForProjection;
+  loadCompletionPipelines?: typeof loadCompletionPipelinesForList;
   /** Terminal ownership stays authoritative when a lane is archived and
       absent from the board's visible pipeline projection. */
   loadArchivedPipelinesForOwnership: typeof loadArchivedPipelinesForOwnership;
@@ -25,6 +26,7 @@ export interface FilesResponseDependencies {
 const productionDependencies: FilesResponseDependencies = {
   loadFlows,
   loadPipelinesForProjection,
+  loadCompletionPipelines: loadCompletionPipelinesForList,
   loadArchivedPipelinesForOwnership,
   filterPipelinesForFileScan,
   loadTasks: loadTasksForList,
@@ -38,7 +40,7 @@ let testDependencies: Partial<FilesResponseDependencies> | null = null;
 export function filesResponseDependencies(): FilesResponseDependencies {
   return testDependencies === null
     ? productionDependencies
-    : { ...productionDependencies, ...testDependencies };
+    : { ...productionDependencies, ...(testDependencies.loadPipelinesForProjection ? {loadCompletionPipelines:undefined} : {}), ...testDependencies };
 }
 
 export function setFilesResponseDependenciesForTests(

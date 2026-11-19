@@ -119,3 +119,35 @@ test("an old head's in-flight read never supplies a new head, and the read cache
   expect((await second).headInChain).toBe(false);
   await reader.read(lane()); expect(calls).toBe(2);
 });
+
+import { rememberTaskReadiness, taskCompletionGeneration, taskCompletionPorts } from "./taskCompletionPorts";
+import { forgeViewOf, emptyRepositoryEntry } from "./cache";
+
+test("task readiness is head, repository, base and PR bound, expires exactly at 30 seconds, and evicts old observations",()=>{
+ const repository="owner/repo";
+ const cache=forgeViewOf({schemaVersion:1,repositories:{[repository]:{...emptyRepositoryEntry(),prs:{"24":{url:`https://github.com/${repository}/pull/24`,headRefName:"delivery",state:"open",createdAt:new Date(T0-1000).toISOString(),checkedAt:new Date(T0).toISOString(),closes:[]}}}}});
+ const subject=lane({id:"readiness-subject",repoDir:"fixture-repo",branch:"delivery",baseBranch:"develop",delivery:{target:{remote:`https://github.com/${repository}.git`,pr:24}} as Pipeline["delivery"]});
+ const ready={pr:{number:24,url:`https://github.com/${repository}/pull/24`,state:"open",isDraft:false,head:HEAD},reviewedHead:HEAD,headInChain:true,checks:[{name:"review",verdict:"green" as const}],mergeStateStatus:"CLEAN",reviewPassed:true,reviews:[],readAt:new Date(T0).toISOString()};
+ rememberTaskReadiness(subject,ready);
+ expect(taskCompletionPorts(T0+29_999,cache).ready!(subject)).toBe(true);
+ expect(taskCompletionPorts(T0+30_000,cache).ready!(subject)).toBe(false);
+ for(const changed of [{...subject,lastPassedCommit:"b".repeat(40)},{...subject,repoDir:"other"},{...subject,baseBranch:"release"},{...subject,delivery:{target:{...subject.delivery!.target,pr:25}} as Pipeline["delivery"]}]){
+  rememberTaskReadiness(subject,ready);expect(taskCompletionPorts(T0,cache).ready!(changed)).toBe(false);
+ }
+ rememberTaskReadiness(subject,{...ready,error:"unreadable"});expect(taskCompletionPorts(T0,cache).ready!(subject)).toBe(false);
+ for(let i=0;i<65;i++)rememberTaskReadiness({...subject,id:`bounded-${i}`},ready);
+ expect(taskCompletionPorts(T0,cache).ready!({...subject,id:"bounded-0"})).toBe(false);
+ expect(taskCompletionPorts(T0,cache).ready!({...subject,id:"bounded-64"})).toBe(true);
+});
+
+
+test("a missing forge cache keeps a stable completion generation between pages", () => {
+ const initial = taskCompletionGeneration(T0);
+ expect(taskCompletionGeneration(T0)).toBe(initial);
+ rememberTaskReadiness(lane({ id: "generation-expiry" }), { pr: null, reviewedHead: null, headInChain: null, mergeStateStatus: null, checks: [], reviewPassed: false, reviews: [], readAt: new Date(T0).toISOString() });
+ const observed = taskCompletionGeneration(T0);
+ expect(observed).not.toBe(initial);
+ expect(taskCompletionGeneration(T0)).toBe(observed);
+ expect(taskCompletionGeneration(T0 + 30_000)).not.toBe(observed);
+ expect(taskCompletionGeneration(T0 + 30_000)).toBe(taskCompletionGeneration(T0 + 30_000));
+});
