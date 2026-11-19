@@ -25,6 +25,14 @@ import type { HandoffRow } from "./handoffQueue";
 import { NATIVE_MULTI_AGENT_DENY_FLAG } from "./hostActivityFlags";
 import { STRUCTURED_IMAGE_CAPABILITY } from "./structuredContent";
 import { terminateStructuredHostTree } from "./structuredHostControl";
+import * as agentScope from "./agentScope";
+import { bindCodexHostPersistence } from "./registry";
+import { bindStructuredDeliveryQueue } from "./structuredDeliveryController";
+import { FakeEngineHost } from "./fixtures/fakeEngineHost";
+import type { CodexAppServerHost } from "./codexAppServerHost";
+import type { HostState } from "./engineHost";
+import type { RuntimeHostClient } from "./client";
+import { RuntimeJournal } from "@/runtime-host/journal";
 import {
   reconcileStructuredHostRetirement,
   RETIREMENT_ABANDONED_RECEIPT_MS,
@@ -1572,3 +1580,145 @@ test("an unsettled own launch explains the unknown turn as a determined retireme
   state.receipts[launchId]!.state = "completed";
   await refusedBy("turn-settled", { snapshot: () => state }, "undetermined");
 });
+
+// Exercise the sweep's default termination, including the writer's real release.
+const collectCurationScope = agentScope.stopAgentScope;
+type CurationChange = "none" | "open-turn" | "unknown-turn" | "owner" | "epoch" | "writer-epoch"
+  | "new-turn" | "released-before-effect" | "runtime-no-effect" | "unreadable";
+
+async function curationRetirement(change: CurationChange = "none", boundary: "release" | "scope" = "release") {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "curation-retirement-"));
+  scratchDirs.push(directory);
+  const tree = await spawnFixtureHostTree();
+  const key = { engine: "codex" as const, sessionId: SESSION };
+  const root = captureProcessIdentity(tree.pid);
+  const file = normalizeRegistry({ ...codexSnapshot(MEASURED_CODEX_FLAGS), version: 2 });
+  const row = file.entries[`codex:${SESSION}`]!;
+  row.claimOwner = "curation-writer";
+  row.structuredHost!.process = root;
+  row.structuredHost!.scope = { unit: "delegatus-agent-curation-fixture.scope", bootEpoch: BOOT_EPOCH };
+  const curated = file.conversations[CONVERSATION]!;
+  curated.agentRole = "curator";
+  curated.generations[0]!.launchProfile.title = "Role memory curation";
+  curated.turn = { state: change === "open-turn" ? "busy" : change === "unknown-turn" ? "unknown" : "terminal", source: "lifecycle", terminalAt: new Date(NOW - IDLE_MS * 2).toISOString(), observedAt: null };
+  const filename = path.join(directory, "registry.json");
+  fs.writeFileSync(filename, JSON.stringify(file));
+  const registry = new AgentRegistry(filename, undefined, undefined, { sqliteMode: "sqlite", now: () => NOW });
+  setAgentRegistryForTests(registry);
+  const journal = new RuntimeJournal(path.join(directory, "journal.sqlite"), { structuredHosts: true });
+  const client: Pick<RuntimeHostClient, "append" | "producerCursor" | "snapshot" | "effectBatch"> = {
+    append: async (event: Parameters<RuntimeJournal["append"]>[0]) => journal.append(event),
+    producerCursor: async () => 12,
+    snapshot: async () => journal.snapshot(),
+    effectBatch: async (kinds = [], after = 0) => journal.effectBatch(100, [...kinds], after),
+  };
+  const state: HostState = { status: "idle", sessionKey: SESSION, endpoint: "stdio:fixture", pid: tree.pid,
+    processStartIdentity: root.startIdentity, scope: row.structuredHost!.scope,
+    eventCursor: 12, protocolVersion: "fixture", activeTurnRef: null, pendingAttention: [],
+    activeFlags: MEASURED_CODEX_FLAGS, account: null };
+  let changed: RegistryFile["entries"][string] | undefined;
+  let readable = true;
+  const mutateTarget = () => {
+    if (change === "unreadable") { readable = false; return; }
+    const observed = registry.readOnlySnapshot().entries[`codex:${SESSION}`]!;
+    const current = { ...observed, structuredHost: { ...observed.structuredHost! } };
+    if (change === "owner") current.claimOwner = "replacement-writer";
+    if (change === "epoch") current.claimEpoch++;
+    if (change === "writer-epoch") current.structuredHost!.writerClaimEpoch++;
+    if (change === "new-turn") current.structuredHost.activeTurnRef = "new-turn";
+    registry.upsert(current);
+    changed = registry.readOnlySnapshot().entries[`codex:${SESSION}`]!;
+  };
+  const host: FakeEngineHost & Pick<CodexAppServerHost, "setWriterFence" | "onStateChange" | "releaseIfOwned"> = Object.assign(new FakeEngineHost(undefined, state), {
+    setWriterFence: () => {}, onStateChange: () => () => {},
+    releaseIfOwned: async () => {
+      if (change !== "runtime-no-effect") await stopFixtureIdentity(root);
+      await stopPersistence();
+      released = registry.readOnlySnapshot().entries[`codex:${SESSION}`]!;
+      if (boundary === "release" && !["none", "runtime-no-effect"].includes(change)) mutateTarget();
+      return change !== "runtime-no-effect";
+    },
+  });
+  let released: RegistryFile["entries"][string] | undefined;
+  const stopPersistence = await bindCodexHostPersistence(registry, key, host as unknown as CodexAppServerHost, "curation-writer", 1);
+  const release = spyOn(host, "releaseIfOwned");
+  const recordCapture = registry.recordStructuredTerminationSurvivors.bind(registry);
+  const capture = spyOn(registry, "recordStructuredTerminationSurvivors").mockImplementation((...args) => {
+    const captured = recordCapture(...args);
+    if (captured && change === "released-before-effect") registry.releaseStructuredHostClaim(key, "curation-writer", 1);
+    return captured;
+  });
+  // Exercise scope collection's asynchronous re-checks with no service-manager access.
+  const stopScope = spyOn(agentScope, "stopAgentScope").mockImplementation(async (scope, options) => {
+    await collectCurationScope(scope, { ...options, command: async () => {
+      if (boundary === "scope") mutateTarget();
+      return "not-found";
+    } });
+  });
+  try {
+    await bindStructuredDeliveryQueue([{ key, host }], { registry, client: client as RuntimeHostClient,
+      watchdogIntervalMs: 0, hostlessSettleIntervalMs: 0, settlementSweepMs: 0 });
+    const before = registry.readOnlySnapshot().entries[`codex:${SESSION}`]!;
+    const probe = await sweep({ snapshot: () => {
+      if (!readable) throw new Error("fixture registry unavailable");
+      return registry.readOnlySnapshot();
+    }, terminate: undefined,
+      processIdentity: observedIdentity, processMemory: pids => procBackend.processMemory(pids),
+      ppidMap: () => procBackend.ppidMap(), pidAlive: pid => determined(procBackend.pidAlive(pid)), graceMs: 200 });
+    expect(before.claimOwner).toBe("curation-writer");
+    if (change === "open-turn" || change === "unknown-turn") {
+      expect(release).not.toHaveBeenCalled();
+      expect(probe.report.retired).toEqual([]);
+      expect(probe.report.failed).toEqual([]);
+      expect(probe.report.refused).toMatchObject([{ clause: "turn-settled",
+        ...(change === "unknown-turn" ? { undetermined: true } : {}) }]);
+      for (const pid of tree.tree) expect(procBackend.pidAlive(pid)).toBe(true);
+      return;
+    }
+    if (change === "released-before-effect") {
+      expect(release).not.toHaveBeenCalled();
+      expect(probe.report.retired).toEqual([]);
+      expect(probe.report.failed).toHaveLength(1);
+      for (const pid of tree.tree) expect(procBackend.pidAlive(pid)).toBe(true);
+      return;
+    }
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(released).toMatchObject({ claimOwner: null, claimEpoch: before.claimEpoch,
+      structuredHost: { writerClaimEpoch: before.structuredHost!.writerClaimEpoch, process: root, scope: state.scope } });
+    expect(released!.structuredTerminationSurvivors).toContainEqual(root);
+    expect(registry.conversation(curated.id)!.turn.state).toBe("terminal");
+    if (change !== "none") {
+      expect(probe.report.retired).toEqual([]);
+      expect(probe.report.failed).toHaveLength(1);
+      if (!["runtime-no-effect", "unreadable"].includes(change)) expect(changed, JSON.stringify(probe.report.failed)).toBeDefined();
+      if (changed) expect(registry.readOnlySnapshot().entries[`codex:${SESSION}`]).toEqual(changed);
+      if (boundary === "release") {
+        expect(stopScope).not.toHaveBeenCalled();
+        expect(procBackend.pidAlive(tree.tree.find(pid => pid !== root.pid)!)).toBe(true);
+      }
+      return;
+    }
+    expect(probe.report.failed).toEqual([]);
+    expect(probe.report.refused).toEqual([]);
+    expect(probe.report.retired).toHaveLength(1);
+    expect(stopScope).toHaveBeenCalledTimes(1);
+    expect(registry.readOnlySnapshot().entries[`codex:${SESSION}`]).toMatchObject({ status: "dead", claimOwner: null, structuredHost: null });
+    for (const pid of tree.tree) expect(procBackend.pidAlive(pid)).toBe(false);
+  } finally {
+    stopScope.mockRestore();
+    capture.mockRestore();
+    release.mockRestore();
+    await bindStructuredDeliveryQueue([], { client: null });
+    await stopPersistence();
+    setAgentRegistryForTests(null);
+    journal.close(); registry.close();
+  }
+}
+
+test("a completed curation host retires after its binding releases the writer (#76)", () => curationRetirement());
+test.each(["open-turn", "unknown-turn", "released-before-effect", "runtime-no-effect", "unreadable", "new-turn"] as const)(
+  "curation retirement refuses %s without further termination (#76)", change => curationRetirement(change));
+for (const boundary of ["release", "scope"] as const) {
+  test.each(["owner", "epoch", "writer-epoch"] as const)(
+    `curation retirement refuses a changed %s after ${boundary} (#76)`, change => curationRetirement(change, boundary));
+}
