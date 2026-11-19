@@ -669,3 +669,71 @@ The files API retains the same 153 passes and three failing assertions on the
 pre-fix and final source. An optional busy-admission probe fails during fixture
 initialization on both sources, before the admission assertions; it is not used
 as evidence about changed behavior.
+
+
+## 14. Renewed standalone work and observation cost
+
+Completion eligibility now evaluates active implementation, standalone worker
+turns, and newer non-merger reservations before accepting stored agent Done.
+The shared result also guards `patchTask` and automatic finishing. MCP and REST
+writes therefore cannot retire renewed work using an older landing receipt.
+Explicit operator Done, ambiguous legacy Done, and existing no-code exemptions
+remain controls. The flag is internal projection data, with no stored schema
+change or new migration.
+
+The completion selection index projects tasks with running-only lanes before
+status filtering and pagination. Tasks without a linked lane retain their
+stored status without loading a full task into the completion index. Cold and
+warm indexed pages agree with keyed, fallback, REST and board reads.
+
+The landing observer indexes recorded parent branches and keeps its outstanding
+set against the store's immutable snapshot. A changed snapshot retires deleted
+rows and rechecks changed owners or integration targets, yielding every 64 rows.
+An unchanged snapshot visits at most 64 outstanding owners and observes at most
+two; verified history is skipped. Each loader owns one current snapshot/index,
+with deleted or replaced records released on refresh. Retry observations retain
+the existing 64-entry bound and 30-second cooldown. A failed receipt write keeps
+the owner eligible for retry.
+
+On an identical synthetic corpus of verified owners, three fresh processes per
+size measured branch-property reads, with no network access:
+
+| Owners | Before cold | Before unchanged warm | After cold | After unchanged warm |
+| --- | --- | --- | --- | --- |
+| 40 | 1,600 | 1,600 | 120 | 0 |
+| 80 | 6,400 | 6,400 | 240 | 0 |
+| 160 | 25,600 | 25,600 | 480 | 0 |
+
+Each repetition produced the table's counts. These are work counts, not latency
+measurements. Separate fresh-process regressions change an approved head, add a
+parent targeting another base, restore the original target, and verify cache
+invalidation and the bounded observation budget.
+
+Narrow shelf lane headers reserve their full metadata text width. The title
+ellipsizes before the timestamp; phase labels remain unchanged. The existing
+kanban integration driver checks visible character ranges for each expanded
+lane header, including metadata containment and title/text collisions, across
+the case's viewport, locale and theme matrix. Its new collision assertion fails
+against the previous stylesheet.
+
+The additional batch-landing store fixtures now record the intended integration
+repository before exercising a mocked forge reply. Without that provenance,
+the prior and changed source both correctly refuse task completion; those
+fixtures previously expected an unbound PR reply to finish the task.
+
+
+Final verification for these corrections passed 848 tests with 11,068 assertions
+across 18 explicit behavior files, the project type gate, changed-file lint,
+and the full-diff publication scan. Six affected files passed on SQLite 3.39.4
+(72 tests, 824 assertions); a separate migration replay/restart run passed with
+the minimum library inherited by its child processes. Five regression controls
+fail on the preceding source and with the fixes disabled.
+
+The final source browser campaign passed 6,020 assertions and regenerated 580
+frames: 500 cards, 60 review dialogs and 20 expanded phases. Its 40 expanded
+headers have zero visible character collisions. Inspected the 580 frames through
+29 contact sheets, plus readable header strips and changed-frame detail crops.
+Compared with the prior independent review capture, 548 frames are byte-identical;
+the 32 differing frames were inspected. Source digests match. The source and
+verification record are named in `evidence/task-integration/fix-verification.json`;
+subsequent edits update only this design and the evidence metadata.

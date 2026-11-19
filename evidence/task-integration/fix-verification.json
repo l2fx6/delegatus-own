@@ -1,197 +1,287 @@
 {
-  "recordedAt": "2026-11-19T02:16:30.583815+00:00",
-  "sourceRevision": "2d67c77b2cca908c0e444ace483d3dedf81607a8",
-  "preFix": "a250ac7400c5b49744db4b947124601fd0dc055b",
+  "recordedAt": "2026-11-19T03:23:33.243383+00:00",
+  "sourceRevision": "7930e3dc4dee439ffffcf0c367ad3af2890da6fe",
+  "preFix": "bde0d99b19028ebce04a774b370166020884399c",
   "checks": {
     "types": "bun scripts/gate-types.ts",
-    "touched": "bun scripts/local-gate-tests.ts --admitted --base 000c59529f0288f796d10eb3bdaa9bb573540e35 <18 explicit test files>",
-    "sqlite": "bun test --timeout=60000 --preload ./src/lib/state/minimumSqlite.preload.ts <six explicit affected files, separate processes>",
+    "behavior": "bun test --timeout=60000 <each explicit file, separate isolated processes>",
+    "sqlite": "bun test --timeout=60000 --preload ./src/lib/state/minimumSqlite.preload.ts <six explicit files>",
     "browser": "LLV_KANBAN_BROWSER_TEST=1 bun test --timeout=60000 src/components/kanban/kanbanBoard.browser.test.tsx -t 'task integration: Done means merged'",
-    "lint": "bun scripts/eslint-changes.ts --base a250ac740 <eight changed TypeScript files>",
-    "publication": "bun scripts/privacy-publication-gate.ts --require-known-values --paths <changed files>"
+    "lint": "bun node_modules/eslint/bin/eslint.js <10 changed TypeScript files>",
+    "publication": "bun scripts/privacy-publication-gate.ts --require-known-values --paths <full diff from the pinned main revision>"
   },
-  "touchedFiles": 18,
-  "baselineAllowances": 0,
+  "behavior": {
+    "files": [
+      "src/lib/pipelines/taskFinish.test.ts",
+      "src/lib/mcp/taskCompletion.integration.test.ts",
+      "src/lib/forge/taskLanding.test.ts",
+      "src/lib/forge/taskFinish.test.ts",
+      "src/fork/board/boardColumns.test.ts",
+      "src/lib/attention/finishedWork.test.ts",
+      "src/lib/forge/mergeReadiness.test.ts",
+      "src/lib/orchestrator/prompt.test.ts",
+      "src/components/kanban/kanbanModel.test.ts",
+      "src/app/api/tasks/route.test.ts",
+      "src/lib/pipelines/taskBinding.test.ts",
+      "src/lib/pipelines/engine.taskLanding.test.ts",
+      "src/lib/tasks/doneMeansMergedMigration.test.ts",
+      "src/lib/pipelines/store.test.ts",
+      "src/app/api/files/route.test.ts",
+      "src/lib/forge/autoMerge.test.ts",
+      "src/lib/tasks/tasks.test.ts",
+      "src/lib/forge/autoMergeStore.test.ts"
+    ],
+    "tests": 848,
+    "assertions": 11068,
+    "baselineAllowances": 0,
+    "fixtureCorrection": "Batch-landing store tests now record the intended repository. The preceding source and changed source both refused 21 unbound-PR fixtures; the corrected 143-test file passes."
+  },
   "sqlite": {
     "version": "3.39.4",
     "files": 6,
-    "tests": 77,
-    "assertions": 606,
-    "restartChildrenPreloaded": true
+    "tests": 72,
+    "assertions": 824,
+    "restartRepeat": {
+      "tests": 5,
+      "assertions": 46,
+      "childProcessesUseMinimumLibrary": true
+    }
   },
   "regressionControls": {
-    "preFixFailures": 3,
-    "disabledFailures": 3,
+    "reviewedSourceFailures": 5,
+    "disabledFailures": 5,
     "cases": [
-      "direct agent Done renewal",
-      "merger reservation retry",
-      "repair visit budget and restart"
+      "stored agent Done and standalone eligibility",
+      "MCP/REST/automatic completion for standalone worker and reservation",
+      "running-only indexed pagination and status filters",
+      "fresh-process observer work and parent/head invalidation",
+      "expanded header visible-character collisions"
     ]
   },
-  "repairWork": {
-    "unit": "taskIds property reads",
-    "archive": "synthetic protected operator-Done owners with one receipt lane each",
-    "cyclesPerPhase": 100,
-    "freshProcessesPerVariantAndSize": 3,
+  "landingObservationWork": {
+    "unit": "branch property reads",
+    "corpus": "synthetic already verified owners, one receipt per delivery",
+    "freshProcessesPerSizeAndVariant": 3,
+    "network": "stubbed; no external network calls",
     "rows": [
       {
         "variant": "before",
         "owners": 40,
         "repeat": 1,
-        "coldMembershipReads": 1600,
-        "maxPerCycle": 1600,
-        "warmMembershipReads": 1600
+        "coldBranchReads": 1600,
+        "unchangedWarmBranchReads": 1600
       },
       {
         "variant": "before",
         "owners": 40,
         "repeat": 2,
-        "coldMembershipReads": 1600,
-        "maxPerCycle": 1600,
-        "warmMembershipReads": 1600
+        "coldBranchReads": 1600,
+        "unchangedWarmBranchReads": 1600
       },
       {
         "variant": "before",
         "owners": 40,
         "repeat": 3,
-        "coldMembershipReads": 1600,
-        "maxPerCycle": 1600,
-        "warmMembershipReads": 1600
+        "coldBranchReads": 1600,
+        "unchangedWarmBranchReads": 1600
       },
       {
         "variant": "before",
         "owners": 80,
         "repeat": 1,
-        "coldMembershipReads": 6400,
-        "maxPerCycle": 6400,
-        "warmMembershipReads": 6400
+        "coldBranchReads": 6400,
+        "unchangedWarmBranchReads": 6400
       },
       {
         "variant": "before",
         "owners": 80,
         "repeat": 2,
-        "coldMembershipReads": 6400,
-        "maxPerCycle": 6400,
-        "warmMembershipReads": 6400
+        "coldBranchReads": 6400,
+        "unchangedWarmBranchReads": 6400
       },
       {
         "variant": "before",
         "owners": 80,
         "repeat": 3,
-        "coldMembershipReads": 6400,
-        "maxPerCycle": 6400,
-        "warmMembershipReads": 6400
+        "coldBranchReads": 6400,
+        "unchangedWarmBranchReads": 6400
       },
       {
         "variant": "before",
         "owners": 160,
         "repeat": 1,
-        "coldMembershipReads": 25600,
-        "maxPerCycle": 25600,
-        "warmMembershipReads": 25600
+        "coldBranchReads": 25600,
+        "unchangedWarmBranchReads": 25600
       },
       {
         "variant": "before",
         "owners": 160,
         "repeat": 2,
-        "coldMembershipReads": 25600,
-        "maxPerCycle": 25600,
-        "warmMembershipReads": 25600
+        "coldBranchReads": 25600,
+        "unchangedWarmBranchReads": 25600
       },
       {
         "variant": "before",
         "owners": 160,
         "repeat": 3,
-        "coldMembershipReads": 25600,
-        "maxPerCycle": 25600,
-        "warmMembershipReads": 25600
+        "coldBranchReads": 25600,
+        "unchangedWarmBranchReads": 25600
       },
       {
         "variant": "after",
         "owners": 40,
         "repeat": 1,
-        "coldMembershipReads": 40,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 120,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 40,
         "repeat": 2,
-        "coldMembershipReads": 40,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 120,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 40,
         "repeat": 3,
-        "coldMembershipReads": 40,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 120,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 80,
         "repeat": 1,
-        "coldMembershipReads": 80,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 240,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 80,
         "repeat": 2,
-        "coldMembershipReads": 80,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 240,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 80,
         "repeat": 3,
-        "coldMembershipReads": 80,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 240,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 160,
         "repeat": 1,
-        "coldMembershipReads": 160,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 480,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 160,
         "repeat": 2,
-        "coldMembershipReads": 160,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 480,
+        "unchangedWarmBranchReads": 0
       },
       {
         "variant": "after",
         "owners": 160,
         "repeat": 3,
-        "coldMembershipReads": 160,
-        "maxPerCycle": 32,
-        "warmMembershipReads": 0
+        "coldBranchReads": 480,
+        "unchangedWarmBranchReads": 0
       }
-    ],
-    "claim": "Structural work counts; no timing or memory improvement claimed."
+    ]
   },
   "rendered": {
-    "assertions": 5840,
+    "revision": "7930e3dc4dee439ffffcf0c367ad3af2890da6fe",
+    "viewports": [
+      [
+        390,
+        844
+      ],
+      [
+        695,
+        900
+      ],
+      [
+        1000,
+        900
+      ],
+      [
+        1200,
+        900
+      ],
+      [
+        1440,
+        900
+      ]
+    ],
+    "locales": [
+      "en",
+      "uk"
+    ],
+    "themes": [
+      "dark",
+      "light"
+    ],
     "frames": 580,
     "cardFrames": 500,
     "reviewFrames": 60,
-    "expandedPhaseFrames": 20,
-    "inspectedContactSheets": 20,
-    "priorFramesIdentical": 436,
-    "priorFramesChangedAndInspected": 24,
-    "newFramesInspected": 120,
-    "sourceDigestsMatch": true
+    "expandedFrames": 20,
+    "expandedHeaders": 40,
+    "collidingVisibleCharacters": 0,
+    "assertions": 6020,
+    "sourceDigestsMatch": true,
+    "contactSheets": 29,
+    "framesComparedToPriorReview": {
+      "frames": 580,
+      "identical": 548,
+      "changed": [
+        "internal-390-en-light-review.png",
+        "ready-390-en-light-review.png",
+        "preparing-390-en-light-expanded.png",
+        "preparing-390-en-dark-expanded.png",
+        "ready-390-uk-light-review.png",
+        "preparing-390-uk-light-expanded.png",
+        "resumed-390-uk-light.png",
+        "preparing-390-uk-dark-expanded.png",
+        "ready-695-en-light-review.png",
+        "refused-695-en-light-review.png",
+        "ready-695-uk-light-review.png",
+        "preparing-695-uk-light-expanded.png",
+        "ready-695-uk-dark-review.png",
+        "preparing-695-uk-dark-expanded.png",
+        "refused-695-uk-dark-review.png",
+        "preparing-1000-en-light-expanded.png",
+        "ready-1000-en-dark-review.png",
+        "preparing-1000-uk-light-expanded.png",
+        "preparing-1000-uk-dark-expanded.png",
+        "preparing-1200-en-light-expanded.png",
+        "preparing-1200-en-dark-expanded.png",
+        "preparing-1200-uk-light-expanded.png",
+        "preparing-1200-uk-dark-expanded.png",
+        "ready-1440-en-light-review.png",
+        "ready-1440-uk-light-review.png",
+        "preparing-1440-uk-light-expanded.png",
+        "report-1440-uk-light.png",
+        "ready-1440-uk-dark-review.png",
+        "preparing-1440-uk-dark-expanded.png",
+        "refused-1440-uk-dark-review.png",
+        "manual-1440-uk-dark.png",
+        "report-1440-uk-dark.png"
+      ]
+    }
   },
-  "isolation": "Checks and renders used scratch exports with private HOME, XDG_CONFIG_HOME, TMPDIR and LLV_STATE_DIR; Viewer control URL was closed."
+  "isolation": {
+    "roots": [
+      "HOME",
+      "XDG_CONFIG_HOME",
+      "TMPDIR",
+      "LLV_STATE_DIR"
+    ],
+    "viewerControl": "closed loopback port",
+    "workspace": "scratch exports; source commits only in the assigned checkout",
+    "retainedEvidence": "$LLV_EVIDENCE_DIR/apply-fixes",
+    "screenshots": "$LLV_EVIDENCE_DIR/task-integration/final"
+  }
 }
