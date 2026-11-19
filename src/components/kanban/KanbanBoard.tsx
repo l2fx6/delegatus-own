@@ -2426,6 +2426,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
     const subject = state.subject;
     if (subject.kind === "form") openPrototypeReview(formAnswerTarget(subject, card.project));
     else if (subject.kind === "conversation") openReaderFor(subject.need.file);
+    else if (subject.kind === "merge-review") setReviewing({ cardId: card.id, pipelineId: subject.pipelineId });
     else if (subject.kind === "lane") menu.setOpen({ anchor, value: { kind: "pipeline", cardId: card.id, pipelineId: subject.lane.pipeline.id } });
   }, [menu, openReaderFor]);
   /* The timeline names the seat's answers the orchestrator's. */

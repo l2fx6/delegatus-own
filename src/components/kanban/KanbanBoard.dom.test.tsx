@@ -31,6 +31,7 @@ Object.assign(globalThis, {
   Node: dom.Node,
   HTMLElement: dom.HTMLElement,
   HTMLInputElement: dom.HTMLInputElement,
+  HTMLButtonElement: dom.HTMLButtonElement,
   Event: dom.Event,
   MouseEvent: dom.MouseEvent,
   KeyboardEvent: dom.KeyboardEvent,
@@ -134,7 +135,8 @@ test.each(["completed", "needs_decision"] as const)("Timeline expands resumed wo
     expect(host.querySelector('[data-timeline-task="resumed"]')?.getAttribute("data-expanded")).toBe("1");
     expect(host.querySelectorAll('[data-live="1"] [data-timeline-bar]')).toHaveLength(1);
     expect(host.querySelectorAll('[data-live="0"] [data-timeline-bar]')).toHaveLength(1);
-    expect(host.querySelectorAll('[data-timeline-strip]')).toHaveLength(2);
+    // Only the resumed turn has an observed work strip; both stage bars stay.
+    expect(host.querySelectorAll('[data-timeline-strip]')).toHaveLength(1);
   } finally { dom.localStorage.removeItem(timelineStorageKey("fixture")); fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -769,12 +771,13 @@ test.each(["en", "uk"] as const)("a Ready To Merge card never carries the Done c
     expect(columnOf(host, "finished")).toBe("ready");
     const ready = host.querySelector<HTMLElement>('.card[data-id="task:finished"]')!;
     const line = ready.querySelector("[data-card-state-text]")!.textContent!;
-    expect(line).toContain(translate(language, "fork.board.cardReady"));
+    expect(line).toContain(translate(language, "taskMerge.waiting"));
     const done = translate(language, "fork.board.column.done"), plain = translate(language, "cardState.done.plain");
     expect(line.split(" · ")[0]).not.toBe(plain);
     expect(line).not.toContain(done);
     const dot = ready.querySelector("[data-card-state-dot]");
-    expect(dot?.getAttribute("aria-label")).toContain(language === "en" ? "Ready to merge for" : "Готово до мерджу вже");
+    expect(dot?.getAttribute("data-owner")).toBe("waiting");
+    expect(dot?.getAttribute("aria-label")).toContain(translate(language, "cardState.popover.waiting", { age: language === "en" ? "5m" : "5 хв" }));
     expect(dot?.getAttribute("aria-label")).not.toMatch(language === "en" ? /Done \d/ : /Готово \d/);
   } finally { setLocale("en"); }
 });

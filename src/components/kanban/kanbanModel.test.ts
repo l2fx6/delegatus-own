@@ -19,6 +19,7 @@ import { buildKanbanModel, createKanbanModel, cardHasLiveWork, holdsOnlyDrafts, 
 import { pipelineProgress } from "./PipelineSection";
 import { translate, type TFunction } from "@/lib/i18n";
 import { waitHint } from "@/fork/board/waitHint";
+import { cardAnswers, cardState, cardStateText } from "./cardState";
 
 /* Pure projection tests: invented tasks, transcripts and pipelines, a layout
    built the way the scheme builds it, and the real band projection on top. */
@@ -1962,4 +1963,37 @@ test("a lane stopped on zero checks asks the operator nothing, while any other m
   const failed = cardOf([stopped("p-red", 'check "build" failed')]);
   expect(failed.reasons.map((need) => need.kind)).toEqual(["lane-merge"]);
   expect(failed.needsYou).toBe(true);
+});
+
+test("the current refused merger reservation needs an answer before a transcript exists; a newer retry clears it", () => {
+  const delivery = linkedPipeline("delivery", [{ state: "passed", completedAt: iso(NOW - 600) }], {
+    taskIds: ["merge-retry"], state: "completed", cursor: null, closedAt: iso(NOW - 600),
+    repoDir: "/fixture-repo", branch: "delivery/export", baseBranch: "develop", baseRef: "b".repeat(40), lastPassedCommit: "a".repeat(40), merge: undefined,
+  });
+  const old = { path: "spawn:old", conversationId: "conversation_old", state: "failed" as const, panePid: null, at: iso(NOW - 300), error: "Previous merge refused" };
+  for (const state of ["failed", "spawning", "linked"] as const) {
+    const current = { ...old, path: "spawn:current", conversationId: "conversation_current", at: iso(NOW - 60), state, error: state === "failed" ? "Current merge refused" : null };
+    const row = Object.assign(task("merge-retry", "assigned", [], { assignments: [old, current] }), {
+      completionWorkers: [old, current].map(a => ({ path: a.path, conversationId: a.conversationId, role: "merger" })),
+    });
+    const board = model([row], [], { pipelines: [delivery] });
+    const card = board.board.ready.cards[0]!;
+    expect(card.ready?.mergeProgress?.state).toBe(state === "failed" ? "stopped" : "waiting");
+    expect(card.needsYou).toBe(state === "failed");
+    expect(board.board.ready.needsYou).toBe(state === "failed" ? 1 : 0);
+    expect(board.totals.needsYou).toBe(state === "failed" ? 1 : 0);
+    const status = cardState(card, NOW)!;
+    expect(cardAnswers(status)).toBe(state === "failed");
+    if (state === "failed") {
+      expect(card.motion.key).toBe("needs-you");
+      expect(status).toMatchObject({ owner: "you", subject: { kind: "merge-review", pipelineId: delivery.id } });
+      for (const locale of ["en", "uk"] as const) {
+        const t = ((key: string) => translate(locale, key as never)) as TFunction;
+        expect(cardStateText(t, status, () => "12:00")).toBe(translate(locale, "taskMerge.stopped"));
+      }
+    }
+    const phone = buildPhoneKanban({ model: board, now: NOW });
+    expect(phone.columns.assigned.needsYou).toBe(state === "failed" ? 1 : 0);
+    if (state === "failed") expect(phone.columns.assigned.pinned[0]).toMatchObject({ edge: "warning", card: { id: card.id } });
+  }
 });

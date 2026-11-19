@@ -328,7 +328,8 @@ test.each(["completed", "needs_decision"] as const)("Timeline expands resumed wo
   expect(q(host, '[data-timeline-task="resumed"]')?.getAttribute("data-expanded")).toBe("1");
   expect(qa(host, '[data-live="1"] [data-timeline-bar]')).toHaveLength(1);
   expect(qa(host, '[data-live="0"] [data-timeline-bar]')).toHaveLength(1);
-  expect(qa(host, '[data-timeline-strip]')).toHaveLength(2);
+  // Only the resumed turn has an observed work strip; both stage bars stay.
+  expect(qa(host, '[data-timeline-strip]')).toHaveLength(1);
 });
 
 test("a card opens its task, and a row no task owns opens its conversation", () => {
@@ -906,7 +907,24 @@ test("a task card with a prototype review carries the review button beside its f
   expect(q(host, "[data-phone-card-prototype-button]")).toBeNull();
 });
 
-test("a phone card with a shown lane and stopped work with no reason keeps its state line text", () => {
+test("a refused merger reservation has an amber answer that opens the task's delivery lane", () => {
+  const at = new Date((NOW - 600) * 1000).toISOString();
+  const row = Object.assign(task("merge-retry", "assigned"), {
+    assignments: [{ path: "spawn:retry", conversationId: "conversation_retry", state: "failed" as const, panePid: null, at: new Date((NOW - 60) * 1000).toISOString(), error: "Current merge refused" }],
+    completionWorkers: [{ path: "spawn:retry", conversationId: "conversation_retry", role: "merger" }],
+  });
+  const delivery = { id: "delivery", task: row.text, project: "fixture", taskIds: [row.id], state: "completed", cursor: null, stages: [], runs: [], createdAt: at, closedAt: at, repoDir: "/fixture-repo", branch: "delivery/export", baseBranch: "develop", baseRef: "b".repeat(40), lastPassedCommit: "a".repeat(40) } as unknown as Pipeline;
+  const { host, opened } = mount({ files: [], tasks: [row], pipelines: [delivery] });
+  const card = q(host, '[data-phone-card="task:merge-retry"]')!;
+  expect(q(card, ".card-state-dot")!.getAttribute("data-owner")).toBe("you");
+  expect(q(card, "[data-card-state-text]")!.textContent).toContain(en("taskMerge.stopped"));
+  const answer = q(host, '[data-phone-card-answer="merge-review"]')!;
+  expect(answer.textContent).toBe(en("cardState.answer"));
+  click(answer);
+  expect(opened.tasks).toEqual([row.id]);
+});
+
+test("a phone card with a completed unmerged delivery says it is waiting to merge", () => {
   const files = [file(1)];
   const finished = {
     id: "done-lane", task: "Mobile data: stop repeated full-board downloads", project: "fixture", state: "completed", taskIds: ["t1"], cursor: null, closedAt: new Date((NOW - 300) * 1000).toISOString(),
@@ -917,5 +935,6 @@ test("a phone card with a shown lane and stopped work with no reason keeps its s
   const { host } = mount({ files, tasks: [task("t1", "assigned", [files[0]!.path], "Mobile data: stop repeated full-board downloads")], pipelines: [finished] });
   const card = q(host, '[data-phone-card="task:t1"]')!;
   expect(q(card, '[data-density="card"]')).not.toBeNull();
-  expect(q(card, "[data-card-state-text]")!.textContent).toMatch(/^Stopped, no reason given/);
+  expect(q(card, "[data-card-state-text]")!.textContent).toContain(en("taskMerge.waiting"));
+  expect(q(card, "[data-card-state-text]")!.textContent).not.toContain(en("taskMerge.merged"));
 });

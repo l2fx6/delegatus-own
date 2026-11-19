@@ -155,6 +155,12 @@
    full text width so the title ellipsis stops before the timestamp ink. */
 .kb .board.narrow .card.shelf .pblock .pb-meta { flex-shrink: 0; min-width: min-content; flex-direction: column; align-items: flex-end; gap: 0; }
 .kb .board.narrow .card.shelf .pblock .pb-meta .pb-sep { display: none; }
+/* Give the lane name its own two lines before its state and age. Reserving
+   metadata beside a single line hid most of the name on desktop shelves. */
+.kb .board.narrow .card.shelf .pblock .pb-head > .pb-open { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px; }
+.kb .board.narrow .card.shelf .pblock .pb-head .pb-title { grid-column: 1 / -1; width: 100%; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.kb .board.narrow .card.shelf .pblock .pb-head .pb-meta { grid-column: 1; align-items: flex-start; }
+.kb .board.narrow .card.shelf .pblock .pb-head .pb-open > svg { grid-column: 2; grid-row: 2; }
 
 .pblock .stage-report { margin: 2px 0 0; font-size: var(--text-label); color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pblock .stage-findings { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }

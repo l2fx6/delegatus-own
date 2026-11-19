@@ -1245,6 +1245,9 @@ export function MobileKanban(props: MobileKanbanProps) {
     else if (subject.kind === "lane" && task) {
       requestTaskLane(task.id, subject.lane.pipeline.id);
       props.onOpenTask(tasksById.current.get(task.id) ?? task);
+    } else if (subject.kind === "merge-review" && task) {
+      requestTaskLane(task.id, subject.pipelineId);
+      props.onOpenTask(tasksById.current.get(task.id) ?? task);
     }
   };
   const projectLabel = props.projectLabel;

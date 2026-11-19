@@ -1,5 +1,6 @@
 import { taskCompletion, type CompletionBasis } from "@/lib/pipelines/taskFinish";
 import { withFinishedAttention } from "@/lib/attention/finishedAttention";
+import { laneRouteNow } from "@/lib/attention/routeTypes";
 import { finishedWorkIndex } from "@/lib/attention/finishedWork";
 import { prototypeWaitsOnOperator } from "@/lib/prototypeReview/model";
 import { reviewerBindingTargetsForRound } from "@/components/flows/flowModel";
@@ -131,7 +132,7 @@ export interface KanbanCard {
   stepSummary: TaskStepsSummary | null;
   /** Its members working now, by the rule every «working» count uses (`isWorkingAgent`). */
   working: number;
-  /** Something on the card needs the operator: `reasons` is not empty. */
+  /** A member, lane, prototype or stopped merge needs the operator. */
   needsYou: boolean;
   /** Why, oldest first: every member's flagged reason and every lane parked
       on the operator that nobody cleared (docs/design/needs-attention.md §4). */
@@ -1049,6 +1050,13 @@ function deriveKanbanModel(input: KanbanModelInput, cache?: ModelCache): KanbanM
     const placement = boardColumnOf(card, { override: overridden, pullRequest: input.pullRequest });
     card.column = placement.column;
     card.ready = placement.ready;
+    // A refused merger reservation can have no conversation or lane need yet.
+    // The same stopped merge still owes an answer, including in header counts.
+    if (card.ready?.mergeProgress?.state === "stopped" && !card.needsYou && !card.cleared.length && !summaries.some(summary => laneRouteNow(summary.pipeline))) {
+      card.needsYou = true;
+      card.motion = { ...card.motion, key: "needs-you" };
+      card.idle = false;
+    }
     if (card.task) card.completionBasis = (card.task as Partial<import("@/lib/pipelines/taskBinding").TaskPipelineReadModel>).completionBasis
       ?? taskCompletion(card.task,summaries.map(s=>s.pipeline),{prState:lane=>input.pullRequest?.(lane.id)?.state,now:now*1000}).completionBasis;
     if (cache && cacheable) cache.next.set(band.id, { band, dependencies, card });

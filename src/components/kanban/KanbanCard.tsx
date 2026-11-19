@@ -485,7 +485,7 @@ export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
   /* A card that waits with no reason of its own waits on its prototype
      review: its review button says so in words, and the card's label names
      it for assistive tech. The choice clears it, so there is no dismissal. */
-  const reasons = !card.needsYou ? "" : card.reasons.length ? reasonsText(t, card.reasons) : t(card.task?.prototypeReview?.asks === "questions" ? "proto.notice.questions" : "proto.notice.ready");
+  const reasons = !card.needsYou ? "" : card.reasons.length ? reasonsText(t, card.reasons) : card.ready?.mergeProgress?.state === "stopped" ? t("taskMerge.stopped") : t(card.task?.prototypeReview?.asks === "questions" ? "proto.notice.questions" : "proto.notice.ready");
   const remote = card.task ? props.remote ?? null : null;
   /* The task's key (docs/design/task-keys.md §5): a stored `PREFIX-n` only. */
   const taskKey = card.task?.key && /^[A-Z]{2,5}-[1-9]\d{0,6}$/.test(card.task.key) ? card.task.key : null;
