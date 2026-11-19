@@ -1,0 +1,197 @@
+{
+  "recordedAt": "2026-11-19T02:16:30.583815+00:00",
+  "sourceRevision": "2d67c77b2cca908c0e444ace483d3dedf81607a8",
+  "preFix": "a250ac7400c5b49744db4b947124601fd0dc055b",
+  "checks": {
+    "types": "bun scripts/gate-types.ts",
+    "touched": "bun scripts/local-gate-tests.ts --admitted --base 000c59529f0288f796d10eb3bdaa9bb573540e35 <18 explicit test files>",
+    "sqlite": "bun test --timeout=60000 --preload ./src/lib/state/minimumSqlite.preload.ts <six explicit affected files, separate processes>",
+    "browser": "LLV_KANBAN_BROWSER_TEST=1 bun test --timeout=60000 src/components/kanban/kanbanBoard.browser.test.tsx -t 'task integration: Done means merged'",
+    "lint": "bun scripts/eslint-changes.ts --base a250ac740 <eight changed TypeScript files>",
+    "publication": "bun scripts/privacy-publication-gate.ts --require-known-values --paths <changed files>"
+  },
+  "touchedFiles": 18,
+  "baselineAllowances": 0,
+  "sqlite": {
+    "version": "3.39.4",
+    "files": 6,
+    "tests": 77,
+    "assertions": 606,
+    "restartChildrenPreloaded": true
+  },
+  "regressionControls": {
+    "preFixFailures": 3,
+    "disabledFailures": 3,
+    "cases": [
+      "direct agent Done renewal",
+      "merger reservation retry",
+      "repair visit budget and restart"
+    ]
+  },
+  "repairWork": {
+    "unit": "taskIds property reads",
+    "archive": "synthetic protected operator-Done owners with one receipt lane each",
+    "cyclesPerPhase": 100,
+    "freshProcessesPerVariantAndSize": 3,
+    "rows": [
+      {
+        "variant": "before",
+        "owners": 40,
+        "repeat": 1,
+        "coldMembershipReads": 1600,
+        "maxPerCycle": 1600,
+        "warmMembershipReads": 1600
+      },
+      {
+        "variant": "before",
+        "owners": 40,
+        "repeat": 2,
+        "coldMembershipReads": 1600,
+        "maxPerCycle": 1600,
+        "warmMembershipReads": 1600
+      },
+      {
+        "variant": "before",
+        "owners": 40,
+        "repeat": 3,
+        "coldMembershipReads": 1600,
+        "maxPerCycle": 1600,
+        "warmMembershipReads": 1600
+      },
+      {
+        "variant": "before",
+        "owners": 80,
+        "repeat": 1,
+        "coldMembershipReads": 6400,
+        "maxPerCycle": 6400,
+        "warmMembershipReads": 6400
+      },
+      {
+        "variant": "before",
+        "owners": 80,
+        "repeat": 2,
+        "coldMembershipReads": 6400,
+        "maxPerCycle": 6400,
+        "warmMembershipReads": 6400
+      },
+      {
+        "variant": "before",
+        "owners": 80,
+        "repeat": 3,
+        "coldMembershipReads": 6400,
+        "maxPerCycle": 6400,
+        "warmMembershipReads": 6400
+      },
+      {
+        "variant": "before",
+        "owners": 160,
+        "repeat": 1,
+        "coldMembershipReads": 25600,
+        "maxPerCycle": 25600,
+        "warmMembershipReads": 25600
+      },
+      {
+        "variant": "before",
+        "owners": 160,
+        "repeat": 2,
+        "coldMembershipReads": 25600,
+        "maxPerCycle": 25600,
+        "warmMembershipReads": 25600
+      },
+      {
+        "variant": "before",
+        "owners": 160,
+        "repeat": 3,
+        "coldMembershipReads": 25600,
+        "maxPerCycle": 25600,
+        "warmMembershipReads": 25600
+      },
+      {
+        "variant": "after",
+        "owners": 40,
+        "repeat": 1,
+        "coldMembershipReads": 40,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 40,
+        "repeat": 2,
+        "coldMembershipReads": 40,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 40,
+        "repeat": 3,
+        "coldMembershipReads": 40,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 80,
+        "repeat": 1,
+        "coldMembershipReads": 80,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 80,
+        "repeat": 2,
+        "coldMembershipReads": 80,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 80,
+        "repeat": 3,
+        "coldMembershipReads": 80,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 160,
+        "repeat": 1,
+        "coldMembershipReads": 160,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 160,
+        "repeat": 2,
+        "coldMembershipReads": 160,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      },
+      {
+        "variant": "after",
+        "owners": 160,
+        "repeat": 3,
+        "coldMembershipReads": 160,
+        "maxPerCycle": 32,
+        "warmMembershipReads": 0
+      }
+    ],
+    "claim": "Structural work counts; no timing or memory improvement claimed."
+  },
+  "rendered": {
+    "assertions": 5840,
+    "frames": 580,
+    "cardFrames": 500,
+    "reviewFrames": 60,
+    "expandedPhaseFrames": 20,
+    "inspectedContactSheets": 20,
+    "priorFramesIdentical": 436,
+    "priorFramesChangedAndInspected": 24,
+    "newFramesInspected": 120,
+    "sourceDigestsMatch": true
+  },
+  "isolation": "Checks and renders used scratch exports with private HOME, XDG_CONFIG_HOME, TMPDIR and LLV_STATE_DIR; Viewer control URL was closed."
+}
