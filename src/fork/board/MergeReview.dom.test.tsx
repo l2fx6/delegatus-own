@@ -14,7 +14,8 @@ import type { BoardTask } from "@/lib/tasks/types";
 const dom = new Window({ url: "http://localhost/", width: 1440, height: 900 });
 Object.assign(globalThis, {
   window: dom, document: dom.document, navigator: dom.navigator,
-  HTMLElement: dom.HTMLElement, Node: dom.Node, Event: dom.Event, KeyboardEvent: dom.KeyboardEvent,
+  HTMLElement: dom.HTMLElement, HTMLButtonElement: dom.HTMLButtonElement,
+  Node: dom.Node, Event: dom.Event, KeyboardEvent: dom.KeyboardEvent,
   CustomEvent: dom.CustomEvent, localStorage: dom.localStorage, sessionStorage: dom.sessionStorage,
   requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
   cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
