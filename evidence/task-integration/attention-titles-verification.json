@@ -1,0 +1,129 @@
+{
+  "recordedAt": "2026-11-19T04:08:31.080533+00:00",
+  "sourceRevision": "f591544cc8f0353cacd3976cd1091d1a9909b9b7",
+  "preFix": "359e3fd7a993cfbdcc605a1a01e7f7bf755997aa",
+  "checks": {
+    "behavior": "bun test --timeout=60000 <each explicit file, separate isolated processes>",
+    "types": "bun scripts/gate-types.ts",
+    "lint": "bun scripts/eslint-changes.ts --base <preFix> <touched TypeScript files>",
+    "publication": "bun scripts/privacy-publication-gate.ts --require-known-values --paths <stage delta files>"
+  },
+  "isolation": {
+    "roots": [
+      "HOME",
+      "XDG_CONFIG_HOME",
+      "TMPDIR",
+      "LLV_STATE_DIR"
+    ],
+    "control": "closed loopback port",
+    "execution": "scratch exports through gate-slot.sh"
+  },
+  "behavior": {
+    "files": [
+      {
+        "file": "src/components/kanban/kanbanModel.test.ts",
+        "passed": 95,
+        "failed": 0,
+        "assertions": 3812
+      },
+      {
+        "file": "src/components/kanban/cardState.test.ts",
+        "passed": 17,
+        "failed": 0,
+        "assertions": 101
+      },
+      {
+        "file": "src/components/mobile/phoneKanbanModel.test.ts",
+        "passed": 21,
+        "failed": 0,
+        "assertions": 124
+      },
+      {
+        "file": "src/components/kanban/KanbanBoard.dom.test.tsx",
+        "passed": 28,
+        "failed": 0,
+        "assertions": 204
+      },
+      {
+        "file": "src/components/kanban/KanbanBoard.renders.dom.test.tsx",
+        "passed": 7,
+        "failed": 0,
+        "assertions": 19
+      },
+      {
+        "file": "src/components/kanban/KanbanCardDrag.dom.test.tsx",
+        "passed": 18,
+        "failed": 0,
+        "assertions": 104
+      },
+      {
+        "file": "src/components/mobile/MobileKanban.dom.test.tsx",
+        "passed": 34,
+        "failed": 0,
+        "assertions": 215
+      }
+    ],
+    "passed": 220,
+    "failed": 0,
+    "assertions": 4579
+  },
+  "types": "passed",
+  "lint": {
+    "introducedErrors": 0,
+    "baselineErrors": 66
+  },
+  "regressionControls": {
+    "startingSourceFailures": 2,
+    "disabledMechanismFailures": 2,
+    "cases": [
+      "current refused merger reservation before its transcript, and a superseding retry",
+      "first three visible lane title words in a constrained expanded card"
+    ]
+  },
+  "fixtureCorrections": [
+    "Declare the DOM button constructor used by merge-review focus handling.",
+    "Completed unmerged deliveries say Waiting to merge, including their waiting dot.",
+    "Resumed-work fixtures retain both stage bars and only the one observed turn strip."
+  ],
+  "browser": {
+    "command": "LLV_KANBAN_BROWSER_TEST=1 bun test --timeout=60000 src/components/kanban/kanbanBoard.browser.test.tsx -t 'task integration: Done means merged'",
+    "assertions": 6504,
+    "states": 25,
+    "widths": [
+      390,
+      695,
+      1000,
+      1200,
+      1440
+    ],
+    "locales": [
+      "en",
+      "uk"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "frames": 580,
+    "cards": 500,
+    "reviews": 60,
+    "expanded": 20,
+    "headers": 40,
+    "collidingCharacters": 0,
+    "desktopHeaderPrefixesChecked": 24,
+    "desktopHeaderPrefixesVisible": 24,
+    "stoppedFrames": 60,
+    "matchingAttentionSurfaces": 20,
+    "retryActionActivations": 60,
+    "queuedAndActiveControlFrames": 40,
+    "sourceDigestsMatch": true,
+    "sourceFiles": 18,
+    "inspection": {
+      "contactSheets": 29,
+      "changedFrameDetailSheets": 8,
+      "framesCompared": 580,
+      "differentFrames": 57,
+      "identicalFrames": 523
+    }
+  }
+}

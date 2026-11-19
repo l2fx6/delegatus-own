@@ -989,11 +989,23 @@ function isPipelineMerge(value: unknown): boolean {
 }
 
 /** #2187 §5.3: one entry per task, each naming a task the pipeline links. */
+function isTaskLanding(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return (row.prRepository === undefined || typeof row.prRepository === "string")
+    && (row.prNumber === undefined || typeof row.prNumber === "number" && Number.isSafeInteger(row.prNumber) && row.prNumber > 0)
+    && ["git", "pr"].includes(String(row.source)) && ["ancestry", "fast-forward", "replay", "pr"].includes(String(row.method))
+    && ["repository", "baseBranch"].every(key => typeof row[key] === "string" && !!row[key])
+    && ["head", "baseTip", "commit"].every(key => typeof row[key] === "string" && /^[0-9a-f]{40}$/i.test(row[key] as string))
+    && typeof row.verifiedAt === "string" && Number.isFinite(Date.parse(row.verifiedAt));
+}
+
 function isTaskFinish(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const finish = value as Record<string, unknown>;
   return typeof finish.taskId === "string" && finish.taskId.length > 0 && typeof finish.at === "string"
-    && (finish.outcome === "moved" || finish.outcome === "already-done");
+    && (finish.outcome === "moved" || finish.outcome === "already-done")
+    && (finish.reclassifiedAt === undefined || typeof finish.reclassifiedAt === "string" && Number.isFinite(Date.parse(finish.reclassifiedAt)));
 }
 
 function isTaskFinishWait(value: unknown): boolean {
@@ -1112,6 +1124,7 @@ function isPipelineShape(value: unknown): value is Pipeline {
     (pipeline.reviewAcceptances === undefined || (Array.isArray(pipeline.reviewAcceptances) && pipeline.reviewAcceptances.every(isReviewAcceptance))) &&
     (pipeline.merge === undefined || isPipelineMerge(pipeline.merge)) &&
     (pipeline.finishesTaskIds === undefined || (isStringList(pipeline.finishesTaskIds) && new Set(pipeline.finishesTaskIds).size === pipeline.finishesTaskIds.length)) &&
+    (pipeline.taskLanding === undefined || isTaskLanding(pipeline.taskLanding)) &&
     (pipeline.taskFinishes === undefined || (Array.isArray(pipeline.taskFinishes) && pipeline.taskFinishes.every(isTaskFinish))) &&
     (pipeline.taskFinishWaits === undefined || (Array.isArray(pipeline.taskFinishWaits) && pipeline.taskFinishWaits.every(isTaskFinishWait))) &&
     (pipeline.legacyReviewConversions === undefined || (Array.isArray(pipeline.legacyReviewConversions)
@@ -2375,7 +2388,7 @@ function pipelineSettledForArchive(pipeline: Pipeline, nowMs: number): boolean {
      linked mark is unresolved, including while another lane on the task is
      still open. Once every mark has a finish receipt, ordinary archival is
      safe (and a task reopened afterwards intentionally stays open). */
-  const finishedTasks = new Set((pipeline.taskFinishes ?? []).map((finish) => finish.taskId));
+  const finishedTasks = new Set((pipeline.taskFinishes ?? []).filter(finish => !finish.reclassifiedAt).map((finish) => finish.taskId));
   if (pipeline.state === "completed" && (pipeline.finishesTaskIds ?? []).some((taskId) => pipeline.taskIds.includes(taskId) && !finishedTasks.has(taskId))) return false;
   /* Closed records archive on closedAt. A discarded draft now closes like
      anything else (#1274), but records discarded before that fix are hidden
@@ -2545,4 +2558,26 @@ export function buildPipeline(input: {
 
 export function pipelineArtifactsDir(pipelineId: string): string {
   return path.join(artifactsRoot(), pipelineId);
+}
+
+let completionRows: { hot: readonly Pipeline[]; cold: readonly Pipeline[]; rows: readonly Pipeline[] } | undefined;
+/** Completion keeps archived delivery obligations after their checkout disappears.
+ * Both collections use the shared revision-validated immutable store view. */
+export function loadCompletionPipelinesForList(): readonly Pipeline[] {
+  const hot = loadPipelinesForList(), cold = loadArchivedPipelinesForList();
+  if (completionRows?.hot === hot && completionRows.cold === cold) return completionRows.rows;
+  const ids = new Set(hot.map(lane => lane.id));
+  const rows = [...hot, ...cold.filter(lane => !ids.has(lane.id))];
+  completionRows = { hot, cold, rows };
+  return rows;
+}
+
+/** A corrected archived receipt must stay visible to completion consumers. */
+export async function mutateArchivedTaskCompletion(id: string, change: (lane: Pipeline) => boolean): Promise<boolean> {
+  return archiveStore().boundedPatchAsync(2, tx => {
+    const lane = tx.get(id);
+    if (!lane || !change(lane)) return false;
+    tx.put(lane);
+    return true;
+  });
 }

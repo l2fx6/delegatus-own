@@ -116,57 +116,25 @@ of «Готові до мерджу» next to it. The en casing is the operator'
 
 ### 3.2 Which column a card goes in
 
-`boardColumnOf(card, facts)` is a pure function. `D` is the card's derived
-status (`card.status`, i.e. `statusOverrides` first, else
-`finished.taskStatus(task)`, which includes the merged rule in §5.2). The
-first rule that matches decides:
+The shared completion projection in `src/lib/pipelines/taskFinish.ts` decides
+server status and board placement. Explicit optimistic operator moves remain
+first. Stored operator Done and no-code completion remain Done. Code delivery
+needs a head- and target-bound verified PR/Git landing; a cached merged PR or a
+successful lane alone cannot derive Done. Every outstanding completed code
+revision counts, including hidden or archived owners and internal lanes.
 
-1. An optimistic write is in flight (`statusOverrides` has the task): the
-   column follows the written status. `done` → Done, `assigned`/`blocked` →
-   In Progress, `inbox` → Inbox. A write never targets Ready.
-2. `D = done` → **Done**.
-3. `ready(card)` (below) → **Ready To Merge**.
-4. `D ∈ {assigned, blocked}` → **In Progress**.
-5. `D = inbox` → **Inbox**.
+After implementation completes, the task stays Ready To Merge through separate
+merger preparation/publication, automatic refresh, merging, failure/refusal,
+pause and merge decisions. Its state line distinguishes waiting, readiness,
+preparation, active merge, stops, decisions and verification waits. Renewed
+implementation belongs In Progress. A later operator status decision still
+wins, using `operatorStatusAt` with the legacy operator `statusBy` fallback.
 
-Cards with no task follow today's placement: unlinked bands go in Inbox and
-launched drafts in In Progress (`KanbanBoard.tsx:3584-3585`).
-
-`ready(card)` holds when all of these hold:
-
-- a. The card has a task with no `hold`, and `D ∈ {inbox, assigned}`. A task
-  with a declared wait stays in In Progress, drawn yellow.
-- b. Nothing is running on it. No lane of the card is `provisioning`,
-  `running`, `needs_decision`, `needs_review` or `paused`, and
-  `card.working = 0`. A refresh successor (`merge.state = refreshing`) is a
-  running lane, so its card stays in In Progress while it works.
-- c. The operator owes it nothing except the merge itself: no waiting
-  decision form (`prototypeWaitsOnOperator`) and no conversation need. A lane
-  need is allowed only if it is the subject lane's merge stop (key
-  `pipeline:<id>:merge`).
-- d. A **subject lane** `L` exists. It is the newest lane by `closedAt` among
-  the card's lanes that are `completed` with no `hiddenAt`, and it meets one of:
-  - `L.merge.state ∈ {queued, checking, waiting-checks, updating, merging, blocked}`.
-    The merge is owned or stopped. A blocked record with `prNumber: null`
-    (no PR yet) counts too: it is "a completed lane awaiting merge".
-  - `L.merge` is absent or `cancelled`, and the lane's one resolved PR
-    (`FilesWorkLinks.pipelines[L.id]`, kind `pr`) is `open` or `draft`.
-- e. The operator has not written a status after the subject lane finished:
-  the task's `operatorStatusAt` (the instant of the operator's latest status
-  write, kept when an agent writes later; a row stored before it falls back to
-  an operator `statusBy`) is not later than `L.closedAt` (the lane's last
-  attempt end when it has no `closedAt`). Code: `readySubject` returns null
-  when that instant is later. If the operator moved the task after the lane
-  finished, the stored status decides its column until a newer lane finishes,
-  whatever an agent writes afterwards. A status write by an agent (an
-  orchestrator seat, a stage agent, any MCP caller) records
-  `actor.kind = agent` and is not counted by this rule: an agent's `inbox` or
-  `assigned` write leaves the card in Ready (operator decision, 2026-11-12).
-  An agent's `done` still places the card in Done (rule 2), and an agent's
-  `blocked` fails rule a, so the card goes to In Progress (rule 4).
-
-When the card has several lanes that qualify, the newest one is the review
-subject (§6). The screen names the others in one line.
+The no-PR subject opens the existing review dialog with Merge disabled. Ready
+remains derived and accepts no drop. A conservative read projection and the
+replayable `done-means-merged-v1` repair reopen only provable obsolete automatic
+moves; they preserve later operator Done. See
+[Done means merged](done-means-merged.md) for the complete current contract.
 
 ### 3.3 Where the code goes
 

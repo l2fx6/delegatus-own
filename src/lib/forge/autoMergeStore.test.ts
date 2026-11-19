@@ -832,6 +832,8 @@ test("a human change request persists, and retry-merge waits for that reviewer's
 });
 
 function setBatchReviewHead(lane: Pipeline, graph: ReturnType<typeof batchLandingFixture>) {
+  // A forge reply is evidence only for the lane's recorded integration repo.
+  assignPipelineDelivery(lane, { repository: PROJECT, remote: `https://github.com/${REPO}.git`, branch: `refs/heads/${lane.branch}` });
   lane.lastPassedCommit = graph.outputHead ?? graph.head;
   if (!graph.outputHead) return;
   lane.publishedCommit = graph.head;

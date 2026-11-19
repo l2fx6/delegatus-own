@@ -106,6 +106,8 @@ export type CardSubject =
   /** The operator's own reason on a member conversation. */
   | { kind: "conversation"; need: Extract<NeedReason, { subject: "conversation" }> }
   | { kind: "lane"; lane: LaneState }
+  /** A refused merger launch with no asking conversation opens merge review. */
+  | { kind: "merge-review"; pipelineId: string }
   /** A member's ask the seat answers first. */
   | { kind: "seat-conversation"; file: FileEntry }
   /** Nothing to name beyond the card's motion. */
@@ -119,7 +121,7 @@ export interface CardState {
   sinceMs: number | null;
 }
 
-type CardInput = Pick<KanbanCard, "needsYou" | "reasons" | "pipelines" | "members" | "task" | "motion">;
+type CardInput = Pick<KanbanCard, "needsYou" | "reasons" | "pipelines" | "members" | "task" | "motion"> & Partial<Pick<KanbanCard, "ready">>;
 
 /**
  * The card's one owner (§5.1): the operator when they owe an answer, else the
@@ -134,6 +136,9 @@ export function cardState(card: CardInput, nowSeconds: number, by: MergeBy = "yo
   const motionSince = parseMs(card.motion.since);
   /* A lane that stands ready to merge is no question for the operator, even while its merge record is a stop. */
   const asks = card.reasons.filter((reason) => reason.subject !== "pipeline" || !lanes.some((lane) => lane.pipeline.id === reason.pipeline.id && lane.mergeReady && lane.owner === "waiting"));
+  if (card.needsYou && !asks.length && !waitingRound && !formLane && card.ready?.mergeProgress?.state === "stopped") {
+    return { owner: "you", subject: { kind: "merge-review", pipelineId: card.ready.pipelineId }, lanes, sinceMs: motionSince };
+  }
   if ((card.needsYou && (asks.length > 0 || waitingRound)) || formLane) {
     const first = asks[0];
     if (first?.subject === "conversation") return { owner: "you", subject: { kind: "conversation", need: first }, lanes, sinceMs: first.since * 1000 };
@@ -222,6 +227,7 @@ function memberRole(t: TFunction, file: FileEntry): string {
  */
 export function cardStateText(t: TFunction, state: CardState, clock: (ms: number) => string, withPr = true): string | null {
   const subject = state.subject;
+  if (subject.kind === "merge-review") return t("taskMerge.stopped");
   if (subject.kind === "form") return subject.title ? t("cardState.you.form", { title: subject.title }) : t("cardState.you.plain");
   if (subject.kind === "conversation") return t("cardState.you.conversation", { need: needLabel(t, subject.need) });
   if (subject.kind === "seat-conversation") {
@@ -255,5 +261,5 @@ export function cardStatePopover(t: TFunction, state: CardState, age: string): s
     and there is a place to give it. */
 export function cardAnswers(state: CardState | null): boolean {
   if (!state || state.owner !== "you") return false;
-  return state.subject.kind === "form" || state.subject.kind === "conversation" || state.subject.kind === "lane";
+  return state.subject.kind === "form" || state.subject.kind === "conversation" || state.subject.kind === "lane" || state.subject.kind === "merge-review";
 }

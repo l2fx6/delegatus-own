@@ -45,8 +45,8 @@ test("the manager draft defaults to the Claude Opus alias on low effort through 
 
 /* Seats record the mandate version they were spawned on; `get_orchestrator` reports
    this constant as defaultPromptVersion, so an older seat reads as stale without a diff. */
-test("the default mandate is at version 66, and a v65 seat reads as stale", () => {
-  expect(ORCHESTRATOR_PROMPT_VERSION).toBe(66);
+test("the default mandate is at version 67, and a v66 seat reads as stale", () => {
+  expect(ORCHESTRATOR_PROMPT_VERSION).toBe(67);
   /* #1720, and again #1760 — a seat already running keeps the mandate it was
      delivered, so the version bump is the only thing that surfaces a changed
      section until its next spawn, adoption or rotation. #1749 is the change
@@ -131,7 +131,8 @@ test("the default mandate is at version 66, and a v65 seat reads as stale", () =
   expect(orchestratorMandateStale(63)).toBe(true);
   expect(orchestratorMandateStale(64)).toBe(true);
   expect(orchestratorMandateStale(65)).toBe(true);
-  expect(orchestratorMandateStale(66)).toBe(false);
+  expect(orchestratorMandateStale(66)).toBe(true);
+  expect(orchestratorMandateStale(67)).toBe(false);
 });
 
 /**
@@ -228,6 +229,7 @@ const PROMPT_FINGERPRINTS: Readonly<Record<number, string>> = {
   // 5c5b00d91a2d0a8e4a0e10882c6a4f0be2a855f2dc6deca951e08d0dc1b145b7.
   // v66 tells seats the operator's agents exist and how to ask them, on top of main's v65.
   66: "010744c2ba3b9a38c6bb417abf69d4c9765307bc25067287ed0691acd794bfef",
+  67: "38ae06ac94cc436c711a89ec62101afdbc8ee74133fb8e6e49337146c228ada2",
 };
 
 /* v30: a proactive seat keeps accepted work moving, so the greeting says what

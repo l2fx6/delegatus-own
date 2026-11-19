@@ -1,6 +1,7 @@
+import { mergerLane, taskCompletion } from "@/lib/pipelines/taskFinish";
 import type { PullRequestState, ResolvedWorkLinks, WorkLink } from "@/lib/forge/workLinks";
 import type { TFunction } from "@/lib/i18n";
-import type { Pipeline, PipelineMergeState } from "@/lib/pipelines/types";
+import type { Pipeline } from "@/lib/pipelines/types";
 import { prototypeWaitsOnOperator } from "@/lib/prototypeReview/model";
 import type { BoardTask, TaskStatus } from "@/lib/tasks/types";
 
@@ -56,11 +57,6 @@ export function columnLabel(t: TFunction, column: BoardColumnKey): string {
   return t(`fork.board.column.${column}`);
 }
 
-/** A lane that still runs: its card stays in In Progress. */
-const RUNNING_LANE_STATES = new Set<Pipeline["state"]>(["provisioning", "running", "needs_decision", "needs_review", "paused"]);
-/** A merge record the runner owns or that stopped: the lane awaits its merge. */
-const AWAITING_MERGE_STATES = new Set<PipelineMergeState>(["queued", "checking", "waiting-checks", "updating", "merging", "blocked"]);
-
 export interface ReadySubject {
   /** The lane the review screen opens: the newest completed lane of the card. */
   pipelineId: string;
@@ -68,6 +64,7 @@ export interface ReadySubject {
   pr: LanePullRequest | null;
   /** Other completed lanes of the card that qualify too, newest first. */
   others: string[];
+  mergeProgress?: import("@/lib/pipelines/taskFinish").MergeProgress;
 }
 
 /** What `readySubject` reads of a card. */
@@ -77,58 +74,26 @@ export interface ReadyInput {
   status: TaskStatus;
   pipelines: readonly { pipeline: Pipeline }[];
   working: number;
-  reasons: readonly { subject: string; key: string }[];
+  members?: readonly { file: import("@/lib/types").FileEntry }[];
+  reasons: readonly { subject: string; key: string; file?: import("@/lib/types").FileEntry }[];
 }
 
-const finishedMs = (lane: Pipeline): number => {
-  const closed = Date.parse(lane.closedAt ?? "");
-  if (Number.isFinite(closed)) return closed;
-  const ends = lane.runs.flatMap((run) => run.attempts.map((attempt) => Date.parse(attempt.completedAt ?? ""))).filter(Number.isFinite);
-  return ends.length ? Math.max(...ends) : 0;
-};
-
-/** The instant of the operator's latest status write: the task's own record, which a later agent write leaves alone, or a current operator `statusBy` on a row stored before it. NaN when none. */
-function operatorDecidedMs(task: BoardTask): number {
-  const own = Date.parse(task.operatorStatusAt ?? "");
-  const by = task.statusBy?.actor.kind === "operator" ? Date.parse(task.statusBy.at) : NaN;
-  return Math.max(Number.isFinite(own) ? own : -Infinity, Number.isFinite(by) ? by : -Infinity);
-}
-
-function qualifying(lane: Pipeline, pullRequest: LanePullRequestLookup | undefined): LanePullRequest | null | false {
-  const linked = pullRequest?.(lane.id) ?? null;
-  const merge = lane.merge;
-  if (merge && AWAITING_MERGE_STATES.has(merge.state)) {
-    if (linked && linked.state !== "merged" && linked.state !== "closed") return linked;
-    if (linked) return false;
-    return merge.prNumber ? { number: merge.prNumber, url: `https://github.com/${merge.repository}/pull/${merge.prNumber}`, state: "open" } : null;
-  }
-  if (merge && merge.state !== "cancelled") return false;
-  return linked && (linked.state === "open" || linked.state === "draft") ? linked : false;
-}
-
-/**
- * §3.2 `ready(card)`: no declared wait, nothing running, nothing owed but the
- * merge, and the newest completed lane awaits a merge or has an open PR. The
- * operator's own status write after that lane ended decides the column
- * instead; an agent's write does not.
- */
+/** The newest outstanding delivery, including an internal lane without a PR. */
 export function readySubject(card: ReadyInput, pullRequest?: LanePullRequestLookup): ReadySubject | null {
   const task = card.task;
-  if (!task || task.hold) return null;
-  if (card.status !== "inbox" && card.status !== "assigned") return null;
-  const lanes = card.pipelines.map((summary) => summary.pipeline);
-  if (card.working > 0 || lanes.some((lane) => RUNNING_LANE_STATES.has(lane.state) || lane.merge?.state === "refreshing")) return null;
-  if (prototypeWaitsOnOperator(task.prototypeReview, task)) return null;
-  const completed = lanes.filter((lane) => lane.state === "completed" && !lane.hiddenAt)
-    .sort((a, b) => finishedMs(b) - finishedMs(a) || a.id.localeCompare(b.id));
-  const subject = completed[0];
-  if (!subject) return null;
-  const pr = qualifying(subject, pullRequest);
-  if (pr === false) return null;
-  if (card.reasons.some((reason) => reason.key !== `pipeline:${subject.id}:merge`)) return null;
-  if (operatorDecidedMs(task) > finishedMs(subject)) return null;
-  const others = completed.slice(1).filter((lane) => qualifying(lane, pullRequest) !== false).map((lane) => lane.id);
-  return { pipelineId: subject.id, pr, others };
+  if (!task) return null;
+  const projection = taskCompletion(task, card.pipelines.map(s => s.pipeline), { prState: lane => pullRequest?.(lane.id)?.state, ready: lane => { const progress=(task as Partial<import("@/lib/pipelines/taskBinding").TaskPipelineReadModel>).mergeProgress;return progress?.state === "ready" && progress.pipelineIds.includes(lane.id); } }, card.members?.map(m => m.file) ?? []);
+  if (projection.column !== "ready" || !projection.mergeProgress) return null;
+  if (card.working > 0 && !card.members?.length && !card.pipelines.some(s => mergerLane(s.pipeline))) return null;
+  if (task.hold && !card.pipelines.some(s => mergerLane(s.pipeline)) && task.hold.kind !== "pr") return null;
+  const subject = projection.outstanding[0]!;
+  const knownMergeIds = new Set(projection.mergeProgress.pipelineIds);
+  if (card.reasons.some(reason => {
+    if (reason.subject === "pipeline") return ![...knownMergeIds].some(id => reason.key === `pipeline:${id}` || reason.key.startsWith(`pipeline:${id}:`));
+    const file = reason.file;
+    return !file || !(file.durableLineage?.role === "merger" || card.pipelines.some(({pipeline: lane}) => knownMergeIds.has(lane.id) && (mergerLane(lane) || lane.refreshOf) && lane.runs.some(run => run.attempts.some(a => !!a.conversationId && a.conversationId === file.conversationId || !!a.agentPath && a.agentPath === file.path))));
+  })) return null;
+  return { pipelineId: subject.id, pr: pullRequest?.(subject.id) ?? null, others: projection.outstanding.slice(1).map(l => l.id), mergeProgress: projection.mergeProgress };
 }
 
 export interface BoardPlacement {
@@ -140,10 +105,11 @@ export interface BoardPlacement {
 export function boardColumnOf(card: ReadyInput & { drafts?: readonly string[] }, facts: { override?: TaskStatus; pullRequest?: LanePullRequestLookup } = {}): BoardPlacement {
   if (facts.override) return { column: columnOfStatus(facts.override), ready: null };
   if (!card.task) return { column: card.status === "assigned" ? "assigned" : "inbox", ready: null };
-  if (card.status === "done") return { column: "done", ready: null };
-  if (card.task.hold) return { column: "assigned", ready: null };
-  if (prototypeWaitsOnOperator(card.task.prototypeReview, card.task)) return { column: "assigned", ready: null };
+  const projection = taskCompletion(card.task, card.pipelines.map(s => s.pipeline), { prState: lane => facts.pullRequest?.(lane.id)?.state }, card.members?.map(m => m.file) ?? []);
+  if (projection.column === "done") return { column: "done", ready: null };
+  if (prototypeWaitsOnOperator(card.task.prototypeReview, card.task) && projection.column !== "ready") return { column:"assigned",ready:null };
   const ready = readySubject(card, facts.pullRequest);
   if (ready) return { column: "ready", ready };
+  if (card.task.hold) return {column:"assigned",ready:null};
   return { column: card.status === "inbox" ? "inbox" : "assigned", ready: null };
 }

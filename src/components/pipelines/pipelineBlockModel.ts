@@ -1,3 +1,4 @@
+import { laneNoChecksReady } from "@/lib/pipelines/taskFinish";
 import type { TFunction } from "@/lib/i18n";
 import { failEdgeBudgetSpent, failEdgeExhaustion, failEdgeRoundsUsed, pipelineReviewSummary, terminalReviewContinuationAvailable } from "@/lib/pipelines/failEdgeBudget";
 import { isMergeReason, LEGACY_MERGE_REASONS, MERGE_REASON_PATTERNS, MERGE_REASONS, MERGE_SETTLE_MS, type MergeReasonKey } from "@/lib/forge/mergeReasons";
@@ -403,14 +404,7 @@ export function laneMergeWord(pipeline: Pick<Pipeline, "state" | "merge">): Lane
  * ("Leave the PR open") is the operator's own word and is not this state.
  */
 export function laneHasNoChecks(pipeline: Pick<Pipeline, "state" | "merge" | "dismissedAt">, nowMs: number): boolean {
-  const merge = pipeline.merge;
-  if (pipeline.state !== "completed" || !merge) return false;
-  if (merge.state === "blocked") return isMergeReason(merge.reason, "noChecks") && mergeNeedsYou(pipeline);
-  if (merge.state !== "waiting-checks") return false;
-  if (!merge.lastChecks || merge.lastChecks.length > 0) return false;
-  if (merge.reason !== null && merge.reason !== "waiting for checks to settle") return false;
-  const seen = Date.parse(merge.headSeenAt ?? "");
-  return Number.isFinite(seen) && nowMs - seen >= MERGE_SETTLE_MS;
+  return laneNoChecksReady(pipeline, nowMs);
 }
 
 /**

@@ -27,6 +27,7 @@ import { boardFor, mutateBoard, patchBoard } from "@/lib/board/store";
 import { DeadlineExceededError } from "@/lib/deadline";
 import { CORPUS_BODY_MARKERS, pipelineCorpus } from "@/lib/pipelines/fixtures/corpus";
 import type { Pipeline } from "@/lib/pipelines/types";
+import { buildPipeline } from "@/lib/pipelines/store";
 import { registerPipelineTick } from "@/lib/pipelines/controllerSignal";
 import { statePath } from "@/lib/configDir";
 import { assertStateChildSuccess } from "@/lib/state/stateChildResult.fixture";
@@ -1866,13 +1867,16 @@ test("list_pipelines abandons the read when the caller's deadline has already pa
 });
 
 test("task read tools expose the pipeline-linked durable read model", async () => {
-  const tasks = [
-    { id: "task_viewer", project: "viewer", status: "assigned", placement: "pinned", text: "Ship #608" },
-    { id: "task_other", project: "other", status: "inbox", placement: "unplaced", text: "Other" },
+  const now = "2026-11-18T10:00:00.000Z";
+  const tasks: BoardTask[] = [
+    { id: "task_viewer", project: "viewer", status: "assigned", placement: "pinned", text: "Ship #608", assignments: [], createdAt: now, updatedAt: now },
+    { id: "task_other", project: "other", status: "inbox", placement: "unplaced", text: "Other", assignments: [], createdAt: now, updatedAt: now },
   ];
+  const pipeline = buildPipeline({ id: "pipeline_608", task: "Ship #608", taskIds: ["task_viewer"], project: "viewer", repoDir: "/repo",
+    stages: [], srcPath: null, srcConversationId: null, now });
   const bindings = viewerMcpBindings(undefined, undefined, {
     loadTasks: () => tasks,
-    getPipelines: () => ({ pipelines: [{ id: "pipeline_608", taskIds: ["task_viewer"] }] }),
+    getPipelines: () => ({ pipelines: [pipeline] }),
   } as never);
 
   expect(await bindings.list_tasks({ clientRequestId: "list-tasks", project: "viewer", full: true })).toMatchObject({
@@ -1881,7 +1885,7 @@ test("task read tools expose the pipeline-linked durable read model", async () =
   });
   expect(await bindings.get_task({ clientRequestId: "get-task", taskId: "task_viewer" })).toEqual({
     taskId: "task_viewer",
-    task: { ...tasks[0], pipelineIds: ["pipeline_608"] },
+    task: { ...tasks[0], pipelineIds: ["pipeline_608"], column: "assigned", completionBasis: "unfinished", mergeProgress: null },
     remoteAgents: [],
     workLinks: { links: [], noPr: false },
   });
@@ -4597,7 +4601,8 @@ test("MCP task writes normalize holds, preserve step operator reasons and server
     import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
     import { viewerMcpBindings } from "./src/lib/mcp/bindings";
     import { createMcpToolService, createViewerMcpServer, MemoryMcpReceiptStore } from "./src/lib/mcp/server";
-    import { TASKS_FILE } from "./src/lib/tasks/store";
+    import { TASKS_FILE, taskSelectionSource } from "./src/lib/tasks/store";
+    import { pipelineSelectionSource } from "./src/lib/pipelines/store";
     import { persistProjectAliases } from "./src/lib/projects/aliases";
     import { beginOrchestratorSeatIntent, completeOrchestratorSeatIntent } from "./src/lib/orchestrator/seats";
     if (!persistProjectAliases([{ source: "fixture-old", target: "fixture-project", displayName: "Fixture project" }])) throw new Error("fixture project unavailable");
@@ -4608,7 +4613,8 @@ test("MCP task writes normalize holds, preserve step operator reasons and server
     let conversationId = "conversation_create_bound";
     const service = createMcpToolService(viewerMcpBindings(undefined, undefined, {
       callerAttribution: () => ({ kind: "agent", conversationId, role: "builder" }),
-      taskSelectionSource: () => ({ read: (id: string) => persistedTaskRows(TASKS_FILE).find(task => task.id === id) ?? null }),
+      taskSelectionSource,
+      pipelineSelectionSource,
       getPipelines: () => ({ pipelines: [] }),
     }), new MemoryMcpReceiptStore());
     const server = createViewerMcpServer(service);
@@ -4862,13 +4868,15 @@ test("MCP note authors follow authenticated attribution and round-trip through r
     const service = createMcpToolService(bindings, new MemoryMcpReceiptStore());
     const result = await service.callTool("update_task", { clientRequestId: `note-${kind}`, taskId: "note-mcp", note: "Waiting for review.", conversationId: "spoof", full: true });
     expect(result).toMatchObject({ ok: true, changedFields: expect.arrayContaining(["note"]), task: { note: { author: kind === "manager" ? { kind: "orchestrator" } : { kind: "agent", conversationId: "conversation_fixture" } } } });
-    expect(pipelineReads).toBe(0);
+    // Done-means-merged projects write acknowledgements as well as reads (§6).
+    expect(pipelineReads).toBe(1);
+    expect(result).toMatchObject({ task: { column: "inbox", completionBasis: "unfinished", mergeProgress: null } });
     const read = await service.callTool("get_task", { clientRequestId: `read-note-${kind}`, taskId: "note-mcp" });
     expect(read).toMatchObject({ ok: true, task: { note: { text: "Waiting for review." } } });
     const beforeClear = pipelineReads;
     const clear = await service.callTool("update_task", { clientRequestId: `clear-note-${kind}`, taskId: "note-mcp", note: null });
     expect(clear.ok).toBe(true);
-    expect(pipelineReads).toBe(beforeClear);
+    expect(pipelineReads).toBe(beforeClear + 1);
     expect(loadTasks()[0]!.note).toBeUndefined();
   }
 });

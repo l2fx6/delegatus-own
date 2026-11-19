@@ -1,8 +1,12 @@
+import { taskCompletionFence } from "@/lib/pipelines/taskFinish";
+import { taskCompletionPorts } from "@/lib/forge/taskCompletionPorts";
+import { loadCompletionPipelinesForList } from "@/lib/pipelines/store";
+import { projectTaskPipelineIds } from "@/lib/pipelines/taskBinding";
 import { workspaceRoute, assertWorkspaceProject } from "@/lib/team/workspaceRoute";
 import { NextRequest, NextResponse } from "next/server";
 
 import { recordOperatorRequest } from "@/lib/activity/requestLedger";
-import { directOperatorActivityAuthority } from "@/lib/agent/operatorAuthority";
+import { callerConversationId, directOperatorActivityAuthority } from "@/lib/agent/operatorAuthority";
 import { recordTeamEvent, refuseAnonymous, teamActor } from "@/lib/team";
 import { LINE_EDIT_KEYS } from "@/lib/lineEdits";
 import { deleteTask, patchTask, type PatchTaskInput } from "@/lib/tasks/commands";
@@ -56,19 +60,21 @@ async function workspacePATCH(
 
   const { id } = await ctx.params;
   const before: { status: string | null } = { status: null };
+  const operator = directOperatorActivityAuthority(req).ok;
+  const completionLanes = loadCompletionPipelinesForList();
   const result = mutateTasks((tasks) => {
     assertWorkspaceProject(req, tasks.find(task => task.id === id)?.project);
     before.status = tasks.find((task) => task.id === id)?.status ?? null;
     /* The dashboard is the operator; a group hide is refused for the task
        holding the project's orchestrator seat. */
-    const outcome = patchTask(tasks, id, body, undefined, { actor: "operator", statusActor: OPERATOR_PAUSE_RESUME_ACTOR, seatHolding: taskSeatHoldingSnapshot(), workLinks: taskWorkLinkContext(loadPipelines), explicit: true });
+    const outcome = patchTask(tasks, id, body, undefined, { actor: operator ? "operator" : "agent", statusActor: operator ? OPERATOR_PAUSE_RESUME_ACTOR : { kind:"agent",role:null,conversationId:callerConversationId(req) }, completionLanes, completionValid:()=>taskCompletionFence(id,completionLanes) === taskCompletionFence(id,loadCompletionPipelinesForList()), completionPorts:taskCompletionPorts(), seatHolding: taskSeatHoldingSnapshot(), workLinks: taskWorkLinkContext(loadPipelines), explicit: true });
     return { tasks: outcome.ok ? outcome.tasks : undefined, result: outcome };
   });
   /* The refusal's code and field travel with it, as they do over MCP, so a
      protected seat, a stale revision and a bad value are told apart by code. */
   if (!result.ok) {
     return NextResponse.json(
-      { error: result.error, ...(result.code ? { code: result.code } : {}), ...(result.field ? { field: result.field } : {}) },
+      { error: result.error, ...(result.code ? { code: result.code } : {}), ...(result.field ? { field: result.field } : {}), ...(result.task ? { task:result.task } : {}) },
       { status: result.status },
     );
   }
@@ -97,7 +103,7 @@ async function workspacePATCH(
   if (LINE_EDIT_KEYS.some((key) => Object.hasOwn(body, key))) {
     return NextResponse.json({ ok: true, taskId: result.task.id, revision: taskRevision(result.task), detailsLength: result.task.details?.length ?? 0, updatedAt: result.task.updatedAt, ...extras });
   }
-  return NextResponse.json({ ok: true, task: taskForResponse(req, result.task), ...extras });
+  return NextResponse.json({ ok: true, task: taskForResponse(req, projectTaskPipelineIds([result.task], loadCompletionPipelinesForList(), taskCompletionPorts())[0]!), ...extras });
 }
 
 async function workspaceDELETE(_req: NextRequest, ctx: TaskRouteContext): Promise<NextResponse<{ ok: true } | ApiError>> {

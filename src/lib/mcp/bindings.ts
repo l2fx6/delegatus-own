@@ -1,3 +1,8 @@
+import { taskCompletionFence } from "@/lib/pipelines/taskFinish";
+import { taskCompletionGeneration, taskCompletionPorts } from "@/lib/forge/taskCompletionPorts";
+import { taskCompletionSelection } from "./taskCompletionSelection";
+import { loadCompletionPipelinesForList } from "@/lib/pipelines/store";
+import { projectTaskPipelineIds } from "@/lib/pipelines/taskBinding";
 import { conversationProjectKey } from "@/lib/accounts/conversationProject";
 import { conversationCatalogEntry } from "@/lib/scanner/conversationCatalog";
 import { assertWorkspaceMcpCall, workspaceGuardedBindings } from "./workspaceFence";
@@ -344,12 +349,14 @@ const PIPELINE_RECEIPT_ACTIONS = new Set<PipelineAction>(["resolve-decision", "c
 const PIPELINE_GRAPH_EDIT_ACTIONS = new Set<PipelineAction>(["add-stage", "remove-stage", "reorder-stage", "set-edge", "override-stage"]);
 
 interface LinkTaskToPipelineDependencies {
+  completionPipelines?(): readonly Pipeline[];
   getPipelines(): ReturnType<typeof getPipelines>;
   mutateTasks<R>(mutator: (tasks: BoardTask[]) => { tasks?: BoardTask[]; result: R }): R;
   isoNow(): string;
 }
 
 const productionLinkTaskDependencies: LinkTaskToPipelineDependencies = {
+  completionPipelines: loadCompletionPipelinesForList,
   getPipelines,
   mutateTasks,
   isoNow,
@@ -1539,7 +1546,7 @@ export const productionDomainDependencies: ViewerMcpDomainDependencies = {
   cancelRound,
   closeFlow,
   getPipelines,
-  listPipelineRecords: loadPipelinesForList,
+  listPipelineRecords: loadCompletionPipelinesForList,
   fleetLimitWaits: ids => readHistoryProjection(db => historyFleetLimitWaits(db, ids), { collections: ["pipelines"] }),
   pipelineSelectionSource,
   taskSelectionSource,
@@ -2414,6 +2421,7 @@ async function updateBoardTask(args: McpToolArgs, dependencies: ViewerMcpDomainD
       if (!record || record.lifecycle !== "gone" || record.turnState !== "idle" || record.evidenceSource !== "transcript") liveAgent = id ?? transcriptPath ?? "an unconfirmed assignment";
     }
   }
+  const completionLanes = dependencies.listPipelineRecords?.() ?? dependencies.getPipelines?.().pipelines ?? [];
   const result = await mutateTasksAsync((tasks) => {
     prior = tasks.find(task => task.id === taskId);
     assertWorkspaceMcpCall(prior?.project);
@@ -2427,17 +2435,17 @@ async function updateBoardTask(args: McpToolArgs, dependencies: ViewerMcpDomainD
       ? { kind: "orchestrator" as const, conversationId: caller.conversationId }
       : { kind: "agent" as const, conversationId: caller.conversationId };
     const outcome = patchTask(tasks, taskId, patch as PatchTaskInput, undefined, { requirePlacementGuards: true, actor: "agent", conversationId: caller.conversationId ?? undefined, noteAuthor, statusActor: pauseResumeActorOf(dependencies), seatHolding: taskSeatHoldingSnapshot(), explicit: true,
-      workLinks: taskWorkLinkContext(() => dependencies.listPipelineRecords?.() ?? dependencies.getPipelines?.().pipelines ?? []) });
+      completionLanes, completionValid:()=>taskCompletionFence(taskId,completionLanes) === taskCompletionFence(taskId,dependencies.listPipelineRecords?.() ?? dependencies.getPipelines?.().pipelines ?? []), completionPorts:taskCompletionPorts(), workLinks: taskWorkLinkContext(() => completionLanes) });
     if (outcome.ok) changedFields = changedFieldNames(before, outcome.task);
     return { tasks: outcome.ok ? outcome.tasks : undefined, result: outcome };
   });
   if (!result.ok) {
     // patchTask's date refusals return before the transaction publishes tasks.
     const Refusal = result.code?.startsWith("TASK_DUE_") ? McpUnadmittedRefusal : McpToolRefusal;
-    throw new Refusal(result.error, { code: result.code ?? (result.status === 404 ? "TASK_NOT_FOUND" : "TASK_INVALID_FIELD"), field: result.field, status: result.status });
+    throw new Refusal(result.error, { code: result.code ?? (result.status === 404 ? "TASK_NOT_FOUND" : "TASK_INVALID_FIELD"), field: result.field, status: result.status, ...(result.task ? { task:result.task } : {}) });
   }
   logMaintenanceWrite(maintainer, "update_task", prior, result.task, changedFields);
-  return { ...taskAcknowledgement(result.task, args, changedFields), ...(result.notes ? { notes: result.notes } : {}), ...taskTextLanguageWarnings(args.text, dependencies) };
+  return { ...taskAcknowledgement(projectTaskPipelineIds([result.task], completionLanes, taskCompletionPorts())[0]!, args, changedFields), ...(result.notes ? { notes: result.notes } : {}), ...taskTextLanguageWarnings(args.text, dependencies) };
 }
 
 /**
@@ -2680,7 +2688,7 @@ async function pipelineAction(args: McpToolArgs, dependencies: ViewerMcpDomainDe
   const beforeFields = fieldValues(before);
   if (action === "retry-stage") retryStageLaunch(request, before ?? null);
   /* Decisions, pause/resume and graph edits carry the server-attributed actor. */
-  const result = action === "takeover" || action === "publish" || action === "set-delivery-remote" || action === "pause" || action === "resume" || action === "attach-link" || action === "detach-link" || action === "retry-merge" || PIPELINE_RECEIPT_ACTIONS.has(action) || PIPELINE_GRAPH_EDIT_ACTIONS.has(action)
+  const result = action === "takeover" || action === "publish" || action === "set-delivery-remote" || action === "pause" || action === "resume" || action === "attach-link" || action === "detach-link" || action === "retry-merge" || action === "verify-task-merge" || PIPELINE_RECEIPT_ACTIONS.has(action) || PIPELINE_GRAPH_EDIT_ACTIONS.has(action)
     ? await dependencies.patchPipeline(pipelineId, request as PatchPipelineRequest, undefined, pauseResumeActorOf(dependencies), assertWorkspaceMcpCall)
     : await dependencies.patchPipeline(pipelineId, request as PatchPipelineRequest, undefined, undefined, assertWorkspaceMcpCall);
   if (!result.pipeline) {
@@ -2910,7 +2918,8 @@ async function leaveLesson(args: McpToolArgs, dependencies: ViewerMcpDomainDepen
 async function linkTaskToPipeline(args: McpToolArgs, dependencies: LinkTaskToPipelineDependencies): Promise<McpToolPayload> {
   const taskId = required(args, "taskId");
   const pipelineId = required(args, "pipelineId");
-  const pipeline = dependencies.getPipelines().pipelines.find((candidate) => candidate.id === pipelineId);
+  const pipelines = dependencies.getPipelines().pipelines;
+  const pipeline = pipelines.find((candidate) => candidate.id === pipelineId);
   if (!pipeline) throw new Error("pipeline not found");
   const member = latestOperationalPipelineAttempt(pipeline);
   const transcriptPath = member?.agentPath ?? pipeline.srcPath;
@@ -2937,7 +2946,7 @@ async function linkTaskToPipeline(args: McpToolArgs, dependencies: LinkTaskToPip
     return { tasks: outcome.ok ? outcome.tasks : undefined, result: outcome };
   }));
   if (!result.ok) throw new Error(result.error);
-  return { ...taskAcknowledgement(result.task, args, changedFields), pipelineId, conversationId, transcriptPath };
+  return { ...taskAcknowledgement(projectTaskPipelineIds([result.task], dependencies.completionPipelines?.() ?? pipelines, taskCompletionPorts())[0]!, args, changedFields), pipelineId, conversationId, transcriptPath };
 }
 
 function throwIfCallEnded(context: McpToolCallContext): void {
@@ -6403,35 +6412,32 @@ async function listPipelines(
     ...answerHint(args, "Pass nextCursor as cursor with the same filters and a fresh clientRequestId. full:true or get_pipeline with full:true reads complete records; compact:false returns the previous board-card projection.") });
 }
 
-function taskWithLinks(task: import("@/lib/tasks/types").BoardTask, dependencies: ViewerMcpDomainDependencies, links?: (task: string) => string[]): TaskPipelineReadModel {
-  const source = links ? null : dependencies.pipelineSelectionSource?.();
-  const pipelineIds = links ? links(task.id) : source ? boardSelection(source.filename, "pipelines").links(task.id)
-    : (dependencies.listPipelineRecords?.() ?? dependencies.getPipelines().pipelines).filter(pipeline => pipeline.taskIds?.includes(task.id)).map(pipeline => pipeline.id);
-  return { ...taskWithoutPrototypeDetails(task), pipelineIds };
+function taskWithLinks(task: import("@/lib/tasks/types").BoardTask, dependencies: ViewerMcpDomainDependencies): TaskPipelineReadModel {
+  const source = dependencies.pipelineSelectionSource?.();
+  const tasks = dependencies.taskSelectionSource?.();
+  if (tasks) return taskWithoutPrototypeDetails(taskCompletionSelection(tasks.filename, source?.filename ?? dependencies.pipelineSelectionSource!()!.filename).projectKeyed(task));
+  return taskWithoutPrototypeDetails(projectTaskPipelineIds([task], dependencies.listPipelineRecords?.() ?? dependencies.getPipelines().pipelines, taskCompletionPorts())[0]!);
 }
 
 /** Prototype contents have their own project-scoped read capability. */
-function taskWithoutPrototypeDetails(task: import("@/lib/tasks/types").BoardTask) {
+function taskWithoutPrototypeDetails<T extends import("@/lib/tasks/types").BoardTask>(task: T) {
   const { prototypeReviews: _rounds, prototypeReviewReplica: _replica, prototypeReview: _summary, ...publicTask } = task;
   return publicTask;
 }
 
 const taskById = new WeakMap<object, Map<string, TaskPipelineReadModel>>();
-const taskModels = new WeakMap<object, WeakMap<object, TaskPipelineReadModel[]>>();
+const taskModels = new WeakMap<object, WeakMap<object, { generation: object; model: TaskPipelineReadModel[] }>>();
 function taskReadModel(dependencies: ViewerMcpDomainDependencies) {
   const tasks = dependencies.listTaskRecords?.() ?? dependencies.loadTasks();
   const pipelines = dependencies.listPipelineRecords?.() ?? dependencies.getPipelines().pipelines;
   let byPipelines = taskModels.get(tasks);
   if (!byPipelines) { byPipelines = new WeakMap(); taskModels.set(tasks, byPipelines); }
-  let model = byPipelines.get(pipelines);
+  const cached = byPipelines.get(pipelines);
+  const generation = taskCompletionGeneration();
+  let model = cached?.generation === generation ? cached.model : undefined;
   if (!model) {
-    const links = new Map<string, string[]>();
-    for (const pipeline of pipelines) for (const id of pipeline.taskIds ?? []) {
-      const ids = links.get(id) ?? [];
-      ids.push(pipeline.id); links.set(id, ids);
-    }
-    model = tasks.map(task => ({ ...taskWithoutPrototypeDetails(task), pipelineIds: links.get(task.id) ?? [] }));
-    byPipelines.set(pipelines, model);
+    model = projectTaskPipelineIds(tasks, pipelines, taskCompletionPorts()).map(taskWithoutPrototypeDetails);
+    byPipelines.set(pipelines, { generation, model });
     taskById.set(model, new Map(model.map(task => [task.id, task])));
   }
   return model;
@@ -6457,11 +6463,15 @@ function listTasks(args: McpToolArgs, dependencies: ViewerMcpDomainDependencies,
   else if (parseTaskKey(scope.query)) scope.queryIds = taskKeyIds(dependencies, scope.project, scope.query);
   const source = dependencies.taskSelectionSource?.();
   const project = (source: TaskPipelineReadModel) => {
-    const task = projectReadText(source, context);
+    const task = projectReadText(taskWithoutPrototypeDetails(source), context);
     return args.full === true ? withOwnership(task) : args.compact === false ? withOwnership(listTaskRow(task)) : compactTask(task);
   };
-  const selectionPage = (links?: (task: string) => string[]) => boardSelection(source!.filename, "tasks").page(source!, scope, args.cursor,
-    Math.max(1, Math.min(200, integer(args.limit, 100))), task => project(taskWithLinks(task, dependencies, links)));
+  const selectionPage = (links?: (task: string) => string[]) => taskCompletionSelection(source!.filename, dependencies.pipelineSelectionSource!()!.filename).withSnapshot(source!, (completion, statuses) => {
+    const index = boardSelection(source!.filename, "tasks");
+    index.setEffectiveStatuses(statuses, completion.generation);
+    return index.page({ ...source!, read: id => { const task=source!.read(id);return task ? completion.project(task) : null; } }, scope, args.cursor,
+      Math.max(1, Math.min(200, integer(args.limit, 100))), task => project(task as TaskPipelineReadModel));
+  });
   const pipelineSource = source ? dependencies.pipelineSelectionSource?.() : null;
   const page = source ? pipelineSource ? boardSelection(pipelineSource.filename, "pipelines").withLinks(selectionPage) : selectionPage()
     : listPage(taskReadModel(dependencies), {

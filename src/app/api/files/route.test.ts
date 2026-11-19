@@ -4309,7 +4309,7 @@ test("files attention projection retains closed and archived ownership across re
     pendingPermission: { id: "permission-1", since: "2026-10-12T06:00:00Z", tool: "Bash", command: "make" } } as FileEntry;
   const terminal = (id: string): Pipeline => ({ id, project: "repo", taskIds: ["task-finished"], state: id === "archived-lane" ? "closed" : "completed",
     closedAt: "2026-10-12T07:00:00Z", runs: [{ stageId: "review", attempts: [{ n: 1, state: "passed", startedAt: "2026-10-12T06:00:00Z",
-      completedAt: "2026-10-12T07:00:00Z", conversationId: asked.conversationId, agentPath: asked.path }] }], stages: [] } as unknown as Pipeline);
+      completedAt: "2026-10-12T07:00:00Z", conversationId: asked.conversationId, agentPath: asked.path, effectiveRole: { access: "read-only" } }] }], stages: [{ id: "review", kind: "run" }] } as unknown as Pipeline);
   const archived = terminal("archived-lane");
   let archivedForPass: Pipeline[] = [];
   const archivedQueries: string[][] = [];

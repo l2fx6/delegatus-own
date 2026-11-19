@@ -1,3 +1,4 @@
+import type { Pipeline } from "./types";
 import { expect, test } from "bun:test";
 
 import type { BoardTask } from "@/lib/tasks/types";
@@ -26,7 +27,7 @@ const spawnIdentity = {
 test("task projection reads lane memberships once and preserves order, duplicates and caller isolation", () => {
   let reads = 0;
   const pipelines = ["first", "second"].map(id => ({ id, get taskIds() { reads++; return ["task-one", "task-one", "task-two"]; } }));
-  const tasks = [{ id: "task-two" }, { id: "missing" }, { id: "task-one" }, { id: "task-one" }];
+  const tasks = ["task-two", "missing", "task-one", "task-one"].map(id => ({ id, assignments: [] }));
   const projected = projectTaskPipelineIds(tasks as never, pipelines as never);
   expect(projected.map(task => task.pipelineIds)).toEqual([["first", "second"], [], ["first", "second"], ["first", "second"]]);
   expect(reads).toBe(2);
@@ -311,4 +312,22 @@ test("adopt, link the outcome, unlink the placeholder: no re-adoption, and the n
   pipeline.taskIds = [];
   expect(adoptPipelineFallbackTask(pipeline, [placeholder, outcome])).toBe(true);
   expect(pipeline.taskIds).toEqual(["fallback-card"]);
+});
+
+test("parent targets travel separately from membership and agree with attention and card placement", async () => {
+  const { finishedWorkIndex } = await import("@/lib/attention/finishedWork");
+  const { boardColumnOf } = await import("@/fork/board/boardColumns");
+  const at = "2026-11-18T10:00:00.000Z";
+  const t = { ...task(), status: "assigned" as const, createdAt: at, updatedAt: at };
+  const parent = { id:"parent", repoDir:"fixture-repo", branch:"refs/heads/intermediate", baseBranch:"develop", taskIds:[], state:"completed", runs:[] } as unknown as Pipeline;
+  const child = { ...parent, id:"child", taskIds:[t.id], branch:"delivery", baseBranch:"intermediate", lastPassedCommit:"a".repeat(40), baseRef:"b".repeat(40), closedAt:at,
+    taskLanding:{source:"git",repository:"fixture-repo",head:"a".repeat(40),baseBranch:"intermediate",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:at,method:"ancestry"} } as Pipeline;
+  for (const baseBranch of ["develop", "staging", child.branch]) {
+    const context = [child, {...parent,baseBranch}];
+    const server = projectTaskPipelineIds([t], context)[0]!;
+    expect(server).toMatchObject({status:"assigned",column:"ready",pipelineIds:[child.id]});
+    expect(finishedWorkIndex([t], context).taskStatus(t)).toBe(server.status);
+    expect(boardColumnOf({task:server,status:server.status,pipelines:[{pipeline:child}],working:0,reasons:[]}).column).toBe(server.column);
+    expect(server.completionParents).toHaveLength(1);
+  }
 });

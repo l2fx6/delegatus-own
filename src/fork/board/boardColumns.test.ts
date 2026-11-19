@@ -33,14 +33,14 @@ describe("boardColumnOf", () => {
   });
 
   test("derived Done is Done, even with an open PR on an older lane", () => {
-    expect(boardColumnOf(card({ status: "done" }), { pullRequest: prs({ l1: open }) }).column).toBe("done");
+    expect(boardColumnOf(card({ status: "done", task: { ...task, status:"done", statusBy:{actor:{kind:"operator"},from:"assigned",at:CLOSED} } }), { pullRequest: prs({ l1: open }) }).column).toBe("done");
   });
 
   test("a completed lane with an open or draft PR and no record is Ready, from Inbox and from In Progress", () => {
     for (const status of ["inbox", "assigned"] as TaskStatus[]) {
       const placed = boardColumnOf(card({ status }), { pullRequest: prs({ l1: open }) });
       expect(placed.column).toBe("ready");
-      expect(placed.ready).toEqual({ pipelineId: "l1", pr: open, others: [] });
+      expect(placed.ready).toMatchObject({ pipelineId: "l1", pr: open, others: [] });
     }
     expect(boardColumnOf(card(), { pullRequest: prs({ l1: { ...open, state: "draft" } }) }).ready?.pr?.state).toBe("draft");
   });
@@ -50,28 +50,28 @@ describe("boardColumnOf", () => {
       expect(boardColumnOf(card({}, [lane("l1", { merge: merge(state) })])).column).toBe("ready");
     }
     const noPr = boardColumnOf(card({}, [lane("l1", { merge: merge("blocked", null) })]));
-    expect(noPr).toEqual({ column: "ready", ready: { pipelineId: "l1", pr: null, others: [] } });
+    expect(noPr).toMatchObject({ column: "ready", ready: { pipelineId: "l1", pr: null, others: [] } });
   });
 
-  test("a cancelled merge with an open PR is Ready; a refresh with its successor running is In Progress", () => {
+  test("a cancelled merge or automatic refresh stays Ready", () => {
     expect(boardColumnOf(card({}, [lane("l1", { merge: merge("cancelled") })]), { pullRequest: prs({ l1: open }) }).column).toBe("ready");
     const successor = lane("l2", { state: "running", closedAt: null });
     expect(boardColumnOf(card({ status: "assigned" }, [lane("l1", { merge: merge("refreshing") }), successor]), { pullRequest: prs({ l1: open }) }).column).toBe("assigned");
-    expect(boardColumnOf(card({ status: "assigned" }, [lane("l1", { merge: merge("refreshing") })]), { pullRequest: prs({ l1: open }) }).column).toBe("assigned");
+    expect(boardColumnOf(card({ status: "assigned" }, [lane("l1", { merge: merge("refreshing") })]), { pullRequest: prs({ l1: open }) }).column).toBe("ready");
   });
 
-  test("a closed or merged PR without a live record leaves the derived status", () => {
-    expect(boardColumnOf(card({ status: "inbox" }), { pullRequest: prs({ l1: { ...open, state: "closed" } }) }).column).toBe("inbox");
-    expect(boardColumnOf(card({ status: "assigned" }), { pullRequest: prs({ l1: { ...open, state: "merged" } }) }).column).toBe("assigned");
+  test("a closed or coarsely merged PR stays Ready until integration is verified", () => {
+    expect(boardColumnOf(card({ status: "inbox" }), { pullRequest: prs({ l1: { ...open, state: "closed" } }) }).column).toBe("ready");
+    expect(boardColumnOf(card({ status: "assigned" }), { pullRequest: prs({ l1: { ...open, state: "merged" } }) }).column).toBe("ready");
     /* A record the runner holds while the forge already says closed. */
-    expect(boardColumnOf(card({}, [lane("l1", { merge: merge("queued") })]), { pullRequest: prs({ l1: { ...open, state: "closed" } }) }).column).toBe("inbox");
+    expect(boardColumnOf(card({}, [lane("l1", { merge: merge("queued") })]), { pullRequest: prs({ l1: { ...open, state: "closed" } }) }).column).toBe("ready");
     /* No PR and nothing to merge: today's derived return. */
-    expect(boardColumnOf(card({ status: "inbox" })).column).toBe("inbox");
+    expect(boardColumnOf(card({ status: "inbox" })).column).toBe("ready");
   });
 
   test("a hold, running work, a pending form or a conversation need keep the card In Progress", () => {
     const pr = { pullRequest: prs({ l1: open }) };
-    expect(boardColumnOf(card({ status: "blocked", task: { ...task, status: "blocked", hold: { kind: "pr", note: "", ref: "31", by: "agent", since: AT } } as BoardTask }), pr).column).toBe("assigned");
+    expect(boardColumnOf(card({ status: "blocked", task: { ...task, status: "blocked", hold: { kind: "pr", note: "", ref: "31", by: "agent", since: AT } } as BoardTask }), pr).column).toBe("ready");
     expect(boardColumnOf(card({ status: "assigned", task: { ...task, hold: { kind: "operator", note: "x", by: "agent", since: AT } } as BoardTask }), pr).column).toBe("assigned");
     expect(boardColumnOf(card({ status: "inbox", task: { ...task, hold: { kind: "operator", note: "Answer first", by: "operator", since: AT } } as BoardTask }), pr).column).toBe("assigned");
     expect(boardColumnOf(card({ status: "assigned", working: 1 }), pr).column).toBe("assigned");
@@ -99,11 +99,11 @@ describe("boardColumnOf", () => {
     /* DLG-5: an orchestrator reopened the task (done -> assigned) after its lane finished with an open PR. */
     const seat = { kind: "agent", role: "orchestrator", conversationId: "c-seat" };
     const reopened = { ...task, statusBy: { actor: seat, from: "done", at: "2026-11-07T13:00:00.000Z" } } as BoardTask;
-    expect(boardColumnOf(card({ status: "assigned", task: reopened }), { pullRequest: prs({ l1: open }) })).toEqual({ column: "ready", ready: { pipelineId: "l1", pr: open, others: [] } });
+    expect(boardColumnOf(card({ status: "assigned", task: reopened }), { pullRequest: prs({ l1: open }) })).toMatchObject({ column: "ready", ready: { pipelineId: "l1", pr: open, others: [] } });
     const stage = { ...task, status: "inbox", statusBy: { actor: { kind: "agent", role: "builder", conversationId: null }, from: "assigned", at: "2026-11-07T13:00:00.000Z" } } as BoardTask;
     expect(boardColumnOf(card({ status: "inbox", task: stage }), { pullRequest: prs({ l1: { ...open, state: "draft" } }) }).column).toBe("ready");
     /* It qualifies only through the other rules: an agent's write does not make a closed PR Ready. */
-    expect(boardColumnOf(card({ status: "assigned", task: reopened }), { pullRequest: prs({ l1: { ...open, state: "closed" } }) }).column).toBe("assigned");
+    expect(boardColumnOf(card({ status: "assigned", task: reopened }), { pullRequest: prs({ l1: { ...open, state: "closed" } }) }).column).toBe("ready");
   });
 
   test("the writers' own statusBy records: the operator's move decides, an agent's does not", () => {
@@ -139,14 +139,14 @@ describe("boardColumnOf", () => {
     expect(boardColumnOf(both, { pullRequest: prs({ l2: open }) }).column).toBe("ready");
   });
 
-  test("the newest completed lane is the subject and the others are named; a hidden lane is not one", () => {
+  test("the newest outstanding delivery is the subject; hidden deliveries retain their obligations", () => {
     const older = lane("old", { closedAt: "2026-11-06T10:00:00.000Z" });
     const newer = lane("new", { closedAt: "2026-11-07T15:00:00.000Z" });
     const both = prs({ old: { ...open, number: 20 }, new: open });
-    expect(readySubject(card({}, [older, newer]), both)).toEqual({ pipelineId: "new", pr: open, others: ["old"] });
-    expect(readySubject(card({}, [older, { ...newer, hiddenAt: CLOSED } as Pipeline]), both)?.pipelineId).toBe("old");
+    expect(readySubject(card({}, [older, newer]), both)).toMatchObject({ pipelineId: "new", pr: open, others: ["old"] });
+    expect(readySubject(card({}, [older, { ...newer, hiddenAt: CLOSED } as Pipeline]), both)?.pipelineId).toBe("new");
     /* The newest lane is not awaiting a merge: the card is not Ready. */
-    expect(readySubject(card({}, [older, newer]), prs({ old: open }))).toBeNull();
+    expect(readySubject(card({}, [older, newer]), prs({ old: open }))?.pipelineId).toBe("new");
   });
 
   test("bands with no task keep today's place", () => {
@@ -172,4 +172,21 @@ describe("column helpers", () => {
     expect(lanePullRequestOf({ links: [link(1, ["manual"]), link(2, ["manual"])], noPr: false })).toBeNull();
     expect(lanePullRequestOf(null)).toBeNull();
   });
+});
+
+test("a merger permission remains actionable in Ready while an unrelated conversation ask stays In Progress",()=>{
+ const merger=lane("merger",{state:"running",closedAt:null,stages:[{id:"prepare",kind:"run",role:{roleId:"merger"}} as Pipeline["stages"][number]]});
+ const file={path:"fixture-merger",conversationId:"conversation_merge",proc:"running",durableLineage:{role:"merger"},pendingPermission:{id:"permission",tool:"Bash",command:"git push",reason:"Approve publication",reasonType:"safetyCheck",since:AT}} as unknown as import("@/lib/types").FileEntry;
+ const row={...task,assignments:[{path:file.path,conversationId:file.conversationId,panePid:null,state:"linked" as const,error:null,at:AT}]};
+ const subject=card({task:row,status:"assigned",members:[{file}],reasons:[{subject:"conversation",key:"permission",file}]},[lane("build"),merger]);
+ expect(boardColumnOf(subject)).toMatchObject({column:"ready",ready:{mergeProgress:{state:"decision"}}});
+ const unrelated={...file,path:"fixture-builder",durableLineage:{...file.durableLineage!,role:"builder"}};
+ expect(boardColumnOf({...subject,reasons:[{subject:"conversation",key:"permission",file:unrelated}]}).column).toBe("assigned");
+});
+
+
+test("a merger decision's plain lane attention key remains in Ready", () => {
+ const merger=lane("decision-merger",{state:"needs_decision",closedAt:null,stages:[{id:"prepare",kind:"run",role:{roleId:"merger"}} as Pipeline["stages"][number]]});
+ const input=card({status:"assigned",reasons:[{subject:"pipeline",key:"pipeline:decision-merger"}]},[lane("delivery"),merger]);
+ expect(boardColumnOf(input)).toMatchObject({column:"ready",ready:{mergeProgress:{state:"decision"}}});
 });
