@@ -10,6 +10,7 @@ import type { AutoMergePorts } from "./autoMerge";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "task-landing-tests-"));
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const AT = "2026-11-18T10:00:00Z";
+const prDelivery = (id: string): NonNullable<Pipeline["delivery"]> => ({target:{repository:"fixture-repo",remote:"https://github.com/acme/atlas.git",branch:"refs/heads/delivery"},disposition:"owner",publish:"enabled",ownerId:id,epoch:1,active:true,journal:[]});
 const git = (dir: string, ...args: string[]) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture", "-c", `user.email=${["fixture", "example.invalid"].join("@")}`, "-c", "commit.gpgsign=false", ...args], {
   cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: AT, GIT_COMMITTER_DATE: AT, GIT_CONFIG_NOSYSTEM: "1" }, stdio: ["ignore", "pipe", "pipe"],
 }).trim();
@@ -78,7 +79,7 @@ test("rewritten landing requires whole-tree replay and reverse-patch presence on
   expect(await verifyGitLanding(lane, [lane], "f".repeat(40))).toBeNull();
 });
 test("observation is bounded and PR read failures or wrong head/base never manufacture a receipt", async () => {
-  const rows = Array.from({ length: 5 }, (_, i) => ({ ...graph(`budget-${i}`).lane, id: `budget-${i}` }));
+  const rows = Array.from({ length: 5 }, (_, i) => ({ ...graph(`budget-${i}`).lane, delivery: prDelivery(`budget-${i}`), id: `budget-${i}` }));
   let calls = 0;
   const ports = { loadPipelines: () => rows, now: () => Date.parse(AT), pullRequestOf: () => ({ repository: "acme/atlas", number: 7 }), run: async () => { calls++; throw new Error("unreadable"); }, mutate: async () => { throw new Error("no evidence may be written"); } } as unknown as AutoMergePorts;
   await observeTaskLandings(ports);
@@ -114,7 +115,7 @@ test("a base that moves after an awaited read retries observation instead of per
 });
 test("an authenticated batch landing supplies the same task proof even though the original PR is closed", async () => {
   const g = batchLandingFixture(scratch);
-  const lane = { id: "batch-original", state: "completed", repoDir: g.directory, branch: "lane", baseBranch: "main", baseRef: "b".repeat(40), lastPassedCommit: g.head, taskIds: ["delivery-task"], stages: [], runs: [] } as unknown as Pipeline;
+  const lane = { delivery: { target: { remote: "https://github.com/acme/atlas.git" } }, id: "batch-original", state: "completed", repoDir: g.directory, branch: "lane", baseBranch: "main", baseRef: "b".repeat(40), lastPassedCommit: g.head, taskIds: ["delivery-task"], stages: [], runs: [] } as unknown as Pipeline;
   const run = async (args: string[]) => {
     if(args[0] === "pr")
       return args[2] === "7" ? JSON.stringify({ state: "CLOSED", headRefOid: g.head, baseRefName: "main", mergeCommit: null }) : JSON.stringify({ state: "MERGED", baseRefName: "main", mergeCommit: { oid: g.tip }, mergedAt: AT });
@@ -132,7 +133,7 @@ test("an authenticated batch landing supplies the same task proof even though th
   expect(lane.taskLanding).toMatchObject({ source: "pr", head: g.head, commit: g.landing, baseBranch: "main" });
 });
 test("observation rotation reaches deliveries beyond the cache bound and coalesces identical source revisions", async () => {
-  const rows = Array.from({ length: 67 }, (_, i) => ({ id: `rotation-${String(i).padStart(3, "0")}`, state: "completed", repoDir: "fixture-repo", baseBranch: "develop", branch: `delivery-${i}`, lastPassedCommit: "a".repeat(40), baseRef: "b".repeat(40), taskIds: [`task-${i}`], stages: [], runs: [] } as unknown as Pipeline));
+  const rows = Array.from({ length: 67 }, (_, i) => ({ id: `rotation-${String(i).padStart(3, "0")}`, state: "completed", repoDir: "fixture-repo", baseBranch: "develop", branch: `delivery-${i}`, lastPassedCommit: "a".repeat(40), baseRef: "b".repeat(40), delivery: { target: { remote: "https://github.com/acme/atlas.git" } }, taskIds: [`task-${i}`], stages: [], runs: [] } as unknown as Pipeline));
   const seen = new Set<string>();
   let calls = 0;
   const ports = {
@@ -149,4 +150,27 @@ test("observation rotation reaches deliveries beyond the cache bound and coalesc
   calls = 0;
   await observeTaskLandings({ ...ports, loadPipelines: () => twins, pullRequestOf: () => ({ repository: "acme/atlas", number: 1 }) });
   expect(calls).toBe(2);
+});
+
+test("PR evidence binds the intended repository, fork upstream and identity after awaited reads", async () => {
+  const { lanePullRequest } = await import("./resolve");
+  const { updateForgeCache, emptyRepositoryEntry } = await import("./cache");
+  updateForgeCache(cache => { cache.repositories["acme/legacy"] = {...emptyRepositoryEntry(),canonical:"acme/atlas"}; });
+  const head = "a".repeat(40), commit = "c".repeat(40);
+  for (const mode of ["foreign", "valid", "fork", "renamed", "repository-race", "pr-race", "parent-race"]) {
+    const intended = mode === "fork" ? "acme/upstream" : "acme/atlas";
+    const lane = { id:`identity-${mode}`,project:"fixture",state:"completed",repoDir:"fixture-repo",branch:"delivery",baseBranch:"develop",baseRef:"b".repeat(40),lastPassedCommit:head,closedAt:AT,taskIds:["delivery-task"],stages:[],runs:[],
+      delivery:{target:{remote:"https://github.com/acme/atlas.git", ...(mode === "fork" ? {prRepository:intended,pr:7} : {})}},
+      workLinks:[{repository:mode === "foreign" ? "acme/other" : mode === "renamed" ? "acme/legacy" : intended,number:7,kind:"pr",addedAt:AT,addedBy:"agent"}] } as unknown as Pipeline;
+    const rows = [lane];
+    const ports = {loadPipelines:()=>rows,now:()=>Date.parse(AT),pullRequestOf:lanePullRequest,run:async()=>{
+      if (mode === "repository-race") lane.delivery!.target.remote="https://github.com/acme/other.git";
+      if (mode === "pr-race") lane.workLinks![0]!.number=8;
+      if (mode === "parent-race") rows.push({...lane,id:"parent",taskIds:[],branch:"develop",baseBranch:"staging"});
+      return JSON.stringify({state:"MERGED",headRefOid:head,baseRefName:"develop",mergeCommit:{oid:commit},mergedAt:AT});
+    },mutate:async (_id:string,change:(l:Pipeline)=>boolean)=>change(lane)} as unknown as AutoMergePorts;
+    await observeTaskLandings(ports);
+    if (["valid", "fork", "renamed"].includes(mode)) expect(lane.taskLanding).toMatchObject({source:"pr",prRepository:intended,prNumber:7,head,commit});
+    else expect(lane.taskLanding).toBeUndefined();
+  }
 });

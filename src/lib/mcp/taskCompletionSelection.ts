@@ -1,4 +1,5 @@
-import { taskCompletionGeneration, taskCompletionPorts } from "@/lib/forge/taskCompletionPorts";
+import { completionBranch } from "@/lib/pipelines/taskFinish";
+import { taskCompletionGeneration, taskCompletionPorts, taskCompletionWorkerRole } from "@/lib/forge/taskCompletionPorts";
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { observeSqlite, parseSqliteJson } from "@/lib/sqliteReadAttribution";
 import { projectTaskPipelineIds, type TaskPipelineReadModel } from "@/lib/pipelines/taskBinding";
@@ -24,7 +25,10 @@ export class TaskCompletionSelection {
   private affected = new Set<string>();
   private statuses = new Map<string, string>();
   private taskVersion = -1;
-  private completionGeneration: object | undefined;
+  private completionGeneration: ReturnType<typeof taskCompletionGeneration> | undefined;
+  private workerOwners = new Map<string, Set<string>>();
+  private taskWorkers = new Map<string, Set<string>>();
+  private workerSignatures = new Map<string, string>();
   private completionRevision = 0;
   private dependents = new Map<string, Set<string>>();
   private branches = new Map<string, Set<string>>();
@@ -41,21 +45,21 @@ export class TaskCompletionSelection {
         continue;
       for(const id of lane.taskIds ?? [])
         this.affected.add(id);
-      this.affectDependents(`${lane.repoDir}:${lane.branch}`, seen);
+      this.affectDependents(`${lane.repoDir}:${completionBranch(lane.branch)}`, seen);
     }
   }
   private put(key: string, lane: Pipeline | null) {
     const old = this.lanes.get(key);
     if(old) {
-      this.affectDependents(`${old.repoDir}:${old.branch}`);
-      const keyOfBase = `${old.repoDir}:${old.baseBranch}`;
+      this.affectDependents(`${old.repoDir}:${completionBranch(old.branch)}`);
+      const keyOfBase = `${old.repoDir}:${completionBranch(old.baseBranch)}`;
       const children = this.dependents.get(keyOfBase);
       children?.delete(key);
       if(!children?.size)
         this.dependents.delete(keyOfBase);
     }
     if(old) {
-      const branchKey = `${old.repoDir}:${old.branch}`;
+      const branchKey = `${old.repoDir}:${completionBranch(old.branch)}`;
       const owners = this.branches.get(branchKey);
       owners?.delete(key);
       if(!owners?.size)
@@ -73,12 +77,12 @@ export class TaskCompletionSelection {
       return;
     }
     this.lanes.set(key, lane);
-    const keyOfBase = `${lane.repoDir}:${lane.baseBranch}`;
+    const keyOfBase = `${lane.repoDir}:${completionBranch(lane.baseBranch)}`;
     const children = this.dependents.get(keyOfBase) ?? new Set();
     children.add(key);
     this.dependents.set(keyOfBase, children);
-    this.affectDependents(`${lane.repoDir}:${lane.branch}`);
-    const branchKey = `${lane.repoDir}:${lane.branch}`;
+    this.affectDependents(`${lane.repoDir}:${completionBranch(lane.branch)}`);
+    const branchKey = `${lane.repoDir}:${completionBranch(lane.branch)}`;
     const owners = this.branches.get(branchKey) ?? new Set();
     owners.add(key);
     this.branches.set(branchKey, owners);
@@ -87,6 +91,20 @@ export class TaskCompletionSelection {
       links.add(key);
       this.links.set(id, links);
       this.affected.add(id);
+    }
+  }
+  private putTaskWorkers(id: string, assignments: Array<{conversationId?: string | null; path?: string | null}>) {
+    for (const key of this.taskWorkers.get(id) ?? []) {
+      const owners = this.workerOwners.get(key)!;
+      owners.delete(id);
+      if (!owners.size) { this.workerOwners.delete(key); this.workerSignatures.delete(key); }
+    }
+    const keys = new Set(assignments.flatMap(a => [a.conversationId, a.path].filter((key): key is string => !!key)));
+    if (keys.size) this.taskWorkers.set(id, keys);
+    else this.taskWorkers.delete(id);
+    for (const key of keys) {
+      const owners = this.workerOwners.get(key) ?? new Set<string>();
+      owners.add(id); this.workerOwners.set(key, owners);
     }
   }
   private sync(db: Database, tasksDb: Database) {
@@ -145,40 +163,93 @@ export class TaskCompletionSelection {
       ]>("SELECT revision,change_floor FROM state_collections WHERE collection='tasks'").get();
     if(meta && meta.revision !== this.taskVersion) {
       const reset = this.taskVersion < 0 || this.taskVersion > meta.revision || this.taskVersion < meta.change_floor;
+      if (reset) { this.workerOwners.clear(); this.taskWorkers.clear(); this.workerSignatures.clear(); }
       const bindings: SQLQueryBindings[] = reset ? [] : [this.taskVersion, meta.revision];
-      const sql = reset ? "SELECT row_key,json_extract(value_json,'$.status') AS status FROM state_rows WHERE collection='tasks' AND row_key GLOB 't:*'"
-        : "SELECT c.row_key,json_extract(s.value_json,'$.status') AS status FROM (SELECT DISTINCT row_key FROM state_changes WHERE collection='tasks' AND revision>? AND revision<=?) c LEFT JOIN state_rows s ON s.collection='tasks' AND s.row_key=c.row_key WHERE c.row_key GLOB 't:*'";
+      const sql = reset ? "SELECT row_key,json_extract(value_json,'$.assignments') AS assignments FROM state_rows WHERE collection='tasks' AND row_key GLOB 't:*'"
+        : "SELECT c.row_key,json_extract(s.value_json,'$.assignments') AS assignments FROM (SELECT DISTINCT row_key FROM state_changes WHERE collection='tasks' AND revision>? AND revision<=?) c LEFT JOIN state_rows s ON s.collection='tasks' AND s.row_key=c.row_key WHERE c.row_key GLOB 't:*'";
       for(const row of tasksDb.query<{
         row_key: string;
-        status: string;
+        assignments: string | null;
       }, SQLQueryBindings[]>(sql).all(...bindings)) {
         const id = row.row_key.slice(2);
         this.affected.add(id);
+        this.putTaskWorkers(id, parseSqliteJson(row.assignments ?? "[]", tasksDb));
       }
       this.taskVersion = meta.revision;
     }
     const completionGeneration = taskCompletionGeneration();
     if(completionGeneration !== this.completionGeneration) {
+      const previous = this.completionGeneration;
       this.completionGeneration = completionGeneration;
-      this.completionRevision++;
-      for(const id of this.links.keys())
-        this.affected.add(id);
+      let completionChanged = !previous || previous.forge !== completionGeneration.forge || previous.readiness !== completionGeneration.readiness;
+      if (completionChanged) {
+        for (const id of this.links.keys()) this.affected.add(id);
+      }
+      // Worker activity invalidates only its owners, never unrelated task rows.
+      const files = new Map<string, import("@/lib/types").FileEntry>();
+      for (const file of completionGeneration.workers ?? []) {
+        files.set(file.path,file); if (file.conversationId) files.set(file.conversationId,file);
+      }
+      for (const [key, owners] of this.workerOwners) {
+        const file = files.get(key);
+        const role = taskCompletionWorkerRole(key,completionGeneration.registry);
+        const signature = JSON.stringify([role,file?.proc,file?.activity,file?.lastTurn,file?.agentActivity,file?.pendingPermission,file?.pendingQuestion,file?.waitingInput,file?.durableLineage?.role,file?.mtime]);
+        if (this.workerSignatures.get(key) !== signature) {
+          completionChanged = true;
+          for (const id of owners) this.affected.add(id);
+        }
+        this.workerSignatures.set(key,signature);
+      }
+      if (completionChanged) this.completionRevision++;
     }
     this.generation = JSON.stringify([this.taskVersion, [...this.versions], this.completionRevision]);
   }
   facts(taskId: string): Pipeline[] {
-    const lanes = [...(this.links.get(taskId) ?? [])].flatMap(key => this.lanes.get(key) ?? []);
+    const lanes = [...(this.links.get(taskId) ?? [])].flatMap(key => {
+      const recorded = this.lanes.get(key);
+      const lane = recorded && (this.lanes.get(`pipelines:${recorded.id}`) ?? recorded);
+      return lane?.taskIds.includes(taskId) ? [lane] : [];
+    });
     const found = new Map(lanes.map(l => [l.id, l]));
     // The recorded base may name a linked parent outside this task's membership.
     for(const lane of found.values())
-      for(const key of this.branches.get(`${lane.repoDir}:${lane.baseBranch}`) ?? []) {
-        const parent = this.lanes.get(key)!;
-        if(!found.has(parent.id))
+      for(const key of this.branches.get(`${lane.repoDir}:${completionBranch(lane.baseBranch)}`) ?? []) {
+        const recorded = this.lanes.get(key)!;
+        const parent = this.lanes.get(`pipelines:${recorded.id}`) ?? recorded;
+        if(completionBranch(parent.branch) === completionBranch(lane.baseBranch) && !found.has(parent.id))
           found.set(parent.id, parent);
       }
     return [...found.values()];
   }
   project(task: BoardTask): TaskPipelineReadModel { return projectTaskPipelineIds([task], this.facts(task.id), taskCompletionPorts())[0]!; }
+  projectKeyed(task: BoardTask): TaskPipelineReadModel {
+    const Database = (process.getBuiltinModule("bun:sqlite") as typeof import("bun:sqlite")).Database;
+    const db = observeSqlite(new Database(this.pipelineFilename, { readonly: true }), "board-selection");
+    try {
+      db.exec("BEGIN");
+      const found = new Map<string, Pipeline>();
+      const read = (condition: string, bindings: SQLQueryBindings[]) => {
+        for (const collection of ["pipelines", "pipelines_archive"]) {
+          const precedence = collection === "pipelines_archive" ? " AND NOT EXISTS (SELECT 1 FROM state_rows hot WHERE hot.collection='pipelines' AND hot.row_key=state_rows.row_key)" : "";
+          for (const row of db.query<{facts: string}, SQLQueryBindings[]>(`${factsSql} AND ${condition}${precedence}`).all(collection, ...bindings)) {
+            this.work.laneRows++;
+            const lane = parseSqliteJson(row.facts, db) as Pipeline;
+            if (!found.has(lane.id)) found.set(lane.id, lane);
+          }
+        }
+      };
+      read("EXISTS (SELECT 1 FROM json_each(state_rows.value_json,'$.taskIds') WHERE value=?)", [task.id]);
+      const visited = new Set<string>();
+      for (const lane of found.values()) {
+        const base = completionBranch(lane.baseBranch);
+        const key = JSON.stringify([lane.repoDir, base]);
+        if (visited.has(key)) continue;
+        visited.add(key);
+        read("json_extract(value_json,'$.repoDir')=? AND (json_extract(value_json,'$.branch')=? OR json_extract(value_json,'$.branch')=?)", [lane.repoDir, base, `refs/heads/${base}`]);
+      }
+      return projectTaskPipelineIds([task], [...found.values()], taskCompletionPorts())[0]!;
+    } finally { db.close(); }
+  }
   withSnapshot<T>(source: Source<BoardTask>, run: (index: TaskCompletionSelection, statuses: ReadonlyMap<string, string>) => T): T {
     const Database = (process.getBuiltinModule("bun:sqlite") as typeof import("bun:sqlite")).Database;
     const db = source.database ?? observeSqlite(new Database(this.filename, { readonly: true }), "board-selection");

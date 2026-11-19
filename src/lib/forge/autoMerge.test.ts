@@ -664,7 +664,7 @@ test("regression: task finishes continue while the optional post-merge forge rea
   const completed = lane("L1");
   completed.taskIds = ["task-1", "task-2"];
   completed.finishesTaskIds = ["task-1"];
-  Object.assign(completed,{repoDir:"fixture-repo",baseBranch:"main",branch:"work/L1",baseRef:HEAD_B});
+  Object.assign(completed,{repoDir:"fixture-repo",baseBranch:"main",branch:"work/L1",baseRef:HEAD_B,delivery:{target:{remote:"https://github.com/acme/widgets.git"}}});
   const h = harness({ lanes: [completed], prs: [openPr(11)], tasks: ["task-1", "task-2"] });
   await h.run(MERGE_SETTLE_MS + MERGE_POLL_MS * 2, () => h.merges().length > 0);
   expect(h.merge("L1")?.state).toBe("merged");
@@ -998,7 +998,7 @@ describe("merge runner (#2187 §4.3-§4.4)", () => {
     const completed = lane("L1");
     completed.taskIds = ["task-1"];
     completed.finishesTaskIds = ["task-1"];
-    Object.assign(completed,{repoDir:"fixture-repo",baseBranch:"main",branch:"work/L1",baseRef:HEAD_B});
+    Object.assign(completed,{repoDir:"fixture-repo",baseBranch:"main",branch:"work/L1",baseRef:HEAD_B,delivery:{target:{remote:"https://github.com/acme/widgets.git"}}});
     completed.stages[1]!.access = "read-write";
     completed.stages[1]!.effectiveRole = BUILDER as Pipeline["stages"][number]["effectiveRole"];
     completed.runs[1]!.attempts[0]!.effectiveRole = BUILDER as Pipeline["runs"][number]["attempts"][number]["effectiveRole"];
@@ -2257,4 +2257,25 @@ describe("the pre-merge gate on the exact head (operator decision 2026-11-10)", 
     expect(h.merges().filter(args => args.includes(HEAD_B))).toHaveLength(0);
     expect(g.requests.map(request => request.head)).toContain(HEAD_B);
   });
+});
+
+test("the merge runner binds task proof to its integration repository and rechecks after its PR read", async () => {
+  for (const mode of ["foreign", "valid", "fork", "changed-target", "changed-parent"]) {
+    const delivery = lane(`proof-${mode}`);
+    Object.assign(delivery,{repoDir:"fixture-repo",baseBranch:"main",branch:"delivery",baseRef:HEAD_B,taskIds:["proof-task"],
+      delivery:{target:{remote:mode === "foreign" ? "https://github.com/acme/other.git" : "https://github.com/acme/widgets.git",...(mode === "fork" ? {remote:"https://github.com/acme/fork.git",prRepository:REPO} : {})}}});
+    const h = harness({lanes:[delivery],prs:[openPr(11,{state:"MERGED"})]});
+    const ports = {...h.ports,run:async(args:string[])=>{
+      const result = await h.ports.run(args);
+      if(args[0] === "pr" && args[1] === "view") {
+        if(mode === "changed-target") h.pipeline(delivery.id).delivery!.target.remote="https://github.com/acme/other.git";
+        if(mode === "changed-parent") h.pipeline(delivery.id).baseBranch="staging";
+      }
+      return result;
+    }};
+    await sweepAutoMerge(ports);
+    const receipt = h.pipeline(delivery.id).taskLanding;
+    if(["valid","fork"].includes(mode)) expect(receipt).toMatchObject({source:"pr",prRepository:REPO,prNumber:11,baseBranch:"main",head:HEAD_A});
+    else expect(receipt).toBeUndefined();
+  }
 });

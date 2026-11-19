@@ -51,7 +51,7 @@ function lane(id: string, state: PipelineState, extra: Partial<Pipeline> = {}): 
   } as unknown as Pipeline;
 }
 
-const landing = (): NonNullable<Pipeline["taskLanding"]> => ({ source: "pr", repository: "fixture-repo", head: "a".repeat(40), baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: iso(T0), method: "pr" });
+const landing = (): NonNullable<Pipeline["taskLanding"]> => ({ source: "pr", prRepository: "acme/widgets", prNumber: 7, repository: "fixture-repo", head: "a".repeat(40), baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: iso(T0), method: "pr" });
 const merged = (): PipelineMerge => ({ state: "merged", by: "auto-merge", prNumber: 7, repository: "acme/widgets" } as unknown as PipelineMerge);
 
 function harness(options: { lanes: Pipeline[]; setting?: boolean; pr?: boolean; cached?: "merged" | "open"; tasks?: Record<string, BoardTask["status"]> }) {

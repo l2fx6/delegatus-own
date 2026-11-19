@@ -1,3 +1,5 @@
+import { agentRegistry, resolveConversationAlias } from "@/lib/agent/registry";
+import { lastScannedFiles, persistedFileScanSnapshot } from "@/lib/scanner/scanCache";
 import fs from "node:fs";
 import { forgeCacheFile, forgeCacheView } from "./cache";
 import { pipelineWorkLinks } from "./resolve";
@@ -5,10 +7,29 @@ import { lanePullRequestOf } from "@/fork/board/boardColumns";
 import type { CompletionPorts } from "@/lib/pipelines/taskFinish";
 import type { Pipeline } from "@/lib/pipelines/types";
 import type { MergeReadiness } from "./mergeReadiness";
+// A reservation already owns its role before a transcript/conversation exists.
+// The immutable registry snapshot owns this lookup and releases it on revision.
+const reservedRoles = new WeakMap<object, Map<string, string>>();
+function reservationRoles(registry: ReturnType<ReturnType<typeof agentRegistry>["readOnlySnapshot"]>) {
+  let roles = reservedRoles.get(registry);
+  if (!roles) {
+    roles = new Map();
+    for (const receipt of Object.values(registry.receipts)) if (receipt.agentRole) roles.set(resolveConversationAlias(registry,receipt.conversationId),receipt.agentRole);
+    reservedRoles.set(registry,roles);
+  }
+  return roles;
+}
+export function taskCompletionWorkerRole(key: string, registry = agentRegistry().readOnlySnapshot()): string | null {
+  if (!key.startsWith("conversation_")) return null;
+  const id = resolveConversationAlias(registry,key as `conversation_${string}`);
+  return registry.conversations[id]?.agentRole ?? registry.lineageEdges[id]?.role ?? reservationRoles(registry).get(id) ?? null;
+}
 let readinessRevision = 0;
 let generation: {
   forge: ReturnType<typeof forgeCacheView> | string;
   readiness: number;
+  workers: readonly import("@/lib/types").FileEntry[] | undefined;
+  registry: ReturnType<ReturnType<typeof agentRegistry>["readOnlySnapshot"]>;
 } | undefined;
 const observations = new Map<string, {
   head: string;
@@ -26,7 +47,7 @@ export function rememberTaskReadiness(lane: Pipeline, value: MergeReadiness) {
     observations.delete(observations.keys().next().value!);
 }
 /** Invalidate derived read caches on forge changes, readiness writes or expiry. */
-export function taskCompletionGeneration(now = Date.now()): object {
+export function taskCompletionGeneration(now = Date.now()) {
   for(const [id, value] of observations)
     if(now - value.at >= 30000) {
       observations.delete(id);
@@ -36,12 +57,21 @@ export function taskCompletionGeneration(now = Date.now()): object {
   // file. Absence is one generation, so cold pagination can still advance.
   const file = forgeCacheFile();
   const forge = fs.existsSync(file) ? forgeCacheView() : file;
-  if(!generation || generation.forge !== forge || generation.readiness !== readinessRevision)
-    generation = { forge, readiness: readinessRevision };
+  const workers = lastScannedFiles() ?? persistedFileScanSnapshot()?.files;
+  const registry = agentRegistry().readOnlySnapshot();
+  if(!generation || generation.workers !== workers || generation.registry !== registry || generation.forge !== forge || generation.readiness !== readinessRevision)
+    generation = { forge, readiness: readinessRevision, workers, registry };
   return generation;
 }
-export function taskCompletionPorts(now = Date.now(), cache = forgeCacheView()): CompletionPorts {
+export function taskCompletionPorts(now = Date.now(), cache = forgeCacheView(), workers?: {
+  registry: ReturnType<ReturnType<typeof agentRegistry>["readOnlySnapshot"]>;
+  files: readonly import("@/lib/types").FileEntry[];
+}): CompletionPorts {
+  const registry = workers?.registry ?? agentRegistry().readOnlySnapshot();
+  const files = workers?.files ?? lastScannedFiles() ?? persistedFileScanSnapshot()?.files ?? [];
   return {
+    files,
+    assignmentRole: assignment => taskCompletionWorkerRole(assignment.conversationId ?? "",registry),
     now, prState: lane => lanePullRequestOf(pipelineWorkLinks(lane, cache))?.state,
     ready: lane => {
       const observation = observations.get(lane.id);

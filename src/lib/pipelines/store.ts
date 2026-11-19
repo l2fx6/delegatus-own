@@ -992,7 +992,9 @@ function isPipelineMerge(value: unknown): boolean {
 function isTaskLanding(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
-  return ["git", "pr"].includes(String(row.source)) && ["ancestry", "fast-forward", "replay", "pr"].includes(String(row.method))
+  return (row.prRepository === undefined || typeof row.prRepository === "string")
+    && (row.prNumber === undefined || typeof row.prNumber === "number" && Number.isSafeInteger(row.prNumber) && row.prNumber > 0)
+    && ["git", "pr"].includes(String(row.source)) && ["ancestry", "fast-forward", "replay", "pr"].includes(String(row.method))
     && ["repository", "baseBranch"].every(key => typeof row[key] === "string" && !!row[key])
     && ["head", "baseTip", "commit"].every(key => typeof row[key] === "string" && /^[0-9a-f]{40}$/i.test(row[key] as string))
     && typeof row.verifiedAt === "string" && Number.isFinite(Date.parse(row.verifiedAt));

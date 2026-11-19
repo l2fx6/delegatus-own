@@ -1864,7 +1864,7 @@ test("completed lanes with unanswered forms stay In Progress through derived Inb
   for (const status of ["inbox", "assigned"] as const) for (const merged of [false, true]) {
     const row = task("form", status, [], { prototypeReview: review });
     const lane = { ...pipeline(), id: "form-lane", taskIds: [row.id], state: "completed", closedAt: at(1200), stages: [], runs: [],
-      ...(merged ? { repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40), taskLanding:{source:"pr",repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:at(600),method:"pr"}, merge: { state: "merged", mergedAt: at(600) } } : {}) } as Pipeline;
+      ...(merged ? { repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40), taskLanding:{source:"pr",prRepository:"acme/atlas",prNumber:24,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:at(600),method:"pr"}, merge: { state: "merged", mergedAt: at(600) } } : {}) } as Pipeline;
     const options = { pipelines: [lane], pullRequest: () => ({ number: 24, state: merged ? "merged" as const : "open" as const, url: "https://github.com/acme/atlas/pull/24" }) };
     const board = model([row], [], options);
     const [card] = board.board.assigned.cards;
@@ -1939,7 +1939,7 @@ test("desktop and phone partitions remain complete while PR events move Ready to
   expect(inventory).toEqual(Object.values(ready.columns).flatMap(column => column.cards.map(card => card.id)).sort());
   expect(new Set(inventory).size).toBe(rows.length);
   expect(model(rows, [], { pipelines:[lane],pullRequest:pr("merged") }).board.ready.cards).toHaveLength(1);
-  const landed = { ...lane,repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40),taskLanding:{source:"pr",repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:iso(NOW-500),method:"pr"} } as Pipeline;
+  const landed = { ...lane,repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40),taskLanding:{source:"pr",prRepository:"acme/atlas",prNumber:24,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:iso(NOW-500),method:"pr"} } as Pipeline;
   const merged = model(rows, [], { pipelines: [landed], pullRequest: pr("merged") });
   expect(merged.board.ready.cards).toHaveLength(0);
   expect(merged.board.done.cards.some(card => card.task!.id === "ready")).toBe(true);

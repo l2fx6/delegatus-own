@@ -134,7 +134,7 @@ test("a revived host with the same permission id reappears despite the earlier a
 
 /* docs/design/board-columns.md §5.2: merged work reads Done, derived on read. */
 const mergedAt = "2026-10-12T08:00:00Z";
-const receipt = { source:"pr" as const,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:mergedAt,method:"pr" as const };
+const receipt = { source:"pr" as const,prRepository:"acme/atlas",prNumber:7,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:mergedAt,method:"pr" as const };
 const merged = { ...lane, repoDir:"fixture-repo",baseBranch:"develop",branch:"delivery",baseRef:"b".repeat(40),lastPassedCommit:"a".repeat(40),taskLanding:receipt, merge: { state: "merged", mergedAt, prNumber: 7 } } as unknown as Pipeline;
 const plain = { ...lane, runs: [] } as unknown as Pipeline;
 

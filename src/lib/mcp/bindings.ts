@@ -6410,13 +6410,11 @@ async function listPipelines(
     ...answerHint(args, "Pass nextCursor as cursor with the same filters and a fresh clientRequestId. full:true or get_pipeline with full:true reads complete records; compact:false returns the previous board-card projection.") });
 }
 
-function taskWithLinks(task: import("@/lib/tasks/types").BoardTask, dependencies: ViewerMcpDomainDependencies, links?: (task: string) => string[]): TaskPipelineReadModel {
-  const source = links ? null : dependencies.pipelineSelectionSource?.();
-  const pipelineIds = links ? links(task.id) : source ? boardSelection(source.filename, "pipelines").links(task.id)
-    : (dependencies.listPipelineRecords?.() ?? dependencies.getPipelines().pipelines).filter(pipeline => pipeline.taskIds?.includes(task.id)).map(pipeline => pipeline.id);
+function taskWithLinks(task: import("@/lib/tasks/types").BoardTask, dependencies: ViewerMcpDomainDependencies): TaskPipelineReadModel {
+  const source = dependencies.pipelineSelectionSource?.();
   const tasks = dependencies.taskSelectionSource?.();
-  if (tasks) return taskCompletionSelection(tasks.filename, source?.filename ?? dependencies.pipelineSelectionSource!()!.filename).withSnapshot(tasks, index => taskWithoutPrototypeDetails(index.project(task)));
-  return taskWithoutPrototypeDetails(projectTaskPipelineIds([task], carriedPipelines(pipelineIds, dependencies), taskCompletionPorts())[0]!);
+  if (tasks) return taskWithoutPrototypeDetails(taskCompletionSelection(tasks.filename, source?.filename ?? dependencies.pipelineSelectionSource!()!.filename).projectKeyed(task));
+  return taskWithoutPrototypeDetails(projectTaskPipelineIds([task], dependencies.listPipelineRecords?.() ?? dependencies.getPipelines().pipelines, taskCompletionPorts())[0]!);
 }
 
 /** Prototype contents have their own project-scoped read capability. */

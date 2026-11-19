@@ -609,3 +609,35 @@ press, Enter/Space, focus trapping, inert background and Escape. All frames
 were inspected through contact sheets, with full-size review/phase spot checks.
 The canonical manifest's source digests match the committed product sources;
 subsequent changes are this verification record and the evidence metadata.
+
+
+## 13. Review corrections
+
+The landing action and ordinary PR observer resolve the outer integration base
+through both hot and archived parents. The task adapter carries minimal parent
+branch facts separately from task membership, so attention and the card keep the
+same target even when a parent is not a member of the task. Indexed reads prefer
+the hot version when an older archived copy of the same parent remains.
+
+Both PR observers compare the selected PR repository with the canonical intended
+repository, including an explicitly recorded fork upstream, before observation
+and again when committing proof. PR receipts retain the repository and number;
+the store accepts those writer outputs, and completion rejects evidence whose
+recorded integration repository has changed.
+
+Standalone merger classification consumes the shared worker snapshot and durable
+registry roles, including reservations without transcripts. MCP indexed and
+fallback reads, REST, acknowledgements and the board cover active, idle, queued
+and failed assignments. Files responses reuse their request's registry snapshot.
+Worker changes invalidate their owning tasks in the completion selection index.
+
+A keyed task read selects only its own lane facts and parent context. It leaves
+the global effective-status index to list filtering and pagination. Isolated
+fixtures with 1, 80 and 160 completed tasks each read one full task and one lane
+fact for a first keyed read without parents; this is a work-bound observation,
+not a latency claim.
+
+The Ready column header lets counters wrap while keeping its name readable.
+The existing integration browser case now measures heading text ranges as well
+as card text. Its complete matrix contains 380 card frames, 60 review frames and
+20 expanded-phase frames; the 380 card frames include heading measurements.

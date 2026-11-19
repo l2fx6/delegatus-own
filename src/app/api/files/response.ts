@@ -977,7 +977,7 @@ export async function buildFilesResponse(request: Request, dependencies: FilesRo
   /* The task column receives the same terminal ownership projection as the
      conversation card. Visible pipelines may omit a closed or archived owner,
      so leaving this derivation to the client would keep the task assigned. */
-  boardTasks = projectTaskPipelineIds(boardTasks, completionPipelines.length ? completionPipelines : terminalPipelines, taskCompletionPorts());
+  boardTasks = projectTaskPipelineIds(boardTasks, completionPipelines.length ? completionPipelines : terminalPipelines, taskCompletionPorts(Date.now(), undefined, {registry:registrySnapshot,files:projected.files}));
   const outstandingIds = new Set(boardTasks.flatMap(task => (task as import("@/lib/pipelines/taskBinding").TaskPipelineReadModel).mergeProgress?.pipelineIds ?? []));
   const visibleIds = new Set(pipelines.map(lane => lane.id));
   pipelines = [...pipelines,...completionPipelines.filter(lane => outstandingIds.has(lane.id) && !visibleIds.has(lane.id))];

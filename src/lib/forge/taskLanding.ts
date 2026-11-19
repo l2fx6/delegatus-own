@@ -1,3 +1,4 @@
+import { pipelineRepository, taskPullRequestMatches } from "./resolve";
 import { recordedProjectRemote } from "@/lib/projects/aliases";
 import { githubRepositoryOfRemote } from "./workLinks";
 import { rememberTaskReadiness } from "./taskCompletionPorts";
@@ -136,7 +137,7 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
         readiness = shared.get(key)!.readiness;
       }
       else {
-        if(pr && base) {
+        if(pr && base && taskPullRequestMatches(lane, pr)) {
           try {
             const view = JSON.parse(await ports.run(["pr", "view", String(pr.number), "--repo", pr.repository, "--json", "state,headRefOid,baseRefName,mergeCommit,mergedAt"]));
             if(view.state === "CLOSED" && view.baseRefName === base && (view.headRefOid === lane.lastPassedCommit || lane.merge?.reviewedHead === lane.lastPassedCommit && lane.merge.chain.includes(view.headRefOid))) {
@@ -149,7 +150,7 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
             }
             if(view.state === "MERGED" && view.baseRefName === base && SHA.test(view.mergeCommit?.oid ?? "")
               && (view.headRefOid === lane.lastPassedCommit || lane.merge?.reviewedHead === lane.lastPassedCommit && lane.merge.chain.includes(view.headRefOid))) {
-              receipt = { source: "pr", repository: lane.repoDir, head: lane.lastPassedCommit, baseBranch: base, baseTip: view.mergeCommit.oid, commit: view.mergeCommit.oid, verifiedAt: view.mergedAt && Number.isFinite(Date.parse(view.mergedAt)) ? view.mergedAt : new Date(ports.now()).toISOString(), method: "pr" };
+              receipt = { source: "pr", repository: lane.repoDir, head: lane.lastPassedCommit, baseBranch: base, baseTip: view.mergeCommit.oid, commit: view.mergeCommit.oid, verifiedAt: view.mergedAt && Number.isFinite(Date.parse(view.mergedAt)) ? view.mergedAt : new Date(ports.now()).toISOString(), method: "pr", prRepository: pipelineRepository(lane)!, prNumber: pr.number };
             }
           }
           catch { /* An unreadable result is not merge evidence. */ }
@@ -161,7 +162,7 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
           if(!receipt && candidates.length)
             receipt = await verifyGitLanding(lane, lanes, undefined, ports.now);
         }
-        if(pr && !receipt) {
+        if(pr && !receipt && taskPullRequestMatches(lane, pr)) {
           let reader = readinessReaders.get(ports);
           if(!reader) {
             reader = createMergeReadinessReader({ run: ports.run, now: ports.now, pullRequest: ports.pullRequestOf });
@@ -179,7 +180,8 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
       if(integrationBase(lane, current) !== base)
         continue;
       await ports.mutate(lane.id, live => {
-        if(live.state !== "completed" || live.repoDir !== lane.repoDir || live.lastPassedCommit !== lane.lastPassedCommit || integrationBase(live, current) !== base)
+        if(receipt?.source === "pr" && (!taskPullRequestMatches(live, ports.pullRequestOf(live)) || ports.pullRequestOf(live)?.repository !== pr?.repository || ports.pullRequestOf(live)?.number !== pr?.number)) return false;
+        if(live.state !== "completed" || live.repoDir !== lane.repoDir || live.lastPassedCommit !== lane.lastPassedCommit || integrationBase(live, ports.loadPipelines()) !== base)
           return false;
         live.taskLanding = receipt!;
         return true;

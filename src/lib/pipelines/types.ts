@@ -1352,6 +1352,8 @@ export type Pipeline = {
 };
 
 export type TaskLanding = {
+  prRepository?: string;
+  prNumber?: number;
   source: "git" | "pr";
   repository: string;
   head: string;

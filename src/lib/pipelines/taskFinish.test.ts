@@ -69,6 +69,7 @@ test("every receipt binding is required and intermediate landings do not finish 
   }
   const nested = delivery({ id: "child", baseBranch: "work/export" });
   expect(integrationBase(nested, [nested, lane])).toBe("develop");
+  expect(integrationBase({ ...lane, baseBranch: lane.branch }, [lane])).toBeNull();
   expect(verifiedLanding({ ...nested, taskLanding: { ...proof(), baseBranch: "work/export" } }, [nested, lane])).toBe(false);
   expect(integrationBase({ ...nested, baseBranch: "work/export" }, [nested, { ...lane, baseBranch: nested.branch }])).toBeNull();
 });

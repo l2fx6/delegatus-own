@@ -379,6 +379,12 @@
   .kb .col-head > :is(.live, .needs) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .kb .col-head .spacer { flex: 1; }
+/* Integration counters share a second line when the heading needs its width. */
+.kb .column[data-status="ready"] > .col-head { flex-wrap: wrap; }
+.kb .column[data-status="ready"] > .col-head > h2 { flex: 1 0 55%; white-space: normal; overflow: visible; }
+.kb .column[data-status="ready"] > .col-head > :is(.live, .needs) { order: 1; flex-shrink: 0; }
+.kb .column[data-status="ready"] > .col-head > .spacer { display: none; }
+
 /* The bottom padding clears one receipt of two lines (56 px) and the stack's
    16 px foot, so a list scrolled to its end shows its last card above it. */
 .kb .col-body { contain: layout style; flex: 1 0 auto; overflow-x: clip; padding: 4px 12px 84px; display: flex; flex-direction: column; gap: 12px; }

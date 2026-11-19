@@ -1,3 +1,4 @@
+import { deliveryPullRequestRepository } from "@/lib/forge/workLinks";
 import { isMergeReason, MERGE_SETTLE_MS } from "@/lib/forge/mergeReasons";
 import { currentPrototypeSummary, prototypeReviewSummary, prototypeWaitsOnOperator } from "@/lib/prototypeReview/model";
 import { turnIsRunning } from "@/components/turnDuration";
@@ -57,17 +58,19 @@ export function taskFinishWaitCount(pipelines: readonly Pipeline[], taskId: stri
 const SHA = /^[0-9a-f]{40}$/i;
 const ms = (stamp: string | null | undefined) => Date.parse(stamp ?? "");
 export const laneEnd = (lane: Pipeline): number => Math.max(0, ...[lane.closedAt, ...(lane.runs ?? []).flatMap(run => run.attempts.map(a => a.completedAt))].map(ms).filter(Number.isFinite));
-const branch = (name: string | undefined) => (name ?? "").replace(/^refs\/heads\//, "");
+export const completionBranch = (name: string | undefined) => (name ?? "").replace(/^refs\/heads\//, "");
+
+export type CompletionParent = Pick<Pipeline, "id" | "repoDir" | "branch" | "baseBranch">;
 
 /** Follow recorded parent branches, never a guessed default branch. */
-export function integrationBase(lane: Pipeline, lanes: readonly Pipeline[]): string | null {
+export function integrationBase(lane: CompletionParent, lanes: readonly CompletionParent[]): string | null {
   let current = lane;
   const seen = new Set<string>();
   while (!seen.has(current.id)) {
     seen.add(current.id);
     if (!current.baseBranch) return null;
-    const parents = lanes.filter(other => other.id !== current.id && other.repoDir === current.repoDir && branch(other.branch) === branch(current.baseBranch));
-    if (!parents.length) return branch(current.baseBranch);
+    const parents = lanes.filter(other => other.id !== current.id && other.repoDir === current.repoDir && completionBranch(other.branch) === completionBranch(current.baseBranch));
+    if (!parents.length) return completionBranch(current.baseBranch) === completionBranch(current.branch) ? null : completionBranch(current.baseBranch);
     if (parents.length !== 1) return null;
     current = parents[0]!;
   }
@@ -121,6 +124,8 @@ export interface CompletionPorts {
   publishedPrototype?: (lane: Pipeline) => boolean;
   ready?: (lane: Pipeline) => boolean;
   now?: number;
+  files?: readonly FileEntry[];
+  assignmentRole?: (assignment: BoardTask["assignments"][number]) => string | null;
 }
 
 export function noCodeDelivery(lane: Pipeline, ports: CompletionPorts = {}): boolean {
@@ -128,11 +133,17 @@ export function noCodeDelivery(lane: Pipeline, ports: CompletionPorts = {}): boo
 }
 
 /** Receipts survive deleted checkouts; a changed head or target invalidates them. */
-export function verifiedLanding(lane: Pipeline, lanes: readonly Pipeline[] = [lane]): boolean {
+export function verifiedLanding(lane: Pipeline, lanes: readonly CompletionParent[] = [lane]): boolean {
   const proof = lane.taskLanding;
   if (!proof || !SHA.test(lane.lastPassedCommit) || proof.head !== lane.lastPassedCommit
     || proof.repository !== lane.repoDir || proof.baseBranch !== integrationBase(lane, lanes)
     || !SHA.test(proof.baseTip) || !SHA.test(proof.commit) || !Number.isFinite(ms(proof.verifiedAt))) return false;
+  if (proof.source === "pr") {
+    const intended = deliveryPullRequestRepository(lane.delivery?.target);
+    if (!proof.prRepository || !proof.prNumber || intended && intended.toLowerCase() !== proof.prRepository.toLowerCase()) return false;
+    if (lane.delivery?.target.pr && lane.delivery.target.pr !== proof.prNumber) return false;
+    if (lane.merge?.prNumber && lane.merge.prNumber !== proof.prNumber) return false;
+  }
   return true;
 }
 
@@ -157,13 +168,14 @@ export function obsoleteAutomaticDone(task: BoardTask, outstanding: readonly Pip
 }
 
 /** Pure task-wide rule: one merged sibling cannot erase another delivery. */
-export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], ports: CompletionPorts = {}, files: readonly FileEntry[] = [], attachedLanes?: readonly Pipeline[]): TaskCompletion {
+export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], ports: CompletionPorts = {}, files: readonly FileEntry[] = ports.files ?? [], attachedLanes?: readonly Pipeline[]): TaskCompletion {
   if (task.machine) return { status: task.status, column: task.status === "done" ? "done" : task.status === "inbox" ? "inbox" : "assigned", completionBasis: task.status === "done" ? "legacy" : "unfinished", mergeProgress: null, outstanding: [], corrected: false };
   const attached = attachedLanes ?? lanes.filter(l => l.taskIds?.includes(task.id));
   const prototypes = (lane: Pipeline) => ports.publishedPrototype?.(lane) ?? lanePublishedPrototype(lane, task.prototypeReviews);
   const p = { ...ports, publishedPrototype: prototypes };
   const deliveries = attached.filter(l => l.state === "completed" && !noCodeDelivery(l, p));
-  const outstanding = deliveries.filter(l => !verifiedLanding(l, lanes)).sort((a,b) => laneEnd(b) - laneEnd(a) || a.id.localeCompare(b.id));
+  const context = [...new Map([...((task as BoardTask & { completionParents?: CompletionParent[] }).completionParents ?? []), ...lanes].map(l => [l.id,l])).values()];
+  const outstanding = deliveries.filter(l => !verifiedLanding(l, context)).sort((a,b) => laneEnd(b) - laneEnd(a) || a.id.localeCompare(b.id));
   const corrected = obsoleteAutomaticDone(task, outstanding);
   const manualDone = task.statusBy?.actor.kind === "operator" || operatorDecisionAt(task) >= ms(task.doneAt ?? task.updatedAt);
   const refreshIds = new Set(attached.flatMap(l => l.merge?.refresh?.pipelineId ?? []));
@@ -190,12 +202,12 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   const finishedBeforeDecision = attached.some(l => l.taskFinishes?.some(f => f.taskId === task.id && !f.reclassifiedAt && ms(f.at) <= operatorDecisionAt(task)));
   const resumedFiles = files.filter(file => task.assignments.some(a => a.conversationId && a.conversationId === file.conversationId || a.path === file.path)
     || attached.some(l => (l.runs ?? []).some(r => r.attempts.some(a => a.conversationId && a.conversationId === file.conversationId || a.agentPath === file.path))));
-  const isMergeFile = (file: FileEntry) => file.durableLineage?.role === "merger" || attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => !!a.conversationId && a.conversationId === file.conversationId || !!a.agentPath && a.agentPath === file.path)));
+  const isMergeFile = (file: FileEntry) => task.assignments.some(a => (a.conversationId && a.conversationId === file.conversationId || a.path === file.path) && ports.assignmentRole?.(a) === "merger") || file.durableLineage?.role === "merger" || attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => !!a.conversationId && a.conversationId === file.conversationId || !!a.agentPath && a.agentPath === file.path)));
   const resumedImplementation = resumedFiles.some(file => file.proc === "running" && !isMergeFile(file)
     && (file.pendingPermission || file.pendingQuestion || file.waitingInput || (file.lastTurn?.startedAt ?? 0) > end));
   if (resumedImplementation) return base;
   const mergeAssignment = (assignment: BoardTask["assignments"][number]) => attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => a.conversationId && a.conversationId === assignment.conversationId || a.agentPath && a.agentPath === assignment.path)))
-    || files.some(f => f.durableLineage?.role === "merger" && (f.conversationId && f.conversationId === assignment.conversationId || f.path === assignment.path));
+    || ports.assignmentRole?.(assignment) === "merger" || files.some(f => f.durableLineage?.role === "merger" && (f.conversationId && f.conversationId === assignment.conversationId || f.path === assignment.path));
   if (!outstanding.length) {
     if (task.assignments.some(a => a.state !== "failed" && ms(a.at) > end && !mergeAssignment(a))) return base;
     if (deliveries.length && !active.length && !task.hold && !operatorAfter && !finishedBeforeDecision) return { ...base, status: "done", column: "done", completionBasis: "merged" };
@@ -206,11 +218,11 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   if (activeImplementation || operatorAfter && !corrected || task.assignments.some(a => a.state !== "failed" && ms(a.at) > end && !mergeAssignment(a))) return base;
   const ownedFiles = resumedFiles;
   const working = (file: FileEntry) => file.proc !== "killed" && file.proc !== "done" && turnIsRunning(file, (ports.now ?? Date.now()) / 1000) && fileAgentActivity(file, ports.now ?? Date.now()).state !== "idle";
-  const genericWork = ownedFiles.some(f => working(f) && f.durableLineage?.role !== "merger"
-    && !attached.some(l => mergeIds.has(l.id) && l.runs.some(r => r.attempts.some(a => a.conversationId === f.conversationId || a.agentPath === f.path))));
+  const genericWork = ownedFiles.some(f => working(f) && !isMergeFile(f));
   if (genericWork) return base;
   const candidates: { state: MergeProgress["state"]; reason: string | null }[] = [];
   const add = (state: MergeProgress["state"], reason: string | null = null) => candidates.push({ state, reason });
+  for (const assignment of task.assignments) if (assignment.state === "failed" && mergeAssignment(assignment)) add("stopped", assignment.error);
   if (formIsMerge || ownedFiles.some(f => isMergeFile(f) && (f.pendingPermission || f.pendingQuestion))) add("decision");
   for (const lane of merges) {
     const attempt = lane.runs.find(r => r.stageId === lane.cursor?.stageId)?.attempts.at(-1);
@@ -245,9 +257,9 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
 /** Fence only the server facts that can change completion, including parent targets. */
 export function taskCompletionFence(taskId:string, lanes:readonly Pipeline[]):string {
   const linked = new Map(lanes.filter(l=>l.taskIds?.includes(taskId)).map(l=>[l.id,l]));
-  for(const lane of linked.values()) for(const parent of lanes) if(parent.repoDir===lane.repoDir && parent.branch===lane.baseBranch && !linked.has(parent.id)) linked.set(parent.id,parent);
+  for(const lane of linked.values()) for(const parent of lanes) if(parent.repoDir===lane.repoDir && completionBranch(parent.branch)===completionBranch(lane.baseBranch) && !linked.has(parent.id)) linked.set(parent.id,parent);
   return JSON.stringify([...linked.values()].sort((a,b)=>a.id.localeCompare(b.id)).map(l=>({
-    id:l.id,state:l.state,head:l.lastPassedCommit,base:l.baseBranch,baseRef:l.baseRef,branch:l.branch,repo:l.repoDir,proof:l.taskLanding,merge:l.merge,finishes:l.taskFinishes,marks:l.finishesTaskIds,
+    id:l.id,state:l.state,head:l.lastPassedCommit,base:l.baseBranch,baseRef:l.baseRef,branch:l.branch,repo:l.repoDir,proof:l.taskLanding,delivery:l.delivery?.target,merge:l.merge,finishes:l.taskFinishes,marks:l.finishesTaskIds,
     stages:(l.stages ?? []).map(s=>({id:s.id,kind:s.kind,role:s.role,next:s.next})),
     runs:(l.runs ?? []).map(r=>({stageId:r.stageId,attempts:r.attempts.map(a=>({state:a.state,access:a.effectiveRole?.access,role:a.effectiveRole?.roleId,historical:a.historical,completedAt:a.completedAt,outputBaseHead:a.outputBaseHead,provenance:a.report?.provenance}))})),
   })));

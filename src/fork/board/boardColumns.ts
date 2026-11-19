@@ -105,7 +105,7 @@ export interface BoardPlacement {
 export function boardColumnOf(card: ReadyInput & { drafts?: readonly string[] }, facts: { override?: TaskStatus; pullRequest?: LanePullRequestLookup } = {}): BoardPlacement {
   if (facts.override) return { column: columnOfStatus(facts.override), ready: null };
   if (!card.task) return { column: card.status === "assigned" ? "assigned" : "inbox", ready: null };
-  const projection = taskCompletion(card.task, card.pipelines.map(s => s.pipeline), { prState: lane => facts.pullRequest?.(lane.id)?.state });
+  const projection = taskCompletion(card.task, card.pipelines.map(s => s.pipeline), { prState: lane => facts.pullRequest?.(lane.id)?.state }, card.members?.map(m => m.file) ?? []);
   if (projection.column === "done") return { column: "done", ready: null };
   if (prototypeWaitsOnOperator(card.task.prototypeReview, card.task) && projection.column !== "ready") return { column:"assigned",ready:null };
   const ready = readySubject(card, facts.pullRequest);

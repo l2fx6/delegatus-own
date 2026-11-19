@@ -115,3 +115,46 @@ test("an attached merger is scoped to its project and task, and authority or hea
   }
   expect(git(repo, "rev-parse", "develop")).toBe(landing);
 });
+
+test("the real verification action must include archived outer-base owners",async()=>{
+ const END=AT;
+ const task=(): import("@/lib/tasks/types").BoardTask=>({id:"review-task",project:"fixture",text:"Export",status:"assigned",placement:"unplaced",assignments:[],createdAt:END,updatedAt:END});
+ const {projectTaskPipelineIds}=await import("./taskBinding");
+ const {boardColumnOf}=await import("@/fork/board/boardColumns");
+ const fs=await import("node:fs"),os=await import("node:os"),path=await import("node:path"),{execFileSync}=await import("node:child_process");
+ const {buildPipeline,savePipelines,loadPipelines,loadCompletionPipelinesForList,archiveSettledPipelines,pipelineRevision}=await import("./store");
+ const {patchPipeline}=await import("./engine");
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"review-archived-base-"));
+ const git=(...args:string[])=>execFileSync("git",["-c","core.hooksPath=/dev/null","-c","user.name=Fixture","-c",`user.email=${["fixture","example.invalid"].join("@")}`,"-c","commit.gpgsign=false",...args],{cwd:root,encoding:"utf8",env:{...process.env,GIT_AUTHOR_DATE:END,GIT_COMMITTER_DATE:END},stdio:["ignore","pipe","pipe"]}).trim();
+ try{
+  git("init","-b","develop");fs.writeFileSync(path.join(root,"export"),"Base\n");git("add",".");git("commit","-m","Base");const base=git("rev-parse","HEAD");
+  git("checkout","-b","pipeline/export-review-archived-parent");git("checkout","-b","pipeline/export-review-archived-child");fs.writeFileSync(path.join(root,"export"),"Reviewed change\n");git("add",".");git("commit","-m","Export");const head=git("rev-parse","HEAD");git("checkout","pipeline/export-review-archived-parent");git("merge","--no-ff","pipeline/export-review-archived-child","-m","Land on intermediate");const landing=git("rev-parse","HEAD");
+  const seed=(id:string,taskIds:string[])=>({...buildPipeline({id,task:"Export",taskIds,project:"fixture",repoDir:root,stages:[{id:"build",kind:"run",prompt:"Export",next:null,effectiveRole:{roleId:null,engine:"codex",model:null,effort:null,access:"read-write",promptScaffold:null}}],srcPath:null,srcConversationId:null,now:END}),state:"completed" as const,cursor:null,closedAt:END,baseRef:base,lastPassedCommit:head});
+  const parent={...seed("review-archived-parent",[]),branch:"pipeline/export-review-archived-parent",baseBranch:"develop",hiddenAt:END};savePipelines([parent]);await archiveSettledPipelines(Date.parse("2026-11-25T10:00:00Z"));
+  const child={...seed("review-archived-child",["review-task"]),branch:"pipeline/export-review-archived-child",baseBranch:"pipeline/export-review-archived-parent"};savePipelines([child]);
+  expect(loadPipelines().map(l=>l.id)).toEqual([child.id]);
+  const reply=await patchPipeline(child.id,{action:"verify-task-merge",landingCommit:landing,expectedRevision:pipelineRevision(child)},{now:()=>END} as import("./engine").PipelinePorts,{kind:"operator"});
+  const all=loadCompletionPipelinesForList();const live=all.find(l=>l.id===child.id)!;
+  const server=projectTaskPipelineIds([task()],all)[0]!;const board=boardColumnOf({task:server,status:server.status,pipelines:[{pipeline:live}],working:0,reasons:[]});
+  expect(reply.status).toBe(409); expect(git("rev-parse","develop")).toBe(base);
+  expect(reply.pipeline?.taskLanding).toBeUndefined();expect(board.column).toBe(server.column);
+  git("checkout","develop"); git("merge","--no-ff",parent.branch,"-m","Integrate export");
+  const finalCommit=git("rev-parse","HEAD");
+  git("branch","staging",base);
+  const {realExec}=await import("@/lib/workflows/provision");
+  const {mutateArchivedTaskCompletion}=await import("./store");
+  let changed=false;
+  const exec:typeof realExec=async(...args)=>{
+    const answer=await realExec(...args);
+    if(!changed) { changed=true;await mutateArchivedTaskCompletion(parent.id,p=>{p.baseBranch="staging";return true;}); }
+    return answer;
+  };
+  const request={action:"verify-task-merge" as const,landingCommit:finalCommit,expectedRevision:pipelineRevision(child)};
+  expect((await patchPipeline(child.id,request,{now:()=>END,exec} as import("./engine").PipelinePorts,{kind:"operator"})).status).toBe(409);
+  expect(changed).toBe(true);expect(loadPipelines()[0]!.taskLanding).toBeUndefined();
+  await mutateArchivedTaskCompletion(parent.id,p=>{p.baseBranch="develop";return true;});
+  const landed=await patchPipeline(child.id,request,{now:()=>END} as import("./engine").PipelinePorts,{kind:"operator"});
+  expect(landed.pipeline?.taskLanding?.baseBranch).toBe("develop");
+  expect(projectTaskPipelineIds([task()],loadCompletionPipelinesForList())[0]!.column).toBe("done");
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});

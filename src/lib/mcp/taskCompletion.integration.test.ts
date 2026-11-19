@@ -1,3 +1,4 @@
+import type { Pipeline } from "@/lib/pipelines/types";
 import { afterAll, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
@@ -26,6 +27,7 @@ type TaskAnswer = {
   ok: boolean;
   code?: string;
   total: number;
+  nextCursor?: string | null;
   tasks: TaskPipelineReadModel[];
   task: TaskPipelineReadModel;
 };
@@ -78,7 +80,7 @@ test("projection and actor fields submitted over REST cannot bypass completion; 
   const req = (body: Record<string, unknown>, headers: Record<string, string> = {}) => new NextRequest(`http://localhost/api/tasks/${id}`, { method: "PATCH", headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost", ...headers }, body: JSON.stringify(body) });
   const row = loadTasks()[0]!;
   const before = taskRevision(row);
-  const refused = await PATCH(req({ status: "done", statusBy: { actor: { kind: "operator" } }, completionBasis: "merged", column: "done", taskLanding: { commit: "a".repeat(40) } }), { params: Promise.resolve({ id }) });
+  const refused = await PATCH(req({ status: "done", statusBy: { actor: { kind: "operator" } }, completionBasis: "merged", column: "done", taskLanding: { commit: "a".repeat(40) }, completionParents: [] }), { params: Promise.resolve({ id }) });
   expect(refused.status).toBe(400);
   expect((await refused.json()).code).toBe("TASK_READ_ONLY_FIELD");
   expect(taskRevision(loadTasks()[0]!)).toBe(before);
@@ -121,4 +123,108 @@ test("selection retains PR obligations and invalidates a child when its parent t
   savePipelines([child, { ...parent, baseBranch: "staging" }]);
   for(const service of [indexed, fallback])
     expect((await read(service)).tasks[0]).toMatchObject({ id: "nested", status: "assigned", column: "ready" });
+});
+
+test("standalone merger lifecycle agrees across indexed and fallback MCP, REST, acknowledgements and board", async () => {
+  const { setSystemTime } = await import("bun:test");
+  const { agentRegistry } = await import("@/lib/agent/registry");
+  const { currentFileScan, resetFilesRouteCacheForTests, setFileScanRunnerForTests } = await import("@/lib/scanner/scanCache");
+  const { boardColumnOf } = await import("@/fork/board/boardColumns");
+  const now = Date.parse(MOVE) + 1000;
+  setSystemTime(new Date(now));
+  const begun = agentRegistry().beginSpawnRequest({engine:"codex",cwd:scratch,role:"merger",explicitProject:"fixture",launchProfile:{title:"Integrate export"}});
+  if (begun.kind !== "created") throw new Error("fixture merger was not reserved");
+  const conversationId = begun.receipt.conversationId;
+  const indexed = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
+  const fallback = createMcpToolService(viewerMcpBindings(undefined, undefined, {...productionDomainDependencies,taskSelectionSource:()=>null,pipelineSelectionSource:()=>null} as never), new MemoryMcpReceiptStore());
+  let sequence = 0;
+  try {
+    for (const state of ["active", "idle", "queued", "failed"]) {
+      const delivery = {...lane("standalone"),taskFinishes:[]};
+      const worker = {path:"fixture-merger",conversationId,proc:"running",activity:state === "active" ? "live" : "idle",mtime:now/1000,lastTurn:{startedAt:now-1000,endedAt:state === "active" ? null : now},agentActivity:{lastRecordAt:now,turnStartedAt:now-1000},durableLineage:{kind:"spawn",role:"merger",parentConversationId:null,reviewsConversationId:null,memberships:[]}} as unknown as import("@/lib/types").FileEntry;
+      const t = task("standalone",{status:"assigned",doneAt:undefined,assignments:[{path:worker.path,conversationId,panePid:null,state:state === "queued" ? "spawning" : state === "failed" ? "failed" : "linked",at:MOVE,error:state === "failed" ? "Merge refused" : null}]});
+      saveTasks([t]); savePipelines([delivery]);
+      resetFilesRouteCacheForTests();
+      setFileScanRunnerForTests(async()=>({files:state === "queued" || state === "failed" ? [] : [worker],projectCatalog:[],complete:true}));
+      await currentFileScan({fresh:true});
+      const expected = {status:"assigned",column:"ready",mergeProgress:{state:state === "active" ? "merging" : state === "failed" ? "stopped" : "waiting"}};
+      for (const service of [indexed,fallback]) {
+        for (const [name,args] of [["get_task",{taskId:t.id,compact:true}],["update_task",{taskId:t.id,text:`Export ${state}`}]] as const) {
+          const reply = await service.callTool(name,{...args,clientRequestId:`standalone-${++sequence}`}) as unknown as TaskAnswer;
+          expect(reply.ok).toBe(true);expect(reply.task).toMatchObject(expected);
+        }
+        const list = await service.callTool("list_tasks",{project:"fixture",openOnly:true,clientRequestId:`standalone-${++sequence}`}) as unknown as TaskAnswer;
+        expect(list.tasks[0]).toMatchObject(expected);
+      }
+      const response = await rest.GET(new NextRequest("http://localhost/api/tasks?project=fixture&status=assigned"));
+      const row = (await response.json()).tasks[0];expect(row).toMatchObject(expected);
+      expect(boardColumnOf({task:row,status:row.status,pipelines:[{pipeline:delivery}],members:[{file:worker}],working:state === "active" ? 1 : 0,reasons:[]}).column).toBe("ready");
+    }
+  } finally { setSystemTime();setFileScanRunnerForTests(null);resetFilesRouteCacheForTests(); }
+});
+
+test("cold keyed completion reads stay bounded as unrelated completed tasks grow", async () => {
+  const { taskSelectionSource } = await import("@/lib/tasks/store");
+  for (const count of [1,80,160]) {
+    const tasks = Array.from({length:count},(_,i)=>task(`keyed-${i}`,{status:"assigned",doneAt:undefined}));
+    saveTasks(tasks); savePipelines(tasks.map(t=>lane(t.id)));
+    const source = taskSelectionSource()!;let reads=0;
+    const service = createMcpToolService(viewerMcpBindings(undefined,undefined,{...productionDomainDependencies,taskSelectionSource:()=>({...source,read:(id:string)=>{reads++;return source.read(id);}})}),new MemoryMcpReceiptStore());
+    const { taskCompletionSelection } = await import("./taskCompletionSelection");
+    const index = taskCompletionSelection(source.filename,productionDomainDependencies.pipelineSelectionSource!()!.filename);
+    const laneRows = index.work.laneRows;
+    const reply = await service.callTool("get_task",{taskId:tasks[0]!.id,compact:true,clientRequestId:`keyed-${count}`}) as unknown as TaskAnswer;
+    expect(reply.ok).toBe(true);expect(reply.task.column).toBe("ready");expect(reads).toBe(1);expect(index.work.laneRows-laneRows).toBe(1);
+  }
+});
+
+test("observed PR repository proof survives the store reader and expires when its integration repository changes", async () => {
+  const { observeTaskLandings } = await import("@/lib/forge/taskLanding");
+  const { lanePullRequest } = await import("@/lib/forge/resolve");
+  const { verifiedLanding } = await import("@/lib/pipelines/taskFinish");
+  const delivery = {...lane("persisted-pr"),taskFinishes:[]};
+  delivery.delivery = {target:{repository:"fixture-repo",remote:"https://github.com/acme/atlas.git",branch:`refs/heads/${delivery.branch}`,pr:7},disposition:"owner",publish:"enabled",ownerId:delivery.id,epoch:1,active:false,journal:[]};
+  saveTasks([task("persisted-pr",{status:"assigned",doneAt:undefined})]);savePipelines([delivery]);
+  await observeTaskLandings({loadPipelines,now:()=>Date.parse(MOVE),pullRequestOf:lanePullRequest,run:async()=>JSON.stringify({state:"MERGED",headRefOid:delivery.lastPassedCommit,baseRefName:"develop",mergeCommit:{oid:"c".repeat(40)},mergedAt:MOVE}),mutate:async(id:string,change:(lane:Pipeline)=>boolean)=>{
+    const rows=loadPipelines();const row=rows.find(l=>l.id===id)!;if(!change(row)) return false;savePipelines(rows);return true;
+  }} as unknown as import("@/lib/forge/autoMerge").AutoMergePorts);
+  const [stored] = loadPipelines();
+  expect(stored!.taskLanding).toMatchObject({source:"pr",prRepository:"acme/atlas",prNumber:7});expect(verifiedLanding(stored!)).toBe(true);
+  const rows=loadPipelines();rows[0]!.delivery!.target.remote="https://github.com/acme/other.git";savePipelines(rows);
+  expect(verifiedLanding(loadPipelines()[0]!)).toBe(false);
+  const service=createMcpToolService(viewerMcpBindings(),new MemoryMcpReceiptStore());
+  const reply=await service.callTool("get_task",{taskId:"persisted-pr",compact:true,clientRequestId:"persisted-pr-changed"}) as unknown as TaskAnswer;
+  expect(reply.task).toMatchObject({status:"assigned",column:"ready"});
+});
+
+test("an unrelated worker scan does not reload other tasks into the completion index", async () => {
+  const { currentFileScan, resetFilesRouteCacheForTests, setFileScanRunnerForTests } = await import("@/lib/scanner/scanCache");
+  const { taskCompletionSelection } = await import("./taskCompletionSelection");
+  const { taskSelectionSource } = await import("@/lib/tasks/store");
+  const rows=Array.from({length:80},(_,i)=>task(`worker-index-${i}`,{status:"assigned",doneAt:undefined,assignments:[{path:`fixture-worker-${i}`,conversationId:`conversation_fixture_${i}`,panePid:null,state:"linked",at:AT,error:null}]}));
+  saveTasks(rows);savePipelines(rows.map(t=>lane(t.id)));
+  const source=taskSelectionSource()!;
+  const index=taskCompletionSelection(source.filename,productionDomainDependencies.pipelineSelectionSource!()!.filename);
+  const service=createMcpToolService(viewerMcpBindings(),new MemoryMcpReceiptStore());
+  try {
+    resetFilesRouteCacheForTests();setFileScanRunnerForTests(async()=>({files:[],projectCatalog:[],complete:true}));await currentFileScan({fresh:true});
+    const first=await service.callTool("list_tasks",{project:"fixture",limit:1,clientRequestId:"worker-index-first"}) as unknown as TaskAnswer;expect(first.ok).toBe(true);
+    const before=index.work.taskReads;
+    resetFilesRouteCacheForTests();setFileScanRunnerForTests(async()=>({files:[{path:"fixture-unrelated",conversationId:"conversation_unrelated",proc:"running",activity:"live",mtime:Date.parse(MOVE)/1000} as unknown as import("@/lib/types").FileEntry],projectCatalog:[],complete:true}));await currentFileScan({fresh:true});
+    const second=await service.callTool("list_tasks",{project:"fixture",limit:1,cursor:first.nextCursor,clientRequestId:"worker-index-second"}) as unknown as TaskAnswer;expect(second.ok).toBe(true);expect(second.tasks[0]!.id).not.toBe(first.tasks[0]!.id);
+    expect(index.work.taskReads).toBe(before);
+  } finally {setFileScanRunnerForTests(null);resetFilesRouteCacheForTests();}
+});
+
+test("keyed and indexed lists prefer a hot parent over its older archived record", async () => {
+  const { archiveSettledPipelines } = await import("@/lib/pipelines/store");
+  const parent={...lane("precedence-parent"),taskIds:[],taskFinishes:[],baseBranch:"staging",hiddenAt:AT};
+  savePipelines([parent]);await archiveSettledPipelines(Date.parse("2026-11-25T10:00:00Z"));
+  const child={...lane("precedence"),taskFinishes:[],baseBranch:parent.branch,taskLanding:{source:"git" as const,repository:"fixture-repo",head:"a".repeat(40),baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:MOVE,method:"ancestry" as const}};
+  saveTasks([task("precedence",{status:"assigned",doneAt:undefined})]);savePipelines([child,{...parent,hiddenAt:null,baseBranch:"develop"}]);
+  const service=createMcpToolService(viewerMcpBindings(),new MemoryMcpReceiptStore());
+  const read=await service.callTool("get_task",{taskId:"precedence",compact:true,clientRequestId:"precedence-keyed"}) as unknown as TaskAnswer;
+  expect(read.task).toMatchObject({status:"done",column:"done"});
+  const list=await service.callTool("list_tasks",{project:"fixture",statuses:["done"],clientRequestId:"precedence-list"}) as unknown as TaskAnswer;
+  expect(list.tasks[0]).toMatchObject({id:"precedence",status:"done",column:"done"});
 });

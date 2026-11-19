@@ -1,4 +1,4 @@
-import { taskCompletion } from "@/lib/pipelines/taskFinish";
+import { completionBranch, taskCompletion } from "@/lib/pipelines/taskFinish";
 import type { Pipeline } from "@/lib/pipelines/types";
 import type { BoardTask, TaskStatus } from "@/lib/tasks/types";
 import type { FileEntry } from "@/lib/types";
@@ -36,6 +36,7 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
   const laneTimes = new Map(pipelines.map(lane => [lane.id, laneFinishedAt(lane)]));
   const taskStatuses = new WeakMap<BoardTask, TaskStatus>();
   const lanes = new Map(pipelines.map(lane => [lane.id, lane]));
+  const byBranch = new Map<string, Pipeline[]>();
   const taskLanes = new Map<string, Pipeline[]>();
   const owners = new Map<string, BoardTask[]>();
   const conversations = new Map<string, Pipeline[]>();
@@ -48,6 +49,7 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
     add(owners, assignment.path, task);
   }
   for (const lane of pipelines) {
+    add(byBranch, `${lane.repoDir}:${completionBranch(lane.branch)}`, lane);
     for (const id of lane.taskIds ?? []) add(taskLanes, id, lane);
     for (const run of lane.runs) for (const attempt of run.attempts) {
       add(conversations, attempt.conversationId ? canonical(attempt.conversationId) : null, lane);
@@ -55,9 +57,12 @@ export function finishedWorkIndex(tasks: readonly BoardTask[], pipelines: readon
     }
   }
   const deriveTaskStatus = (task: BoardTask): TaskStatus => {
-      return taskCompletion(task, taskLanes.get(task.id) ?? [], {
+      const attached = taskLanes.get(task.id) ?? [];
+      const context = new Map(attached.map(lane => [lane.id,lane]));
+      for (const lane of context.values()) for (const parent of byBranch.get(`${lane.repoDir}:${completionBranch(lane.baseBranch)}`) ?? []) if (!context.has(parent.id)) context.set(parent.id,parent);
+      return taskCompletion(task, [...context.values()], {
         prState: lane => ports.prOpen?.(lane) ? "open" : ports.prMerged?.(lane) ? "merged" : null,
-      }, files).status;
+      }, files, attached).status;
   };
   const conversationFinishState = (file: FileEntry): ConversationFinishState => {
     const id = file.conversationId ? canonical(file.conversationId) : file.path;

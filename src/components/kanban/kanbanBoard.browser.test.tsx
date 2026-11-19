@@ -46535,7 +46535,8 @@ describe("task integration: Done means merged", () => {
       "/api/tasks/integration-task/prototypes": () => Response.json({ rounds: [] }),
       "/api/pipelines/integration-build": () => Response.json({error:"lane has not met the review merge bar"},{status:409}),
     });
-    const browser = await chromium.launch(LAUNCH);
+    const fd = process.platform === "linux" ? fs.openSync(out, "r") : null;
+    const browser = await chromium.launch({ ...LAUNCH, ...(fd === null ? {} : { env: { ...process.env, TMPDIR: `/proc/${process.pid}/fd/${fd}` } }) });
     const frames: unknown[] = [];
     try {
       for (const width of widths) for (const locale of locales) for (const theme of themes) for (const next of selected ? [selected] : states) {
@@ -46576,6 +46577,18 @@ describe("task integration: Done means merged", () => {
             const targets=[...element.querySelectorAll<HTMLElement>("button")].filter(e=>e.getBoundingClientRect().width>0).map(e=>({label:e.getAttribute("aria-label") ?? e.textContent?.trim(),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}));
             return { text:words.innerText, ink, clipped, foreign, contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05), targets, card:{ x:rect.x,y:rect.y,width:rect.width,height:rect.height,whole:rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight }, title: title?.innerText ?? element.textContent?.slice(0,80) };
           });
+          const heading = await card.evaluate(element => {
+            const h = element.closest(".column")!.querySelector("h2")!;
+            const box = h.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(h);
+            const ink = [...range.getClientRects()].filter(r => r.width && r.height);
+            return { text:h.textContent, width:box.width, ink:ink.map(r => ({left:r.left,right:r.right,top:r.top,bottom:r.bottom})),
+              clipped:ink.some(r => r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.left < 0 || r.right > innerWidth),
+              foreign:ink.some(r => { const hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !hit || !h.contains(hit) && !hit.contains(h); }) };
+          });
+          expect(heading.width).toBeGreaterThan(1);
+          expect(heading.clipped).toBe(false);
+          expect(heading.foreign).toBe(false);
           expect(reading.card.whole).toBe(true);
           expect(reading.clipped).toBe(false);
           expect(reading.foreign).toBe(false);
@@ -46586,7 +46599,7 @@ describe("task integration: Done means merged", () => {
           if (["manual", "report"].includes(state)) expect(reading.text).not.toContain(translate(locale, "taskMerge.merged" as keyof typeof en));
           const name = `${state}-${width}-${locale}-${theme}`;
           await page.screenshot({ path: path.join(out, `${name}.png`) });
-          frames.push({ state, width, height, locale, theme, column, ...reading, image: `${name}.png` });
+          frames.push({ state, width, height, locale, theme, column, ...reading, heading, image: `${name}.png` });
           if (["internal", "ready", "refused"].includes(state)) {
             await card.focus(); await page.keyboard.press("Enter");
             const dialog = page.locator('[data-merge-review="integration-build"]');
@@ -46624,10 +46637,10 @@ describe("task integration: Done means merged", () => {
           await page.screenshot({path:path.join(out,"failure.png")}); throw error;
         } finally { await context.close(); }
       }
-      const sources = ["src/lib/pipelines/taskFinish.ts", "src/fork/board/boardColumns.ts", "src/components/kanban/KanbanCard.tsx", "src/components/kanban/CardStateLine.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx", "src/app/globals.css", "src/components/kanban/kanbanModel.ts", "src/components/kanban/kanbanBoard.css", "src/components/pipelines/pipelineBlockModel.ts", "src/fork/board/MergeReview.tsx", "src/components/mobile/MobileKanban.tsx", "src/lib/i18n/en.ts", "src/lib/i18n/uk.ts"];
+      const sources = ["src/components/kanban/KanbanBoard.tsx", "src/lib/pipelines/taskFinish.ts", "src/fork/board/boardColumns.ts", "src/components/kanban/KanbanCard.tsx", "src/components/kanban/CardStateLine.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx", "src/app/globals.css", "src/components/kanban/kanbanModel.ts", "src/components/kanban/kanbanBoard.css", "src/components/pipelines/pipelineBlockModel.ts", "src/fork/board/MergeReview.tsx", "src/components/mobile/MobileKanban.tsx", "src/lib/i18n/en.ts", "src/lib/i18n/uk.ts"];
       const record = { revision:process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt:new Date().toISOString(), coverage:{kind:partial ? "partial" : "full",finalEvidence:!partial}, command:"LLV_KANBAN_BROWSER_TEST=1 bun test --timeout=60000 src/components/kanban/kanbanBoard.browser.test.tsx -t 'task integration: Done means merged'",sources:Object.fromEntries(sources.map(file=>[file,createHash("sha256").update(fs.readFileSync(file)).digest("hex")])),frames };
       fs.writeFileSync(path.join(out,"manifest.json"),JSON.stringify(record,null,2)+"\n");
       if (!partial) { fs.mkdirSync("evidence/task-integration", {recursive:true});fs.writeFileSync("evidence/task-integration/built.json",JSON.stringify(record,null,2)+"\n"); }
-    } finally { await browser.close(); server.stop(); }
+    } finally { await browser.close(); if (fd !== null) fs.closeSync(fd); server.stop(); }
   }, 900_000);
 });

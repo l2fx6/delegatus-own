@@ -29,7 +29,7 @@ import { loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/
 import { forgeCacheView } from "./cache";
 import { checkFailedReason, gateRefusedReason, gateRunningReason, MERGE_REASONS, MERGE_SETTLE_MS } from "./mergeReasons";
 import { mergeGateJobs, runRepositoryGate, type MergeGate } from "./mergeGate";
-import { lanePullRequest, pipelineRepository, pipelineWorkLinks } from "./resolve";
+import { lanePullRequest, taskPullRequestMatches, pipelineRepository, pipelineWorkLinks } from "./resolve";
 import { type PullRequestState } from "./workLinks";
 import { readBatchLanding } from "./batchLanding";
 import { githubReadBackoff, githubReadFailure } from "./githubReadFailure";
@@ -539,10 +539,10 @@ function block(merge: PipelineMerge, reason: string, now: number): void {
 /** The existing PR observer can persist its verified result in the same
  * checkpoint, so task finishing never waits on optional post-merge checks. */
 function observedPrLanding(lane:Pipeline,view:PullRequestView,ports:AutoMergePorts,chain:readonly string[] = lane.merge?.chain ?? []):TaskLanding|undefined {
-  const base=integrationBase(lane,ports.loadPipelines());
-  if(view.state!=="MERGED" || !base || view.baseRefName!==base || !/^[0-9a-f]{40}$/i.test(view.mergeCommit ?? "")
+  const base=integrationBase(lane,ports.loadPipelines === loadPipelinesForList ? loadCompletionPipelinesForList() : ports.loadPipelines());
+  if(!taskPullRequestMatches(lane, lane.merge ? {repository:lane.merge.repository,number:lane.merge.prNumber} : null) || view.state!=="MERGED" || !base || view.baseRefName!==base || !/^[0-9a-f]{40}$/i.test(view.mergeCommit ?? "")
     || !/^[0-9a-f]{40}$/i.test(lane.lastPassedCommit) || !(view.headRefOid===lane.lastPassedCommit || lane.merge?.reviewedHead===lane.lastPassedCommit && chain.includes(view.headRefOid))) return;
-  return {source:"pr",repository:lane.repoDir,head:lane.lastPassedCommit,baseBranch:base,baseTip:view.mergeCommit!,commit:view.mergeCommit!,verifiedAt:view.mergedAt ?? iso(ports.now()),method:"pr"};
+  return {source:"pr",repository:lane.repoDir,head:lane.lastPassedCommit,baseBranch:base,baseTip:view.mergeCommit!,commit:view.mergeCommit!,verifiedAt:view.mergedAt ?? iso(ports.now()),method:"pr",prRepository:pipelineRepository(lane)!,prNumber:lane.merge!.prNumber!};
 }
 
 async function commit(ports: AutoMergePorts, read: Pipeline, change: (merge: PipelineMerge, live: Pipeline) => void, reconcileOwner = false, landing?: TaskLanding): Promise<boolean> {
@@ -553,6 +553,7 @@ async function commit(ports: AutoMergePorts, read: Pipeline, change: (merge: Pip
       || !live.merge || live.merge.updatedAt !== readAt || live.merge.state !== read.merge!.state || live.merge.attempts !== read.merge!.attempts) return false;
     change(live.merge, live);
     if(landing && live.lastPassedCommit===read.lastPassedCommit && live.repoDir===read.repoDir && live.baseBranch===read.baseBranch
+      && integrationBase(live,ports.loadPipelines === loadPipelinesForList ? loadCompletionPipelinesForList() : ports.loadPipelines())===landing.baseBranch && taskPullRequestMatches(live,{repository:landing.prRepository!,number:landing.prNumber!})
       && live.merge.repository===read.merge!.repository && live.merge.prNumber===read.merge!.prNumber) live.taskLanding=landing;
     live.merge.updatedAt = iso(Math.max(ports.now(), Date.parse(readAt) + 1));
     status = mergeStatus(live.merge, Boolean(live.hiddenAt));
