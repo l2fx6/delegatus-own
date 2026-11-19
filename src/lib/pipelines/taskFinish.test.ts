@@ -203,3 +203,21 @@ test("a newer merger reservation supersedes an old refusal through queue, runnin
   }
   expect(taskCompletion(completionTask({ assignments: [old, { ...retry, at: END }] }), [delivery()], ports).mergeProgress?.state).toBe("stopped");
 });
+
+
+test("standalone implementation eligibility precedes stored Done and the agent write guard", () => {
+  const landed = delivery({ taskLanding: proof() });
+  const assignment = { path: "fixture-builder", conversationId: "conversation_builder", panePid: null, state: "linked" as const, at: END, error: null };
+  const file = { path: assignment.path, conversationId: assignment.conversationId, proc: "running", lastTurn: { startedAt: Date.parse(MOVED), endedAt: null } } as import("@/lib/types").FileEntry;
+  const done = completionTask({ status: "done", doneAt: END, assignments: [assignment], statusBy: { actor: { kind: "agent", role: "builder", conversationId: null }, from: "assigned", at: END } });
+  const scenarios: Array<[BoardTask, import("./taskFinish").CompletionPorts]> = [
+    [done, { files: [file] }],
+    [{ ...done, assignments: [{ ...assignment, state: "spawning" as const, at: MOVED }] }, {}],
+  ];
+  for (const [task, ports] of scenarios) {
+    expect(taskCompletion(task, [landed], ports)).toMatchObject({ status: "assigned", column: "assigned", implementationPending: true, completionBasis: "unfinished" });
+    for (const status of ["assigned", "done"] as const) expect(patchTask([{ ...task, status }], TASK, { status: "done" }, MOVED, { actor: "agent", completionLanes: [landed], completionPorts: ports })).toMatchObject({ ok: false, code: "TASK_MERGE_UNVERIFIED" });
+    expect(taskCompletion({ ...task, statusBy: { actor: { kind: "operator" }, from: "assigned", at: END } }, [landed], ports)).toMatchObject({ status: "done", completionBasis: "operator" });
+  }
+  expect(taskCompletion(done, [landed], { files: [file], assignmentRole: () => "merger" })).toMatchObject({ status: "done", implementationPending: false, completionBasis: "merged" });
+});

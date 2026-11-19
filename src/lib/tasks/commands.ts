@@ -693,7 +693,7 @@ export function patchTask(existing: BoardTask[], id: string, input: PatchTaskInp
     if (status === "done" && options.statusActor?.kind !== "operator" && options.actor !== "operator") {
       if (options.completionValid?.(task) === false) return {ok:false,status:409,code:"TASK_COMPLETION_CHANGED",field:"status",error:"Completion evidence changed; read the task and retry."};
       const completion = taskCompletion(task, options.completionLanes ?? [], options.completionPorts);
-      if (completion.outstanding.length || (options.completionLanes ?? []).some(l => l.taskIds.includes(id) && !["completed", "closed", "draft"].includes(l.state)))
+      if (completion.implementationPending || completion.outstanding.length || (options.completionLanes ?? []).some(l => l.taskIds.includes(id) && !["completed", "closed", "draft"].includes(l.state)))
         return { ok: false, status: 409, code: "TASK_MERGE_UNVERIFIED", field: "status", task:{status:completion.status,column:completion.column,completionBasis:completion.completionBasis,mergeProgress:completion.mergeProgress}, error: "Code delivery has no verified integration; completion remains unchanged." };
     }
     patch.status = status;

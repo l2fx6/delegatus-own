@@ -1834,9 +1834,9 @@ export function finishBoardTask(taskId: string, pipelineId?: string): TaskFinish
   return mutateTasks((tasks) => {
     const task = tasks.find((candidate) => candidate.id === taskId);
     if (!task) return { tasks: undefined, result: "missing" as const };
-    if (task.status === "done") return { tasks: undefined, result: "already-done" as const };
     const projection = taskCompletion(task, lanes, taskCompletionPorts());
-    if (projection.outstanding.length || projection.status !== "done" && lanes.some(l => l.taskIds.includes(taskId) && TASK_FINISH_HOLDING_STATES.has(l.state))) return { tasks: undefined, result: "refused" as const };
+    if (task.status === "done" && !projection.corrected) return { tasks: undefined, result: "already-done" as const };
+    if (projection.implementationPending || projection.outstanding.length || projection.status !== "done" && lanes.some(l => l.taskIds.includes(taskId) && TASK_FINISH_HOLDING_STATES.has(l.state))) return { tasks: undefined, result: "refused" as const };
     const at = lanes.flatMap(l => l.taskFinishes ?? []).filter(f => f.taskId === taskId && !f.reclassifiedAt).map(f => Date.parse(f.at));
     if (at.some(stamp => stamp <= Date.parse(task.operatorStatusAt ?? ""))) return { tasks: undefined, result: "refused" as const };
     const moved = patchTask(tasks, taskId, { status: "done" }, undefined, { actor: "agent", statusActor: { kind: "agent", role: "task-finisher", conversationId: pipelineId ?? null }, completionLanes: lanes,completionPorts:taskCompletionPorts(),completionValid:()=>taskCompletionFence(taskId,lanes)===taskCompletionFence(taskId,loadCompletionPipelinesForList()) });

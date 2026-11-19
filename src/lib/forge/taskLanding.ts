@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { withViewerOperation } from "@/lib/viewerLoopMonitor";
 import { realExec } from "@/lib/workflows/provision";
-import { integrationBase, noCodeDelivery, verifiedLanding } from "@/lib/pipelines/taskFinish";
+import { completionParentKey, indexCompletionParents, integrationBase, noCodeDelivery, verifiedLanding, type CompletionParentIndex, type CompletionParent } from "@/lib/pipelines/taskFinish";
 import type { Pipeline, TaskLanding } from "@/lib/pipelines/types";
 import type { AutoMergePorts } from "./autoMerge";
 import { patchPresent, readBatchLanding } from "./batchLanding";
@@ -95,41 +95,80 @@ export async function verifyGitLanding(lane: Pipeline, lanes: readonly Pipeline[
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
-/** One bounded reader budget, rotating over changed outstanding revisions. */
+/** One owner per store loader. Snapshots are immutable revision-validated rows;
+ * replacing a snapshot retires removed rows and rechecks changed owners/targets.
+ * Outstanding rows rotate with a bounded visit and network budget. */
 const readinessReaders = new WeakMap<AutoMergePorts, MergeReadinessReader>();
-const observations = new Map<string, {
-  key: string;
-  at: number;
-}>();
-let observationCursor = "";
+type ObservationState = {
+  snapshot?: readonly Pipeline[];
+  rows: Map<string, { lane: Pipeline; base: string | null }>;
+  parents: CompletionParentIndex;
+  outstanding: Map<string, Pipeline>;
+  observations: Map<string, { key: string; at: number }>;
+};
+const observationStates = new WeakMap<AutoMergePorts["loadPipelines"], ObservationState>();
+async function observationState(ports: AutoMergePorts, lanes: readonly Pipeline[]): Promise<ObservationState> {
+  let state = observationStates.get(ports.loadPipelines);
+  if (!state) {
+    state = { rows: new Map(), parents: new Map(), outstanding: new Map(), observations: new Map() };
+    observationStates.set(ports.loadPipelines, state);
+  }
+  if (state.snapshot === lanes) return state;
+  const parents = new Map<string, CompletionParent[]>();
+  let work = 0;
+  for (const lane of lanes) {
+    const key = completionParentKey(lane.repoDir, lane.branch);
+    const owners = parents.get(key) ?? [];
+    owners.push(lane); parents.set(key, owners);
+    if (++work % 64 === 0) await new Promise<void>(resolve => setImmediate(resolve));
+  }
+  const rows: ObservationState["rows"] = new Map();
+  for (const lane of lanes) {
+    const base = integrationBase(lane, parents);
+    const old = state.rows.get(lane.id);
+    rows.set(lane.id, { lane, base });
+    if (old?.lane !== lane || old.base !== base) {
+      if (lane.state === "completed" && lane.taskIds.length && !verifiedLanding(lane, parents)
+        && !noCodeDelivery(lane, { prState: l => ports.pullRequestOf(l) ? "unknown" : null, publishedPrototype: ports.hasPublishedPrototype })) {
+        state.outstanding.set(lane.id, lane);
+        state.observations.delete(lane.id);
+      } else {
+        state.outstanding.delete(lane.id); state.observations.delete(lane.id);
+      }
+    }
+    if (++work % 64 === 0) await new Promise<void>(resolve => setImmediate(resolve));
+  }
+  for (const id of state.rows.keys()) if (!rows.has(id)) {
+    state.outstanding.delete(id); state.observations.delete(id);
+  }
+  state.rows = rows; state.parents = parents; state.snapshot = lanes;
+  return state;
+}
 export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> {
   return withViewerOperation("tasks.verify-landing", async () => {
     const lanes = ports.loadPipelines();
-    const liveIds = new Set(lanes.map(l => l.id));
-    for(const id of observations.keys())
-      if(!liveIds.has(id))
-        observations.delete(id);
-    const eligible = lanes.filter(lane => lane.state === "completed" && lane.taskIds.length && !verifiedLanding(lane, lanes)
-      && !noCodeDelivery(lane, { prState: l => ports.pullRequestOf(l) ? "unknown" : null, publishedPrototype: ports.hasPublishedPrototype }));
-    const observationKey = (lane: Pipeline) => JSON.stringify([lane.repoDir, integrationBase(lane, lanes), lane.lastPassedCommit, ports.pullRequestOf(lane)]);
-    const ordered = eligible.filter(lane => {
-      const old = observations.get(lane.id);
-      return !old || old.key !== observationKey(lane) || ports.now() - old.at >= 30000;
-    }).sort((a, b) => a.id.localeCompare(b.id));
-    const start = ordered.findIndex(lane => lane.id.localeCompare(observationCursor) > 0);
-    const due = start < 0 ? ordered.slice(0, 2) : [...ordered.slice(start), ...ordered.slice(0, start)].slice(0, 2);
+    const state = await observationState(ports, lanes);
+    const { observations } = state;
+    const observationKey = (lane: Pipeline) => JSON.stringify([lane.repoDir, integrationBase(lane, state.parents), lane.lastPassedCommit, ports.pullRequestOf(lane)]);
+    const due: Pipeline[] = [];
+    const visits = Math.min(64, state.outstanding.size);
+    for (let i = 0; i < visits && due.length < 2; i++) {
+      const [id, lane] = state.outstanding.entries().next().value!;
+      state.outstanding.delete(id); state.outstanding.set(id, lane);
+      const old = observations.get(id);
+      if (!old || old.key !== observationKey(lane) || ports.now() - old.at >= 30000) due.push(lane);
+    }
     const shared = new Map<string, {
       receipt: TaskLanding | null;
       readiness?: MergeReadiness;
     }>();
     for(const lane of due) {
-      observationCursor = lane.id;
       const key = observationKey(lane);
       observations.set(lane.id, { key, at: ports.now() });
       while(observations.size > 64)
         observations.delete(observations.keys().next().value!);
       let receipt: TaskLanding | null = null;
-      const base = integrationBase(lane, lanes);
+      const base = integrationBase(lane, state.parents);
       const pr = ports.pullRequestOf(lane);
       let readiness: MergeReadiness | undefined;
       if(shared.has(key)) {
@@ -177,15 +216,17 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
       if(!receipt)
         continue;
       const current = ports.loadPipelines();
-      if(integrationBase(lane, current) !== base)
+      const currentParents = indexCompletionParents(current);
+      if(integrationBase(lane, currentParents) !== base)
         continue;
-      await ports.mutate(lane.id, live => {
+      const saved = await ports.mutate(lane.id, live => {
         if(receipt?.source === "pr" && (!taskPullRequestMatches(live, ports.pullRequestOf(live)) || ports.pullRequestOf(live)?.repository !== pr?.repository || ports.pullRequestOf(live)?.number !== pr?.number)) return false;
         if(live.state !== "completed" || live.repoDir !== lane.repoDir || live.lastPassedCommit !== lane.lastPassedCommit || integrationBase(live, ports.loadPipelines()) !== base)
           return false;
         live.taskLanding = receipt!;
         return true;
       });
+      if (saved) { state.outstanding.delete(lane.id); observations.delete(lane.id); }
     }
   });
 }

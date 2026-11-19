@@ -297,3 +297,69 @@ test("direct MCP agent Done is reevaluated without a finish receipt across reads
     }
   } finally { setSystemTime(); }
 });
+
+
+test("running-only renewals agree across cold/warm indexed pagination, fallback, keyed, REST and board", async () => {
+  const { boardColumnOf } = await import("@/fork/board/boardColumns");
+  const ids = ["reopened-a", "reopened-b"];
+  const rows = ids.map(id => ({ ...lane(id), state: "running" as const, closedAt: null, taskFinishes: [] }));
+  saveTasks([...ids.map(id => task(id, { statusBy: { actor: { kind: "agent", role: "builder", conversationId: null }, from: "assigned", at: AT } })), task("operator-control", { statusBy: { actor: { kind: "operator" }, from: "assigned", at: AT } })]);
+  savePipelines(rows);
+  const indexed = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
+  const fallback = createMcpToolService(viewerMcpBindings(undefined, undefined, { ...productionDomainDependencies, taskSelectionSource: () => null, pipelineSelectionSource: undefined }), new MemoryMcpReceiptStore());
+  let seq = 0;
+  const call = (service: typeof indexed, name: string, args: Record<string, unknown>) => service.callTool(name, { ...args, clientRequestId: `running-only-${++seq}` }) as unknown as Promise<TaskAnswer>;
+  for (let read = 0; read < 2; read++) for (const service of [indexed, fallback]) {
+    for (const filter of [{ openOnly: true }, { statuses: ["assigned"] }]) {
+      const first = await call(service, "list_tasks", { project: "fixture", ...filter, limit: 1 });
+      expect(first.total).toBe(2); expect(first.nextCursor).toBeTruthy();
+      const second = await call(service, "list_tasks", { project: "fixture", ...filter, limit: 1, cursor: first.nextCursor });
+      expect(second.total).toBe(2); expect(second.nextCursor).toBeFalsy();
+      expect([...first.tasks, ...second.tasks].map(t => t.id).sort()).toEqual(ids);
+      for (const row of [...first.tasks, ...second.tasks]) {
+        expect(row).toMatchObject({ status: "assigned", column: "assigned", completionBasis: "unfinished" });
+        expect((await call(service, "get_task", { taskId: row.id, compact: true })).task).toMatchObject({ status: row.status, column: row.column });
+        expect(boardColumnOf({ task: row, status: row.status, pipelines: rows.map(pipeline => ({ pipeline })), members: [], working: 0, reasons: [] }).column).toBe("assigned");
+      }
+    }
+    const done = await call(service, "list_tasks", { project: "fixture", statuses: ["done"] });
+    expect(done.total).toBe(1); expect(done.tasks.map(t => t.id)).toEqual(["operator-control"]);
+  }
+  const response = await rest.GET(new NextRequest("http://localhost/api/tasks?project=fixture&status=assigned"));
+  expect((await response.json()).tasks.map((t: BoardTask) => t.id).sort()).toEqual(ids);
+});
+
+test("renewed standalone work refuses MCP/REST and automatic Done without inheriting old proof", async () => {
+  const { setSystemTime } = await import("bun:test");
+  const { currentFileScan, setFileScanRunnerForTests, resetFilesRouteCacheForTests } = await import("@/lib/scanner/scanCache");
+  const { finishBoardTask } = await import("@/lib/forge/autoMerge");
+  const { boardColumnOf } = await import("@/fork/board/boardColumns");
+  const id = "standalone-renewed", now = Date.parse(MOVE) + 60000;
+  const landed = { ...lane(id), taskLanding: { source: "git" as const, repository: "fixture-repo", head: "a".repeat(40), baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: AT, method: "ancestry" as const } };
+  const assignment = { path: "fixture-standalone", conversationId: "conversation_standalone", panePid: null, state: "linked" as const, error: null, at: AT };
+  const file = { path: assignment.path, conversationId: assignment.conversationId, proc: "running", activity: "live", mtime: now / 1000, lastTurn: { startedAt: now - 1000, endedAt: null }, agentActivity: { lastRecordAt: now, turnStartedAt: now - 1000 }, durableLineage: { kind: "spawn", role: "builder", parentConversationId: null, reviewsConversationId: null, memberships: [] } } as unknown as import("@/lib/types").FileEntry;
+  const service = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
+  let seq = 0;
+  const call = (name: string, args: Record<string, unknown>) => service.callTool(name, { ...args, clientRequestId: `standalone-${++seq}` }) as unknown as Promise<TaskAnswer>;
+  setSystemTime(new Date(now));
+  try {
+    for (const mode of ["worker", "reservation"]) for (const status of ["assigned", "done"] as const) {
+      savePipelines([landed]);
+      saveTasks([task(id, { status, doneAt: status === "done" ? AT : undefined, assignments: [{ ...assignment, ...(mode === "reservation" ? { state: "spawning" as const, at: new Date(now - 1000).toISOString() } : {}) }], statusBy: { actor: { kind: "agent", role: "builder", conversationId: null }, from: "assigned", at: AT } })]);
+      resetFilesRouteCacheForTests();
+      setFileScanRunnerForTests(async () => ({ files: mode === "worker" ? [file] : [], projectCatalog: [], complete: true }));
+      await currentFileScan({ fresh: true });
+      const expected = { status: "assigned", column: "assigned", completionBasis: "unfinished" };
+      expect((await call("get_task", { taskId: id, compact: true })).task).toMatchObject(expected);
+      const before = JSON.stringify(loadTasks());
+      expect(await call("update_task", { taskId: id, status: "done" })).toMatchObject({ ok: false, code: "TASK_MERGE_UNVERIFIED" });
+      expect(finishBoardTask(id)).toBe("refused");
+      const req = new NextRequest(`http://localhost/api/tasks/${id}`, { method: "PATCH", headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost" }, body: JSON.stringify({ status: "done" }) });
+      expect((await PATCH(req, { params: Promise.resolve({ id }) })).status).toBe(409);
+      expect(JSON.stringify(loadTasks())).toBe(before);
+      const response = await rest.GET(new NextRequest("http://localhost/api/tasks?project=fixture&status=assigned"));
+      const row = (await response.json()).tasks[0]; expect(row).toMatchObject(expected);
+      expect(boardColumnOf({ task: row, status: row.status, pipelines: [{ pipeline: landed }], members: mode === "worker" ? [{ file }] : [], working: 0, reasons: [] }).column).toBe("assigned");
+    }
+  } finally { setSystemTime(); setFileScanRunnerForTests(null); resetFilesRouteCacheForTests(); }
+});

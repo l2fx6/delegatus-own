@@ -174,3 +174,74 @@ test("PR evidence binds the intended repository, fork upstream and identity afte
     else expect(lane.taskLanding).toBeUndefined();
   }
 });
+
+
+test("fresh processes index verified archives once and invalidate changed heads and parent targets", () => {
+  const probe = path.join(scratch, "observer-work.mjs");
+  fs.writeFileSync(probe, `
+    import {observeTaskLandings} from ${JSON.stringify(new URL("./taskLanding.ts", import.meta.url).href)};
+    const n=Number(process.argv[2]); let branches=0, proofs=0, calls=0;
+    const head="a".repeat(40), tip="c".repeat(40), at="2026-11-18T10:00:00Z";
+    let rows=Array.from({length:n},(_,i)=>{
+      const proof={source:"git",repository:"fixture-repo",head,baseBranch:"develop",baseTip:tip,commit:tip,verifiedAt:at,method:"ancestry"};
+      return {id:"owner-"+i,state:"completed",taskIds:["task-"+i],repoDir:"fixture-repo",baseBranch:"develop",baseRef:"b".repeat(40),lastPassedCommit:head,stages:[],runs:[],
+        delivery:{target:{remote:"https://github.com/acme/atlas.git"}},
+        get branch(){branches++;return "delivery-"+i},get taskLanding(){proofs++;return proof}};
+    });
+    const ports={loadPipelines:()=>rows,now:()=>Date.parse(at),pullRequestOf:()=>({repository:"acme/atlas",number:7}),mutate:async()=>{throw Error("unexpected write")},run:async()=>{calls++;throw Error("unreadable")}};
+    const cycle=async()=>{branches=0;proofs=0;calls=0;await observeTaskLandings(ports);return {branches,proofs,calls}};
+    const cold=await cycle(),warm=await cycle();
+    rows=rows.map((r,i)=>{if(i!==0)return r;const changed=Object.defineProperties({},Object.getOwnPropertyDescriptors(r));changed.lastPassedCommit="d".repeat(40);return changed});
+    const headChange=await cycle(),headWarm=await cycle();
+    rows=[...rows,{id:"parent",repoDir:"fixture-repo",branch:"develop",baseBranch:"staging",taskIds:[],state:"running",stages:[],runs:[]}];
+    const parentChange=await cycle(),parentWarm=await cycle();
+    rows=rows.filter(r=>r.id!=="parent").map((r,i)=>{if(i!==0)return r;const changed=Object.defineProperties({},Object.getOwnPropertyDescriptors(r));changed.lastPassedCommit=head;return changed});
+    const restored=await cycle(),restoredWarm=await cycle();
+    console.log(JSON.stringify({n,cold,warm,headChange,headWarm,parentChange,parentWarm,restored,restoredWarm}));
+  `);
+  for (const n of [40,80,160]) for (let repeat=0;repeat<3;repeat++) {
+    const result = JSON.parse(execFileSync(process.execPath, [probe,String(n)], { encoding:"utf8", env:process.env }));
+    console.log(JSON.stringify({repeat,...result}));
+    expect(result.cold.branches).toBeLessThanOrEqual(4*n);
+    expect(result.cold.proofs).toBe(n);
+    expect(result.warm).toEqual({branches:0,proofs:0,calls:0});
+    expect(result.headChange.proofs).toBeLessThanOrEqual(2);
+    expect(result.headChange.calls).toBe(2);
+    expect(result.headWarm.proofs).toBe(0);
+    expect(result.parentChange.branches).toBeLessThanOrEqual(6*n);
+    expect(result.parentChange.proofs).toBeLessThanOrEqual(n+2);
+    expect(result.parentChange.calls).toBeLessThanOrEqual(4);
+    expect(result.parentWarm.proofs).toBeLessThanOrEqual(2);
+    expect(result.parentWarm.branches).toBeLessThanOrEqual(8);
+    expect(result.parentWarm.calls).toBeLessThanOrEqual(4);
+    expect(result.restored.branches).toBeLessThanOrEqual(6*n);
+    expect(result.restored.proofs).toBe(n);
+    expect(result.restoredWarm).toEqual({branches:0,proofs:0,calls:0});
+  }
+});
+
+
+test("a refused or failed receipt persistence keeps the observation eligible for retry", async () => {
+  for (const mode of ["refused", "failed"]) {
+    const lane = { id: `persist-${mode}`, state: "completed", repoDir: "fixture-repo", branch: "delivery", baseBranch: "develop", baseRef: "b".repeat(40), lastPassedCommit: "a".repeat(40), delivery: prDelivery(`persist-${mode}`), taskIds: ["delivery-task"], stages: [], runs: [] } as unknown as Pipeline;
+    let rows = [lane], now = Date.parse(AT), writes = 0, reads = 0;
+    const ports = { loadPipelines: () => rows, now: () => now, pullRequestOf: () => ({ repository:"acme/atlas", number:7 }),
+      run: async () => { reads++; return JSON.stringify({state:"MERGED",headRefOid:lane.lastPassedCommit,baseRefName:"develop",mergeCommit:{oid:"c".repeat(40)},mergedAt:AT}); },
+      mutate: async (_id:string,change:(live:Pipeline)=>boolean) => {
+        const copy = structuredClone(rows[0]!);
+        expect(change(copy)).toBe(true); writes++;
+        if (writes === 1) { if (mode === "failed") throw new Error("persistence failed"); return false; }
+        rows = [copy]; return true;
+      }
+    } as unknown as AutoMergePorts;
+    if (mode === "failed") await expect(observeTaskLandings(ports)).rejects.toThrow("persistence failed");
+    else await observeTaskLandings(ports);
+    expect(rows[0]!.taskLanding).toBeUndefined();
+    now += 31000;
+    await observeTaskLandings(ports);
+    expect(writes).toBe(2); expect(reads).toBe(2);
+    expect(rows[0]!.taskLanding?.head).toBe(lane.lastPassedCommit);
+    await observeTaskLandings(ports);
+    expect(reads).toBe(2);
+  }
+});

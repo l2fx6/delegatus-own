@@ -46627,8 +46627,50 @@ describe("task integration: Done means merged", () => {
             const phase=card.locator('[data-pipeline="integration-merger"]');await phase.waitFor();
             await phase.evaluate(e=>e.scrollIntoView({block:"center",inline:"center",behavior:"instant"}));
             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-            const phaseReading=await phase.evaluate(e=>{const r=e.getBoundingClientRect();return {text:(e as HTMLElement).innerText,box:{x:r.x,y:r.y,width:r.width,height:r.height},whole:r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth};});
-            expect(phaseReading.whole).toBe(true);await page.screenshot({path:path.join(out,`${name}-expanded.png`)});
+            const phaseReading = await phase.evaluate(e => {
+              const r = e.getBoundingClientRect();
+              const ink = (element: HTMLElement, ellipsis = false) => {
+                const box = element.getBoundingClientRect();
+                const range = document.createRange(); range.selectNodeContents(element);
+                const clips = getComputedStyle(element).overflowX !== "visible";
+                // Chromium's ranges include text hidden behind an ellipsis. Reserve
+                // the ellipsis advance before counting visible title characters.
+                const canvas = document.createElement("canvas").getContext("2d")!;
+                canvas.font = getComputedStyle(element).font;
+                const right = box.right - (ellipsis && element.scrollWidth > element.clientWidth ? canvas.measureText("…").width : 0);
+                const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                const rects: {left:number;right:number;top:number;bottom:number}[] = [];
+                while (walker.nextNode()) {
+                  const text = walker.currentNode;
+                  for (let i=0; i<(text.textContent?.length ?? 0); i++) {
+                    if (!text.textContent![i]!.trim()) continue;
+                    range.setStart(text,i); range.setEnd(text,i+1);
+                    const char = range.getBoundingClientRect();
+                    if (clips && (char.left < box.left || char.right > right + .1)) continue;
+                    rects.push({left:char.left,right:char.right,top:char.top,bottom:char.bottom});
+                  }
+                }
+                return rects;
+              };
+              const headers = [...e.closest(".card")!.querySelectorAll<HTMLElement>(".pb-head")].flatMap(header => {
+                const title = header.querySelector<HTMLElement>(".pb-title"), meta = header.querySelector<HTMLElement>(".pb-meta");
+                if (!title || !meta || !meta.textContent?.trim()) return [];
+                const titleInk = ink(title,true), timeInk = ink(meta);
+                const overlaps = titleInk.filter(a => timeInk.some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
+                const box = meta.getBoundingClientRect();
+                return [{title:title.innerText,meta:meta.innerText,titleInk,timeInk,collidingCharacters:overlaps.length,timeContained:timeInk.every(t=>t.left>=box.left-.1 && t.right<=box.right+.1)}];
+              });
+              return {text:(e as HTMLElement).innerText,box:{x:r.x,y:r.y,width:r.width,height:r.height},whole:r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth,headers};
+            });
+            expect(phaseReading.whole).toBe(true);
+            expect(phaseReading.headers.length).toBeGreaterThan(0);
+            for (const header of phaseReading.headers) {
+              expect(header.titleInk.length).toBeGreaterThan(0);
+              expect(header.timeInk.length).toBeGreaterThan(0);
+              expect(header.collidingCharacters).toBe(0);
+              expect(header.timeContained).toBe(true);
+            }
+            await page.screenshot({path:path.join(out,`${name}-expanded.png`)});
             frames.push({state,variant:"expanded-phase",width,height,locale,theme,column,...phaseReading,image:`${name}-expanded.png`});
           }
           expect(pageErrors).toEqual([]);
@@ -46637,7 +46679,7 @@ describe("task integration: Done means merged", () => {
           await page.screenshot({path:path.join(out,"failure.png")}); throw error;
         } finally { await context.close(); }
       }
-      const sources = ["src/components/kanban/KanbanBoard.tsx", "src/lib/pipelines/taskFinish.ts", "src/fork/board/boardColumns.ts", "src/components/kanban/KanbanCard.tsx", "src/components/kanban/CardStateLine.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx", "src/app/globals.css", "src/components/kanban/kanbanModel.ts", "src/components/kanban/kanbanBoard.css", "src/components/pipelines/pipelineBlockModel.ts", "src/fork/board/MergeReview.tsx", "src/components/mobile/MobileKanban.tsx", "src/lib/i18n/en.ts", "src/lib/i18n/uk.ts"];
+      const sources = ["src/components/pipelines/pipelineBlock.css", "src/components/kanban/KanbanBoard.tsx", "src/lib/pipelines/taskFinish.ts", "src/fork/board/boardColumns.ts", "src/components/kanban/KanbanCard.tsx", "src/components/kanban/CardStateLine.tsx", "src/components/kanban/issue1695Evidence.fixture.tsx", "src/components/kanban/kanbanBoard.browser.test.tsx", "src/app/globals.css", "src/components/kanban/kanbanModel.ts", "src/components/kanban/kanbanBoard.css", "src/components/pipelines/pipelineBlockModel.ts", "src/fork/board/MergeReview.tsx", "src/components/mobile/MobileKanban.tsx", "src/lib/i18n/en.ts", "src/lib/i18n/uk.ts"];
       const record = { revision:process.env.LLV_EVIDENCE_REVISION ?? "working-tree", recordedAt:new Date().toISOString(), coverage:{kind:partial ? "partial" : "full",finalEvidence:!partial}, command:"LLV_KANBAN_BROWSER_TEST=1 bun test --timeout=60000 src/components/kanban/kanbanBoard.browser.test.tsx -t 'task integration: Done means merged'",sources:Object.fromEntries(sources.map(file=>[file,createHash("sha256").update(fs.readFileSync(file)).digest("hex")])),frames };
       fs.writeFileSync(path.join(out,"manifest.json"),JSON.stringify(record,null,2)+"\n");
       if (!partial) { fs.mkdirSync("evidence/task-integration", {recursive:true});fs.writeFileSync("evidence/task-integration/built.json",JSON.stringify(record,null,2)+"\n"); }

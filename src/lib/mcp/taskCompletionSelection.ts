@@ -294,11 +294,9 @@ export class TaskCompletionSelection {
           pipelineDb.close();
       }
       for(const id of this.affected) {
-        const lanes = this.facts(id);
-        if(!lanes.some(l => l.state === "completed")) {
-          this.statuses.delete(id);
-          continue;
-        }
+        // Without any lane, completion cannot change the stored status. A
+        // running-only lane still matters: it can reopen an agent Done.
+        if (!this.links.has(id)) { this.statuses.delete(id); continue; }
         this.work.taskReads++;
         const task = source.read(id);
         if(!task) {
