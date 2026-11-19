@@ -349,12 +349,14 @@ const PIPELINE_RECEIPT_ACTIONS = new Set<PipelineAction>(["resolve-decision", "c
 const PIPELINE_GRAPH_EDIT_ACTIONS = new Set<PipelineAction>(["add-stage", "remove-stage", "reorder-stage", "set-edge", "override-stage"]);
 
 interface LinkTaskToPipelineDependencies {
+  completionPipelines?(): readonly Pipeline[];
   getPipelines(): ReturnType<typeof getPipelines>;
   mutateTasks<R>(mutator: (tasks: BoardTask[]) => { tasks?: BoardTask[]; result: R }): R;
   isoNow(): string;
 }
 
 const productionLinkTaskDependencies: LinkTaskToPipelineDependencies = {
+  completionPipelines: loadCompletionPipelinesForList,
   getPipelines,
   mutateTasks,
   isoNow,
@@ -2944,7 +2946,7 @@ async function linkTaskToPipeline(args: McpToolArgs, dependencies: LinkTaskToPip
     return { tasks: outcome.ok ? outcome.tasks : undefined, result: outcome };
   }));
   if (!result.ok) throw new Error(result.error);
-  return { ...taskAcknowledgement(projectTaskPipelineIds([result.task], pipelines, taskCompletionPorts())[0]!, args, changedFields), pipelineId, conversationId, transcriptPath };
+  return { ...taskAcknowledgement(projectTaskPipelineIds([result.task], dependencies.completionPipelines?.() ?? pipelines, taskCompletionPorts())[0]!, args, changedFields), pipelineId, conversationId, transcriptPath };
 }
 
 function throwIfCallEnded(context: McpToolCallContext): void {

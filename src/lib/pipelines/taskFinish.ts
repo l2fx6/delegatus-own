@@ -60,6 +60,8 @@ const ms = (stamp: string | null | undefined) => Date.parse(stamp ?? "");
 export const laneEnd = (lane: Pipeline): number => Math.max(0, ...[lane.closedAt, ...(lane.runs ?? []).flatMap(run => run.attempts.map(a => a.completedAt))].map(ms).filter(Number.isFinite));
 export const completionBranch = (name: string | undefined) => (name ?? "").replace(/^refs\/heads\//, "");
 
+export type CompletionWorker = Pick<BoardTask["assignments"][number], "conversationId" | "path"> & { role: string };
+
 export type CompletionParent = Pick<Pipeline, "id" | "repoDir" | "branch" | "baseBranch">;
 
 /** Follow recorded parent branches, never a guessed default branch. */
@@ -171,6 +173,9 @@ export function obsoleteAutomaticDone(task: BoardTask, outstanding: readonly Pip
 export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], ports: CompletionPorts = {}, files: readonly FileEntry[] = ports.files ?? [], attachedLanes?: readonly Pipeline[]): TaskCompletion {
   if (task.machine) return { status: task.status, column: task.status === "done" ? "done" : task.status === "inbox" ? "inbox" : "assigned", completionBasis: task.status === "done" ? "legacy" : "unfinished", mergeProgress: null, outstanding: [], corrected: false };
   const attached = attachedLanes ?? lanes.filter(l => l.taskIds?.includes(task.id));
+  const workerRoles = (task as BoardTask & { completionWorkers?: CompletionWorker[] }).completionWorkers ?? [];
+  const assignmentRole = (assignment: BoardTask["assignments"][number]) => ports.assignmentRole?.(assignment)
+    ?? workerRoles.find(worker => assignment.conversationId ? worker.conversationId === assignment.conversationId : worker.path === assignment.path)?.role;
   const prototypes = (lane: Pipeline) => ports.publishedPrototype?.(lane) ?? lanePublishedPrototype(lane, task.prototypeReviews);
   const p = { ...ports, publishedPrototype: prototypes };
   const deliveries = attached.filter(l => l.state === "completed" && !noCodeDelivery(l, p));
@@ -202,12 +207,12 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   const finishedBeforeDecision = attached.some(l => l.taskFinishes?.some(f => f.taskId === task.id && !f.reclassifiedAt && ms(f.at) <= operatorDecisionAt(task)));
   const resumedFiles = files.filter(file => task.assignments.some(a => a.conversationId && a.conversationId === file.conversationId || a.path === file.path)
     || attached.some(l => (l.runs ?? []).some(r => r.attempts.some(a => a.conversationId && a.conversationId === file.conversationId || a.agentPath === file.path))));
-  const isMergeFile = (file: FileEntry) => task.assignments.some(a => (a.conversationId && a.conversationId === file.conversationId || a.path === file.path) && ports.assignmentRole?.(a) === "merger") || file.durableLineage?.role === "merger" || attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => !!a.conversationId && a.conversationId === file.conversationId || !!a.agentPath && a.agentPath === file.path)));
+  const isMergeFile = (file: FileEntry) => task.assignments.some(a => (a.conversationId && a.conversationId === file.conversationId || a.path === file.path) && assignmentRole(a) === "merger") || file.durableLineage?.role === "merger" || attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => !!a.conversationId && a.conversationId === file.conversationId || !!a.agentPath && a.agentPath === file.path)));
   const resumedImplementation = resumedFiles.some(file => file.proc === "running" && !isMergeFile(file)
     && (file.pendingPermission || file.pendingQuestion || file.waitingInput || (file.lastTurn?.startedAt ?? 0) > end));
   if (resumedImplementation) return base;
   const mergeAssignment = (assignment: BoardTask["assignments"][number]) => attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => a.conversationId && a.conversationId === assignment.conversationId || a.agentPath && a.agentPath === assignment.path)))
-    || ports.assignmentRole?.(assignment) === "merger" || files.some(f => f.durableLineage?.role === "merger" && (f.conversationId && f.conversationId === assignment.conversationId || f.path === assignment.path));
+    || assignmentRole(assignment) === "merger" || files.some(f => f.durableLineage?.role === "merger" && (f.conversationId && f.conversationId === assignment.conversationId || f.path === assignment.path));
   if (!outstanding.length) {
     if (task.assignments.some(a => a.state !== "failed" && ms(a.at) > end && !mergeAssignment(a))) return base;
     if (deliveries.length && !active.length && !task.hold && !operatorAfter && !finishedBeforeDecision) return { ...base, status: "done", column: "done", completionBasis: "merged" };

@@ -32,6 +32,8 @@ export class TaskCompletionSelection {
   private completionRevision = 0;
   private dependents = new Map<string, Set<string>>();
   private branches = new Map<string, Set<string>>();
+  // Each selected task owns only its lane/parent context; least-recently-used eviction.
+  private keyedContexts = new Map<string, { lanes: Pipeline[]; versions: Map<string,number>; bases: Set<string> }>();
   generation = "";
   readonly work = { laneRows: 0, taskReads: 0 };
   constructor(readonly filename: string, readonly pipelineFilename: string) { }
@@ -227,6 +229,28 @@ export class TaskCompletionSelection {
     const db = observeSqlite(new Database(this.pipelineFilename, { readonly: true }), "board-selection");
     try {
       db.exec("BEGIN");
+      const held = this.keyedContexts.get(task.id);
+      const versions = new Map<string,number>();
+      let reusable = !!held;
+      for (const collection of ["pipelines", "pipelines_archive"]) {
+        const meta = db.query<{revision:number;change_floor:number},[string]>("SELECT revision,change_floor FROM state_collections WHERE collection=?").get(collection);
+        const revision = meta?.revision ?? 0;
+        versions.set(collection,revision);
+        const previous = held?.versions.get(collection);
+        if (!held || previous === undefined || previous > revision || previous < (meta?.change_floor ?? 0)) { reusable = false; continue; }
+        if (previous === revision) continue;
+        const changes = db.query<{row_key:string},[string,number,number]>("SELECT DISTINCT row_key FROM state_changes WHERE collection=? AND revision>? AND revision<=?").all(collection,previous,revision);
+        for (const change of changes) {
+          if (held.lanes.some(lane => lane.id === change.row_key)) { reusable = false; break; }
+          const row = db.query<{repo:string;branch:string;tasks:string},[string,string]>("SELECT json_extract(value_json,'$.repoDir') AS repo,json_extract(value_json,'$.branch') AS branch,json_extract(value_json,'$.taskIds') AS tasks FROM state_rows WHERE collection=? AND row_key=?").get(collection,change.row_key);
+          if (row && (held.bases.has(JSON.stringify([row.repo,completionBranch(row.branch)])) || (parseSqliteJson(row.tasks,db) as string[]).includes(task.id))) { reusable = false; break; }
+        }
+      }
+      if (held && reusable) {
+        held.versions = versions;
+        this.keyedContexts.delete(task.id); this.keyedContexts.set(task.id,held);
+        return projectTaskPipelineIds([task],held.lanes,taskCompletionPorts())[0]!;
+      }
       const found = new Map<string, Pipeline>();
       const read = (condition: string, bindings: SQLQueryBindings[]) => {
         for (const collection of ["pipelines", "pipelines_archive"]) {
@@ -247,7 +271,10 @@ export class TaskCompletionSelection {
         visited.add(key);
         read("json_extract(value_json,'$.repoDir')=? AND (json_extract(value_json,'$.branch')=? OR json_extract(value_json,'$.branch')=?)", [lane.repoDir, base, `refs/heads/${base}`]);
       }
-      return projectTaskPipelineIds([task], [...found.values()], taskCompletionPorts())[0]!;
+      const lanes = [...found.values()];
+      this.keyedContexts.delete(task.id); this.keyedContexts.set(task.id,{lanes,versions,bases:visited});
+      while (this.keyedContexts.size > 64) this.keyedContexts.delete(this.keyedContexts.keys().next().value!);
+      return projectTaskPipelineIds([task], lanes, taskCompletionPorts())[0]!;
     } finally { db.close(); }
   }
   withSnapshot<T>(source: Source<BoardTask>, run: (index: TaskCompletionSelection, statuses: ReadonlyMap<string, string>) => T): T {

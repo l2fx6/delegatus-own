@@ -629,13 +629,16 @@ Standalone merger classification consumes the shared worker snapshot and durable
 registry roles, including reservations without transcripts. MCP indexed and
 fallback reads, REST, acknowledgements and the board cover active, idle, queued
 and failed assignments. Files responses reuse their request's registry snapshot.
-Worker changes invalidate their owning tasks in the completion selection index.
+Minimal assignment-role facts travel in the derived task payload, so a card
+without a transcript row retains the same merge state. Worker changes invalidate
+their owning tasks in the completion selection index.
 
 A keyed task read selects only its own lane facts and parent context. It leaves
 the global effective-status index to list filtering and pagination. Isolated
 fixtures with 1, 80 and 160 completed tasks each read one full task and one lane
 fact for a first keyed read without parents; this is a work-bound observation,
-not a latency claim.
+not a latency claim. Warm keyed contexts retain at most 64 tasks, evict the
+least recently used entry and inspect only changed lane metadata before reuse.
 
 The Ready column header lets counters wrap while keeping its name readable.
 The existing integration browser case now measures heading text ranges as well

@@ -1,4 +1,4 @@
-import { taskCompletion, type CompletionBasis, type MergeProgress, type CompletionParent, completionBranch, type CompletionPorts } from "./taskFinish";
+import { taskCompletion, type CompletionBasis, type MergeProgress, type CompletionParent, type CompletionWorker, completionBranch, type CompletionPorts } from "./taskFinish";
 import type { RuntimeEngine as FlowEngine } from "@/lib/agent/runtimeConfig";
 import { firstLineTitle } from "@/lib/tasks/helpers";
 import type { BoardTask } from "@/lib/tasks/types";
@@ -34,7 +34,7 @@ export function isTaskSpawnPipelineParams(params: TaskPipelineSpawnParams): para
   return typeof params.launchId === "string" && typeof params.conversationId === "string";
 }
 
-export type TaskPipelineReadModel = BoardTask & { pipelineIds: string[]; completionParents?: CompletionParent[]; column: "inbox" | "assigned" | "ready" | "done"; completionBasis: CompletionBasis; mergeProgress: MergeProgress | null };
+export type TaskPipelineReadModel = BoardTask & { pipelineIds: string[]; completionParents?: CompletionParent[]; completionWorkers?: CompletionWorker[]; column: "inbox" | "assigned" | "ready" | "done"; completionBasis: CompletionBasis; mergeProgress: MergeProgress | null };
 
 export function projectTaskPipelineIds(
   tasks: readonly BoardTask[],
@@ -64,7 +64,11 @@ export function projectTaskPipelineIds(
     const completion = taskCompletion(task, [...context.values()], ports, ports.files ?? [], attached);
     const { status, column, completionBasis, mergeProgress } = completion;
     const parents = [...context.values()].filter(l => !attached.includes(l)).map(({id,repoDir,branch,baseBranch}) => ({id,repoDir,branch,baseBranch}));
-    const row: TaskPipelineReadModel = { ...task, status, column, completionBasis, mergeProgress, ...(parents.length ? {completionParents: parents} : {}), pipelineIds: [...(byTask.get(task.id) ?? [])] };
+    const workers: CompletionWorker[] = task.assignments.flatMap(assignment => {
+      const role = ports.assignmentRole?.(assignment) ?? ports.files?.find(file => assignment.conversationId ? file.conversationId === assignment.conversationId : file.path === assignment.path)?.durableLineage?.role;
+      return role ? [{conversationId:assignment.conversationId,path:assignment.path,role}] : [];
+    });
+    const row: TaskPipelineReadModel = { ...task, status, column, completionBasis, mergeProgress, ...(parents.length ? {completionParents: parents} : {}), ...(workers.length ? {completionWorkers: workers} : {}), pipelineIds: [...(byTask.get(task.id) ?? [])] };
     if (status !== "done") { delete row.doneAt; delete row.doneAdmissions; }
     if (completionBasis === "merged" && !row.doneAt) row.doneAt = (lanesByTask.get(task.id) ?? []).map(l => l.taskLanding?.verifiedAt).filter(Boolean).sort().at(-1);
     return row;

@@ -80,7 +80,7 @@ test("projection and actor fields submitted over REST cannot bypass completion; 
   const req = (body: Record<string, unknown>, headers: Record<string, string> = {}) => new NextRequest(`http://localhost/api/tasks/${id}`, { method: "PATCH", headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost", ...headers }, body: JSON.stringify(body) });
   const row = loadTasks()[0]!;
   const before = taskRevision(row);
-  const refused = await PATCH(req({ status: "done", statusBy: { actor: { kind: "operator" } }, completionBasis: "merged", column: "done", taskLanding: { commit: "a".repeat(40) }, completionParents: [] }), { params: Promise.resolve({ id }) });
+  const refused = await PATCH(req({ status: "done", statusBy: { actor: { kind: "operator" } }, completionBasis: "merged", column: "done", taskLanding: { commit: "a".repeat(40) }, completionParents: [], completionWorkers: [] }), { params: Promise.resolve({ id }) });
   expect(refused.status).toBe(400);
   expect((await refused.json()).code).toBe("TASK_READ_ONLY_FIELD");
   expect(taskRevision(loadTasks()[0]!)).toBe(before);
@@ -158,7 +158,10 @@ test("standalone merger lifecycle agrees across indexed and fallback MCP, REST, 
       }
       const response = await rest.GET(new NextRequest("http://localhost/api/tasks?project=fixture&status=assigned"));
       const row = (await response.json()).tasks[0];expect(row).toMatchObject(expected);
-      expect(boardColumnOf({task:row,status:row.status,pipelines:[{pipeline:delivery}],members:[{file:worker}],working:state === "active" ? 1 : 0,reasons:[]}).column).toBe("ready");
+      const ackResponse=await PATCH(new NextRequest(`http://localhost/api/tasks/${t.id}`,{method:"PATCH",headers:{"content-type":"application/json",host:"localhost",origin:"http://localhost"},body:JSON.stringify({text:`Export ${state} acknowledged`})}),{params:Promise.resolve({id:t.id})});
+      expect(ackResponse.status).toBe(200);expect((await ackResponse.json()).task).toMatchObject(expected);
+      const placement=boardColumnOf({task:row,status:row.status,pipelines:[{pipeline:delivery}],members:state === "queued" || state === "failed" ? [] : [{file:worker}],working:state === "active" ? 1 : 0,reasons:[]});
+      expect(placement.column).toBe("ready");expect(placement.ready?.mergeProgress).toMatchObject(expected.mergeProgress);
     }
   } finally { setSystemTime();setFileScanRunnerForTests(null);resetFilesRouteCacheForTests(); }
 });
@@ -166,7 +169,7 @@ test("standalone merger lifecycle agrees across indexed and fallback MCP, REST, 
 test("cold keyed completion reads stay bounded as unrelated completed tasks grow", async () => {
   const { taskSelectionSource } = await import("@/lib/tasks/store");
   for (const count of [1,80,160]) {
-    const tasks = Array.from({length:count},(_,i)=>task(`keyed-${i}`,{status:"assigned",doneAt:undefined}));
+    const tasks = Array.from({length:count},(_,i)=>task(`keyed-${count}-${i}`,{status:"assigned",doneAt:undefined}));
     saveTasks(tasks); savePipelines(tasks.map(t=>lane(t.id)));
     const source = taskSelectionSource()!;let reads=0;
     const service = createMcpToolService(viewerMcpBindings(undefined,undefined,{...productionDomainDependencies,taskSelectionSource:()=>({...source,read:(id:string)=>{reads++;return source.read(id);}})}),new MemoryMcpReceiptStore());
@@ -227,4 +230,35 @@ test("keyed and indexed lists prefer a hot parent over its older archived record
   expect(read.task).toMatchObject({status:"done",column:"done"});
   const list=await service.callTool("list_tasks",{project:"fixture",statuses:["done"],clientRequestId:"precedence-list"}) as unknown as TaskAnswer;
   expect(list.tasks[0]).toMatchObject({id:"precedence",status:"done",column:"done"});
+});
+
+test("keyed lane contexts reuse unchanged facts, ignore unrelated changes and evict after their bound", async () => {
+  const { taskCompletionSelection } = await import("./taskCompletionSelection");
+  const { taskSelectionSource } = await import("@/lib/tasks/store");
+  const rows=Array.from({length:70},(_,i)=>task(`key-cache-${i}`,{status:"assigned",doneAt:undefined}));
+  saveTasks(rows);savePipelines(rows.map(t=>lane(t.id)));
+  const source=taskSelectionSource()!,index=taskCompletionSelection(source.filename,productionDomainDependencies.pipelineSelectionSource!()!.filename);
+  const service=createMcpToolService(viewerMcpBindings(),new MemoryMcpReceiptStore());let sequence=0;
+  const read=async(id:string)=>{const reply=await service.callTool("get_task",{taskId:id,compact:true,clientRequestId:`key-cache-${++sequence}`}) as unknown as TaskAnswer;expect(reply.ok).toBe(true);return reply;};
+  await read(rows[0]!.id);const initial=index.work.laneRows;await read(rows[0]!.id);expect(index.work.laneRows).toBe(initial);
+  const lanes=loadPipelines();lanes[69]!.closedAt=MOVE;savePipelines(lanes);await read(rows[0]!.id);expect(index.work.laneRows).toBe(initial);
+  lanes[0]!.taskLanding={source:"git",repository:"fixture-repo",head:lanes[0]!.lastPassedCommit,baseBranch:"develop",baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:MOVE,method:"ancestry"};savePipelines(lanes);
+  expect((await read(rows[0]!.id)).task.column).toBe("done");expect(index.work.laneRows).toBe(initial+1);
+  for(const row of rows.slice(1)) await read(row.id);
+  const before=index.work.laneRows;await read(rows[0]!.id);expect(index.work.laneRows).toBe(before+1);
+});
+
+test("link acknowledgement keeps archived parent context for a merger reservation without a transcript", async () => {
+  const { agentRegistry } = await import("@/lib/agent/registry");
+  const { archiveSettledPipelines } = await import("@/lib/pipelines/store");
+  const begun=agentRegistry().beginSpawnRequest({engine:"codex",cwd:scratch,role:"merger",explicitProject:"fixture",launchProfile:{title:"Integrate linked export"}});
+  if(begun.kind !== "created") throw new Error("fixture merger was not reserved");
+  const parent={...lane("link-parent"),taskIds:[],taskFinishes:[],hiddenAt:AT};savePipelines([parent]);await archiveSettledPipelines(Date.parse("2026-11-25T10:00:00Z"));
+  const child={...lane("link-context"),taskFinishes:[],srcConversationId:begun.receipt.conversationId,baseBranch:parent.branch,taskLanding:{source:"git" as const,repository:"fixture-repo",head:"a".repeat(40),baseBranch:parent.branch,baseTip:"c".repeat(40),commit:"c".repeat(40),verifiedAt:MOVE,method:"ancestry" as const}};
+  saveTasks([task("link-context",{status:"assigned",doneAt:undefined})]);savePipelines([child]);
+  const service=createMcpToolService(viewerMcpBindings(),new MemoryMcpReceiptStore());
+  const ack=await service.callTool("link_task_to_pipeline",{taskId:"link-context",pipelineId:child.id,full:true,clientRequestId:"link-context-ack"}) as unknown as TaskAnswer;
+  expect(ack.ok).toBe(true);expect(ack.task).toMatchObject({status:"assigned",column:"ready"});
+  const read=await service.callTool("get_task",{taskId:"link-context",compact:true,clientRequestId:"link-context-read"}) as unknown as TaskAnswer;
+  expect(read.task.column).toBe(ack.task.column);
 });
