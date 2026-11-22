@@ -14,8 +14,42 @@ import { completionParentKey, indexCompletionParents, integrationBase, noCodeDel
 import type { Pipeline, TaskLanding } from "@/lib/pipelines/types";
 import type { AutoMergePorts } from "./autoMerge";
 import { patchPresent, readBatchLanding } from "./batchLanding";
+import { recoveredSelection } from "@/lib/pipelines/completionRecovery";
+import { verifiedReportDelivery, completeReportDelivery, type ReportDelivery } from "@/lib/pipelines/reportDelivery";
 const SHA = /^[0-9a-f]{40}$/i;
 const SAFE_REF = /^(?!-)(?!.*(?:\.\.|[\s~^:?*\[\\]))[\w./-]+$/;
+
+/** Classify the entire recorded diff, then hash only regular delivered HTML.
+ * Nothing executes from the writable checkout and Git never writes its index. */
+export async function verifyReportDelivery(lane: Pipeline, now = Date.now, execute: typeof realExec = realExec): Promise<ReportDelivery | null> {
+  if (lane.state !== "completed" || laneHasPr(lane) || !SHA.test(lane.baseRef ?? "") || !SHA.test(lane.lastPassedCommit)) return null;
+  const env = { GIT_NO_REPLACE_OBJECTS: "1", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_OPTIONAL_LOCKS: "0" };
+  const args = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+  const deadline = performance.now() + 10000;
+  const checked = async (command: string[], pinned = env) => {
+    const remaining = Math.ceil(deadline - performance.now());
+    if (remaining <= 0) throw new Error("report delivery deadline");
+    const r = await execute("git", [...args, ...command], lane.repoDir, pinned, { timeoutMs: remaining });
+    if (r.code !== 0) throw new Error("report delivery unavailable");
+    return r.stdout;
+  };
+  try {
+    const gitDir = (await checked(["rev-parse", "--absolute-git-dir"])).trim();
+    const pinned = { ...env, GIT_DIR: gitDir, GIT_WORK_TREE: lane.repoDir };
+    const changes = (await checked(["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", lane.baseRef!, lane.lastPassedCommit, "--"], pinned)).split("\0").filter(Boolean);
+    if (!changes.length || changes.length > 256 || changes.some(p => !p.startsWith("reports/") || p.split("/").some(s => s === ".." || s === "."))) return null;
+    const delivered: ReportDelivery["delivered"] = [];
+    const requiredFiles = changes.filter(p => /\/(?:report|index)\.html$/.test(p));
+    for (const file of requiredFiles) {
+      const absolute = path.join(lane.repoDir, file);
+      if (!fs.existsSync(absolute) || fs.realpathSync(absolute) !== absolute || !fs.lstatSync(absolute).isFile()) continue;
+      const entry = (await checked(["ls-tree", lane.lastPassedCommit, "--", file], pinned)).trim();
+      const blob = /^100644 blob ([a-f0-9]{40})\t/.exec(entry)?.[1];
+      if (blob && (await checked(["hash-object", "--no-filters", "--", file], pinned)).trim() === blob) delivered.push({ path: file, blob });
+    }
+    return { repository: lane.repoDir, base: lane.baseRef!, head: lane.lastPassedCommit, fence: continuationFence(lane), verifiedAt: new Date(now()).toISOString(), requiredFiles, delivered };
+  } catch { return null; }
+}
 /** Only this observer creates evidence. All object-writing work lives in scratch. */
 export async function verifyGitLanding(lane: Pipeline, lanes: readonly Pipeline[], hint?: string, now = Date.now, execute: typeof realExec = realExec, sharedDeadline?: number): Promise<TaskLanding | null> {
   const base = integrationBase(lane, lanes);
@@ -112,7 +146,7 @@ type ObservationState = {
   observations: Map<string, { key: string; at: number }>;
 };
 const observationStates = new WeakMap<AutoMergePorts["loadPipelines"], ObservationState>();
-async function observationState(ports: AutoMergePorts, lanes: readonly Pipeline[]): Promise<ObservationState> {
+async function observationState(ports: AutoMergePorts, lanes: readonly Pipeline[], readTask: (id: string) => BoardTask | undefined): Promise<ObservationState> {
   let state = observationStates.get(ports.loadPipelines);
   if (!state) {
     state = { rows: new Map(), parents: new Map(), byTask: new Map(), outstanding: new Map(), priority: new Map(), cleanSelections: new Map(), observations: new Map() };
@@ -141,8 +175,10 @@ async function observationState(ports: AutoMergePorts, lanes: readonly Pipeline[
     if (changed) {
       if (proof?.continuation?.taskIds) state.cleanSelections.set(lane.id, lane);
       else state.cleanSelections.delete(lane.id);
-      if ((lane.state === "completed" || lane.state === "closed" && laneHasPr(lane)) && lane.taskIds.length && !verifiedLanding(lane, parents, undefined, proof)
-        && !noCodeDelivery(lane, { prState: l => ports.pullRequestOf(l) ? "unknown" : null, publishedPrototype: ports.hasPublishedPrototype })) {
+      const valid = proof?.continuation?.taskIds ? proof.continuation.taskIds.every(id => { const task = readTask(id); return !!task && verifiedLanding(lane, parents, task, proof); }) : verifiedLanding(lane, parents, undefined, proof);
+      const pendingReport = verifiedReportDelivery(lane) && !!lane.finishesTaskIds?.length && !!lane.reportDelivery!.requiredFiles.length && !completeReportDelivery(lane);
+      if ((lane.state === "completed" || lane.state === "closed" && laneHasPr(lane)) && lane.taskIds.length && !valid
+        && (pendingReport || !noCodeDelivery(lane, { prState: l => ports.pullRequestOf(l) ? "unknown" : null, publishedPrototype: ports.hasPublishedPrototype }))) {
         state.outstanding.set(lane.id, lane);
         const pr = ports.pullRequestOf(lane);
         if (lane.merge?.state === "merged" || pr && ports.cachedState?.(pr.repository, pr.number) === "merged") state.priority.set(lane.id, lane);
@@ -163,7 +199,7 @@ async function observationState(ports: AutoMergePorts, lanes: readonly Pipeline[
 export async function observeTaskLandings(ports: AutoMergePorts, readTask: (id: string) => BoardTask | undefined = id => ports.readTaskForLanding?.(id)): Promise<void> {
   return withViewerOperation("tasks.verify-landing", async () => {
     const lanes = ports.loadPipelines();
-    const state = await observationState(ports, lanes);
+    const state = await observationState(ports, lanes, readTask);
     const { observations } = state;
     // Task selection may change without a lane revision. Recheck a bounded,
     // rotating set of clean-publication dependencies through the indexed reader.
@@ -204,6 +240,20 @@ export async function observeTaskLandings(ports: AutoMergePorts, readTask: (id: 
       while(observations.size > 64)
         observations.delete(observations.keys().next().value!);
       let receipt: TaskLanding | null = null;
+      if (!completeReportDelivery(lane)) {
+        const report = await verifyReportDelivery(lane, ports.now);
+        if (report) {
+          const saved = await ports.mutate(lane.id, live => {
+            if (continuationFence(live) !== observedFence || ports.pullRequestOf(live)) return false;
+            live.reportDelivery = report;
+            return true;
+          });
+          if (saved && (!report.requiredFiles.length || report.delivered.length === report.requiredFiles.length || !lane.finishesTaskIds?.length)) {
+            state.outstanding.delete(lane.id); state.priority.delete(lane.id); observations.delete(lane.id);
+          }
+          continue;
+        }
+      }
       const base = integrationBase(lane, state.parents);
       const pr = ports.pullRequestOf(lane);
       let readiness: MergeReadiness | undefined;
@@ -306,7 +356,7 @@ function continuationStillValid(proof: TaskLanding, original: Pipeline, lanes: r
   const next = lanes.find(l => l.id === link.pipelineId);
   const candidates = continuationCandidates(original, lanes, indexCompletionParents(lanes), readTask);
   return candidates.length === 1 && candidates[0]!.id === link.pipelineId && !!next && link.original === continuationFence(original) && link.successor === continuationFence(next)
-    && verifiedLanding(next, lanes) && next.taskLanding?.commit === proof.commit && continuationReviewed(next)
+    && verifiedLanding(next, lanes) && next.taskLanding?.commit === proof.commit && continuationApproved(original, next, readTask)
     && (link.taskIds ? link.taskIds.every(id => { const task = readTask(id); return !!task && selectedCleanDelivery(task, original, next); }) : sameDeliveryContinuation(original, next));
 }
 
@@ -320,7 +370,8 @@ async function approvedContinuationLanding(original: Pipeline, lanes: readonly P
     continuation: { pipelineId: next.id, original: continuationFence(original), successor: continuationFence(next), ...(!same ? { taskIds: [...original.taskIds] } : {}) } };
   // A clean publication may omit internal artifacts. Its task selection and
   // exact-head review certify that deliberate replacement, rather than replay.
-  if (!await continuationAncestry(original, next, lanes, !same)) return null;
+  const explicitlyRecovered = original.taskIds.every(id => { const task = readTask(id); return !!task && recoveredSelection(task, original, next, continuationFence); });
+  if (!explicitlyRecovered && !await continuationAncestry(original, next, lanes, !same)) return null;
   return proof;
 }
 
@@ -329,5 +380,9 @@ function continuationCandidates(original: Pipeline, lanes: readonly Pipeline[], 
   return lanes.filter(next => next.id !== original.id && (next.state === "completed" || next.state === "closed" && !!next.taskLanding) && next.repoDir === original.repoDir && next.project === original.project
     && next.taskIds.some(id => original.taskIds.includes(id))
     && (sameDeliveryContinuation(original, next) || original.taskIds.every(id => { const task = readTask(id); return !!task && selectedCleanDelivery(task, original, next); }))
-    && continuationReviewed(next) && integrationBase(next, parents) === base);
+    && continuationApproved(original, next, readTask) && integrationBase(next, parents) === base);
+}
+
+function continuationApproved(original: Pipeline, next: Pipeline, readTask: (id: string) => BoardTask | undefined): boolean {
+  return continuationReviewed(next) || original.taskIds.every(id => { const task = readTask(id); return !!task && recoveredSelection(task, original, next, continuationFence); });
 }

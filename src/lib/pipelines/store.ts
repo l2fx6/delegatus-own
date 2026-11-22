@@ -1,5 +1,6 @@
 import { defaultStageFailEdge } from "./failEdgeBudget";
 import { isTaskSummaryContent } from "@/lib/tasks/summary";
+import { isReportDelivery } from "./reportDelivery";
 import { isStagePromptContext } from "./prompts";
 import { cloudStageConfigurationError, isCloudRuntime, isCloudStageAttempt } from "./cloudStage";
 import { projectStoreSignature } from "@/lib/projects/persistence";
@@ -1129,6 +1130,7 @@ function isPipelineShape(value: unknown): value is Pipeline {
     (pipeline.merge === undefined || isPipelineMerge(pipeline.merge)) &&
     (pipeline.finishesTaskIds === undefined || (isStringList(pipeline.finishesTaskIds) && new Set(pipeline.finishesTaskIds).size === pipeline.finishesTaskIds.length)) &&
     (pipeline.taskLanding === undefined || isTaskLanding(pipeline.taskLanding)) &&
+    (pipeline.reportDelivery === undefined || isReportDelivery(pipeline.reportDelivery)) &&
     (pipeline.taskFinishes === undefined || (Array.isArray(pipeline.taskFinishes) && pipeline.taskFinishes.every(isTaskFinish))) &&
     (pipeline.taskFinishWaits === undefined || (Array.isArray(pipeline.taskFinishWaits) && pipeline.taskFinishWaits.every(isTaskFinishWait))) &&
     (pipeline.legacyReviewConversions === undefined || (Array.isArray(pipeline.legacyReviewConversions)

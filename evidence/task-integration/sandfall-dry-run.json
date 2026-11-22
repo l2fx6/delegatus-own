@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "baseRevision": "8e3361005a71bcdfc0bf438b20de38b14dc1ed01",
+  "generatedAt": "2026-11-22T21:55:47.795169+00:00",
+  "evaluationTime": "2026-11-22T21:44:19.000Z",
+  "procedure": {
+    "backup": "SQLite backup API from a mode=ro source connection; repository remapped to scratch with copied reports",
+    "isolation": [
+      "HOME",
+      "XDG_CONFIG_HOME",
+      "TMPDIR",
+      "LLV_STATE_DIR"
+    ],
+    "ownerToken": "unset",
+    "command": "bun scripts/repair-sandfall-completion.ts --apply-to-copy",
+    "scope": "six named task rows; SND-18 excluded",
+    "metadataHolds": "released on the copy only; operator timestamps, assignments and report history retained"
+  },
+  "inputBackupSha256": "0095fcc905967b754775a524245ec8b10d909325bd428c96d09dbd0cdc993b77",
+  "sourceFilesSha256": {
+    "scripts/repair-sandfall-completion.ts": "8406d0336c53f9ac9a773fb59e73a148c0c1421bf12f418d396e2613875c2aa2",
+    "src/lib/forge/autoMerge.ts": "5fc0c61fd401969fded1ed4dde5320a072b6da6f3927512e3cbab44a643dc81c",
+    "src/lib/forge/taskLanding.test.ts": "553a268a417045192d41e653d215ab2e80d21dab6960c8a9944e4929be9dab7e",
+    "src/lib/forge/taskLanding.ts": "96790c6c9243beda2e4ff692f173d4f2c51b62eaa37074634585b0537b34b4e6",
+    "src/lib/mcp/taskCompletion.integration.test.ts": "0e08d44257b87832be4582b7188a326bd08c6d8c3ae6f45f8f835b2285ae9f1c",
+    "src/lib/mcp/taskCompletionSelection.ts": "d413e9c75cf973da94448564ef6d2f844c6f965b506c7867a854cbf4116cb07a",
+    "src/lib/pipelines/approvedContinuation.ts": "c045cd867c7e5eb5a577515458c51cced1fe13767bd2edba60c53d3d8b6914e1",
+    "src/lib/pipelines/completionRecovery.ts": "2920d70c7fb9aa1cad5af9504632ed2791edfa7f6bffef93184a6a23844b6d6d",
+    "src/lib/pipelines/reportDelivery.ts": "87da731cacdace6048e4cee325a63259d98d662d1071cf7aa65f024b871597e2",
+    "src/lib/pipelines/store.ts": "6e14d954585a6657ec515995793aba14edfa4aec104b474f2a51345c91fedf8b",
+    "src/lib/pipelines/taskFinish.ts": "fd6af87a50ec89f64553a36575c7ac0a75aa1d10574bb53d52a68035f121761d",
+    "src/lib/pipelines/types.ts": "e87340869b878accfa834025c372965c47a4fab3409f51b8e0befe7a44a1ce2c",
+    "src/lib/tasks/commands.ts": "555b462ac4fdcd3f6c06aca37ed2bb4c7e1dec824382df4506c71b374d7b5b72",
+    "src/lib/tasks/store.ts": "61cd346d7f6d6633c7398e8f399b163ede72713b694ea22439dfeabcf142639f",
+    "src/lib/tasks/types.ts": "e399fe358bc3137845d12b9fe7b9b7aad7bdd5d971af35b29e30d48809c55eee"
+  },
+  "forgeVerification": [
+    {
+      "pr": 39,
+      "state": "MERGED",
+      "head": "387ac5e9e9c8dbd66166b70e773b26b188bbf50c",
+      "mergeCommit": "fdfc90263e98fee6711fc24feb237a32437b26d7"
+    },
+    {
+      "pr": 40,
+      "state": "MERGED",
+      "head": "368c71a6e8f670ed28aa98c03b2c7c8043429230",
+      "mergeCommit": "6786ee96896f1345b4feed12ab56349afbca5e0b"
+    },
+    {
+      "pr": 42,
+      "state": "MERGED",
+      "head": "140550115d6b1cafd2887ec311fe2761cb05f3d1",
+      "mergeCommit": "7ce9a35f5236953d251dc973cf4642df7547f1ba"
+    },
+    {
+      "pr": 43,
+      "state": "MERGED",
+      "head": "40e025022323a51edbf7c4761404ac78442d09a4",
+      "mergeCommit": "ba776752fcd451a1edf7424678d20331d3a17e90"
+    },
+    {
+      "pr": 51,
+      "state": "MERGED",
+      "head": "4e4b4e7d9440a3813a48b24cd37c9068b0c86bb8",
+      "mergeCommit": "43aeced2b6a6e1b5c0b92fdf01b900c252e400f9"
+    }
+  ],
+  "refusals": [
+    {
+      "state": "OPEN",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "state": "CLOSED",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "state": "unreadable",
+      "refused": true,
+      "unchanged": true
+    }
+  ],
+  "before": [
+    {
+      "task": "SND-3",
+      "completionBasis": "unfinished",
+      "column": "ready"
+    },
+    {
+      "task": "SND-4",
+      "completionBasis": "unfinished",
+      "column": "ready"
+    },
+    {
+      "task": "SND-7",
+      "completionBasis": "unfinished",
+      "column": "assigned"
+    },
+    {
+      "task": "SND-8",
+      "completionBasis": "unfinished",
+      "column": "assigned"
+    },
+    {
+      "task": "SND-12",
+      "completionBasis": "unfinished",
+      "column": "ready"
+    },
+    {
+      "task": "SND-13",
+      "completionBasis": "unfinished",
+      "column": "assigned"
+    },
+    {
+      "task": "SND-18",
+      "completionBasis": "unfinished",
+      "column": "assigned"
+    }
+  ],
+  "after": [
+    {
+      "task": "SND-3",
+      "completionBasis": "no-code",
+      "column": "done"
+    },
+    {
+      "task": "SND-4",
+      "completionBasis": "no-code",
+      "column": "done"
+    },
+    {
+      "task": "SND-7",
+      "completionBasis": "merged",
+      "column": "done"
+    },
+    {
+      "task": "SND-8",
+      "completionBasis": "merged",
+      "column": "done"
+    },
+    {
+      "task": "SND-12",
+      "completionBasis": "merged",
+      "column": "done"
+    },
+    {
+      "task": "SND-13",
+      "completionBasis": "merged",
+      "column": "done"
+    },
+    {
+      "task": "SND-18",
+      "completionBasis": "unfinished",
+      "column": "assigned",
+      "selection": "pending selection"
+    }
+  ],
+  "mutationAudit": {
+    "stateRowsCompared": 4050,
+    "changedTaskRows": 6,
+    "changedPipelineRows": 12,
+    "otherChangedRows": 0,
+    "controlTaskRawRowUnchanged": true
+  },
+  "idempotence": {
+    "freshProcess": true,
+    "approvedMaintenanceModeExercisedOnCopy": true,
+    "columnsCompared": [
+      "collection",
+      "row_key",
+      "value_json",
+      "row_revision"
+    ],
+    "storedRowsUnchanged": true
+  },
+  "checks": {
+    "focusedTests": {
+      "files": [
+        "src/lib/forge/taskLanding.test.ts",
+        "src/lib/forge/taskFinish.test.ts",
+        "src/lib/pipelines/taskFinish.test.ts",
+        "src/lib/mcp/taskCompletion.integration.test.ts"
+      ],
+      "passed": 83,
+      "failed": 0,
+      "separateProcesses": true
+    },
+    "types": "bun scripts/gate-types.ts: exit 0",
+    "lint": "changed TypeScript files: 0 errors; existing unused-import warning",
+    "sqliteCompatibility": {
+      "version": "3.39.4",
+      "testFile": "src/lib/mcp/taskCompletion.integration.test.ts",
+      "passed": 17,
+      "failed": 0
+    }
+  }
+}

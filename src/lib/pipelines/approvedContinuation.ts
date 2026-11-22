@@ -1,6 +1,7 @@
 import type { Pipeline } from "./types";
 import type { BoardTask } from "@/lib/tasks/types";
 import { deliveryPullRequestRepository } from "@/lib/forge/workLinks";
+import { recoveredSelection } from "./completionRecovery";
 
 /** Only structured, server-observed review outcomes certify the replacement head. */
 export function continuationReviewed(lane: Pipeline): boolean {
@@ -69,9 +70,10 @@ export function selectedCleanDelivery(task: BoardTask, original: Pipeline, succe
     && link.repository.toLowerCase() === repository.toLowerCase() && link.number === pr
     && (link.addedBy === "operator" || (link.addedBy === "agent" && link.approvedBySeat?.project === task.project
       && typeof link.approvedBySeat.conversationId === "string" && link.approvedBySeat.conversationId.length > 0)));
-  return original.taskIds.includes(task.id) && successor.taskIds.includes(task.id)
-    && !!explicitlyLinked
-    && !original.runs.some(r => r.attempts.some(a => !!a.report?.provenance.pullRequest))
+  if (!original.taskIds.includes(task.id) || !successor.taskIds.includes(task.id) || !explicitlyLinked) return false;
+  if (original.repoDir === successor.repoDir && original.project === successor.project && task.project === original.project
+    && recoveredSelection(task, original, successor, continuationFence)) return true;
+  return !original.runs.some(r => r.attempts.some(a => !!a.report?.provenance.pullRequest))
     && !original.delivery?.target.pr && !original.merge?.prNumber && !original.workLinks?.some(l => l.kind === "pr")
     && original.finishesTaskIds?.includes(task.id) === true && successor.finishesTaskIds?.includes(task.id) === true
     && author?.kind === "stage" && author.pipelineId === successor.id

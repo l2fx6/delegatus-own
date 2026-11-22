@@ -1337,6 +1337,8 @@ export type Pipeline = {
   merge?: PipelineMerge;
   /** Server-observed integration evidence, independent of merge permission. */
   taskLanding?: TaskLanding;
+  /** Server-observed report-only diff and delivered artifact identities. */
+  reportDelivery?: import("./reportDelivery").ReportDelivery;
   /** The linked tasks this pipeline finishes (#2187 §5.1), a subset of
       `taskIds`. When the lane is finished (§5.2) each moves to Done, once no
       other started pipeline on it is still open. Absent reads as none. */
