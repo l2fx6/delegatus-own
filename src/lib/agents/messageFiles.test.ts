@@ -230,19 +230,40 @@ test("oversized admitted metadata, conflicting recipients and ambiguous membersh
   expect(() => messageFileStorage(registry, { conversationId: run.id })).toThrow();
 });
 
+test("Claude chat host options confine fresh starts and resumes to the conversation run", async () => {
+  const run = conversation();
+  const home = path.join(process.env.LLV_STATE_DIR!, "agents", AGENT, "home");
+  const ownRun = path.join(home, "runs", run.id);
+  const { claudeStructuredHostOptions } = await import("@/lib/runtime/structuredSpawn");
+  const input = {
+    spec: { engine: "claude", command: "claude", windowName: "agent-chat", cwd: home,
+      launchProfile: emptyLaunchProfile({ cwd: home, sandbox: "restricted" }) },
+    account: { engine: "claude", accountId: "default", kind: "legacy", home: scratch, transcriptRoot: scratch, env: {} },
+    receipt: { conversationId: run.id }, registry,
+  } as never;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const options = await claudeStructuredHostOptions(input, { env: {}, host: {} } as never);
+    expect(options.cwd).toBe(ownRun);
+    expect(options.cwd).not.toBe(home);
+  }
+});
+
 // Installed CLI, loopback provider only: exercise Read's actual restricted
 // boundary with the same per-run addDirs returned to the production launcher.
 test.skipIf(!process.env.LLV_CLAUDE_BINARY)("installed restricted Claude reads its attachment and refuses sibling runs and the inbox", async () => {
   const run = conversation();
+  const sibling = conversation();
   const other = conversation(OTHER);
   const storage = messageFileStorage(registry, { conversationId: run.id });
   const staged = await storage.stage([{ name: "table.csv", data: Buffer.from("synthetic attachment contents") }], "native");
   const otherStorage = messageFileStorage(registry, { conversationId: other.id });
   const otherFiles = await otherStorage.stage([{ name: "other.csv", data: Buffer.from("synthetic other agent contents") }], "native");
+  const siblingStorage = messageFileStorage(registry, { conversationId: sibling.id });
+  const siblingFiles = await siblingStorage.stage([{ name: "sibling.csv", data: Buffer.from("synthetic sibling conversation contents") }], "native");
   fs.mkdirSync(inboxFilesDir(), { recursive: true });
   const inbox = path.join(inboxFilesDir(), "private.csv");
   fs.writeFileSync(inbox, "synthetic inbox contents");
-  const targets = [staged.filePaths[0]!, otherFiles.filePaths[0]!, inbox];
+  const targets = [staged.filePaths[0]!, siblingFiles.filePaths[0]!, otherFiles.filePaths[0]!, inbox];
   const results = new Map<string, { is_error?: boolean; content?: unknown }>();
   let calls = 0;
   const event = (type: string, data: unknown) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -273,9 +294,9 @@ test.skipIf(!process.env.LLV_CLAUDE_BINARY)("installed restricted Claude reads i
     frames.push(event("message_stop", { type: "message_stop" }));
     return new Response(frames.join(""), { headers: { "content-type": "text/event-stream" } });
   } });
-  const cwd = path.join(scratch, "worktree");
+  const cwd = path.dirname(path.dirname(path.dirname(staged.filePaths[0]!)));
   const home = path.join(scratch, "cli-home");
-  fs.mkdirSync(cwd);
+  expect(cwd).toBe(path.join(process.env.LLV_STATE_DIR!, "agents", AGENT, "home", "runs", run.id));
   fs.mkdirSync(home);
   fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true }));
   const options = claudeAgentRunOptions(registry, run.id, "restricted");
@@ -292,11 +313,12 @@ test.skipIf(!process.env.LLV_CLAUDE_BINARY)("installed restricted Claude reads i
   try {
     const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     if (exit !== 0) throw new Error(`isolated CLI failed: ${stderr.slice(-1500)} ${stdout.slice(-1500)}`);
-    expect(results.size).toBe(3);
+    expect(results.size).toBe(4);
     expect(results.get("toolu_fixture_0")?.is_error).not.toBe(true);
     expect(JSON.stringify(results.get("toolu_fixture_0")?.content)).toContain("synthetic attachment contents");
     expect(results.get("toolu_fixture_1")?.is_error).toBe(true);
     expect(results.get("toolu_fixture_2")?.is_error).toBe(true);
+    expect(results.get("toolu_fixture_3")?.is_error).toBe(true);
   } finally {
     clearTimeout(timeout);
     if (child.exitCode === null) { child.kill(); await child.exited; }
