@@ -1352,6 +1352,8 @@ export type Pipeline = {
 };
 
 export type TaskLanding = {
+  /** Approved replacement discharging this original head; never inferred from merger prose. */
+  continuation?: { pipelineId: string; original: string; successor: string; taskIds?: string[] };
   prRepository?: string;
   prNumber?: number;
   source: "git" | "pr";

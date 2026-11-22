@@ -65,3 +65,13 @@ test("links in the same patch as real work do move updatedAt", () => {
   const both = patchTask([task()], "task-a", { attachLinks: "#9", status: "done" }, NOW, options);
   expect(both.ok && both.task.updatedAt).toBe(NOW);
 });
+
+test("only server-attested project-seat attribution is retained for a task PR link", () => {
+  const seat = { ...options, workLinkSeat: { project: "repo-00000000000000000000000000000001", conversationId: "seat-conversation" } };
+  const linked = patchTask([task({ project: seat.workLinkSeat.project })], "task-a", { attachLinks: "PR 13" }, NOW, seat);
+  expect(linked.ok && linked.task.workLinks).toEqual([{ repository: "acme/widgets", number: 13, kind: "pr", addedAt: NOW, addedBy: "agent",
+    approvedBySeat: seat.workLinkSeat }]);
+  if (!linked.ok) return;
+  const operator = patchTask([linked.task], "task-a", { attachLinks: "PR 13" }, "2026-09-23T12:01:00.000Z", { ...options, actor: "operator" });
+  expect(operator.ok && operator.task.workLinks).toEqual([{ repository: "acme/widgets", number: 13, kind: "pr", addedAt: "2026-09-23T12:01:00.000Z", addedBy: "operator" }]);
+});

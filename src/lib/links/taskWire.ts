@@ -33,7 +33,9 @@ export const TASK_PROTOTYPE_WIRE_VERSION = 5;
 export const TASK_QUESTIONS_WIRE_VERSION = 6;
 /** v7 adds per-question skipped; a v6 peer's strict schema fails the exchange. */
 export const TASK_QUESTION_SKIP_WIRE_VERSION = 7;
-export const TASK_WIRE_VERSION = TASK_QUESTION_SKIP_WIRE_VERSION;
+/** v8 carries server-attested designated-seat attribution on manual task links. */
+export const TASK_LINK_APPROVAL_WIRE_VERSION = 8;
+export const TASK_WIRE_VERSION = TASK_LINK_APPROVAL_WIRE_VERSION;
 
 export const isWireGone = (row: WireRow): row is WireGone => "gone" in row;
 export const isWireStub = (row: WireRow): row is WireStub => "withheld" in row;
@@ -64,7 +66,8 @@ export function encodeTask(task: BoardTask, self: { id: string; prefix: string }
     ...(task.color ? { color: task.color } : {}), ...(task.icon ? { icon: task.icon } : {}),
     ...(task.priority === "high" || task.priority === "low" ? { priority: task.priority } : {}),
     placement: task.placement, ...(task.pos ? { pos: task.pos } : {}),
-    ...(task.workLinks?.length ? { workLinks: task.workLinks } : {}),
+    ...(task.workLinks?.length ? { workLinks: peer >= TASK_LINK_APPROVAL_WIRE_VERSION ? task.workLinks
+      : task.workLinks.map(({ approvedBySeat: _approval, ...link }) => link) } : {}),
     machine: task.machine ?? self.id, ...(task.handover ? { handover: task.handover } : {}),
     createdAt: task.createdAt, updatedAt: task.updatedAt, s,
     ...(replica ? { prototypeReviewReplica: replica } : {}),
@@ -96,10 +99,14 @@ const object = (value: unknown): value is Record<string, unknown> => !!value && 
 
 function validWorkLink(value: unknown): value is StoredWorkLink {
   if (!object(value)) return false;
+  const seat = value.approvedBySeat;
   return boundedRepository(value.repository) && typeof value.number === "number" && Number.isSafeInteger(value.number) && value.number > 0
     && (value.kind === "pr" || value.kind === "issue" || value.kind === null)
     && typeof value.addedAt === "string" && ISO.test(value.addedAt) && (value.addedBy === "operator" || value.addedBy === "agent")
-    && Object.keys(value).length === 5;
+    && (seat === undefined || (object(seat) && typeof seat.project === "string" && PROJECT.test(seat.project)
+      && typeof seat.conversationId === "string" && seat.conversationId.length > 0 && seat.conversationId.length <= 2000
+      && Object.keys(seat).length === 2 && value.addedBy === "agent"))
+    && Object.keys(value).length === (seat === undefined ? 5 : 6);
 }
 
 const GROUP_KEYS = new Set(["id", "project", "text", "details", "status", "color", "icon", "priority", "placement", "pos", "workLinks", "machine", "handover", "createdAt", "updatedAt", "s", "board", "prototypeReviewReplica"]);

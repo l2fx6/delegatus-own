@@ -102,6 +102,30 @@ test("projection and actor fields submitted over REST cannot bypass completion; 
       process.env.LLV_OPERATOR_TOKEN = oldToken;
   }
 });
+
+test("task PR selection records only the server-attributed project seat conversation", async () => {
+  saveTasks([task("seat-link", { status: "assigned", doneAt: undefined }), task("unseated-link", { status: "assigned", doneAt: undefined }),
+    task("foreign-seat-link", { status: "assigned", doneAt: undefined })]);
+  savePipelines([]);
+  let seats: Array<{ conversationId: string; project: string }> = [{ conversationId: "seat-conversation", project: "fixture" }];
+  const dependencies = { ...productionDomainDependencies,
+    callerAttribution: () => ({ kind: "manager", conversationId: "seat-conversation", role: "orchestrator" }),
+    authorizedSeats: () => seats,
+  } as never;
+  const service = createMcpToolService(viewerMcpBindings(undefined, undefined, dependencies), new MemoryMcpReceiptStore());
+  let request = 0;
+  const attach = (taskId: string) => service.callTool("update_task", { taskId, attachLinks: "acme/atlas#7", linkKind: "pr", clientRequestId: `seat-link-${++request}` });
+  expect(await attach("seat-link")).toMatchObject({ ok: true });
+  expect(loadTasks().find(row => row.id === "seat-link")!.workLinks).toMatchObject([{ addedBy: "agent",
+    approvedBySeat: { project: "fixture", conversationId: "seat-conversation" } }]);
+  seats = [];
+  expect(await attach("unseated-link")).toMatchObject({ ok: true });
+  expect(loadTasks().find(row => row.id === "unseated-link")!.workLinks?.[0]).not.toHaveProperty("approvedBySeat");
+  seats = [{ conversationId: "seat-conversation", project: "another-project" }];
+  expect(await attach("foreign-seat-link")).toMatchObject({ ok: true });
+  expect(loadTasks().find(row => row.id === "foreign-seat-link")!.workLinks?.[0]).not.toHaveProperty("approvedBySeat");
+});
+
 test("selection retains PR obligations and invalidates a child when its parent target changes", async () => {
   const linked = lane("linked");
   linked.baseRef = linked.lastPassedCommit;
@@ -362,4 +386,85 @@ test("renewed standalone work refuses MCP/REST and automatic Done without inheri
       expect(boardColumnOf({ task: row, status: row.status, pipelines: [{ pipeline: landed }], members: mode === "worker" ? [{ file }] : [], working: 0, reasons: [] }).column).toBe("assigned");
     }
   } finally { setSystemTime(); setFileScanRunnerForTests(null); resetFilesRouteCacheForTests(); }
+});
+
+for (const state of ["completed", "closed"] as const) test(`${state} continuation obligations survive decoding and SQL projection after proof invalidation`, async () => {
+  const { observeTaskLandings } = await import("@/lib/forge/taskLanding");
+  const { finishBoardTask } = await import("@/lib/forge/autoMerge");
+  const { taskCompletion } = await import("@/lib/pipelines/taskFinish");
+  const id = "continued-delivery", original: Pipeline = lane(id), successor: Pipeline = { ...lane("continued-successor"), taskIds: [id], taskFinishes: [] };
+  original.state = state; successor.state = state;
+  successor.baseRef = original.lastPassedCommit;
+  successor.lastPassedCommit = "d".repeat(40);
+  original.delivery = { target: { repository: "fixture", remote: "https://github.com/acme/atlas.git", branch: "refs/heads/original", pr: 7 }, disposition: "owner", publish: "disabled", ownerId: original.id, epoch: 1, active: false, journal: [] };
+  successor.delivery = { ...structuredClone(original.delivery), ownerId: successor.id, epoch: 2 };
+  const reviewRole = { roleId: "reviewer", engine: "codex", model: null, effort: null, access: "read-only", promptScaffold: "Review delivery" } as const;
+  successor.stages = [{ id: "review", kind: "run", role: { roleId: "reviewer" }, prompt: "Review", next: null, onFail: null, effectiveRole: reviewRole }];
+  const attempt = { n: 2, launchId: null, conversationId: null, sessionId: null, agentPath: null, paneId: null, flowId: null, startedAt: AT, completedAt: AT, historical: false, budgetSpent: false, input: null, activatedBy: null, output: null, verdict: { status: "pass", findings: [] }, error: null, state: "passed", effectiveRole: reviewRole, report: { seq: 1, at: AT, actor: { kind: "agent", role: "reviewer", conversationId: "fixture-review" }, verdict: { status: "pass", findings: [] }, summary: null, calls: 1, provenance: { state: "complete", head: successor.lastPassedCommit, branch: successor.branch, uncommitted: [], pullRequest: null, outputs: [] } } } satisfies import("@/lib/pipelines/types").PipelineStageAttempt;
+  const spent = { ...structuredClone(attempt), n: 1, state: "failed" as const, budgetSpent: true, verdict: { status: "fail" as const, findings: [] },
+    report: { ...structuredClone(attempt.report), verdict: { status: "fail" as const, findings: [] } } } satisfies import("@/lib/pipelines/types").PipelineStageAttempt;
+  successor.runs = [{ stageId: "review", attempts: [spent, attempt] }];
+  successor.reviewAcceptances = [{ clientRequestId: "accepted-head-facts", expectedRevision: "a".repeat(64), stageId: "review", attempt: 1,
+    fixStageId: "fix", fixAttempt: 1, reviewedHead: "b".repeat(40), currentHead: successor.lastPassedCommit, actor: { kind: "operator" }, at: AT }];
+  successor.taskLanding = { source: "pr", repository: successor.repoDir, head: successor.lastPassedCommit, baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: AT, method: "pr", prRepository: "acme/atlas", prNumber: 7 };
+  saveTasks([task(id, { status: "assigned", doneAt: undefined })]); savePipelines([original, successor]);
+  const observerPorts: import("@/lib/forge/autoMerge").AutoMergePorts = { loadPipelines, now: () => Date.parse(AT), pullRequestOf: () => ({ repository: "acme/atlas", number: 7 }), run: async () => { throw Error("unavailable"); },
+    mutate: async (key, change) => { const rows = loadPipelines(); if (!change(rows.find(l => l.id === key)!)) return false; savePipelines(rows); return true; },
+    write: async () => { throw Error("unexpected write"); }, setting: () => ({ enabled: false, changedAt: AT, changedBy: "operator" }), cachedState: () => null,
+  };
+  await observeTaskLandings(observerPorts);
+  const saved = loadPipelines();
+  expect(saved.find(l => l.id === original.id)!.taskLanding?.continuation?.pipelineId).toBe(successor.id);
+  const indexed = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
+  const fallback = createMcpToolService(viewerMcpBindings(undefined, undefined, { ...productionDomainDependencies, taskSelectionSource: () => null, pipelineSelectionSource: () => null } as never), new MemoryMcpReceiptStore());
+  let sequence = 0;
+  const assertProjection = async (column: "done" | "ready") => {
+    for (const service of [indexed, fallback]) {
+      const result = await service.callTool("list_tasks", { project: "fixture", full: true, statuses: [column === "done" ? "done" : "assigned"], clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer;
+      expect(result.tasks[0]).toMatchObject({ id, column, completionBasis: column === "done" ? "merged" : "unfinished" });
+      const keyed = await service.callTool("get_task", { taskId: id, full: true, clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer;
+      expect(keyed.task.column).toBe(column);
+    }
+  };
+  const read = async () => {
+    const response = await rest.GET(new NextRequest("http://localhost/api/tasks?project=fixture"));
+    return (await response.json() as TaskAnswer).tasks.find(t => t.id === id)!;
+  };
+  expect(await read()).toMatchObject({ column: "done", completionBasis: "merged" });
+  await assertProjection("done");
+  const certified = saved.find(l => l.id === original.id)!;
+  const changes: ((owner: Pipeline, next: Pipeline) => void)[] = [
+    (_owner, next) => { next.runs[0]!.attempts[1]!.state = "failed"; },
+    (owner) => { owner.lastPassedCommit = "e".repeat(40); },
+    (owner) => { owner.baseBranch = "main"; },
+    (owner) => { owner.baseRef = "e".repeat(40); },
+    (_owner, next) => { next.lastPassedCommit = "e".repeat(40); },
+    (_owner, next) => { next.baseBranch = "main"; },
+    (_owner, next) => { next.baseRef = "e".repeat(40); },
+  ];
+  for (const change of changes) for (const storedStatus of ["assigned", "done"] as const) {
+    const owner = structuredClone(certified), next = structuredClone(successor);
+    change(owner, next);
+    saveTasks([task(id, { status: storedStatus, doneAt: storedStatus === "done" ? MOVE : undefined,
+      statusBy: { actor: { kind: "agent", role: "task-finisher", conversationId: null }, from: "assigned", at: MOVE } })]);
+    savePipelines([owner, next]);
+    expect(taskCompletion(loadTasks()[0]!, loadPipelines()).outstanding.map(l => l.id)).toContain(owner.id);
+    expect(await read()).toMatchObject({ column: "ready", completionBasis: "unfinished" });
+    await assertProjection("ready");
+    for (const service of [indexed, fallback]) {
+      const open = await service.callTool("list_tasks", { project: "fixture", openOnly: true, clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer;
+      expect(open.tasks.map(t => t.id)).toEqual([id]);
+      expect((await service.callTool("list_tasks", { project: "fixture", statuses: ["done"], clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer).tasks).toEqual([]);
+      expect(await service.callTool("update_task", { taskId: id, status: "done", clientRequestId: `continuation-${++sequence}` })).toMatchObject({ ok: false, code: "TASK_MERGE_UNVERIFIED" });
+    }
+    const before = JSON.stringify(loadTasks());
+    expect(finishBoardTask(id)).toBe("refused");
+    const req = new NextRequest(`http://localhost/api/tasks/${id}`, { method: "PATCH", headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost" }, body: JSON.stringify({ status: "done" }) });
+    expect((await PATCH(req, { params: Promise.resolve({ id }) })).status).toBe(409);
+    expect(JSON.stringify(loadTasks())).toBe(before);
+  }
+  // Restoring exactly the certified approval and landing discharges the obligation.
+  savePipelines(saved);
+  expect(await read()).toMatchObject({ column: "done", completionBasis: "merged" });
+  await assertProjection("done");
 });

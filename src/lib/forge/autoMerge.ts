@@ -1,3 +1,4 @@
+import type { BoardTask } from "@/lib/tasks/types";
 import { taskCompletionPorts } from "./taskCompletionPorts";
 import { taskCompletionFence, integrationBase } from "@/lib/pipelines/taskFinish";
 import { observeTaskLandings } from "./taskLanding";
@@ -24,7 +25,7 @@ import { laneNeedsNoPr as needsNoPr, TASK_FINISH_HOLDING_STATES, finishesTask, l
 import { PIPELINE_MERGE_LIVE_STATES, type Pipeline, type PipelineMerge, type PipelineMergeMethod, type PipelineStage, type TaskLanding } from "@/lib/pipelines/types";
 import { mergeOnReviewSetting, type MergeOnReviewSetting } from "@/lib/projects/settings";
 import { patchTask } from "@/lib/tasks/commands";
-import { loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/store";
+import { loadTasksByIds, loadTasksForList, mutateTasks, taskSelectionSource } from "@/lib/tasks/store";
 
 import { forgeCacheView } from "./cache";
 import { checkFailedReason, gateRefusedReason, gateRunningReason, MERGE_REASONS, MERGE_SETTLE_MS } from "./mergeReasons";
@@ -84,6 +85,8 @@ export interface AutoMergePorts {
       sent; in any other repository it is `run`. `run` itself only reads. */
   write: ForgeAppWriter;
   loadPipelines: () => readonly Pipeline[];
+  /** Indexed task identity used only to certify an explicitly selected clean delivery. */
+  readTaskForLanding?: (id: string) => BoardTask | undefined;
   /** Indexed ancestry reads for refreshes whose originals have archived. */
   loadRefreshAncestors?: (ids: readonly string[]) => readonly Pipeline[];
   /** Indexed immutable creation receipts, including closed and archived children. */
@@ -1926,7 +1929,7 @@ export function scheduleAutoMerge(overrides: Partial<AutoMergePorts> & Pick<Auto
   const run = sweepAutoMerge(ports)
     .catch((error) => ports.log?.("[auto merge] sweep failed", error))
     .then(() => {
-      const completionPorts = { ...ports, loadPipelines: ports.loadPipelines === loadPipelinesForList ? loadCompletionPipelinesForList : ports.loadPipelines };
+      const completionPorts = { ...ports, readTaskForLanding: ports.readTaskForLanding ?? ((id: string) => loadTasksByIds(new Set([id]))[0]), loadPipelines: ports.loadPipelines === loadPipelinesForList ? loadCompletionPipelinesForList : ports.loadPipelines };
       return observeTaskLandings(completionPorts).then(() => repairAutomaticDone(completionPorts)).then(() => sweepTaskFinishes(completionPorts));
     })
     .catch((error) => ports.log?.("[task finish] sweep failed", error))

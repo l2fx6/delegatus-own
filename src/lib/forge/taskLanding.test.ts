@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Pipeline } from "@/lib/pipelines/types";
+import { continuationFence, continuationReviewed, selectedCleanDelivery } from "@/lib/pipelines/approvedContinuation";
 import { verifyGitLanding, observeTaskLandings } from "./taskLanding";
 import { batchLandingFixture } from "./batchLanding.fixture";
 import type { AutoMergePorts } from "./autoMerge";
@@ -243,5 +244,235 @@ test("a refused or failed receipt persistence keeps the observation eligible for
     expect(rows[0]!.taskLanding?.head).toBe(lane.lastPassedCommit);
     await observeTaskLandings(ports);
     expect(reads).toBe(2);
+  }
+});
+
+import { taskCompletion, verifiedLanding } from "@/lib/pipelines/taskFinish";
+import type { BoardTask } from "@/lib/tasks/types";
+function approvedRecovery(g: ReturnType<typeof graph>) {
+  fs.writeFileSync(path.join(g.repo, "followup.txt"), "Reviewed follow-up\n");
+  git(g.repo, "add", "."); git(g.repo, "commit", "-m", "Follow-up");
+  const head = git(g.repo, "rev-parse", "HEAD");
+  const original: Pipeline = { ...g.lane, project: "fixture", delivery: prDelivery(g.lane.id) };
+  original.delivery!.target.pr = 7;
+  const next = { ...structuredClone(original), id: `${original.id}-recovery`, baseRef: g.head, lastPassedCommit: head,
+    delivery: { ...structuredClone(original.delivery!), ownerId: `${original.id}-recovery`, epoch: 2 },
+    stages: [{ id: "review", kind: "run", role: { roleId: "reviewer" }, next: null }],
+    runs: [{ stageId: "review", attempts: [{ n: 1, state: "passed", report: { provenance: { head, state: "complete", uncommitted: [] } } }] }],
+    taskLanding: { source: "pr", repository: g.repo, head, baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: AT, method: "pr", prRepository: "acme/atlas", prNumber: 7 },
+  } as unknown as Pipeline;
+  return { original, next };
+}
+function observeFixture(initial: Pipeline[]) {
+  let rows = initial;
+  const ports = { loadPipelines: () => rows, now: () => Date.parse(AT), pullRequestOf: (l: Pipeline) => l.delivery?.target.pr ? { repository: "acme/atlas", number: 7 } : null,
+    run: async () => { throw Error("forge unavailable"); },
+    mutate: async (id: string, change: (l: Pipeline) => boolean) => { const copy = structuredClone(rows.find(l => l.id === id)!); if (!change(copy)) return false; rows = rows.map(l => l.id === id ? copy : l); return true; },
+  } as unknown as AutoMergePorts;
+  return { ports, rows: () => rows };
+}
+const deliveredTask = (): BoardTask => ({ id: "delivery-task", project: "fixture", text: "Deliver feature", status: "assigned", placement: "unplaced", assignments: [], createdAt: AT, updatedAt: AT });
+test("same-PR approved recovery discharges the original head, with live approval and target fences", async () => {
+  const { original, next } = approvedRecovery(graph("history-recovery"));
+  const f = observeFixture([original, next]);
+  expect(taskCompletion(deliveredTask(), f.rows()).column).toBe("ready");
+  await observeTaskLandings(f.ports);
+  expect(f.rows()[0]!.taskLanding?.continuation?.pipelineId).toBe(next.id);
+  expect(taskCompletion(deliveredTask(), f.rows())).toMatchObject({ column: "done", completionBasis: "merged" });
+  for (const change of [
+    (l: Pipeline) => { l.state = "running"; },
+    (l: Pipeline) => { l.baseRef = "f".repeat(40); },
+    (l: Pipeline) => { l.lastPassedCommit = original.lastPassedCommit; },
+    (l: Pipeline) => { l.delivery!.epoch++; },
+    (l: Pipeline) => { l.runs[0]!.attempts[0]!.state = "failed"; },
+  ]) {
+    const rows = structuredClone(f.rows()); change(rows[1]!);
+    expect(verifiedLanding(rows[0]!, rows)).toBe(false);
+    expect(taskCompletion(deliveredTask(), rows).column).not.toBe("done");
+  }
+});
+test("unapproved, ambiguous, reset, foreign and unrelated merged successors leave the original outstanding", async () => {
+  for (const mode of ["unapproved", "ambiguous", "unresolved-competitor", "reset", "foreign", "base", "unrelated", "epoch", "raced"]) {
+    const { original, next } = approvedRecovery(graph(`recovery-negative-${mode}`));
+    const rows = [original, next];
+    if (mode === "unapproved") next.runs[0]!.attempts[0]!.state = "failed";
+    if (mode === "ambiguous" || mode === "unresolved-competitor") rows.push({ ...structuredClone(next), id: "competitor", delivery: { ...next.delivery!, ownerId: "competitor" } });
+    if (mode === "unresolved-competitor") delete rows[2]!.taskLanding;
+    if (mode === "reset") { next.lastPassedCommit = original.baseRef!; next.taskLanding!.head = next.lastPassedCommit; next.runs[0]!.attempts[0]!.report!.provenance.head = next.lastPassedCommit; }
+    if (mode === "foreign") next.repoDir = "other-repo";
+    if (mode === "base") next.baseBranch = "main";
+    if (mode === "unrelated") next.delivery!.target.branch = "refs/heads/unrelated";
+    if (mode === "epoch") next.delivery!.epoch = original.delivery!.epoch;
+    const f = observeFixture(rows);
+    if (mode === "raced") { const mutate = f.ports.mutate; f.ports.mutate = async (id, change) => { next.runs[0]!.attempts[0]!.state = "failed"; return mutate(id, change); }; }
+    await observeTaskLandings(f.ports);
+    expect(f.rows()[0]!.taskLanding).toBeUndefined();
+    expect(taskCompletion(deliveredTask(), f.rows()).column).not.toBe("done");
+  }
+});
+test("selected clean successor lands product code while deliberately omitting internal reports", async () => {
+  const g = graph("clean-history"), { original, next } = approvedRecovery(g);
+  git(g.repo, "checkout", "-b", "internal", g.head);
+  fs.writeFileSync(path.join(g.repo, "internal-report.txt"), "Internal report\n");
+  git(g.repo, "add", "."); git(g.repo, "commit", "-m", "Internal report");
+  original.lastPassedCommit = git(g.repo, "rev-parse", "HEAD");
+  git(g.repo, "checkout", "-b", "clean", g.base);
+  git(g.repo, "cherry-pick", g.head);
+  fs.writeFileSync(path.join(g.repo, "integration.txt"), "Reviewed integration\n");
+  git(g.repo, "add", "."); git(g.repo, "commit", "-m", "Clean integration");
+  next.lastPassedCommit = git(g.repo, "rev-parse", "HEAD");
+  next.runs[0]!.attempts[0]!.report!.provenance.head = next.lastPassedCommit;
+  git(g.repo, "checkout", "develop"); git(g.repo, "merge", "--squash", "clean"); git(g.repo, "commit", "-m", "Land clean product");
+  const landed = git(g.repo, "rev-parse", "HEAD");
+  next.taskLanding = { ...next.taskLanding!, head: next.lastPassedCommit, commit: landed, baseTip: landed };
+  delete original.delivery; original.finishesTaskIds = ["delivery-task"];
+  expect(await verifyGitLanding(original, [original], landed)).toBeNull();
+  expect(await verifyGitLanding({ ...next, delivery: undefined }, [next], landed)).toMatchObject({ commit: landed });
+  expect(fs.existsSync(path.join(g.repo, "internal-report.txt"))).toBe(false);
+  next.finishesTaskIds = ["delivery-task"];
+  next.createdAt = "2026-11-18T10:01:00Z"; original.closedAt = AT;
+  // A clean publication is based on integration, rather than on private internal files.
+  next.baseRef = original.baseRef;
+  next.taskFinishes = [{ taskId: "delivery-task", at: "2026-11-18T10:02:00Z", outcome: "moved" }];
+  const task = { ...deliveredTask(), summary: { headline: "Delivered", text: "Delivered", updatedAt: AT,
+    author: { kind: "stage", pipelineId: next.id, stageId: "review", attempt: 1, conversationId: "fixture-review" } } } as BoardTask;
+  expect(selectedCleanDelivery(task, original, next)).toBe(false);
+  const summaryOnly = structuredClone(task);
+  const noApproval = observeFixture(structuredClone([original, next]));
+  await observeTaskLandings(noApproval.ports, () => summaryOnly);
+  expect(noApproval.rows()[0]!.taskLanding).toBeUndefined();
+  expect(taskCompletion(summaryOnly, noApproval.rows()).column).toBe("ready");
+  task.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "operator" }];
+  const seatSelected = structuredClone(task);
+  seatSelected.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "agent",
+    approvedBySeat: { project: task.project, conversationId: "fixture-seat" } }];
+  const otherAgent = structuredClone(task);
+  otherAgent.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "agent" }];
+  const foreignSeat = structuredClone(seatSelected);
+  foreignSeat.workLinks![0]!.approvedBySeat!.project = "repo-00000000000000000000000000000000";
+  expect(selectedCleanDelivery(task, original, next)).toBe(true);
+  expect(selectedCleanDelivery(seatSelected, original, next)).toBe(true);
+  expect(selectedCleanDelivery(otherAgent, original, next)).toBe(false);
+  expect(selectedCleanDelivery(foreignSeat, original, next)).toBe(false);
+  const replacement = { ...structuredClone(next), id: `${next.id}-selected` };
+  replacement.delivery!.ownerId = replacement.id;
+  for (const selected of [false, true]) {
+    const f = observeFixture(structuredClone([original, next, replacement]));
+    let current = selected ? task : deliveredTask();
+    await observeTaskLandings(f.ports, () => current);
+    expect(taskCompletion(current, f.rows()).column).toBe(selected ? "done" : "ready");
+    if (selected) {
+      expect(f.rows()[0]!.taskLanding?.continuation?.taskIds).toEqual([task.id]);
+      expect(taskCompletion(deliveredTask(), f.rows()).column).toBe("ready");
+      await observeTaskLandings(f.ports, () => current);
+      current = { ...task, summary: { ...task.summary!, author: { kind: "stage", pipelineId: replacement.id, stageId: "review", attempt: 1, conversationId: "fixture-review" } } };
+      expect(taskCompletion(current, f.rows()).column).toBe("ready");
+      await observeTaskLandings(f.ports, () => current);
+      expect(f.rows()[0]!.taskLanding?.continuation?.pipelineId).toBe(replacement.id);
+      expect(taskCompletion(current, f.rows()).column).toBe("done");
+    }
+  }
+  const unmergedRows = structuredClone([original, next]);
+  delete unmergedRows[1]!.taskLanding;
+  const unmerged = observeFixture(unmergedRows);
+  unmerged.ports.run = async () => JSON.stringify({ state: "OPEN", headRefOid: next.lastPassedCommit, baseRefName: "develop", mergeCommit: null });
+  await observeTaskLandings(unmerged.ports, () => task);
+  expect(unmerged.rows()[0]!.taskLanding).toBeUndefined();
+  expect(taskCompletion(task, unmerged.rows()).column).toBe("ready");
+});
+test("rewritten delivery tries a later landing candidate after an ineligible first candidate", async () => {
+  const g = batchLandingFixture(scratch);
+  const original = { id: "rewritten", state: "completed", repoDir: g.directory, branch: "delivery", baseBranch: "main", baseRef: "b".repeat(40), lastPassedCommit: g.head, taskIds: ["delivery-task"], stages: [], runs: [] } as unknown as Pipeline;
+  const f = observeFixture([original, ...[g.tip, g.landing].map((commit, i) => ({ ...original, id: `candidate-${i}`, state: "closed", merge: { mergeCommit: commit } } as Pipeline))]);
+  await observeTaskLandings(f.ports);
+  expect(f.rows()[0]!.taskLanding).toMatchObject({ method: "replay", commit: g.landing });
+});
+
+test("a later snapshot re-enqueues a discharged obligation when its successor approval changes", async () => {
+  const { original, next } = approvedRecovery(graph("successor-invalidation"));
+  const f = observeFixture([original, next]);
+  await observeTaskLandings(f.ports);
+  expect(f.rows()[0]!.taskLanding?.continuation).toBeDefined();
+  const changed = structuredClone(f.rows()); changed[1]!.runs[0]!.attempts[0]!.state = "failed";
+  // Keep the original record's identity: only its dependency changed.
+  changed[0] = f.rows()[0]!;
+  let checks = 0;
+  const ports = { ...f.ports, loadPipelines: () => changed, run: async () => { checks++; throw Error("unavailable"); } };
+  // Same store loader, as in the server, observes replacement immutable snapshots.
+  let snapshot = f.rows(); ports.loadPipelines = () => snapshot;
+  await observeTaskLandings(ports);
+  snapshot = changed;
+  await observeTaskLandings(ports);
+  expect(checks).toBeGreaterThan(0);
+  expect(taskCompletion(deliveredTask(), snapshot).column).toBe("ready");
+});
+
+test("fresh observers prioritise archived known merges and still rotate ordinary pending work", () => {
+  const probe = path.join(scratch, "priority-observer.mjs");
+  fs.writeFileSync(probe, `
+    import {observeTaskLandings} from ${JSON.stringify(new URL("./taskLanding.ts", import.meta.url).href)};
+    const at="2026-11-18T10:00:00Z", head="a".repeat(40), commit="c".repeat(40); let seen=[];
+    const rows=Array.from({length:80},(_,i)=>({id:"owner-"+i,state:"completed",taskIds:["task-"+i],repoDir:"fixture-repo",branch:"owner-"+i,baseBranch:"main",baseRef:"b".repeat(40),lastPassedCommit:head,stages:[],runs:[],
+      delivery:{target:{remote:"https://github.com/acme/atlas.git",pr:i+1}},...(i===79?{hiddenAt:at,merge:{state:"merged"}}:{})}));
+    const ports={loadPipelines:()=>rows,now:()=>Date.parse(at),pullRequestOf:l=>({repository:"acme/atlas",number:Number(l.id.split("-")[1])+1}),
+      run:async args=>{seen.push(Number(args[2]));return JSON.stringify({state:"MERGED",headRefOid:head,baseRefName:"main",mergeCommit:{oid:commit},mergedAt:at})},mutate:async(id,change)=>change(rows.find(r=>r.id===id))};
+    await observeTaskLandings(ports);console.log(JSON.stringify({seen,archived:rows[79].taskLanding?.commit,ordinary:rows[0].taskLanding?.commit}));
+  `);
+  for (let restart = 0; restart < 2; restart++) {
+    const result = JSON.parse(execFileSync(process.execPath, [probe], { encoding: "utf8", env: process.env }));
+    expect(result).toEqual({ seen: [80, 1], archived: "c".repeat(40), ordinary: "c".repeat(40) });
+  }
+});
+
+
+test("a design lane's explicit same-PR link binds an approved implementation on another branch", async () => {
+  const { original, next } = approvedRecovery(graph("design-link-history"));
+  delete original.delivery!.target.pr;
+  original.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "agent" }];
+  original.delivery!.target.branch = "refs/heads/design";
+  const f = observeFixture([original, next]);
+  await observeTaskLandings(f.ports);
+  expect(f.rows()[0]!.taskLanding?.continuation?.pipelineId).toBe(next.id);
+  expect(taskCompletion(deliveredTask(), f.rows()).completionBasis).toBe("merged");
+});
+
+test("finite-gate continuation covers only the passed fix of the named exhausted review", async () => {
+  for (const matching of [false, true]) {
+    const { original, next } = approvedRecovery(graph(`finite-history-${matching}`));
+    const review = next.runs[0]!.attempts[0]!;
+    review.state = "failed"; review.budgetSpent = true;
+    next.stages[0]!.next = "publish"; next.stages[0]!.onFail = { to: "fix", maxRounds: 1, onExhausted: "advance" };
+    const fix = { ...structuredClone(review), state: "passed", activatedBy: { stageId: "review", attempt: matching ? 1 : 2, edge: "fail", budgetSpent: true } } as typeof review;
+    next.runs.push({ stageId: "fix", attempts: [fix] });
+    const f = observeFixture([original, next]);
+    await observeTaskLandings(f.ports);
+    expect(taskCompletion(deliveredTask(), f.rows()).column).toBe(matching ? "done" : "ready");
+  }
+});
+
+test("stop-after-fix stays unapproved until its exact resulting head is accepted", async () => {
+  for (const accepted of [false, true]) {
+    const { original, next } = approvedRecovery(graph(`stop-after-fix-${accepted}`));
+    const review = next.runs[0]!.attempts[0]!;
+    review.state = "failed"; review.budgetSpent = true;
+    next.stages[0]!.next = null;
+    next.stages[0]!.onFail = { to: "fix", maxRounds: 1, onExhausted: "stop-after-fix" };
+    const fix = { ...structuredClone(review), state: "passed", activatedBy: { stageId: "review", attempt: 1, edge: "fail", budgetSpent: true } } as typeof review;
+    next.runs.push({ stageId: "fix", attempts: [fix] });
+    if (accepted) next.reviewAcceptances = [{ clientRequestId: "accept-resulting-head", expectedRevision: "a".repeat(64),
+      stageId: "review", attempt: review.n, fixStageId: "fix", fixAttempt: fix.n,
+      reviewedHead: review.report!.provenance.head, currentHead: next.lastPassedCommit,
+      actor: { kind: "operator" }, at: AT }];
+    const f = observeFixture([original, next]);
+    expect(continuationReviewed(next)).toBe(accepted);
+    await observeTaskLandings(f.ports);
+    expect(taskCompletion(deliveredTask(), f.rows()).column).toBe(accepted ? "done" : "ready");
+    if (accepted) {
+      const proof = f.rows()[0]!;
+      expect(verifiedLanding(proof, f.rows())).toBe(true);
+      const revoked = structuredClone(f.rows()); delete revoked[1]!.reviewAcceptances;
+      expect(continuationFence(revoked[1]!)).not.toBe(continuationFence(f.rows()[1]!));
+      expect(verifiedLanding(revoked[0]!, revoked)).toBe(false);
+    }
   }
 });

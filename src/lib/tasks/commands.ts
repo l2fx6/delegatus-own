@@ -186,6 +186,8 @@ export interface PatchTaskOptions {
   /** Who is writing: the operator's dashboard or an agent's tool call. */
   actor?: TaskGroupHidden["by"];
   conversationId?: string;
+  /** Server-validated designated seat attribution for an attached task PR. */
+  workLinkSeat?: { project: string; conversationId: string };
   /** Required for `hide: true`; without it the hide is refused. */
   seatHolding?: (task: BoardTask) => SeatHolding;
   /** For attachLinks/detachLinks; without it a bare number cannot be resolved. */
@@ -582,7 +584,7 @@ function editTaskWorkLinks(
   const detach = normalize("detachLinks");
   if (!Array.isArray(detach)) return detach;
   if (!attach.length && !detach.length) return { ok: true, links: task.workLinks ?? [], changed: false };
-  const edit = editStoredWorkLinks(task.workLinks, attach, detach, { now, addedBy: options.actor ?? "operator", canonical: context.canonical }, context.autoVia);
+  const edit = editStoredWorkLinks(task.workLinks, attach, detach, { now, addedBy: options.actor ?? "operator", approvedBySeat: options.workLinkSeat, canonical: context.canonical }, context.autoVia);
   if (!edit.ok) return refusal(edit.error, edit.code === "WORK_LINK_AUTO" ? "detachLinks" : "attachLinks", edit.status, edit.code);
   return { ok: true, links: edit.links, changed: edit.changed };
 }
