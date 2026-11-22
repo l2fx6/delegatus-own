@@ -2434,7 +2434,13 @@ async function updateBoardTask(args: McpToolArgs, dependencies: ViewerMcpDomainD
     const noteAuthor = caller.kind === "manager"
       ? { kind: "orchestrator" as const, conversationId: caller.conversationId }
       : { kind: "agent" as const, conversationId: caller.conversationId };
+    const linkSeat = caller.kind === "manager" && caller.conversationId && prior
+      ? (dependencies.authorizedSeats?.() ?? authorizedManagerSeats(productionManagerAuthoritySources()))
+        .find(seat => seat.conversationId === caller.conversationId && seat.project
+          && canonicalOrchestratorProject(seat.project) === canonicalOrchestratorProject(prior!.project))
+      : undefined;
     const outcome = patchTask(tasks, taskId, patch as PatchTaskInput, undefined, { requirePlacementGuards: true, actor: "agent", conversationId: caller.conversationId ?? undefined, noteAuthor, statusActor: pauseResumeActorOf(dependencies), seatHolding: taskSeatHoldingSnapshot(), explicit: true,
+      ...(linkSeat && prior ? { workLinkSeat: { project: prior.project, conversationId: linkSeat.conversationId } } : {}),
       completionLanes, completionValid:()=>taskCompletionFence(taskId,completionLanes) === taskCompletionFence(taskId,dependencies.listPipelineRecords?.() ?? dependencies.getPipelines?.().pipelines ?? []), completionPorts:taskCompletionPorts(), workLinks: taskWorkLinkContext(() => completionLanes) });
     if (outcome.ok) changedFields = changedFieldNames(before, outcome.task);
     return { tasks: outcome.ok ? outcome.tasks : undefined, result: outcome };

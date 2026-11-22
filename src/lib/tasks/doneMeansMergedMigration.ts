@@ -1,5 +1,5 @@
 import type { AutoMergePorts } from "@/lib/forge/autoMerge";
-import { completionBranch, taskCompletion } from "@/lib/pipelines/taskFinish";
+import { completionBranch, laneHasPr, taskCompletion } from "@/lib/pipelines/taskFinish";
 import type { Pipeline } from "@/lib/pipelines/types";
 import type { BoardTask } from "./types";
 import { patchTask } from "./commands";
@@ -102,7 +102,17 @@ export async function repairAutomaticDone(ports: AutoMergePorts): Promise<void> 
   const batch = new Set(initial);
   for (const id of dirty) { if (batch.size >= COMPLETION_REPAIR_BATCH) break; batch.add(id); }
   if (!batch.size && checkpoint.complete) return;
-  const completionPorts = { prState: (lane: Pipeline) => ports.pullRequestOf(lane) ? "unknown" : null, publishedPrototype: ports.hasPublishedPrototype };
+  const completionPorts = { prState: (lane: Pipeline) => { const pr = ports.pullRequestOf(lane); return pr ? ports.cachedState?.(pr.repository, pr.number) ?? "unknown" : null; }, publishedPrototype: ports.hasPublishedPrototype };
+  // Projection may show Ready immediately; durable correction must wait until
+  // known PR obligations have a settled open/closed observation. Unknown and
+  // already-merged PRs are verification work, never obsolete-completion proof.
+  const settledCorrection = (task: BoardTask, all: Pipeline[], owned: Pipeline[]) => {
+    const completion = taskCompletion(task, all, completionPorts, [], owned);
+    return completion.corrected && !completion.implementationPending && completion.outstanding.every(lane => {
+      const state = completionPorts.prState(lane);
+      return lane.merge?.state !== "merged" && (!laneHasPr(lane) && !state || state === "open" || state === "closed");
+    });
+  };
   const candidates = new Set<string>();
   const replays = new Map<string, string>();
   for (const id of batch) {
@@ -111,7 +121,7 @@ export async function repairAutomaticDone(ports: AutoMergePorts): Promise<void> 
     if (task.status !== "done" && task.statusBy?.actor.kind === "agent" && task.statusBy.actor.role === "completion-correction") replays.set(id, task.statusBy.at);
     else if (task.status === "done" && task.statusBy?.actor.kind !== "operator") {
       const { owned, all } = context(id);
-      if (taskCompletion(task, all, completionPorts, [], owned).corrected) candidates.add(id);
+      if (settledCorrection(task, all, owned)) candidates.add(id);
     }
   }
   // Task writes revalidate inside the lock against the exact indexed snapshot.
@@ -124,7 +134,7 @@ export async function repairAutomaticDone(ports: AutoMergePorts): Promise<void> 
       const index = positions.get(id), task = index === undefined ? undefined : next[index];
       if (!task) continue;
       const { owned, all } = context(id);
-      if (!taskCompletion(task, all, completionPorts, [], owned).corrected) continue;
+      if (!settledCorrection(task, all, owned)) continue;
       const at = new Date(ports.now()).toISOString();
       const change = patchTask(next, id, { status: task.hold ? "blocked" : "assigned" }, at,
         { actor: "agent", statusActor: { kind: "agent", role: "completion-correction", conversationId: null } });

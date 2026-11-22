@@ -164,3 +164,23 @@ test("a warm parent-target change repairs only its agent-completed owner without
   expect(loadTasks().find(t => t.id === "protected-index")!.status).toBe("done");
   expect(child.taskFinishes).toEqual([]);
 });
+
+test("known merged and unavailable PR proof defer durable correction while settled unmerged completion repairs", async () => {
+  const rows = ["proof-pending", "proof-unavailable", "settled-open"].map(lane);
+  for (const row of rows) row.delivery = { target: { repository: "fixture", remote: "https://github.com/acme/atlas.git", branch: `refs/heads/${row.id}`, pr: 7 } } as Pipeline["delivery"];
+  saveTasks(rows.map(row => task(row.id)));
+  const p = ports(rows);
+  p.pullRequestOf = () => ({ repository: "acme/atlas", number: 7 });
+  rows[0]!.merge = { state: "merged" } as Pipeline["merge"];
+  p.cachedState = () => null;
+  for (let i = 0; i < 5; i++) await repairAutomaticDone(p);
+  expect(loadTasks().every(t => t.status === "done")).toBe(true);
+  p.cachedState = () => "open";
+  // Snapshot replacement enqueues the newly observed settled delivery.
+  p.loadPipelines = () => rows.map(row => ({ ...row }));
+  // Keep a stable immutable snapshot while the repair indexes it.
+  const settledRows = p.loadPipelines(); p.loadPipelines = () => settledRows;
+  for (let i = 0; i < 5; i++) await repairAutomaticDone(p);
+  expect(loadTasks().find(t => t.id === "proof-pending")!.status).toBe("done");
+  expect(loadTasks().find(t => t.id === "settled-open")!.status).toBe("assigned");
+});

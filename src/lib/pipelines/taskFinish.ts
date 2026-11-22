@@ -1,3 +1,4 @@
+import { continuationFence, continuationReviewed, sameDeliveryContinuation, selectedCleanDelivery } from "./approvedContinuation";
 import { deliveryPullRequestRepository } from "@/lib/forge/workLinks";
 import { isMergeReason, MERGE_SETTLE_MS } from "@/lib/forge/mergeReasons";
 import { currentPrototypeSummary, prototypeReviewSummary, prototypeWaitsOnOperator } from "@/lib/prototypeReview/model";
@@ -148,8 +149,7 @@ export function noCodeDelivery(lane: Pipeline, ports: CompletionPorts = {}): boo
 }
 
 /** Receipts survive deleted checkouts; a changed head or target invalidates them. */
-export function verifiedLanding(lane: Pipeline, lanes: readonly CompletionParent[] | CompletionParentIndex = [lane]): boolean {
-  const proof = lane.taskLanding;
+export function verifiedLanding(lane: Pipeline, lanes: readonly CompletionParent[] | CompletionParentIndex = [lane], task?: BoardTask, proof = lane.taskLanding): boolean {
   if (!proof || !SHA.test(lane.lastPassedCommit) || proof.head !== lane.lastPassedCommit
     || proof.repository !== lane.repoDir || proof.baseBranch !== integrationBase(lane, lanes)
     || !SHA.test(proof.baseTip) || !SHA.test(proof.commit) || !Number.isFinite(ms(proof.verifiedAt))) return false;
@@ -158,6 +158,21 @@ export function verifiedLanding(lane: Pipeline, lanes: readonly CompletionParent
     if (!proof.prRepository || !proof.prNumber || intended && intended.toLowerCase() !== proof.prRepository.toLowerCase()) return false;
     if (lane.delivery?.target.pr && lane.delivery.target.pr !== proof.prNumber) return false;
     if (lane.merge?.prNumber && lane.merge.prNumber !== proof.prNumber) return false;
+  }
+  if (proof.continuation) {
+    const all = Array.isArray(lanes) ? lanes : [...(lanes as CompletionParentIndex).values()].flat();
+    const next = all.find(l => l.id === proof.continuation!.pipelineId) as Pipeline | undefined;
+    if (!next || next.state !== "completed" && next.state !== "closed" || next.taskLanding?.continuation || !verifiedLanding(next, lanes)
+      || proof.continuation.original !== continuationFence(lane) || proof.continuation.successor !== continuationFence(next)
+      || next.taskLanding!.commit !== proof.commit || !continuationReviewed(next)) return false;
+    if (proof.continuation.taskIds) {
+      if (task && (!proof.continuation.taskIds.includes(task.id) || !selectedCleanDelivery(task, lane, next))) return false;
+    } else {
+      const competitors = (all as Pipeline[]).filter(other => other.id !== lane.id && (other.state === "completed" || other.state === "closed" && !!other.taskLanding)
+        && other.repoDir === lane.repoDir && other.project === lane.project && other.taskIds?.some(id => lane.taskIds.includes(id))
+        && sameDeliveryContinuation(lane, other) && continuationReviewed(other) && integrationBase(other, lanes) === proof.baseBranch);
+      if (!sameDeliveryContinuation(lane, next) || competitors.length !== 1) return false;
+    }
   }
   return true;
 }
@@ -191,10 +206,12 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
     ?? workerRoles.find(worker => assignment.conversationId ? worker.conversationId === assignment.conversationId : worker.path === assignment.path)?.role;
   const prototypes = (lane: Pipeline) => ports.publishedPrototype?.(lane) ?? lanePublishedPrototype(lane, task.prototypeReviews);
   const p = { ...ports, publishedPrototype: prototypes };
-  const deliveries = attached.filter(l => l.state === "completed" && !noCodeDelivery(l, p));
   const context = [...new Map([...((task as BoardTask & { completionParents?: CompletionParent[] }).completionParents ?? []), ...lanes].map(l => [l.id,l])).values()];
   const contextIndex = indexCompletionParents(context);
-  const outstanding = deliveries.filter(l => !verifiedLanding(l, contextIndex)).sort((a,b) => laneEnd(b) - laneEnd(a) || a.id.localeCompare(b.id));
+  // A recorded landing establishes a closed lane's delivery obligation even
+  // after its proof is invalidated. Only a currently valid proof discharges it.
+  const deliveries = attached.filter(l => (l.state === "completed" || l.state === "closed" && (!!l.taskLanding || p.prState?.(l) === "merged" || l.merge?.state === "merged")) && !noCodeDelivery(l, p));
+  const outstanding = deliveries.filter(l => !verifiedLanding(l, contextIndex, task)).sort((a,b) => laneEnd(b) - laneEnd(a) || a.id.localeCompare(b.id));
   const corrected = obsoleteAutomaticDone(task, outstanding);
   const manualDone = task.statusBy?.actor.kind === "operator" || operatorDecisionAt(task) >= ms(task.doneAt ?? task.updatedAt);
   const active = attached.filter(l => TASK_FINISH_HOLDING_STATES.has(l.state));
@@ -219,8 +236,7 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   const resumed = knownAutomaticDone && (outstanding.length > 0 || implementationPending);
   const status = corrected || resumed ? (task.hold ? "blocked" : "assigned") : task.status;
   const base: TaskCompletion = { status, column: status === "done" ? "done" : status === "inbox" ? "inbox" : "assigned", completionBasis: "unfinished", mergeProgress: null, outstanding, implementationPending, corrected: corrected || resumed };
-  if (status === "done") return { ...base, completionBasis: manualDone ? "operator"
-    : deliveries.length && !outstanding.length ? "merged" : attached.some(l => l.state === "completed" && noCodeDelivery(l,p)) ? "no-code" : "legacy" };
+  if (status === "done") return { ...base, completionBasis: deliveries.length && !outstanding.length && (!manualDone || !implementationPending) ? "merged" : manualDone ? "operator" : attached.some(l => l.state === "completed" && noCodeDelivery(l,p)) ? "no-code" : "legacy" };
   const review = currentPrototypeSummary(task.prototypeReview ?? prototypeReviewSummary(task.prototypeReviews ?? []) ?? task.prototypeReviewReplica?.summary);
   const taskForm = prototypeWaitsOnOperator(review, task);
   const formSource = task.prototypeReviews?.find(round => round.id === task.prototypeReview?.waitingReviewId)?.source.pipelineId;
@@ -282,7 +298,7 @@ export function taskCompletionFence(taskId:string, lanes:readonly Pipeline[]):st
   const linked = new Map(lanes.filter(l=>l.taskIds?.includes(taskId)).map(l=>[l.id,l]));
   for(const lane of linked.values()) for(const parent of lanes) if(parent.repoDir===lane.repoDir && completionBranch(parent.branch)===completionBranch(lane.baseBranch) && !linked.has(parent.id)) linked.set(parent.id,parent);
   return JSON.stringify([...linked.values()].sort((a,b)=>a.id.localeCompare(b.id)).map(l=>({
-    id:l.id,state:l.state,head:l.lastPassedCommit,base:l.baseBranch,baseRef:l.baseRef,branch:l.branch,repo:l.repoDir,proof:l.taskLanding,delivery:l.delivery?.target,merge:l.merge,finishes:l.taskFinishes,marks:l.finishesTaskIds,
+    id:l.id,state:l.state,head:l.lastPassedCommit,base:l.baseBranch,baseRef:l.baseRef,branch:l.branch,repo:l.repoDir,proof:l.taskLanding,delivery:l.delivery?.target,merge:l.merge,finishes:l.taskFinishes,marks:l.finishesTaskIds,continuation:continuationFence(l),
     stages:(l.stages ?? []).map(s=>({id:s.id,kind:s.kind,role:s.role,next:s.next})),
     runs:(l.runs ?? []).map(r=>({stageId:r.stageId,attempts:r.attempts.map(a=>({state:a.state,access:a.effectiveRole?.access,role:a.effectiveRole?.roleId,historical:a.historical,completedAt:a.completedAt,outputBaseHead:a.outputBaseHead,provenance:a.report?.provenance}))})),
   })));
