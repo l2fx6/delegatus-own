@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { isTaskNote } from "./note";
 import { isTaskSummary } from "./summary";
+import { isCompletionRecovery } from "@/lib/pipelines/completionRecovery";
 import { isTaskProgress } from "./progress";
 import { storedDueHistory } from "./helpers";
 
@@ -258,6 +259,7 @@ function coerceTask(value: unknown, canonical = canonicalProject): BoardTask | n
   if (task.findingKey === undefined || !validStoredFinding(task.finding)) delete task.finding;
   if (task.note !== undefined && !isTaskNote(task.note)) delete task.note;
   if (task.summary !== undefined && !isTaskSummary(task.summary)) delete task.summary;
+  if (task.completionRecovery !== undefined && !isCompletionRecovery(task.completionRecovery)) delete task.completionRecovery;
   if (task.progress !== undefined && !isTaskProgress(task.progress)) delete task.progress;
   if (task.statusBy !== undefined && !isTaskStatusBy(task.statusBy)) delete task.statusBy;
   if (task.operatorStatusAt !== undefined && !(typeof task.operatorStatusAt === "string" && Number.isFinite(Date.parse(task.operatorStatusAt)))) delete task.operatorStatusAt;

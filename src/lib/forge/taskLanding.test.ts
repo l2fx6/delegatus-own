@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Pipeline } from "@/lib/pipelines/types";
 import { continuationFence, continuationReviewed, selectedCleanDelivery } from "@/lib/pipelines/approvedContinuation";
-import { verifyGitLanding, observeTaskLandings } from "./taskLanding";
+import { verifyGitLanding, verifyReportDelivery, observeTaskLandings } from "./taskLanding";
 import { batchLandingFixture } from "./batchLanding.fixture";
 import type { AutoMergePorts } from "./autoMerge";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "task-landing-tests-"));
@@ -272,6 +272,125 @@ function observeFixture(initial: Pipeline[]) {
   return { ports, rows: () => rows };
 }
 const deliveredTask = (): BoardTask => ({ id: "delivery-task", project: "fixture", text: "Deliver feature", status: "assigned", placement: "unplaced", assignments: [], createdAt: AT, updatedAt: AT });
+
+function reportGraph(name: string) {
+  const g = graph(name);
+  fs.mkdirSync(path.join(g.repo, "reports"));
+  fs.writeFileSync(path.join(g.repo, "reports/report.html"), "Reviewed report\n");
+  fs.writeFileSync(path.join(g.repo, "reports/generator.py"), "# Report generator\n");
+  git(g.repo, "add", "."); git(g.repo, "commit", "-m", "Generate report");
+  const head = git(g.repo, "rev-parse", "HEAD");
+  const lane = { ...g.lane, project: "fixture", baseRef: g.head, lastPassedCommit: head, finishesTaskIds: ["delivery-task"],
+    stages: [{ id: "build", kind: "run", next: "critic", role: { roleId: "builder" } }, { id: "critic", kind: "run", next: null, role: { roleId: "visual-critic" } }],
+    runs: [{ stageId: "build", attempts: [{ n: 1, state: "passed", effectiveRole: { access: "read-write" } }] },
+      { stageId: "critic", attempts: [{ n: 1, state: "passed", effectiveRole: { access: "read-only" }, report: { provenance: { head, state: "complete", uncommitted: [] } } }] }],
+  } as unknown as Pipeline;
+  return { ...g, lane };
+}
+
+test("report-only writable lanes acquire durable no-code evidence from the real observer", async () => {
+  const g = reportGraph("report-delivery");
+  const task = deliveredTask();
+  expect(taskCompletion(task, [g.lane]).column).toBe("ready");
+  const f = observeFixture([g.lane]);
+  const refs = git(g.repo, "show-ref"), objects = git(g.repo, "count-objects", "-v");
+  await observeTaskLandings(f.ports);
+  const saved = f.rows()[0]!;
+  expect(saved.reportDelivery?.delivered).toEqual([{ path: "reports/report.html", blob: git(g.repo, "rev-parse", `${saved.lastPassedCommit}:reports/report.html`) }]);
+  expect(taskCompletion(task, JSON.parse(JSON.stringify(f.rows())))).toMatchObject({ column: "done", completionBasis: "no-code" });
+  expect(git(g.repo, "show-ref")).toBe(refs);
+  expect(git(g.repo, "count-objects", "-v")).toBe(objects);
+  for (const change of [(l: Pipeline) => { l.lastPassedCommit = g.head; }, (l: Pipeline) => { l.baseRef = g.base; },
+    (l: Pipeline) => { l.runs[0]!.attempts[0]!.state = "failed"; }, (l: Pipeline) => { l.repoDir = "other"; }]) {
+    const invalid = structuredClone(saved); change(invalid);
+    expect(taskCompletion(task, [invalid]).column).not.toBe("done");
+  }
+  expect(taskCompletion({ ...task, hold: { kind: "postponed", by: "operator", note: "Metadata hold", since: AT, until: "2026-11-23T16:00:00Z" } }, [saved]).column).not.toBe("done");
+  expect(taskCompletion(task, [saved, { ...g.lane, id: "unmerged-code", reportDelivery: undefined, baseRef: g.base }]).column).not.toBe("done");
+});
+
+test("report classification refuses code, missing objects and PRs; missing or altered delivery cannot finish", async () => {
+  const g = reportGraph("report-rejections");
+  expect(await verifyReportDelivery({ ...g.lane, baseRef: g.base })).toBeNull();
+  expect(await verifyReportDelivery({ ...g.lane, baseRef: "f".repeat(40) })).toBeNull();
+  expect(await verifyReportDelivery({ ...g.lane, delivery: { ...prDelivery(g.lane.id), target: { ...prDelivery(g.lane.id).target, pr: 7 } } })).toBeNull();
+  fs.writeFileSync(path.join(g.repo, "reports/report.html"), "Unreviewed edit\n");
+  const r = await verifyReportDelivery(g.lane);
+  expect(r?.delivered).toEqual([]);
+  expect(taskCompletion(deliveredTask(), [{ ...g.lane, reportDelivery: r! }]).column).not.toBe("done");
+  fs.unlinkSync(path.join(g.repo, "reports/report.html"));
+  fs.symlinkSync(path.join(g.repo, "export.txt"), path.join(g.repo, "reports/report.html"));
+  expect((await verifyReportDelivery(g.lane))?.delivered).toEqual([]);
+});
+
+test("report observation rechecks authority after its awaited reads", async () => {
+  const g = reportGraph("report-observation-race"), f = observeFixture([g.lane]);
+  const mutate = f.ports.mutate;
+  f.ports.mutate = async (id, change) => mutate(id, live => { live.lastPassedCommit = g.head; return change(live); });
+  await observeTaskLandings(f.ports);
+  expect(f.rows()[0]!.reportDelivery).toBeUndefined();
+});
+
+test("a partial multi-file report delivery and a refused persistence cannot finish the task", async () => {
+  const g = reportGraph("partial-report");
+  fs.writeFileSync(path.join(g.repo, "reports/index.html"), "Reviewed index\n"); git(g.repo, "add", "."); git(g.repo, "commit", "-m", "Index");
+  g.lane.lastPassedCommit = git(g.repo, "rev-parse", "HEAD");
+  g.lane.runs[1]!.attempts[0]!.report!.provenance.head = g.lane.lastPassedCommit;
+  fs.writeFileSync(path.join(g.repo, "reports/index.html"), "Unreviewed index\n");
+  const receipt = await verifyReportDelivery(g.lane);
+  expect(receipt?.requiredFiles).toHaveLength(2); expect(receipt?.delivered).toHaveLength(1);
+  expect(taskCompletion(deliveredTask(), [{ ...g.lane, reportDelivery: receipt! }]).column).not.toBe("done");
+  const merged = { ...g.lane, id: "merged-sibling", finishesTaskIds: [], reportDelivery: undefined,
+    taskLanding: { source: "git" as const, repository: g.repo, head: g.lane.lastPassedCommit, baseBranch: "develop", baseTip: g.lane.lastPassedCommit,
+      commit: g.lane.lastPassedCommit, verifiedAt: AT, method: "ancestry" as const } };
+  expect(taskCompletion(deliveredTask(), [{ ...g.lane, reportDelivery: receipt! }, merged])).toMatchObject({ implementationPending: true, column: "assigned" });
+  const retry = observeFixture([{ ...g.lane, reportDelivery: receipt! }]);
+  fs.writeFileSync(path.join(g.repo, "reports/index.html"), "Reviewed index\n");
+  await observeTaskLandings(retry.ports);
+  expect(taskCompletion(deliveredTask(), retry.rows()).completionBasis).toBe("no-code");
+  const f = observeFixture([g.lane]), persist = f.ports.mutate;
+  f.ports.mutate = async () => false;
+  await observeTaskLandings(f.ports); expect(f.rows()[0]!.reportDelivery).toBeUndefined();
+  f.ports.mutate = persist; f.ports.now = () => Date.parse(AT) + 30001;
+  await observeTaskLandings(f.ports);
+  expect(taskCompletion(deliveredTask(), f.rows()).completionBasis).toBe("no-code");
+});
+
+test("explicit recovery retains attributed selection, exact review and source fences without rewriting history", async () => {
+  const { original, next } = approvedRecovery(graph("explicit-task-recovery"));
+  delete original.delivery;
+  const task = deliveredTask();
+  task.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "operator" }];
+  task.prototypeReview = { latestReviewId: "old-feedback", waitingReviewId: "old-feedback", title: "Report feedback", rounds: 1, createdAt: AT };
+  task.completionRecovery = { at: AT, retiredReviewIds: ["old-feedback"], selections: [{ original: original.id, delivery: next.id,
+    originalFence: continuationFence(original), deliveryFence: continuationFence(next) }] };
+  const f = observeFixture([original, next]);
+  await observeTaskLandings(f.ports, () => task);
+  expect(taskCompletion(task, f.rows())).toMatchObject({ column: "done", completionBasis: "merged" });
+  for (const change of [(t: BoardTask) => { delete t.completionRecovery; }, (t: BoardTask) => { t.workLinks![0]!.addedBy = "agent"; },
+    (t: BoardTask) => { t.completionRecovery!.selections[0]!.deliveryFence = "changed"; }, (t: BoardTask) => { t.project = "foreign"; }]) {
+    const invalid = structuredClone(task); change(invalid);
+    expect(taskCompletion(invalid, f.rows()).column).not.toBe("done");
+  }
+  const newQuestion = structuredClone(task);
+  newQuestion.prototypeReview = { ...task.prototypeReview, waitingReviewId: "new-feedback", latestReviewId: "new-feedback" };
+  expect(taskCompletion(newQuestion, f.rows()).column).not.toBe("done");
+  const newOperatorDecision = { ...task, operatorStatusAt: "2026-11-18T10:01:00Z" };
+  expect(taskCompletion(newOperatorDecision, f.rows()).column).not.toBe("done");
+  const { laneFinishedForTasks } = await import("./autoMerge");
+  expect(laneFinishedForTasks(f.rows()[0]!, { ...f.ports, readTaskForLanding: () => task }, f.rows())).toBe(true);
+  expect(laneFinishedForTasks(f.rows()[0]!, { ...f.ports, readTaskForLanding: () => deliveredTask() }, f.rows())).toBe(false);
+  const changed = structuredClone(f.rows()); changed[1]!.runs[0]!.attempts[0]!.state = "failed";
+  expect(taskCompletion(task, changed).column).not.toBe("done");
+  delete changed[1]!.taskLanding;
+  expect(taskCompletion(task, changed).column).not.toBe("done");
+  const seat = structuredClone(task);
+  seat.workLinks![0]!.addedBy = "agent";
+  seat.workLinks![0]!.approvedBySeat = { project: task.project, conversationId: "fixture-seat" };
+  expect(taskCompletion(seat, f.rows()).completionBasis).toBe("merged");
+  seat.workLinks![0]!.approvedBySeat!.project = "foreign";
+  expect(taskCompletion(seat, f.rows()).column).not.toBe("done");
+});
 test("same-PR approved recovery discharges the original head, with live approval and target fences", async () => {
   const { original, next } = approvedRecovery(graph("history-recovery"));
   const f = observeFixture([original, next]);

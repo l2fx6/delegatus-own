@@ -599,7 +599,7 @@ export function patchTask(existing: BoardTask[], id: string, input: PatchTaskInp
   const index = existing.findIndex((task) => task.id === id);
   if (index < 0) return { ok: false, error: "task not found", status: 404 };
   const task = existing[index]!;
-  for (const key of ["completionWorkers", "completionParents", "column", "completionBasis", "mergeProgress", "taskLanding", "statusBy", "operatorStatusAt"]) if (Object.hasOwn(input,key))
+  for (const key of ["completionWorkers", "completionParents", "column", "completionBasis", "mergeProgress", "taskLanding", "completionRecovery", "reportDelivery", "statusBy", "operatorStatusAt"]) if (Object.hasOwn(input,key))
     return { ok:false,status:400,code:"TASK_READ_ONLY_FIELD",field:key,error:`${key} is a server-owned read field` };
 
   if (input.status === "done" && task.status !== "done" && hasUndeliveredDecision(task)) {

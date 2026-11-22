@@ -8,7 +8,7 @@ import type { BoardTask } from "@/lib/tasks/types";
 import type { Source } from "./boardSelection";
 /** Completion facts travel without prompts, summaries, media or role scaffolds.
  * Bootstrap is one validated metadata pass. Subsequent reads replay changes. */
-const fields = ["id", "project", "createdAt", "workLinks", "taskIds", "state", "closedAt", "repoDir", "branch", "baseBranch", "baseRef", "lastPassedCommit", "taskLanding", "merge", "taskFinishes", "finishesTaskIds", "reviewAcceptances", "refreshOf", "cursor", "dismissedAt"];
+const fields = ["id", "project", "createdAt", "workLinks", "taskIds", "state", "closedAt", "repoDir", "branch", "baseBranch", "baseRef", "lastPassedCommit", "taskLanding", "reportDelivery", "merge", "taskFinishes", "finishesTaskIds", "reviewAcceptances", "refreshOf", "cursor", "dismissedAt"];
 const factsSql = `SELECT row_key, json_object(${fields.map(key => `'${key}',json_extract(value_json,'$.${key}')`).join(",")},
   'delivery',json_object('target',json_extract(value_json,'$.delivery.target'),'disposition',json_extract(value_json,'$.delivery.disposition'),'ownerId',json_extract(value_json,'$.delivery.ownerId'),'epoch',json_extract(value_json,'$.delivery.epoch')),
   'stages',json(COALESCE((SELECT json_group_array(json_object('id',json_extract(s.value,'$.id'),'kind',json_extract(s.value,'$.kind'),'next',json_extract(s.value,'$.next'),'role',json_extract(s.value,'$.role'),'effectiveRole',json_object('roleId',json_extract(s.value,'$.effectiveRole.roleId')),'onFail',json_extract(s.value,'$.onFail'))) FROM json_each(state_rows.value_json,'$.stages') s),'[]')),
