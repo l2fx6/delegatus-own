@@ -363,3 +363,46 @@ test("renewed standalone work refuses MCP/REST and automatic Done without inheri
     }
   } finally { setSystemTime(); setFileScanRunnerForTests(null); resetFilesRouteCacheForTests(); }
 });
+
+test("approved continuation receipts survive decoding and SQL projection, then invalidate when the approval changes", async () => {
+  const { observeTaskLandings } = await import("@/lib/forge/taskLanding");
+  const id = "continued-delivery", original: Pipeline = lane(id), successor: Pipeline = { ...lane("continued-successor"), taskIds: [id], taskFinishes: [] };
+  successor.baseRef = original.lastPassedCommit;
+  successor.lastPassedCommit = "d".repeat(40);
+  original.delivery = { target: { repository: "fixture", remote: "https://github.com/acme/atlas.git", branch: "refs/heads/original", pr: 7 }, disposition: "owner", publish: "disabled", ownerId: original.id, epoch: 1, active: false, journal: [] };
+  successor.delivery = { ...structuredClone(original.delivery), ownerId: successor.id, epoch: 2 };
+  const reviewRole = { roleId: "reviewer", engine: "codex", model: null, effort: null, access: "read-only", promptScaffold: "Review delivery" } as const;
+  successor.stages = [{ id: "review", kind: "run", role: { roleId: "reviewer" }, prompt: "Review", next: null, onFail: null, effectiveRole: reviewRole }];
+  const attempt = { n: 1, launchId: null, conversationId: null, sessionId: null, agentPath: null, paneId: null, flowId: null, startedAt: AT, completedAt: AT, input: null, activatedBy: null, output: null, verdict: { status: "pass", findings: [] }, error: null, state: "passed", effectiveRole: reviewRole, report: { seq: 1, at: AT, actor: { kind: "agent", role: "reviewer", conversationId: "fixture-review" }, verdict: { status: "pass", findings: [] }, summary: null, calls: 1, provenance: { state: "complete", head: successor.lastPassedCommit, branch: successor.branch, uncommitted: [], pullRequest: null, outputs: [] } } } satisfies import("@/lib/pipelines/types").PipelineStageAttempt;
+  successor.runs = [{ stageId: "review", attempts: [attempt] }];
+  successor.taskLanding = { source: "pr", repository: successor.repoDir, head: successor.lastPassedCommit, baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: AT, method: "pr", prRepository: "acme/atlas", prNumber: 7 };
+  saveTasks([task(id, { status: "assigned", doneAt: undefined })]); savePipelines([original, successor]);
+  const observerPorts: import("@/lib/forge/autoMerge").AutoMergePorts = { loadPipelines, now: () => Date.parse(AT), pullRequestOf: () => ({ repository: "acme/atlas", number: 7 }), run: async () => { throw Error("unavailable"); },
+    mutate: async (key, change) => { const rows = loadPipelines(); if (!change(rows.find(l => l.id === key)!)) return false; savePipelines(rows); return true; },
+    write: async () => { throw Error("unexpected write"); }, setting: () => ({ enabled: false, changedAt: AT, changedBy: "operator" }), cachedState: () => null,
+  };
+  await observeTaskLandings(observerPorts);
+  const saved = loadPipelines();
+  expect(saved.find(l => l.id === original.id)!.taskLanding?.continuation?.pipelineId).toBe(successor.id);
+  const indexed = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
+  const fallback = createMcpToolService(viewerMcpBindings(undefined, undefined, { ...productionDomainDependencies, taskSelectionSource: () => null, pipelineSelectionSource: () => null } as never), new MemoryMcpReceiptStore());
+  let sequence = 0;
+  const assertProjection = async (column: "done" | "ready") => {
+    for (const service of [indexed, fallback]) {
+      const result = await service.callTool("list_tasks", { project: "fixture", full: true, statuses: [column === "done" ? "done" : "assigned"], clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer;
+      expect(result.tasks[0]).toMatchObject({ id, column, completionBasis: column === "done" ? "merged" : "unfinished" });
+      const keyed = await service.callTool("get_task", { taskId: id, full: true, clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer;
+      expect(keyed.task.column).toBe(column);
+    }
+  };
+  const read = async () => {
+    const response = await rest.GET(new NextRequest("http://localhost/api/tasks?project=fixture"));
+    return (await response.json() as TaskAnswer).tasks.find(t => t.id === id)!;
+  };
+  expect(await read()).toMatchObject({ column: "done", completionBasis: "merged" });
+  await assertProjection("done");
+  const changed = structuredClone(successor); changed.runs[0]!.attempts[0]!.state = "failed";
+  savePipelines([saved.find(l => l.id === original.id)!, changed]);
+  expect(await read()).toMatchObject({ column: "ready", completionBasis: "unfinished" });
+  await assertProjection("ready");
+});

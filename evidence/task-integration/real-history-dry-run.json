@@ -1,0 +1,1686 @@
+{
+  "implementation": {
+    "scripts/task-integration-dry-run.ts": "3a6eec1d4c39be28ae85ddf058bbed11eda201f1fa6eb8ac11b55f0a7634516a",
+    "src/lib/forge/taskLanding.ts": "e0a372214c32127fa96eeba88aeab87620d7532b6e7e10149c950eabc6832bfa",
+    "src/lib/forge/autoMerge.ts": "27343ef8082f9d2aa8d4477060c400895a5add1a3da5b97306ce3821a34eece5",
+    "src/lib/mcp/taskCompletionSelection.ts": "77e5c6d3b23f1db8c1f18799cd954b8ea36c632d0c08d4084e53a69bef79cb9f",
+    "src/lib/pipelines/approvedContinuation.ts": "f0e52876e750caff6c99fd62db1bdeeff0ebf116feb4adc26ac0058e2620f058",
+    "src/lib/pipelines/taskFinish.ts": "1761d9223ba4262029118e936a4e0af707ed4232a321751801a3e2fec73bc1d4",
+    "src/lib/pipelines/types.ts": "36276e169ea9576f00d406a6c960e2be308dfbd35761523b95d3616e5c4112dd",
+    "src/lib/pipelines/store.ts": "27b4a3d3d83a9c9d3804e89952e0e57887d1cd56cb67bc5c1d7d2ce80684abf6",
+    "src/lib/tasks/doneMeansMergedMigration.ts": "1a9b57a146255dd45d08257b3e01a7e913de588ddb1db62c5998932dcf373c90"
+  },
+  "schemaVersion": 1,
+  "capturedAt": "2026-11-22T01:01:19.871Z",
+  "baseline": "c63761a2d30feaa2497582b39adf19051c5d6a67",
+  "sourceTree": "ac8dd8a8c3a68a71d4c38c61f4197f182729cabd750479bd3d645de52a81dcc4",
+  "inputSha256": "dc9ffaeacd9f954bcdfa62b0201ae818135b97b3411c70c429a5cf7fa496bf66",
+  "procedure": "SQLite read-only backup of machine state; isolated HOME, XDG_CONFIG_HOME, TMPDIR, LLV_STATE_DIR; no LLV_STATE_OWNER. Evaluate baseline and changed code on the same copied rows. Reconcile only in memory, with read-only forge observations and scratch Git repositories. No task writes or manual verifier.",
+  "exclusions": {
+    "stateCopy": [
+      "scratch",
+      "evidence",
+      "backups",
+      "runtime-images",
+      "sockets"
+    ],
+    "calibrationLane": "ceb3545e",
+    "reason": "The active repair lane links the historical examples as context; currentSnapshot retains it and its implementation hold. Historical calibration excludes only that lane and its own attempt assignments."
+  },
+  "reconciliation": {
+    "passes": 98,
+    "observationEpochs": 2,
+    "retryClockStepMs": 31000,
+    "forgeReads": 16,
+    "inMemoryReceipts": 21,
+    "performanceClaim": false
+  },
+  "checks": {
+    "copiedTaskAndLaneRowsUnchanged": true,
+    "namedDeliveriesMerged": true,
+    "closedImplementationIsCode": true,
+    "codeDoneHasProof": true
+  },
+  "tasks": [
+    {
+      "task": "DLG-1",
+      "before": {
+        "completionBasis": "operator",
+        "column": "done",
+        "status": "done",
+        "outstanding": [
+          "4948f039",
+          "c7a5ca5a",
+          "f0bd71bc"
+        ]
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "operator",
+          "column": "done",
+          "status": "done",
+          "outstanding": [
+            "4948f039",
+            "c7a5ca5a",
+            "f0bd71bc"
+          ]
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-2",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-3",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-4",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-5",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-6",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-7",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-8",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-9",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-10",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-11",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-12",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-13",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-14",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-15",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-16",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-17",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-18",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-19",
+      "before": {
+        "completionBasis": "no-code",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "no-code",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-20",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-21",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "ready",
+        "status": "assigned",
+        "outstanding": [
+          "b0608ffc"
+        ]
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "ready",
+          "status": "assigned",
+          "outstanding": [
+            "b0608ffc"
+          ]
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-22",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-23",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-24",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "ready",
+        "status": "assigned",
+        "outstanding": [
+          "903b5faf"
+        ]
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "ready",
+          "status": "assigned",
+          "outstanding": [
+            "903b5faf"
+          ]
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-25",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-26",
+      "before": {
+        "completionBasis": "no-code",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "no-code",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "no-code",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "no-code",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-27",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-28",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "ready",
+        "status": "assigned",
+        "outstanding": [
+          "bd4e26a9"
+        ]
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "ready",
+          "status": "assigned",
+          "outstanding": [
+            "bd4e26a9"
+          ]
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-29",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-30",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-31",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-32",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-33",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-34",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-35",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-36",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-37",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-38",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "blocked",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "blocked",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "blocked",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "blocked",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-39",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-40",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-41",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-42",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-43",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-44",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-45",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-46",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-47",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "ready",
+        "status": "assigned",
+        "outstanding": [
+          "eeba3694"
+        ]
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "ready",
+          "status": "assigned",
+          "outstanding": [
+            "eeba3694"
+          ]
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-48",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "ready",
+        "status": "assigned",
+        "outstanding": [
+          "eeba3694"
+        ]
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "ready",
+          "status": "assigned",
+          "outstanding": [
+            "eeba3694"
+          ]
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-49",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-50",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-51",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-52",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-53",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-54",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "inbox",
+        "status": "inbox",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "unfinished",
+        "column": "inbox",
+        "status": "inbox",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "inbox",
+          "status": "inbox",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "inbox",
+          "status": "inbox",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "TSKB-1",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "assigned",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "assigned",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        }
+      }
+    }
+  ],
+  "additionalBoard": {
+    "task": "SND-18",
+    "before": {
+      "completionBasis": "operator",
+      "column": "done",
+      "status": "done",
+      "outstanding": [
+        "08d22baf"
+      ]
+    },
+    "after": {
+      "completionBasis": "operator",
+      "column": "done",
+      "status": "done",
+      "outstanding": []
+    }
+  }
+}

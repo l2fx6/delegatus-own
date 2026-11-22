@@ -1,3 +1,5 @@
+import { continuationFence, continuationReviewed, sameDeliveryContinuation, selectedCleanDelivery } from "@/lib/pipelines/approvedContinuation";
+import type { BoardTask } from "@/lib/tasks/types";
 import { pipelineRepository, taskPullRequestMatches } from "./resolve";
 import { recordedProjectRemote } from "@/lib/projects/aliases";
 import { githubRepositoryOfRemote } from "./workLinks";
@@ -8,19 +10,19 @@ import os from "node:os";
 import path from "node:path";
 import { withViewerOperation } from "@/lib/viewerLoopMonitor";
 import { realExec } from "@/lib/workflows/provision";
-import { completionParentKey, indexCompletionParents, integrationBase, noCodeDelivery, verifiedLanding, type CompletionParentIndex, type CompletionParent } from "@/lib/pipelines/taskFinish";
+import { completionParentKey, indexCompletionParents, integrationBase, noCodeDelivery, laneHasPr, verifiedLanding, type CompletionParentIndex, type CompletionParent } from "@/lib/pipelines/taskFinish";
 import type { Pipeline, TaskLanding } from "@/lib/pipelines/types";
 import type { AutoMergePorts } from "./autoMerge";
 import { patchPresent, readBatchLanding } from "./batchLanding";
 const SHA = /^[0-9a-f]{40}$/i;
 const SAFE_REF = /^(?!-)(?!.*(?:\.\.|[\s~^:?*\[\\]))[\w./-]+$/;
 /** Only this observer creates evidence. All object-writing work lives in scratch. */
-export async function verifyGitLanding(lane: Pipeline, lanes: readonly Pipeline[], hint?: string, now = Date.now, execute: typeof realExec = realExec): Promise<TaskLanding | null> {
+export async function verifyGitLanding(lane: Pipeline, lanes: readonly Pipeline[], hint?: string, now = Date.now, execute: typeof realExec = realExec, sharedDeadline?: number): Promise<TaskLanding | null> {
   const base = integrationBase(lane, lanes);
-  if(lane.state !== "completed" || !SHA.test(lane.lastPassedCommit) || !base || !SAFE_REF.test(base) || hint !== undefined && !SHA.test(hint))
+  if((lane.state !== "completed" && !(lane.state === "closed" && laneHasPr(lane))) || !SHA.test(lane.lastPassedCommit) || !base || !SAFE_REF.test(base) || hint !== undefined && !SHA.test(hint))
     return null;
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "task-landing-"));
-  const deadline = now() + 60000;
+  const deadline = sharedDeadline ?? now() + 60000;
   const env = { GIT_NO_REPLACE_OBJECTS: "1", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
   const exec = async (args: string[], cwd = scratch, extra: Record<string, string> = {}) => {
     const remaining = deadline - now();
@@ -101,69 +103,103 @@ export async function verifyGitLanding(lane: Pipeline, lanes: readonly Pipeline[
 const readinessReaders = new WeakMap<AutoMergePorts, MergeReadinessReader>();
 type ObservationState = {
   snapshot?: readonly Pipeline[];
-  rows: Map<string, { lane: Pipeline; base: string | null }>;
+  rows: Map<string, { lane: Pipeline; base: string | null; successorId?: string; successor?: Pipeline }>;
   parents: CompletionParentIndex;
+  byTask: Map<string, Pipeline[]>;
   outstanding: Map<string, Pipeline>;
+  priority: Map<string, Pipeline>;
+  cleanSelections: Map<string, Pipeline>;
   observations: Map<string, { key: string; at: number }>;
 };
 const observationStates = new WeakMap<AutoMergePorts["loadPipelines"], ObservationState>();
 async function observationState(ports: AutoMergePorts, lanes: readonly Pipeline[]): Promise<ObservationState> {
   let state = observationStates.get(ports.loadPipelines);
   if (!state) {
-    state = { rows: new Map(), parents: new Map(), outstanding: new Map(), observations: new Map() };
+    state = { rows: new Map(), parents: new Map(), byTask: new Map(), outstanding: new Map(), priority: new Map(), cleanSelections: new Map(), observations: new Map() };
     observationStates.set(ports.loadPipelines, state);
   }
   if (state.snapshot === lanes) return state;
   const parents = new Map<string, CompletionParent[]>();
+  const byId = new Map(lanes.map(l => [l.id, l]));
+  const byTask = new Map<string, Pipeline[]>();
   let work = 0;
   for (const lane of lanes) {
     const key = completionParentKey(lane.repoDir, lane.branch);
     const owners = parents.get(key) ?? [];
     owners.push(lane); parents.set(key, owners);
+    for (const id of lane.taskIds) { const linked = byTask.get(id) ?? []; linked.push(lane); byTask.set(id, linked); }
     if (++work % 64 === 0) await new Promise<void>(resolve => setImmediate(resolve));
   }
   const rows: ObservationState["rows"] = new Map();
   for (const lane of lanes) {
     const base = integrationBase(lane, parents);
     const old = state.rows.get(lane.id);
-    rows.set(lane.id, { lane, base });
-    if (old?.lane !== lane || old.base !== base) {
-      if (lane.state === "completed" && lane.taskIds.length && !verifiedLanding(lane, parents)
+    const changed = old?.lane !== lane || old.base !== base || !!old.successorId && old.successor !== byId.get(old.successorId);
+    const proof = changed ? lane.taskLanding : undefined;
+    const successorId = changed ? proof?.continuation?.pipelineId : old?.successorId;
+    rows.set(lane.id, { lane, base, successorId, successor: successorId ? byId.get(successorId) : undefined });
+    if (changed) {
+      if (proof?.continuation?.taskIds) state.cleanSelections.set(lane.id, lane);
+      else state.cleanSelections.delete(lane.id);
+      if ((lane.state === "completed" || lane.state === "closed" && laneHasPr(lane)) && lane.taskIds.length && !verifiedLanding(lane, parents, undefined, proof)
         && !noCodeDelivery(lane, { prState: l => ports.pullRequestOf(l) ? "unknown" : null, publishedPrototype: ports.hasPublishedPrototype })) {
         state.outstanding.set(lane.id, lane);
+        const pr = ports.pullRequestOf(lane);
+        if (lane.merge?.state === "merged" || pr && ports.cachedState?.(pr.repository, pr.number) === "merged") state.priority.set(lane.id, lane);
+        else state.priority.delete(lane.id);
         state.observations.delete(lane.id);
       } else {
-        state.outstanding.delete(lane.id); state.observations.delete(lane.id);
+        state.outstanding.delete(lane.id); state.priority.delete(lane.id); state.observations.delete(lane.id);
       }
     }
     if (++work % 64 === 0) await new Promise<void>(resolve => setImmediate(resolve));
   }
   for (const id of state.rows.keys()) if (!rows.has(id)) {
-    state.outstanding.delete(id); state.observations.delete(id);
+    state.outstanding.delete(id); state.priority.delete(id); state.cleanSelections.delete(id); state.observations.delete(id);
   }
-  state.rows = rows; state.parents = parents; state.snapshot = lanes;
+  state.rows = rows; state.parents = parents; state.byTask = byTask; state.snapshot = lanes;
   return state;
 }
-export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> {
+export async function observeTaskLandings(ports: AutoMergePorts, readTask: (id: string) => BoardTask | undefined = id => ports.readTaskForLanding?.(id)): Promise<void> {
   return withViewerOperation("tasks.verify-landing", async () => {
     const lanes = ports.loadPipelines();
     const state = await observationState(ports, lanes);
     const { observations } = state;
+    // Task selection may change without a lane revision. Recheck a bounded,
+    // rotating set of clean-publication dependencies through the indexed reader.
+    for (let i = 0, count = Math.min(32, state.cleanSelections.size); i < count; i++) {
+      const [id, original] = state.cleanSelections.entries().next().value!;
+      state.cleanSelections.delete(id); state.cleanSelections.set(id, original);
+      const link = original.taskLanding?.continuation;
+      const next = link ? state.rows.get(link.pipelineId)?.lane : undefined;
+      if (!next || link?.taskIds?.some(taskId => { const task = readTask(taskId); return !task || !selectedCleanDelivery(task, original, next); })) {
+        if (!state.outstanding.has(id)) { state.outstanding.set(id, original); observations.delete(id); }
+      }
+    }
     const observationKey = (lane: Pipeline) => JSON.stringify([lane.repoDir, integrationBase(lane, state.parents), lane.lastPassedCommit, ports.pullRequestOf(lane)]);
     const due: Pipeline[] = [];
-    const visits = Math.min(64, state.outstanding.size);
-    for (let i = 0; i < visits && due.length < 2; i++) {
-      const [id, lane] = state.outstanding.entries().next().value!;
-      state.outstanding.delete(id); state.outstanding.set(id, lane);
-      const old = observations.get(id);
-      if (!old || old.key !== observationKey(lane) || ports.now() - old.at >= 30000) due.push(lane);
-    }
+    // Reserve one slot for known merges, one for ordinary rotating work. Archives
+    // share the same index; a cold process reconstructs priority from durable facts.
+    let visits = 0;
+    const select = (queue: Map<string, Pipeline>, limit: number) => {
+      const count = Math.min(32, queue.size);
+      for (let i = 0; i < count && due.length < limit && visits < 64; i++, visits++) {
+        const [id, lane] = queue.entries().next().value!;
+        queue.delete(id); queue.set(id, lane);
+        const old = observations.get(id);
+        if (!due.some(l => l.id === id) && (!old || old.key !== observationKey(lane) || ports.now() - old.at >= 30000)) due.push(lane);
+      }
+    };
+    select(state.priority, 1);
+    select(state.outstanding, 2);
     const shared = new Map<string, {
       receipt: TaskLanding | null;
       readiness?: MergeReadiness;
     }>();
     for(const lane of due) {
       const key = observationKey(lane);
+      const observedFence = continuationFence(lane);
+      const related = [...new Map(lane.taskIds.flatMap(id => state.byTask.get(id) ?? []).map(l => [l.id, l])).values()];
       observations.set(lane.id, { key, at: ports.now() });
       while(observations.size > 64)
         observations.delete(observations.keys().next().value!);
@@ -171,11 +207,12 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
       const base = integrationBase(lane, state.parents);
       const pr = ports.pullRequestOf(lane);
       let readiness: MergeReadiness | undefined;
-      if(shared.has(key)) {
+      if(shared.has(key) && !shared.get(key)!.receipt?.continuation) {
         receipt = shared.get(key)!.receipt;
         readiness = shared.get(key)!.readiness;
       }
       else {
+        const hints: string[] = [];
         if(pr && base && taskPullRequestMatches(lane, pr)) {
           try {
             const view = JSON.parse(await ports.run(["pr", "view", String(pr.number), "--repo", pr.repository, "--json", "state,headRefOid,baseRefName,mergeCommit,mergedAt"]));
@@ -187,6 +224,7 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
                 view.mergedAt = landed.mergedAt;
               }
             }
+            if (view.state === "MERGED" && view.baseRefName === base && SHA.test(view.mergeCommit?.oid ?? "")) hints.push(view.mergeCommit.oid);
             if(view.state === "MERGED" && view.baseRefName === base && SHA.test(view.mergeCommit?.oid ?? "")
               && (view.headRefOid === lane.lastPassedCommit || lane.merge?.reviewedHead === lane.lastPassedCommit && lane.merge.chain.includes(view.headRefOid))) {
               receipt = { source: "pr", repository: lane.repoDir, head: lane.lastPassedCommit, baseBranch: base, baseTip: view.mergeCommit.oid, commit: view.mergeCommit.oid, verifiedAt: view.mergedAt && Number.isFinite(Date.parse(view.mergedAt)) ? view.mergedAt : new Date(ports.now()).toISOString(), method: "pr", prRepository: pipelineRepository(lane)!, prNumber: pr.number };
@@ -194,12 +232,16 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
           }
           catch { /* An unreadable result is not merge evidence. */ }
         }
-        else if(!pr) {
-          const candidates = lanes.filter(l => l.repoDir === lane.repoDir && l.taskIds.some(id => lane.taskIds.includes(id)))
+        if (!receipt) receipt = await approvedContinuationLanding(lane, related, readTask, state.parents);
+        if (!receipt && (!pr || hints.length)) {
+          const candidates = related.filter(l => l.repoDir === lane.repoDir)
             .flatMap(l => l.taskLanding?.commit ?? l.merge?.mergeCommit ?? []);
-          receipt = await verifyGitLanding(lane, lanes, candidates[0], ports.now);
-          if(!receipt && candidates.length)
-            receipt = await verifyGitLanding(lane, lanes, undefined, ports.now);
+          const deadline = ports.now() + 60000;
+          for (const hint of [...new Set([...hints, ...candidates]), undefined]) {
+            if (ports.now() >= deadline) break;
+            receipt = await verifyGitLanding(lane, lanes, hint, ports.now, realExec, deadline);
+            if (receipt) break;
+          }
         }
         if(pr && !receipt && taskPullRequestMatches(lane, pr)) {
           let reader = readinessReaders.get(ports);
@@ -220,13 +262,72 @@ export async function observeTaskLandings(ports: AutoMergePorts): Promise<void> 
       if(integrationBase(lane, currentParents) !== base)
         continue;
       const saved = await ports.mutate(lane.id, live => {
-        if(receipt?.source === "pr" && (!taskPullRequestMatches(live, ports.pullRequestOf(live)) || ports.pullRequestOf(live)?.repository !== pr?.repository || ports.pullRequestOf(live)?.number !== pr?.number)) return false;
-        if(live.state !== "completed" || live.repoDir !== lane.repoDir || live.lastPassedCommit !== lane.lastPassedCommit || integrationBase(live, ports.loadPipelines()) !== base)
+        if(receipt?.source === "pr" && !receipt.continuation && (!taskPullRequestMatches(live, ports.pullRequestOf(live)) || ports.pullRequestOf(live)?.repository !== pr?.repository || ports.pullRequestOf(live)?.number !== pr?.number)) return false;
+        if (continuationFence(live) !== observedFence) return false;
+        if (!continuationStillValid(receipt!, live, ports.loadPipelines(), readTask)) return false;
+        if((live.state !== "completed" && live.state !== "closed") || live.repoDir !== lane.repoDir || live.lastPassedCommit !== lane.lastPassedCommit || integrationBase(live, ports.loadPipelines()) !== base)
           return false;
         live.taskLanding = receipt!;
         return true;
       });
-      if (saved) { state.outstanding.delete(lane.id); observations.delete(lane.id); }
+      if (saved) { state.outstanding.delete(lane.id); state.priority.delete(lane.id); observations.delete(lane.id); }
     }
   });
+}
+
+/** A missing object cannot corroborate a reset. Exact recorded base edges can
+ * bridge retained owner epochs; if Git has both objects it must agree. */
+async function continuationAncestry(original: Pipeline, next: Pipeline, lanes: readonly Pipeline[], clean: boolean): Promise<boolean> {
+  const from = clean ? original.baseRef : original.lastPassedCommit;
+  const to = clean ? next.baseRef : next.lastPassedCommit;
+  if (!SHA.test(from ?? "") || !SHA.test(to ?? "")) return false;
+  const args = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+  const env = { GIT_NO_REPLACE_OBJECTS: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const options = { timeoutMs: 10000 };
+  try {
+    const dir = await realExec("git", [...args, "rev-parse", "--absolute-git-dir"], original.repoDir, env, options);
+    if (dir.code === 0) {
+      const pinned = { ...env, GIT_DIR: dir.stdout.trim(), GIT_WORK_TREE: original.repoDir };
+      const objects = await realExec("git", [...args, "rev-list", "--no-walk", from!, to!], original.repoDir, pinned, options);
+      if (objects.code === 0) return (await realExec("git", [...args, "merge-base", "--is-ancestor", from!, to!], original.repoDir, pinned, options)).code === 0;
+    }
+  } catch { /* Deleted repository: only recorded base continuity can substitute. */ }
+  if (clean) return from === to;
+  const heads = new Set([original.lastPassedCommit]);
+  for (const owner of lanes.filter(l => sameDeliveryContinuation(original, l)).sort((a,b) => a.delivery!.epoch - b.delivery!.epoch)) {
+    if (heads.has(owner.baseRef ?? "")) heads.add(owner.lastPassedCommit);
+  }
+  return heads.has(next.lastPassedCommit);
+}
+
+function continuationStillValid(proof: TaskLanding, original: Pipeline, lanes: readonly Pipeline[], readTask: (id: string) => BoardTask | undefined): boolean {
+  const link = proof.continuation;
+  if (!link) return true;
+  const next = lanes.find(l => l.id === link.pipelineId);
+  const candidates = continuationCandidates(original, lanes, indexCompletionParents(lanes), readTask);
+  return candidates.length === 1 && candidates[0]!.id === link.pipelineId && !!next && link.original === continuationFence(original) && link.successor === continuationFence(next)
+    && verifiedLanding(next, lanes) && next.taskLanding?.commit === proof.commit && continuationReviewed(next)
+    && (link.taskIds ? link.taskIds.every(id => { const task = readTask(id); return !!task && selectedCleanDelivery(task, original, next); }) : sameDeliveryContinuation(original, next));
+}
+
+async function approvedContinuationLanding(original: Pipeline, lanes: readonly Pipeline[], readTask: (id: string) => BoardTask | undefined, parents: CompletionParentIndex): Promise<TaskLanding | null> {
+  const base = integrationBase(original, parents);
+  if (!base) return null;
+  const candidates = continuationCandidates(original, lanes, parents, readTask);
+  if (candidates.length !== 1 || candidates[0]!.taskLanding?.continuation || !verifiedLanding(candidates[0]!, parents)) return null;
+  const next = candidates[0]!, same = sameDeliveryContinuation(original, next);
+  const proof: TaskLanding = { ...next.taskLanding!, repository: original.repoDir, head: original.lastPassedCommit,
+    continuation: { pipelineId: next.id, original: continuationFence(original), successor: continuationFence(next), ...(!same ? { taskIds: [...original.taskIds] } : {}) } };
+  // A clean publication may omit internal artifacts. Its task selection and
+  // exact-head review certify that deliberate replacement, rather than replay.
+  if (!await continuationAncestry(original, next, lanes, !same)) return null;
+  return proof;
+}
+
+function continuationCandidates(original: Pipeline, lanes: readonly Pipeline[], parents: CompletionParentIndex, readTask: (id: string) => BoardTask | undefined): Pipeline[] {
+  const base = integrationBase(original, parents);
+  return lanes.filter(next => next.id !== original.id && (next.state === "completed" || next.state === "closed" && !!next.taskLanding) && next.repoDir === original.repoDir && next.project === original.project
+    && next.taskIds.some(id => original.taskIds.includes(id))
+    && (sameDeliveryContinuation(original, next) || original.taskIds.every(id => { const task = readTask(id); return !!task && selectedCleanDelivery(task, original, next); }))
+    && continuationReviewed(next) && integrationBase(next, parents) === base);
 }

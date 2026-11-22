@@ -776,3 +776,34 @@ Inspected the campaign through 29 contact sheets and eight detail sheets for
 the 57 frames differing from the preceding critic capture; 523 are byte-identical.
 Final source digests match. See `evidence/task-integration/built.json` and
 `evidence/task-integration/attention-titles-verification.json`.
+
+## Approved follow-up deliveries
+
+A landed replacement can discharge an earlier delivery only through recorded
+identities. Recovery uses the same recorded PR and a newer delivery ownership
+epoch, an exact-head passed review (or its permitted finite-gate fix), and Git
+ancestry when the objects exist. A design lane's explicit PR link can bind it
+to the implementation even when their branch names differ. Competing approved
+claims, including ones still awaiting landing proof, prevent certification.
+
+A clean publication that intentionally omits internal artifacts also requires
+both lanes' finish intent, the task's attributed selection of the successor,
+a passed delivery attempt, its exact-head review, a verified landing and
+compatible base provenance. Summary text and merger prose supply no evidence.
+The original receipt records both lane identities and their approval facts;
+changed heads, bases, ownership or review outcomes invalidate it. The task's
+selection remains part of the clean-publication read fence.
+
+Known merges receive one reconciliation slot ahead of ordinary rotating work,
+including archived owners. Other pending work retains a slot. Durable repair
+leaves unknown or merged PR obligations pending while read projections remain
+conservative. Closed lanes enter the code population once landing evidence
+establishes delivery; discarded work retains the existing exemption.
+
+`scripts/task-integration-dry-run.ts` evaluates a read-only copy of the state
+and reconciles receipts in memory, using scratch Git repositories. Its
+baseline export, repository map and output are explicit arguments. The
+committed `evidence/task-integration/real-history-dry-run.json` records every
+task on the Delegatus board, the additional clean-publication example, input
+and implementation digests, and the active repair lane's effect separately
+from the historical calibration. It makes no performance claim.

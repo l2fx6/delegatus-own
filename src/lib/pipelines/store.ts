@@ -992,7 +992,11 @@ function isPipelineMerge(value: unknown): boolean {
 function isTaskLanding(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
-  return (row.prRepository === undefined || typeof row.prRepository === "string")
+  return (row.continuation === undefined || (() => {
+    const c = row.continuation as Record<string, unknown> | null;
+    return !!c && typeof c.pipelineId === "string" && !!c.pipelineId && typeof c.original === "string" && typeof c.successor === "string"
+      && (c.taskIds === undefined || Array.isArray(c.taskIds) && c.taskIds.length > 0 && c.taskIds.every(id => typeof id === "string"));
+  })()) && (row.prRepository === undefined || typeof row.prRepository === "string")
     && (row.prNumber === undefined || typeof row.prNumber === "number" && Number.isSafeInteger(row.prNumber) && row.prNumber > 0)
     && ["git", "pr"].includes(String(row.source)) && ["ancestry", "fast-forward", "replay", "pr"].includes(String(row.method))
     && ["repository", "baseBranch"].every(key => typeof row[key] === "string" && !!row[key])
