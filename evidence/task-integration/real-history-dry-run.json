@@ -3,18 +3,18 @@
     "scripts/task-integration-dry-run.ts": "3a6eec1d4c39be28ae85ddf058bbed11eda201f1fa6eb8ac11b55f0a7634516a",
     "src/lib/forge/taskLanding.ts": "e0a372214c32127fa96eeba88aeab87620d7532b6e7e10149c950eabc6832bfa",
     "src/lib/forge/autoMerge.ts": "27343ef8082f9d2aa8d4477060c400895a5add1a3da5b97306ce3821a34eece5",
-    "src/lib/mcp/taskCompletionSelection.ts": "77e5c6d3b23f1db8c1f18799cd954b8ea36c632d0c08d4084e53a69bef79cb9f",
-    "src/lib/pipelines/approvedContinuation.ts": "f0e52876e750caff6c99fd62db1bdeeff0ebf116feb4adc26ac0058e2620f058",
+    "src/lib/mcp/taskCompletionSelection.ts": "d0d3947980b6e125f8472ef3b7a63ef5d43eca5b3eeb3a19908dc36e9ae346ad",
+    "src/lib/pipelines/approvedContinuation.ts": "840610c676c4d3c4441c0c8aa0f1e22416373ac629a7e9c5c0dff01227555497",
     "src/lib/pipelines/taskFinish.ts": "1761d9223ba4262029118e936a4e0af707ed4232a321751801a3e2fec73bc1d4",
     "src/lib/pipelines/types.ts": "36276e169ea9576f00d406a6c960e2be308dfbd35761523b95d3616e5c4112dd",
     "src/lib/pipelines/store.ts": "27b4a3d3d83a9c9d3804e89952e0e57887d1cd56cb67bc5c1d7d2ce80684abf6",
     "src/lib/tasks/doneMeansMergedMigration.ts": "1a9b57a146255dd45d08257b3e01a7e913de588ddb1db62c5998932dcf373c90"
   },
   "schemaVersion": 1,
-  "capturedAt": "2026-11-22T01:01:19.871Z",
+  "capturedAt": "2026-11-22T01:38:58.078Z",
   "baseline": "c63761a2d30feaa2497582b39adf19051c5d6a67",
-  "sourceTree": "ac8dd8a8c3a68a71d4c38c61f4197f182729cabd750479bd3d645de52a81dcc4",
-  "inputSha256": "dc9ffaeacd9f954bcdfa62b0201ae818135b97b3411c70c429a5cf7fa496bf66",
+  "sourceTree": "0109549967fab4cf926bedf2a86d56b362eb41bf1e8e19a98e33214412f2b487",
+  "inputSha256": "8ca8685b8210732a35b9b6f344bd3189d9938f0cc60251e4ecf4f5c20eff305c",
   "procedure": "SQLite read-only backup of machine state; isolated HOME, XDG_CONFIG_HOME, TMPDIR, LLV_STATE_DIR; no LLV_STATE_OWNER. Evaluate baseline and changed code on the same copied rows. Reconcile only in memory, with read-only forge observations and scratch Git repositories. No task writes or manual verifier.",
   "exclusions": {
     "stateCopy": [
@@ -32,7 +32,7 @@
     "observationEpochs": 2,
     "retryClockStepMs": 31000,
     "forgeReads": 16,
-    "inMemoryReceipts": 21,
+    "inMemoryReceipts": 20,
     "performanceClaim": false
   },
   "checks": {
@@ -1637,6 +1637,35 @@
       }
     },
     {
+      "task": "DLG-55",
+      "before": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "merged",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "merged",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
       "task": "TSKB-1",
       "before": {
         "completionBasis": "unfinished",
@@ -1680,7 +1709,9 @@
       "completionBasis": "operator",
       "column": "done",
       "status": "done",
-      "outstanding": []
+      "outstanding": [
+        "08d22baf"
+      ]
     }
   }
 }

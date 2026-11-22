@@ -373,8 +373,12 @@ test("approved continuation receipts survive decoding and SQL projection, then i
   successor.delivery = { ...structuredClone(original.delivery), ownerId: successor.id, epoch: 2 };
   const reviewRole = { roleId: "reviewer", engine: "codex", model: null, effort: null, access: "read-only", promptScaffold: "Review delivery" } as const;
   successor.stages = [{ id: "review", kind: "run", role: { roleId: "reviewer" }, prompt: "Review", next: null, onFail: null, effectiveRole: reviewRole }];
-  const attempt = { n: 1, launchId: null, conversationId: null, sessionId: null, agentPath: null, paneId: null, flowId: null, startedAt: AT, completedAt: AT, input: null, activatedBy: null, output: null, verdict: { status: "pass", findings: [] }, error: null, state: "passed", effectiveRole: reviewRole, report: { seq: 1, at: AT, actor: { kind: "agent", role: "reviewer", conversationId: "fixture-review" }, verdict: { status: "pass", findings: [] }, summary: null, calls: 1, provenance: { state: "complete", head: successor.lastPassedCommit, branch: successor.branch, uncommitted: [], pullRequest: null, outputs: [] } } } satisfies import("@/lib/pipelines/types").PipelineStageAttempt;
-  successor.runs = [{ stageId: "review", attempts: [attempt] }];
+  const attempt = { n: 2, launchId: null, conversationId: null, sessionId: null, agentPath: null, paneId: null, flowId: null, startedAt: AT, completedAt: AT, historical: false, budgetSpent: false, input: null, activatedBy: null, output: null, verdict: { status: "pass", findings: [] }, error: null, state: "passed", effectiveRole: reviewRole, report: { seq: 1, at: AT, actor: { kind: "agent", role: "reviewer", conversationId: "fixture-review" }, verdict: { status: "pass", findings: [] }, summary: null, calls: 1, provenance: { state: "complete", head: successor.lastPassedCommit, branch: successor.branch, uncommitted: [], pullRequest: null, outputs: [] } } } satisfies import("@/lib/pipelines/types").PipelineStageAttempt;
+  const spent = { ...structuredClone(attempt), n: 1, state: "failed" as const, budgetSpent: true, verdict: { status: "fail" as const, findings: [] },
+    report: { ...structuredClone(attempt.report), verdict: { status: "fail" as const, findings: [] } } } satisfies import("@/lib/pipelines/types").PipelineStageAttempt;
+  successor.runs = [{ stageId: "review", attempts: [spent, attempt] }];
+  successor.reviewAcceptances = [{ clientRequestId: "accepted-head-facts", expectedRevision: "a".repeat(64), stageId: "review", attempt: 1,
+    fixStageId: "fix", fixAttempt: 1, reviewedHead: "b".repeat(40), currentHead: successor.lastPassedCommit, actor: { kind: "operator" }, at: AT }];
   successor.taskLanding = { source: "pr", repository: successor.repoDir, head: successor.lastPassedCommit, baseBranch: "develop", baseTip: "c".repeat(40), commit: "c".repeat(40), verifiedAt: AT, method: "pr", prRepository: "acme/atlas", prNumber: 7 };
   saveTasks([task(id, { status: "assigned", doneAt: undefined })]); savePipelines([original, successor]);
   const observerPorts: import("@/lib/forge/autoMerge").AutoMergePorts = { loadPipelines, now: () => Date.parse(AT), pullRequestOf: () => ({ repository: "acme/atlas", number: 7 }), run: async () => { throw Error("unavailable"); },
@@ -401,7 +405,7 @@ test("approved continuation receipts survive decoding and SQL projection, then i
   };
   expect(await read()).toMatchObject({ column: "done", completionBasis: "merged" });
   await assertProjection("done");
-  const changed = structuredClone(successor); changed.runs[0]!.attempts[0]!.state = "failed";
+  const changed = structuredClone(successor); changed.runs[0]!.attempts[1]!.state = "failed";
   savePipelines([saved.find(l => l.id === original.id)!, changed]);
   expect(await read()).toMatchObject({ column: "ready", completionBasis: "unfinished" });
   await assertProjection("ready");

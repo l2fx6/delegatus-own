@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Pipeline } from "@/lib/pipelines/types";
+import { continuationFence, continuationReviewed, selectedCleanDelivery } from "@/lib/pipelines/approvedContinuation";
 import { verifyGitLanding, observeTaskLandings } from "./taskLanding";
 import { batchLandingFixture } from "./batchLanding.fixture";
 import type { AutoMergePorts } from "./autoMerge";
@@ -335,6 +336,13 @@ test("selected clean successor lands product code while deliberately omitting in
   next.taskFinishes = [{ taskId: "delivery-task", at: "2026-11-18T10:02:00Z", outcome: "moved" }];
   const task = { ...deliveredTask(), summary: { headline: "Delivered", text: "Delivered", updatedAt: AT,
     author: { kind: "stage", pipelineId: next.id, stageId: "review", attempt: 1, conversationId: "fixture-review" } } } as BoardTask;
+  expect(selectedCleanDelivery(task, original, next)).toBe(false);
+  const summaryOnly = structuredClone(task);
+  const noApproval = observeFixture(structuredClone([original, next]));
+  await observeTaskLandings(noApproval.ports, () => summaryOnly);
+  expect(noApproval.rows()[0]!.taskLanding).toBeUndefined();
+  expect(taskCompletion(summaryOnly, noApproval.rows()).column).toBe("ready");
+  task.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "operator" }];
   const replacement = { ...structuredClone(next), id: `${next.id}-selected` };
   replacement.delivery!.ownerId = replacement.id;
   for (const selected of [false, true]) {
@@ -421,5 +429,32 @@ test("finite-gate continuation covers only the passed fix of the named exhausted
     const f = observeFixture([original, next]);
     await observeTaskLandings(f.ports);
     expect(taskCompletion(deliveredTask(), f.rows()).column).toBe(matching ? "done" : "ready");
+  }
+});
+
+test("stop-after-fix stays unapproved until its exact resulting head is accepted", async () => {
+  for (const accepted of [false, true]) {
+    const { original, next } = approvedRecovery(graph(`stop-after-fix-${accepted}`));
+    const review = next.runs[0]!.attempts[0]!;
+    review.state = "failed"; review.budgetSpent = true;
+    next.stages[0]!.next = null;
+    next.stages[0]!.onFail = { to: "fix", maxRounds: 1, onExhausted: "stop-after-fix" };
+    const fix = { ...structuredClone(review), state: "passed", activatedBy: { stageId: "review", attempt: 1, edge: "fail", budgetSpent: true } } as typeof review;
+    next.runs.push({ stageId: "fix", attempts: [fix] });
+    if (accepted) next.reviewAcceptances = [{ clientRequestId: "accept-resulting-head", expectedRevision: "a".repeat(64),
+      stageId: "review", attempt: review.n, fixStageId: "fix", fixAttempt: fix.n,
+      reviewedHead: review.report!.provenance.head, currentHead: next.lastPassedCommit,
+      actor: { kind: "operator" }, at: AT }];
+    const f = observeFixture([original, next]);
+    expect(continuationReviewed(next)).toBe(accepted);
+    await observeTaskLandings(f.ports);
+    expect(taskCompletion(deliveredTask(), f.rows()).column).toBe(accepted ? "done" : "ready");
+    if (accepted) {
+      const proof = f.rows()[0]!;
+      expect(verifiedLanding(proof, f.rows())).toBe(true);
+      const revoked = structuredClone(f.rows()); delete revoked[1]!.reviewAcceptances;
+      expect(continuationFence(revoked[1]!)).not.toBe(continuationFence(f.rows()[1]!));
+      expect(verifiedLanding(revoked[0]!, revoked)).toBe(false);
+    }
   }
 });
