@@ -25,6 +25,7 @@ import type { HandoffRow } from "./handoffQueue";
 import { NATIVE_MULTI_AGENT_DENY_FLAG } from "./hostActivityFlags";
 import { STRUCTURED_IMAGE_CAPABILITY } from "./structuredContent";
 import { terminateStructuredHostTree } from "./structuredHostControl";
+import * as hostControl from "./structuredHostControl";
 import * as agentScope from "./agentScope";
 import { bindCodexHostPersistence } from "./registry";
 import { bindStructuredDeliveryQueue } from "./structuredDeliveryController";
@@ -1722,3 +1723,71 @@ for (const boundary of ["release", "scope"] as const) {
   test.each(["owner", "epoch", "writer-epoch"] as const)(
     `curation retirement refuses a changed %s after ${boundary} (#76)`, change => curationRetirement(change, boundary));
 }
+
+// The termination re-read must preserve the failing check in both the result
+// and report. No process or scope action is performed by this boundary spy.
+test.each([
+  ["none", null],
+  ["missing", "scope retirement target changed: registry entry missing"],
+  ["process", "scope retirement target changed: retained root/process identity"],
+  ["retained-root", "scope retirement target changed: retained root/process identity"],
+  ["owner", "scope retirement target changed: claim owner"],
+  ["epoch", "scope retirement target changed: claim epoch"],
+  ["writer", "scope retirement target changed: writer epoch"],
+  ["scope", "scope retirement target changed: scope"],
+  ["turn", "scope retirement verdict refused: turn-settled: the conversation turn has not settled"],
+  ["unknown-turn", "scope retirement verdict refused: turn-settled: the conversation's turn state is unknown"],
+  ["cursor", "scope retirement verdict refused: events-flushed:"],
+] as const)("termination re-read names %s in its result and sweep report (#76)", async (change, expected) => {
+  let file = codexSnapshot(MEASURED_CODEX_FLAGS);
+  const row = file.entries[`codex:${SESSION}`]!;
+  row.structuredHost!.scope = { unit: "delegatus-agent-curation-fixture.scope", bootEpoch: BOOT_EPOCH };
+  row.structuredHost!.exitProcess = { ...row.structuredHost!.process! };
+  row.structuredTerminationSurvivors = [{ ...row.structuredHost!.process! }];
+  file.conversations[CONVERSATION]!.agentRole = "curator";
+  file.conversations[CONVERSATION]!.turn.state = "terminal";
+  expect(row).toMatchObject({ status: "idle", claimOwner: null, claimEpoch: 1,
+    structuredHost: { writerClaimEpoch: 1, activeTurnRef: null, pendingAttention: [] } });
+  let initial: ReturnType<NonNullable<hostControl.StructuredHostTerminationDependencies["authorize"]>> | undefined;
+  let refusal: typeof initial;
+  const termination = spyOn(hostControl, "terminateStructuredHostTree").mockImplementation(async (ref, options) => {
+    initial = options?.authorize?.();
+    // Replace the snapshot, as a durable writer would, rather than mutate the
+    // object captured by the first read.
+    file = structuredClone(file);
+    const current = file.entries[`codex:${SESSION}`]!;
+    if (change === "missing") delete file.entries[`codex:${SESSION}`];
+    if (change === "process") current.structuredHost!.process!.startIdentity = "replacement";
+    if (change === "retained-root") {
+      current.structuredHost!.process = null;
+      current.structuredHost!.exitProcess!.startIdentity = "replacement";
+    }
+    if (change === "owner") current.claimOwner = "replacement-writer";
+    if (change === "epoch") current.claimEpoch++;
+    if (change === "writer") current.structuredHost!.writerClaimEpoch++;
+    if (change === "scope") delete current.structuredHost!.scope;
+    if (change === "turn") file.conversations[CONVERSATION]!.turn.state = "busy";
+    if (change === "unknown-turn") file.conversations[CONVERSATION]!.turn.state = "unknown";
+    if (change === "cursor") current.structuredHost!.eventCursor--;
+    refusal = options?.authorize?.();
+    return refusal ? { ok: false, ...refusal, remaining: [], survivors: [] }
+      : { ok: true, via: "runtime", pids: [ref.pid] };
+  });
+  try {
+    const { report } = await sweep({ snapshot: () => file, terminate: undefined });
+    expect(termination).toHaveBeenCalledTimes(1);
+    expect(initial).toBeNull();
+    if (expected === null) {
+      expect(refusal).toBeNull();
+      expect(report.failed).toEqual([]);
+      expect(report.retired).toHaveLength(1);
+    } else {
+      expect(refusal?.status).toBe(409);
+      expect(refusal?.error).toContain(expected);
+      expect(report.retired).toEqual([]);
+      expect(report.failed).toHaveLength(1);
+      expect(report.failed[0]!.error).toBe(refusal!.error);
+      expect(structuredHostRetirementJournalRecord(report).failed[0]!.error).toContain(expected);
+    }
+  } finally { termination.mockRestore(); }
+});
