@@ -147,7 +147,8 @@ export interface CompletionPorts {
 }
 
 export function noCodeDelivery(lane: Pipeline, ports: CompletionPorts = {}): boolean {
-  return !laneHasPr(lane) && !ports.prState?.(lane) && (verifiedReportDelivery(lane) || laneNeedsNoPr(lane, ports.publishedPrototype?.(lane)));
+  const approvedReport = verifiedReportDelivery(lane) && completeReportDelivery(lane) && reportDeliveryReviewed(lane);
+  return !laneHasPr(lane) && !ports.prState?.(lane) && (approvedReport || laneNeedsNoPr(lane, ports.publishedPrototype?.(lane)));
 }
 
 /** Receipts survive deleted checkouts; a changed head or target invalidates them. */

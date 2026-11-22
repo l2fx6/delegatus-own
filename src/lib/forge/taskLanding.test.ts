@@ -309,6 +309,28 @@ test("report-only writable lanes acquire durable no-code evidence from the real 
   expect(taskCompletion(task, [saved, { ...g.lane, id: "unmerged-code", reportDelivery: undefined, baseRef: g.base }]).column).not.toBe("done");
 });
 
+test("observer cannot reopen the report exemption after exact-head approval fails", async () => {
+  const g = reportGraph("report-review-revoked");
+  const task = deliveredTask();
+  const reportObligation = { ...structuredClone(g.lane), id: "report-obligation", finishesTaskIds: [] };
+  const finisher = { ...structuredClone(g.lane), id: "report-finisher" };
+  const f = observeFixture([reportObligation, finisher]);
+  await observeTaskLandings(f.ports);
+  expect(taskCompletion(task, f.rows())).toMatchObject({ column: "done", completionBasis: "no-code" });
+
+  const revoked = structuredClone(f.rows());
+  revoked[0]!.runs.find(run => run.stageId === "critic")!.attempts[0]!.state = "failed";
+  delete revoked[0]!.reportDelivery;
+  const retry = observeFixture(revoked);
+  await observeTaskLandings(retry.ports);
+
+  const observed = retry.rows()[0]!;
+  expect(observed.reportDelivery).toBeDefined();
+  const completion = taskCompletion(task, retry.rows());
+  expect(completion).toMatchObject({ status: "assigned", column: "ready", completionBasis: "unfinished" });
+  expect(completion.outstanding.map(l => l.id)).toContain("report-obligation");
+});
+
 test("report classification refuses code, missing objects and PRs; missing or altered delivery cannot finish", async () => {
   const g = reportGraph("report-rejections");
   expect(await verifyReportDelivery({ ...g.lane, baseRef: g.base })).toBeNull();
