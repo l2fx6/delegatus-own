@@ -208,7 +208,9 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   const p = { ...ports, publishedPrototype: prototypes };
   const context = [...new Map([...((task as BoardTask & { completionParents?: CompletionParent[] }).completionParents ?? []), ...lanes].map(l => [l.id,l])).values()];
   const contextIndex = indexCompletionParents(context);
-  const deliveries = attached.filter(l => (l.state === "completed" || l.state === "closed" && (verifiedLanding(l, contextIndex, task) || p.prState?.(l) === "merged" || l.merge?.state === "merged")) && !noCodeDelivery(l, p));
+  // A recorded landing establishes a closed lane's delivery obligation even
+  // after its proof is invalidated. Only a currently valid proof discharges it.
+  const deliveries = attached.filter(l => (l.state === "completed" || l.state === "closed" && (!!l.taskLanding || p.prState?.(l) === "merged" || l.merge?.state === "merged")) && !noCodeDelivery(l, p));
   const outstanding = deliveries.filter(l => !verifiedLanding(l, contextIndex, task)).sort((a,b) => laneEnd(b) - laneEnd(a) || a.id.localeCompare(b.id));
   const corrected = obsoleteAutomaticDone(task, outstanding);
   const manualDone = task.statusBy?.actor.kind === "operator" || operatorDecisionAt(task) >= ms(task.doneAt ?? task.updatedAt);

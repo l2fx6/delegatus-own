@@ -3,22 +3,22 @@
     "scripts/task-integration-dry-run.ts": "5cbcbb6ba3ae55e7bc01461141a5e9ffb3aa6a382717cf8697a00574758e52a5",
     "src/lib/forge/taskLanding.ts": "e0a372214c32127fa96eeba88aeab87620d7532b6e7e10149c950eabc6832bfa",
     "src/lib/forge/autoMerge.ts": "27343ef8082f9d2aa8d4477060c400895a5add1a3da5b97306ce3821a34eece5",
-    "src/lib/forge/workLinks.ts": "ead535edcf42c47bdde62267803a5e91e3cbe8fceb4b1f1a669a80d43571b742",
+    "src/lib/forge/workLinks.ts": "29b64899707b7ca7de209bfb9dc1bfc1c4c4b9e3efe87ce3b3cc1c5b16ab2c77",
     "src/lib/links/taskWire.ts": "7dfd466a4e3cc5460dc7d2c2e726f74327d23b22cdc7ce7626ca891538a36811",
     "src/lib/mcp/bindings.ts": "6101fe9269c1cd3230b2e200536b2e9d14d0cd843faa353c8ae1e862d324e4ce",
     "src/lib/mcp/taskCompletionSelection.ts": "d0d3947980b6e125f8472ef3b7a63ef5d43eca5b3eeb3a19908dc36e9ae346ad",
     "src/lib/pipelines/approvedContinuation.ts": "d97ed132997bbc22bd8af3881c56f585c7a688278bf91300c6491dc08e78a048",
-    "src/lib/pipelines/taskFinish.ts": "1761d9223ba4262029118e936a4e0af707ed4232a321751801a3e2fec73bc1d4",
+    "src/lib/pipelines/taskFinish.ts": "182f8eaac26c4d3af5554323aac09745422f2117b8c77e622aee659de20d53bd",
     "src/lib/pipelines/types.ts": "36276e169ea9576f00d406a6c960e2be308dfbd35761523b95d3616e5c4112dd",
     "src/lib/pipelines/store.ts": "27b4a3d3d83a9c9d3804e89952e0e57887d1cd56cb67bc5c1d7d2ce80684abf6",
     "src/lib/tasks/commands.ts": "cf16487af2abe911e82e42a27b3b581fa88aa2e0f5d44c386501130c0c356380",
     "src/lib/tasks/doneMeansMergedMigration.ts": "1a9b57a146255dd45d08257b3e01a7e913de588ddb1db62c5998932dcf373c90"
   },
   "schemaVersion": 1,
-  "capturedAt": "2026-11-22T01:53:57.313Z",
+  "capturedAt": "2026-11-22T16:49:37.340Z",
   "baseline": "c63761a2d30feaa2497582b39adf19051c5d6a67",
-  "sourceTree": "591def840f30e0c75e1f86dcaf33007eb451766057eb3aebb4b0059fe3f1cb28",
-  "inputSha256": "775482dac18d43d6c27bc4c35741de50d6dc05ce2e4fbea6f61b07d59d9d68c4",
+  "sourceTree": "4042148574a01741104825ed22cd76a6dc9ee8d084f82addf1146769bf99fa53",
+  "inputSha256": "2e064cea8e27374ad6c4b50db104bd46a2eeca8580928928fe51199eef3276eb",
   "procedure": "SQLite read-only backup of machine state; isolated HOME, XDG_CONFIG_HOME, TMPDIR, LLV_STATE_DIR; no LLV_STATE_OWNER. Evaluate baseline and changed code on the same copied rows. Reconcile only in memory, with read-only forge observations and scratch Git repositories. No task writes or manual verifier.",
   "exclusions": {
     "stateCopy": [
@@ -28,14 +28,14 @@
       "runtime-images",
       "sockets"
     ],
-    "calibrationLane": "ceb3545e",
+    "calibrationLane": "ef3818e1",
     "reason": "The active repair lane links the historical examples as context; currentSnapshot retains it and its implementation hold. Historical calibration excludes only that lane and its own attempt assignments."
   },
   "reconciliation": {
-    "passes": 98,
+    "passes": 100,
     "observationEpochs": 2,
     "retryClockStepMs": 31000,
-    "forgeReads": 16,
+    "forgeReads": 18,
     "inMemoryReceipts": 20,
     "performanceClaim": false
   },
@@ -1556,28 +1556,28 @@
     {
       "task": "DLG-52",
       "before": {
-        "completionBasis": "merged",
-        "column": "done",
-        "status": "done",
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "blocked",
         "outstanding": []
       },
       "after": {
-        "completionBasis": "merged",
-        "column": "done",
-        "status": "done",
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "blocked",
         "outstanding": []
       },
       "currentSnapshot": {
         "before": {
-          "completionBasis": "merged",
-          "column": "done",
-          "status": "done",
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "blocked",
           "outstanding": []
         },
         "after": {
-          "completionBasis": "merged",
-          "column": "done",
-          "status": "done",
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "blocked",
           "outstanding": []
         }
       }
@@ -1614,28 +1614,28 @@
     {
       "task": "DLG-54",
       "before": {
-        "completionBasis": "unfinished",
-        "column": "inbox",
-        "status": "inbox",
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
         "outstanding": []
       },
       "after": {
-        "completionBasis": "unfinished",
-        "column": "inbox",
-        "status": "inbox",
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
         "outstanding": []
       },
       "currentSnapshot": {
         "before": {
-          "completionBasis": "unfinished",
-          "column": "inbox",
-          "status": "inbox",
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
           "outstanding": []
         },
         "after": {
-          "completionBasis": "unfinished",
-          "column": "inbox",
-          "status": "inbox",
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
           "outstanding": []
         }
       }
@@ -1665,6 +1665,93 @@
           "completionBasis": "merged",
           "column": "done",
           "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-56",
+      "before": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "legacy",
+        "column": "done",
+        "status": "done",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "legacy",
+          "column": "done",
+          "status": "done",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-57",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "assigned",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "unfinished",
+        "column": "assigned",
+        "status": "assigned",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "assigned",
+          "status": "assigned",
+          "outstanding": []
+        }
+      }
+    },
+    {
+      "task": "DLG-58",
+      "before": {
+        "completionBasis": "unfinished",
+        "column": "inbox",
+        "status": "inbox",
+        "outstanding": []
+      },
+      "after": {
+        "completionBasis": "unfinished",
+        "column": "inbox",
+        "status": "inbox",
+        "outstanding": []
+      },
+      "currentSnapshot": {
+        "before": {
+          "completionBasis": "unfinished",
+          "column": "inbox",
+          "status": "inbox",
+          "outstanding": []
+        },
+        "after": {
+          "completionBasis": "unfinished",
+          "column": "inbox",
+          "status": "inbox",
           "outstanding": []
         }
       }
@@ -1702,17 +1789,17 @@
   "additionalBoard": {
     "task": "SND-18",
     "before": {
-      "completionBasis": "operator",
-      "column": "done",
-      "status": "done",
+      "completionBasis": "unfinished",
+      "column": "assigned",
+      "status": "blocked",
       "outstanding": [
         "08d22baf"
       ]
     },
     "after": {
-      "completionBasis": "operator",
-      "column": "done",
-      "status": "done",
+      "completionBasis": "unfinished",
+      "column": "assigned",
+      "status": "blocked",
       "outstanding": [
         "08d22baf"
       ]

@@ -4,8 +4,40 @@ import { prototypeReviewReplica } from "@/lib/prototypeReview/model";
 import { isPrototypeReplica } from "@/lib/prototypeReview/replica";
 import { questions } from "@/lib/prototypeReview/questionnaire.fixture";
 import type { BoardTask } from "@/lib/tasks/types";
+import { patchTask } from "@/lib/tasks/commands";
 const self = { id: ["00000000", "0000", "0000", "0000", "000000000002"].join("-"), prefix: "aaaaaaaa" };
 const task: BoardTask = { id: ["00000000", "0000", "0000", "0000", "000000000001"].join("-"), project: `repo-${"a".repeat(32)}`, text: "Before work", status: "inbox", placement: "unplaced", assignments: [], createdAt: "2026-10-09T00:00:00Z", updatedAt: "2026-10-09T00:00:00Z" };
+
+for (const actors of [["operator", "seat"], ["seat", "operator", "seat"], ["seat", "seat"], ["agent", "seat", "seat"]] as const) {
+  test(`real link writes round trip to v7 and v8 after ${actors.join(" then ")}`, () => {
+    let stored = structuredClone(task);
+    for (const [step, actor] of actors.entries()) {
+      const before = structuredClone(stored);
+      const at = `2026-11-18T10:00:0${step}.000Z`;
+      const changed = patchTask([stored], stored.id, { attachLinks: "PR 7" }, at, {
+        actor: actor === "operator" ? "operator" : "agent",
+        ...(actor === "seat" ? { workLinkSeat: { project: task.project, conversationId: "fixture-seat" } } : {}),
+        workLinks: () => ({ repository: "acme/widgets" }),
+      });
+      expect(changed.ok).toBe(true);
+      if (!changed.ok) throw Error("Patch refused");
+      stored = changed.task;
+      const operator = actors.some((value, index) => index <= step && value === "operator");
+      expect(stored.workLinks?.[0]?.addedBy).toBe(operator ? "operator" : "agent");
+      if (operator || actor === "agent") expect(stored.workLinks?.[0]).not.toHaveProperty("approvedBySeat");
+      else expect(stored.workLinks?.[0]?.approvedBySeat).toEqual({ project: task.project, conversationId: "fixture-seat" });
+      if (actor === "seat" && (before.workLinks?.[0]?.addedBy === "operator" || before.workLinks?.[0]?.approvedBySeat)) expect(stored).toEqual(before);
+      for (const peerTaskWireVersion of [7, 8]) {
+        const encoded = encodeTask(stored, self, { peerTaskWireVersion }).row;
+        expect(encoded).not.toHaveProperty("withheld");
+        const row = decodeWireRow(JSON.parse(JSON.stringify(encoded)));
+        expect(row).toMatchObject({ id: task.id, text: task.text, status: task.status, workLinks: [{ repository: "acme/widgets", number: 7, kind: "pr", addedBy: operator ? "operator" : "agent" }] });
+        if (peerTaskWireVersion === 7) expect("workLinks" in row && row.workLinks?.[0]).not.toHaveProperty("approvedBySeat");
+        else expect("workLinks" in row && row.workLinks).toEqual(stored.workLinks);
+      }
+    }
+  });
+}
 test("v6 questionnaire replicas round trip; v5 peers still receive the task without the replica", () => {
   const round = { id: `pr_${"a".repeat(32)}`, taskId: task.id, project: task.project, title: "Before work", createdAt: task.createdAt, source: { conversationId: null }, publicationKey: "question", inputDigest: "digest", variants: [], questions };
   const withQuestions = { ...task, prototypeReviews: [round] };

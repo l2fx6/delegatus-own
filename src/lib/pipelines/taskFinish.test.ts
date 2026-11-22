@@ -226,6 +226,10 @@ test("closed landed implementation remains code beside an unchanged merger; disc
   const unchanged = delivery({ id: "merger", baseRef: HEAD });
   const closed = delivery({ state: "closed", taskLanding: proof() });
   expect(taskCompletion(completionTask({ status: "done" }), [closed, unchanged])).toMatchObject({ completionBasis: "merged", column: "done" });
+  for (const change of [{ lastPassedCommit: TIP }, { baseBranch: "main" }, { taskLanding: { ...proof(), head: BASE } }]) {
+    const invalid = { ...closed, ...change };
+    expect(taskCompletion(completionTask(), [invalid, unchanged])).toMatchObject({ column: "ready", completionBasis: "unfinished", outstanding: [invalid] });
+  }
   delete closed.taskLanding;
   expect(taskCompletion(completionTask({ status: "done" }), [closed, unchanged]).completionBasis).toBe("no-code");
   expect(taskCompletion(completionTask(), [closed]).column).toBe("inbox");

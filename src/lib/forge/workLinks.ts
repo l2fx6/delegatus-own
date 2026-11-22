@@ -425,7 +425,7 @@ export function editStoredWorkLinks(
       const prior = links[existing]!;
       const seatApproval = meta.addedBy === "agent" ? meta.approvedBySeat : undefined;
       const approvedByOperator = meta.addedBy === "operator" && prior.addedBy !== "operator";
-      const approvedBySeat = !!seatApproval && (prior.approvedBySeat?.project !== seatApproval.project
+      const approvedBySeat = prior.addedBy !== "operator" && !!seatApproval && (prior.approvedBySeat?.project !== seatApproval.project
         || prior.approvedBySeat.conversationId !== seatApproval.conversationId);
       if (target.kind && prior.kind !== target.kind) {
         links[existing] = { ...prior, kind: target.kind };

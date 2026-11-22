@@ -388,9 +388,12 @@ test("renewed standalone work refuses MCP/REST and automatic Done without inheri
   } finally { setSystemTime(); setFileScanRunnerForTests(null); resetFilesRouteCacheForTests(); }
 });
 
-test("approved continuation receipts survive decoding and SQL projection, then invalidate when the approval changes", async () => {
+for (const state of ["completed", "closed"] as const) test(`${state} continuation obligations survive decoding and SQL projection after proof invalidation`, async () => {
   const { observeTaskLandings } = await import("@/lib/forge/taskLanding");
+  const { finishBoardTask } = await import("@/lib/forge/autoMerge");
+  const { taskCompletion } = await import("@/lib/pipelines/taskFinish");
   const id = "continued-delivery", original: Pipeline = lane(id), successor: Pipeline = { ...lane("continued-successor"), taskIds: [id], taskFinishes: [] };
+  original.state = state; successor.state = state;
   successor.baseRef = original.lastPassedCommit;
   successor.lastPassedCommit = "d".repeat(40);
   original.delivery = { target: { repository: "fixture", remote: "https://github.com/acme/atlas.git", branch: "refs/heads/original", pr: 7 }, disposition: "owner", publish: "disabled", ownerId: original.id, epoch: 1, active: false, journal: [] };
@@ -429,8 +432,39 @@ test("approved continuation receipts survive decoding and SQL projection, then i
   };
   expect(await read()).toMatchObject({ column: "done", completionBasis: "merged" });
   await assertProjection("done");
-  const changed = structuredClone(successor); changed.runs[0]!.attempts[1]!.state = "failed";
-  savePipelines([saved.find(l => l.id === original.id)!, changed]);
-  expect(await read()).toMatchObject({ column: "ready", completionBasis: "unfinished" });
-  await assertProjection("ready");
+  const certified = saved.find(l => l.id === original.id)!;
+  const changes: ((owner: Pipeline, next: Pipeline) => void)[] = [
+    (_owner, next) => { next.runs[0]!.attempts[1]!.state = "failed"; },
+    (owner) => { owner.lastPassedCommit = "e".repeat(40); },
+    (owner) => { owner.baseBranch = "main"; },
+    (owner) => { owner.baseRef = "e".repeat(40); },
+    (_owner, next) => { next.lastPassedCommit = "e".repeat(40); },
+    (_owner, next) => { next.baseBranch = "main"; },
+    (_owner, next) => { next.baseRef = "e".repeat(40); },
+  ];
+  for (const change of changes) for (const storedStatus of ["assigned", "done"] as const) {
+    const owner = structuredClone(certified), next = structuredClone(successor);
+    change(owner, next);
+    saveTasks([task(id, { status: storedStatus, doneAt: storedStatus === "done" ? MOVE : undefined,
+      statusBy: { actor: { kind: "agent", role: "task-finisher", conversationId: null }, from: "assigned", at: MOVE } })]);
+    savePipelines([owner, next]);
+    expect(taskCompletion(loadTasks()[0]!, loadPipelines()).outstanding.map(l => l.id)).toContain(owner.id);
+    expect(await read()).toMatchObject({ column: "ready", completionBasis: "unfinished" });
+    await assertProjection("ready");
+    for (const service of [indexed, fallback]) {
+      const open = await service.callTool("list_tasks", { project: "fixture", openOnly: true, clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer;
+      expect(open.tasks.map(t => t.id)).toEqual([id]);
+      expect((await service.callTool("list_tasks", { project: "fixture", statuses: ["done"], clientRequestId: `continuation-${++sequence}` }) as unknown as TaskAnswer).tasks).toEqual([]);
+      expect(await service.callTool("update_task", { taskId: id, status: "done", clientRequestId: `continuation-${++sequence}` })).toMatchObject({ ok: false, code: "TASK_MERGE_UNVERIFIED" });
+    }
+    const before = JSON.stringify(loadTasks());
+    expect(finishBoardTask(id)).toBe("refused");
+    const req = new NextRequest(`http://localhost/api/tasks/${id}`, { method: "PATCH", headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost" }, body: JSON.stringify({ status: "done" }) });
+    expect((await PATCH(req, { params: Promise.resolve({ id }) })).status).toBe(409);
+    expect(JSON.stringify(loadTasks())).toBe(before);
+  }
+  // Restoring exactly the certified approval and landing discharges the obligation.
+  savePipelines(saved);
+  expect(await read()).toMatchObject({ column: "done", completionBasis: "merged" });
+  await assertProjection("done");
 });
