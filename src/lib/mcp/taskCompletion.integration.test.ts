@@ -102,6 +102,30 @@ test("projection and actor fields submitted over REST cannot bypass completion; 
       process.env.LLV_OPERATOR_TOKEN = oldToken;
   }
 });
+
+test("task PR selection records only the server-attributed project seat conversation", async () => {
+  saveTasks([task("seat-link", { status: "assigned", doneAt: undefined }), task("unseated-link", { status: "assigned", doneAt: undefined }),
+    task("foreign-seat-link", { status: "assigned", doneAt: undefined })]);
+  savePipelines([]);
+  let seats: Array<{ conversationId: string; project: string }> = [{ conversationId: "seat-conversation", project: "fixture" }];
+  const dependencies = { ...productionDomainDependencies,
+    callerAttribution: () => ({ kind: "manager", conversationId: "seat-conversation", role: "orchestrator" }),
+    authorizedSeats: () => seats,
+  } as never;
+  const service = createMcpToolService(viewerMcpBindings(undefined, undefined, dependencies), new MemoryMcpReceiptStore());
+  let request = 0;
+  const attach = (taskId: string) => service.callTool("update_task", { taskId, attachLinks: "acme/atlas#7", linkKind: "pr", clientRequestId: `seat-link-${++request}` });
+  expect(await attach("seat-link")).toMatchObject({ ok: true });
+  expect(loadTasks().find(row => row.id === "seat-link")!.workLinks).toMatchObject([{ addedBy: "agent",
+    approvedBySeat: { project: "fixture", conversationId: "seat-conversation" } }]);
+  seats = [];
+  expect(await attach("unseated-link")).toMatchObject({ ok: true });
+  expect(loadTasks().find(row => row.id === "unseated-link")!.workLinks?.[0]).not.toHaveProperty("approvedBySeat");
+  seats = [{ conversationId: "seat-conversation", project: "another-project" }];
+  expect(await attach("foreign-seat-link")).toMatchObject({ ok: true });
+  expect(loadTasks().find(row => row.id === "foreign-seat-link")!.workLinks?.[0]).not.toHaveProperty("approvedBySeat");
+});
+
 test("selection retains PR obligations and invalidates a child when its parent target changes", async () => {
   const linked = lane("linked");
   linked.baseRef = linked.lastPassedCommit;

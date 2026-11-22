@@ -66,7 +66,9 @@ export function selectedCleanDelivery(task: BoardTask, original: Pipeline, succe
   const repository = deliveryPullRequestRepository(successor.delivery?.target);
   const pr = successor.delivery?.target.pr;
   const explicitlyLinked = !!repository && Number.isSafeInteger(pr) && task.workLinks?.some(link => link.kind === "pr"
-    && link.repository.toLowerCase() === repository.toLowerCase() && link.number === pr && link.addedBy === "operator");
+    && link.repository.toLowerCase() === repository.toLowerCase() && link.number === pr
+    && (link.addedBy === "operator" || (link.addedBy === "agent" && link.approvedBySeat?.project === task.project
+      && typeof link.approvedBySeat.conversationId === "string" && link.approvedBySeat.conversationId.length > 0)));
   return original.taskIds.includes(task.id) && successor.taskIds.includes(task.id)
     && !!explicitlyLinked
     && !original.runs.some(r => r.attempts.some(a => !!a.report?.provenance.pullRequest))

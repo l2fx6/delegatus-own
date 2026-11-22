@@ -343,6 +343,17 @@ test("selected clean successor lands product code while deliberately omitting in
   expect(noApproval.rows()[0]!.taskLanding).toBeUndefined();
   expect(taskCompletion(summaryOnly, noApproval.rows()).column).toBe("ready");
   task.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "operator" }];
+  const seatSelected = structuredClone(task);
+  seatSelected.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "agent",
+    approvedBySeat: { project: task.project, conversationId: "fixture-seat" } }];
+  const otherAgent = structuredClone(task);
+  otherAgent.workLinks = [{ kind: "pr", repository: "acme/atlas", number: 7, addedAt: AT, addedBy: "agent" }];
+  const foreignSeat = structuredClone(seatSelected);
+  foreignSeat.workLinks![0]!.approvedBySeat!.project = "repo-00000000000000000000000000000000";
+  expect(selectedCleanDelivery(task, original, next)).toBe(true);
+  expect(selectedCleanDelivery(seatSelected, original, next)).toBe(true);
+  expect(selectedCleanDelivery(otherAgent, original, next)).toBe(false);
+  expect(selectedCleanDelivery(foreignSeat, original, next)).toBe(false);
   const replacement = { ...structuredClone(next), id: `${next.id}-selected` };
   replacement.delivery!.ownerId = replacement.id;
   for (const selected of [false, true]) {
@@ -361,6 +372,13 @@ test("selected clean successor lands product code while deliberately omitting in
       expect(taskCompletion(current, f.rows()).column).toBe("done");
     }
   }
+  const unmergedRows = structuredClone([original, next]);
+  delete unmergedRows[1]!.taskLanding;
+  const unmerged = observeFixture(unmergedRows);
+  unmerged.ports.run = async () => JSON.stringify({ state: "OPEN", headRefOid: next.lastPassedCommit, baseRefName: "develop", mergeCommit: null });
+  await observeTaskLandings(unmerged.ports, () => task);
+  expect(unmerged.rows()[0]!.taskLanding).toBeUndefined();
+  expect(taskCompletion(task, unmerged.rows()).column).toBe("ready");
 });
 test("rewritten delivery tries a later landing candidate after an ineligible first candidate", async () => {
   const g = batchLandingFixture(scratch);

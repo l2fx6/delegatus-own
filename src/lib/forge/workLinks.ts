@@ -22,6 +22,8 @@ export type StoredWorkLink = {
   kind: WorkLinkKind | null;
   addedAt: string;
   addedBy: "operator" | "agent";
+  /** Server-attested designated-seat identity for task delivery selection. */
+  approvedBySeat?: { project: string; conversationId: string };
 };
 
 /** Manual links a single record can carry. */
@@ -392,7 +394,7 @@ export function editStoredWorkLinks(
   current: readonly StoredWorkLink[] | undefined,
   attach: readonly NormalizedWorkLink[],
   detach: readonly NormalizedWorkLink[],
-  meta: { now: string; addedBy: StoredWorkLink["addedBy"]; canonical?: (repository: string) => string },
+  meta: { now: string; addedBy: StoredWorkLink["addedBy"]; approvedBySeat?: StoredWorkLink["approvedBySeat"]; canonical?: (repository: string) => string },
   autoVia?: (link: NormalizedWorkLink) => WorkLinkVia[] | null,
 ): WorkLinkEdit {
   const canonical = meta.canonical ?? ((repository: string) => repository);
@@ -421,8 +423,20 @@ export function editStoredWorkLinks(
     const existing = links.findIndex((link) => same(link, target));
     if (existing >= 0) {
       const prior = links[existing]!;
+      const seatApproval = meta.addedBy === "agent" ? meta.approvedBySeat : undefined;
+      const approvedByOperator = meta.addedBy === "operator" && prior.addedBy !== "operator";
+      const approvedBySeat = !!seatApproval && (prior.approvedBySeat?.project !== seatApproval.project
+        || prior.approvedBySeat.conversationId !== seatApproval.conversationId);
       if (target.kind && prior.kind !== target.kind) {
         links[existing] = { ...prior, kind: target.kind };
+        changed = true;
+      }
+      if (approvedByOperator) {
+        const { approvedBySeat: _oldApproval, ...link } = links[existing]!;
+        links[existing] = { ...link, addedBy: "operator", addedAt: meta.now };
+        changed = true;
+      } else if (approvedBySeat) {
+        links[existing] = { ...links[existing]!, addedAt: meta.now, approvedBySeat: seatApproval };
         changed = true;
       }
       continue;
@@ -435,7 +449,8 @@ export function editStoredWorkLinks(
         error: `a record carries at most ${MAX_WORK_LINKS} attached links; detach one first. Attached: ${links.map((link) => `${link.repository}#${link.number}`).join(", ")}`,
       };
     }
-    links.push({ repository: target.repository, number: target.number, kind: target.kind, addedAt: meta.now, addedBy: meta.addedBy });
+    links.push({ repository: target.repository, number: target.number, kind: target.kind, addedAt: meta.now, addedBy: meta.addedBy,
+      ...(meta.addedBy === "agent" && meta.approvedBySeat ? { approvedBySeat: meta.approvedBySeat } : {}) });
     changed = true;
   }
   return { ok: true, links, changed };

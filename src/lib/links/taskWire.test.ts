@@ -9,7 +9,7 @@ const task: BoardTask = { id: ["00000000", "0000", "0000", "0000", "000000000001
 test("v6 questionnaire replicas round trip; v5 peers still receive the task without the replica", () => {
   const round = { id: `pr_${"a".repeat(32)}`, taskId: task.id, project: task.project, title: "Before work", createdAt: task.createdAt, source: { conversationId: null }, publicationKey: "question", inputDigest: "digest", variants: [], questions };
   const withQuestions = { ...task, prototypeReviews: [round] };
-  expect(TASK_WIRE_VERSION).toBe(7);
+  expect(TASK_WIRE_VERSION).toBe(8);
   const replica = prototypeReviewReplica(withQuestions)!;
   expect(isPrototypeReplica(replica, task.id, task.project)).toBe(true);
   expect(decodeWireRow(encodeTask(withQuestions, self, { peerTaskWireVersion: 6 }).row)).toHaveProperty("prototypeReviewReplica");
@@ -21,6 +21,15 @@ test("v6 questionnaire replicas round trip; v5 peers still receive the task with
   expect(isPrototypeReplica(malformed, task.id, task.project)).toBe(false);
   const variantsOnly = { ...round, questions: undefined, variants: [{ number: 1, name: "Compact", description: "Compact", frames: [], videos: [] }] };
   expect(encodeTask({ ...task, prototypeReviews: [variantsOnly] }, self, { peerTaskWireVersion: 5 }).row).toHaveProperty("prototypeReviewReplica");
+});
+
+test("v8 task links carry seat attribution only to peers that understand it", () => {
+  const approved = { ...task, workLinks: [{ repository: "acme/widgets", number: 12, kind: "pr" as const,
+    addedAt: task.createdAt, addedBy: "agent" as const, approvedBySeat: { project: task.project, conversationId: "seat-conversation" } }] };
+  const older = encodeTask(approved, self, { peerTaskWireVersion: 7 }).row;
+  expect("withheld" in older ? older : older.workLinks?.[0]).not.toHaveProperty("approvedBySeat");
+  const current = decodeWireRow(encodeTask(approved, self, { peerTaskWireVersion: 8 }).row);
+  expect("workLinks" in current ? current.workLinks?.[0] : current).toMatchObject({ approvedBySeat: { project: task.project, conversationId: "seat-conversation" } });
 });
 
 
