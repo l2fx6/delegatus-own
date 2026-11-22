@@ -210,6 +210,8 @@ export interface BoardTask {
   note?: TaskNote;
   /** Local; never crosses. */
   summary?: TaskSummary;
+  /** Server-held, explicit operator recovery; not a user-submitted status. */
+  completionRecovery?: import("@/lib/pipelines/completionRecovery").CompletionRecovery;
   /** Short install-unique name, `<PREFIX>-<n>` like `DLG-12`, assigned by the
       store in creation order and never changed or reused
       (docs/design/task-keys.md). Local; never crosses. Absent on rows written

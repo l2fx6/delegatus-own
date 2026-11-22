@@ -7,6 +7,8 @@ import { fileAgentActivity } from "@/lib/lifecycle/agentActivity";
 import type { BoardTask, TaskStatus } from "@/lib/tasks/types";
 import type { FileEntry } from "@/lib/types";
 import type { Pipeline, PipelineState } from "./types";
+import { verifiedReportDelivery, completeReportDelivery, reportDeliveryReviewed } from "./reportDelivery";
+import { recoveredSelection } from "./completionRecovery";
 
 /*
  * A pipeline that finishes its task (#2187 §5), the rules both the finish
@@ -145,7 +147,7 @@ export interface CompletionPorts {
 }
 
 export function noCodeDelivery(lane: Pipeline, ports: CompletionPorts = {}): boolean {
-  return !laneHasPr(lane) && !ports.prState?.(lane) && laneNeedsNoPr(lane, ports.publishedPrototype?.(lane));
+  return !laneHasPr(lane) && !ports.prState?.(lane) && (verifiedReportDelivery(lane) || laneNeedsNoPr(lane, ports.publishedPrototype?.(lane)));
 }
 
 /** Receipts survive deleted checkouts; a changed head or target invalidates them. */
@@ -164,7 +166,7 @@ export function verifiedLanding(lane: Pipeline, lanes: readonly CompletionParent
     const next = all.find(l => l.id === proof.continuation!.pipelineId) as Pipeline | undefined;
     if (!next || next.state !== "completed" && next.state !== "closed" || next.taskLanding?.continuation || !verifiedLanding(next, lanes)
       || proof.continuation.original !== continuationFence(lane) || proof.continuation.successor !== continuationFence(next)
-      || next.taskLanding!.commit !== proof.commit || !continuationReviewed(next)) return false;
+      || next.taskLanding!.commit !== proof.commit || !continuationReviewed(next) && !(task && recoveredSelection(task, lane, next, continuationFence))) return false;
     if (proof.continuation.taskIds) {
       if (task && (!proof.continuation.taskIds.includes(task.id) || !selectedCleanDelivery(task, lane, next))) return false;
     } else {
@@ -212,6 +214,9 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   // after its proof is invalidated. Only a currently valid proof discharges it.
   const deliveries = attached.filter(l => (l.state === "completed" || l.state === "closed" && (!!l.taskLanding || p.prState?.(l) === "merged" || l.merge?.state === "merged")) && !noCodeDelivery(l, p));
   const outstanding = deliveries.filter(l => !verifiedLanding(l, contextIndex, task)).sort((a,b) => laneEnd(b) - laneEnd(a) || a.id.localeCompare(b.id));
+  const reportFinishes = attached.filter(l => l.state === "completed" && finishesTask(l, task.id) && verifiedReportDelivery(l));
+  const latestReportEnd = Math.max(-Infinity, ...reportFinishes.map(laneEnd));
+  const reportPending = reportFinishes.some(l => laneEnd(l) === latestReportEnd && (!completeReportDelivery(l) || !reportDeliveryReviewed(l)));
   const corrected = obsoleteAutomaticDone(task, outstanding);
   const manualDone = task.statusBy?.actor.kind === "operator" || operatorDecisionAt(task) >= ms(task.doneAt ?? task.updatedAt);
   const active = attached.filter(l => TASK_FINISH_HOLDING_STATES.has(l.state));
@@ -220,8 +225,13 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   const merges = active.filter(l => mergeIds.has(l.id));
   const activeImplementation = active.some(l => !mergeIds.has(l.id));
   const end = Math.max(0, ...attached.filter(l => l.state === "completed" || l.state === "closed").map(laneEnd));
-  const operatorAfter = operatorDecisionAt(task) > end;
-  const finishedBeforeDecision = attached.some(l => l.taskFinishes?.some(f => f.taskId === task.id && !f.reclassifiedAt && ms(f.at) <= operatorDecisionAt(task)));
+  const recoveredAt = task.completionRecovery && attached.some(l => {
+    const next = lanes.find(p => p.id === l.taskLanding?.continuation?.pipelineId);
+    return !!next && l.taskLanding?.continuation?.taskIds?.includes(task.id)
+      && recoveredSelection(task, l, next, continuationFence) && verifiedLanding(l, contextIndex, task);
+  }) ? ms(task.completionRecovery.at) : -Infinity;
+  const operatorAfter = operatorDecisionAt(task) > Math.max(end, recoveredAt);
+  const finishedBeforeDecision = recoveredAt <= operatorDecisionAt(task) && attached.some(l => l.taskFinishes?.some(f => f.taskId === task.id && !f.reclassifiedAt && ms(f.at) <= operatorDecisionAt(task)));
   const resumedFiles = files.filter(file => task.assignments.some(a => a.conversationId && a.conversationId === file.conversationId || a.path === file.path)
     || attached.some(l => (l.runs ?? []).some(r => r.attempts.some(a => a.conversationId && a.conversationId === file.conversationId || a.agentPath === file.path))));
   const isMergeFile = (file: FileEntry) => task.assignments.some(a => (a.conversationId && a.conversationId === file.conversationId || a.path === file.path) && assignmentRole(a) === "merger") || file.durableLineage?.role === "merger" || attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => !!a.conversationId && a.conversationId === file.conversationId || !!a.agentPath && a.agentPath === file.path)));
@@ -229,7 +239,7 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
     && (file.pendingPermission || file.pendingQuestion || file.waitingInput || (file.lastTurn?.startedAt ?? 0) > end));
   const mergeAssignment = (assignment: BoardTask["assignments"][number]) => attached.some(l => mergeIds.has(l.id) && (l.runs ?? []).some(r => r.attempts.some(a => a.conversationId && a.conversationId === assignment.conversationId || a.agentPath && a.agentPath === assignment.path)))
     || assignmentRole(assignment) === "merger" || files.some(f => f.durableLineage?.role === "merger" && (f.conversationId && f.conversationId === assignment.conversationId || f.path === assignment.path));
-  const implementationPending = activeImplementation || attached.length > 0 && (resumedImplementation || task.assignments.some(a => a.state !== "failed" && ms(a.at) > end && !mergeAssignment(a)));
+  const implementationPending = reportPending || activeImplementation || attached.length > 0 && (resumedImplementation || task.assignments.some(a => a.state !== "failed" && ms(a.at) > end && !mergeAssignment(a)));
   const knownAutomaticDone = task.status === "done" && !manualDone && (task.statusBy?.actor.kind === "agent"
     || attached.some(l => l.taskFinishes?.some(f => f.taskId === task.id && f.outcome === "moved"
       && ms(task.doneAt) >= laneEnd(l) && ms(task.doneAt) <= ms(f.at))));
@@ -238,13 +248,18 @@ export function taskCompletion(task: BoardTask, lanes: readonly Pipeline[], port
   const base: TaskCompletion = { status, column: status === "done" ? "done" : status === "inbox" ? "inbox" : "assigned", completionBasis: "unfinished", mergeProgress: null, outstanding, implementationPending, corrected: corrected || resumed };
   if (status === "done") return { ...base, completionBasis: deliveries.length && !outstanding.length && (!manualDone || !implementationPending) ? "merged" : manualDone ? "operator" : attached.some(l => l.state === "completed" && noCodeDelivery(l,p)) ? "no-code" : "legacy" };
   const review = currentPrototypeSummary(task.prototypeReview ?? prototypeReviewSummary(task.prototypeReviews ?? []) ?? task.prototypeReviewReplica?.summary);
-  const taskForm = prototypeWaitsOnOperator(review, task);
+  const retiredForm = !!review?.waitingReviewId && task.completionRecovery?.retiredReviewIds?.includes(review.waitingReviewId)
+    && recoveredAt >= ms(review.createdAt);
+  const taskForm = prototypeWaitsOnOperator(review, task) && !retiredForm;
   const formSource = task.prototypeReviews?.find(round => round.id === task.prototypeReview?.waitingReviewId)?.source.pipelineId;
   const formIsMerge = formSource && attached.some(l => l.id === formSource && mergerLane(l));
   if (taskForm && !formIsMerge) return { ...base, status: attached.length && attached.every(l => l.state === "completed" || l.state === "closed") ? "inbox" : status, column: "assigned" };
   if (implementationPending) return base;
   if (!outstanding.length) {
     if (deliveries.length && !active.length && !task.hold && !operatorAfter && !finishedBeforeDecision) return { ...base, status: "done", column: "done", completionBasis: "merged" };
+    if (!active.length && !task.hold && !operatorAfter && !finishedBeforeDecision && attached.some(l => l.state === "completed"
+      && finishesTask(l, task.id) && noCodeDelivery(l, p) && verifiedReportDelivery(l)
+      && reportDeliveryReviewed(l) && completeReportDelivery(l))) return { ...base, status: "done", column: "done", completionBasis: "no-code" };
     if (!active.length && attached.length && !task.hold && !operatorAfter && attached.every(l => l.state === "completed" || l.state === "closed" || l.state === "draft")) return { ...base, status: "inbox", column: "inbox" };
     return base;
   }
@@ -298,7 +313,7 @@ export function taskCompletionFence(taskId:string, lanes:readonly Pipeline[]):st
   const linked = new Map(lanes.filter(l=>l.taskIds?.includes(taskId)).map(l=>[l.id,l]));
   for(const lane of linked.values()) for(const parent of lanes) if(parent.repoDir===lane.repoDir && completionBranch(parent.branch)===completionBranch(lane.baseBranch) && !linked.has(parent.id)) linked.set(parent.id,parent);
   return JSON.stringify([...linked.values()].sort((a,b)=>a.id.localeCompare(b.id)).map(l=>({
-    id:l.id,state:l.state,head:l.lastPassedCommit,base:l.baseBranch,baseRef:l.baseRef,branch:l.branch,repo:l.repoDir,proof:l.taskLanding,delivery:l.delivery?.target,merge:l.merge,finishes:l.taskFinishes,marks:l.finishesTaskIds,continuation:continuationFence(l),
+    id:l.id,state:l.state,head:l.lastPassedCommit,base:l.baseBranch,baseRef:l.baseRef,branch:l.branch,repo:l.repoDir,proof:l.taskLanding,report:l.reportDelivery,delivery:l.delivery?.target,merge:l.merge,finishes:l.taskFinishes,marks:l.finishesTaskIds,continuation:continuationFence(l),
     stages:(l.stages ?? []).map(s=>({id:s.id,kind:s.kind,role:s.role,next:s.next})),
     runs:(l.runs ?? []).map(r=>({stageId:r.stageId,attempts:r.attempts.map(a=>({state:a.state,access:a.effectiveRole?.access,role:a.effectiveRole?.roleId,historical:a.historical,completedAt:a.completedAt,outputBaseHead:a.outputBaseHead,provenance:a.report?.provenance}))})),
   })));

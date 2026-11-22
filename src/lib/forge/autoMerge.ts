@@ -1751,9 +1751,11 @@ function hasPublishedPrototype(pipeline: Pipeline): boolean {
 
 /** A completed code delivery needs bound integration evidence. Existing
  * no-code exemptions remain independent of the automatic merge setting. */
-export function laneFinishedForTasks(pipeline: Pipeline, ports: Pick<AutoMergePorts, "setting" | "pullRequestOf" | "cachedState" | "hasPublishedPrototype">, lanes: readonly Pipeline[] = [pipeline]): boolean {
+export function laneFinishedForTasks(pipeline: Pipeline, ports: Pick<AutoMergePorts, "setting" | "pullRequestOf" | "cachedState" | "hasPublishedPrototype" | "readTaskForLanding">, lanes: readonly Pipeline[] = [pipeline]): boolean {
   if (pipeline.state !== "completed") return false;
-  return verifiedLanding(pipeline, lanes) || noCodeDelivery(pipeline, {
+  const selected = pipeline.taskLanding?.continuation?.taskIds;
+  const landed = selected?.length ? selected.every(id => { const task = ports.readTaskForLanding?.(id); return !!task && verifiedLanding(pipeline, lanes, task); }) : verifiedLanding(pipeline, lanes);
+  return landed || noCodeDelivery(pipeline, {
     prState: lane => { const pr = ports.pullRequestOf(lane); return pr ? ports.cachedState(pr.repository, pr.number) ?? "unknown" : null; },
     publishedPrototype: ports.hasPublishedPrototype,
   });
@@ -1841,7 +1843,7 @@ export function finishBoardTask(taskId: string, pipelineId?: string): TaskFinish
     if (task.status === "done" && !projection.corrected) return { tasks: undefined, result: "already-done" as const };
     if (projection.implementationPending || projection.outstanding.length || projection.status !== "done" && lanes.some(l => l.taskIds.includes(taskId) && TASK_FINISH_HOLDING_STATES.has(l.state))) return { tasks: undefined, result: "refused" as const };
     const at = lanes.flatMap(l => l.taskFinishes ?? []).filter(f => f.taskId === taskId && !f.reclassifiedAt).map(f => Date.parse(f.at));
-    if (at.some(stamp => stamp <= Date.parse(task.operatorStatusAt ?? ""))) return { tasks: undefined, result: "refused" as const };
+    if (projection.status !== "done" && at.some(stamp => stamp <= Date.parse(task.operatorStatusAt ?? ""))) return { tasks: undefined, result: "refused" as const };
     const moved = patchTask(tasks, taskId, { status: "done" }, undefined, { actor: "agent", statusActor: { kind: "agent", role: "task-finisher", conversationId: pipelineId ?? null }, completionLanes: lanes,completionPorts:taskCompletionPorts(),completionValid:()=>taskCompletionFence(taskId,lanes)===taskCompletionFence(taskId,loadCompletionPipelinesForList()) });
     return moved.ok ? { tasks: moved.tasks, result: "moved" as const } : { tasks: undefined, result: "refused" as const };
   });

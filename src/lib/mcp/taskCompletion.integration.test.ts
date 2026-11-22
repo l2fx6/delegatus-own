@@ -3,6 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { NextRequest } from "next/server";
 import type { TaskPipelineReadModel } from "@/lib/pipelines/taskBinding";
 import type { BoardTask } from "@/lib/tasks/types";
@@ -10,7 +11,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "task-completion-api-"));
 const oldState = process.env.LLV_STATE_DIR;
 process.env.LLV_STATE_DIR = scratch;
 process.env.LLV_VIEWER_CONTROL_URL = "http://127.0.0.1:1";
-const { saveTasks, loadTasks } = await import("@/lib/tasks/store");
+const { saveTasks, loadTasks, TASKS_FILE } = await import("@/lib/tasks/store");
 const { buildPipeline, savePipelines, loadPipelines } = await import("@/lib/pipelines/store");
 const { viewerMcpBindings, productionDomainDependencies } = await import("./bindings");
 const { createMcpToolService, MemoryMcpReceiptStore } = await import("./server");
@@ -34,6 +35,49 @@ type TaskAnswer = {
 const AT = "2026-11-18T10:00:00.000Z", MOVE = "2026-11-18T10:00:01.000Z";
 const task = (id: string, over: Partial<BoardTask> = {}): BoardTask => ({ id, project: "fixture", text: `Export ${id}`, status: "done", doneAt: AT, doneAdmissions: [], placement: "unplaced", assignments: [], createdAt: AT, updatedAt: AT, ...over });
 const lane = (id: string) => ({ ...buildPipeline({ id: `lane-${id}`, task: "Export", taskIds: [id], project: "fixture", repoDir: "fixture-repo", stages: [{ id: "build", kind: "run", prompt: "Export", next: null, effectiveRole: { roleId: null, engine: "codex", model: null, effort: null, access: "read-write", promptScaffold: null } }], srcPath: null, srcConversationId: null, now: AT, state: "draft" }), state: "completed" as const, cursor: null, closedAt: AT, baseRef: "b".repeat(40), baseBranch: "develop", lastPassedCommit: "a".repeat(40), taskFinishes: [{ taskId: id, at: MOVE, outcome: "moved" as const }] });
+
+test("observed report receipts survive the store, a fresh process and indexed/fallback API projection", async () => {
+  const { verifyReportDelivery } = await import("@/lib/forge/taskLanding");
+  const { taskCompletion } = await import("@/lib/pipelines/taskFinish");
+  const directory = path.join(scratch, "report-repository"); fs.mkdirSync(directory);
+  const git = (...args: string[]) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture", "-c", `user.email=${["fixture", "example.invalid"].join("@")}`, "-c", "commit.gpgsign=false", ...args],
+    { cwd: directory, env: { ...process.env, GIT_AUTHOR_DATE: AT, GIT_COMMITTER_DATE: AT }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("init", "-b", "develop"); fs.writeFileSync(path.join(directory, "base.txt"), "Base\n"); git("add", "."); git("commit", "-m", "Base");
+  const base = git("rev-parse", "HEAD");
+  fs.mkdirSync(path.join(directory, "reports")); fs.writeFileSync(path.join(directory, "reports/report.html"), "Reviewed report\n"); git("add", "."); git("commit", "-m", "Report");
+  const head = git("rev-parse", "HEAD"), id = "report-delivered";
+  const report: Pipeline = { ...lane(id), repoDir: directory, baseRef: base, lastPassedCommit: head, finishesTaskIds: [id], taskFinishes: [] };
+  report.worktreeDir = path.join(path.dirname(directory), `${path.basename(directory)}-pipeline-${report.id}`);
+  report.stages[0]!.next = "review";
+  const role = { roleId: "reviewer", engine: "codex", model: null, effort: null, access: "read-only", promptScaffold: "Review delivery" } as const;
+  report.stages.push({ id: "review", kind: "run", prompt: "Review", role: { roleId: "reviewer" }, next: null, onFail: null, effectiveRole: role });
+  report.runs.push({ stageId: "review", attempts: [{ n: 1, launchId: null, conversationId: null, sessionId: null, agentPath: null, paneId: null, flowId: null,
+    startedAt: AT, completedAt: AT, historical: false, budgetSpent: false, input: null, activatedBy: null, output: null, verdict: { status: "pass", findings: [] }, error: null,
+    state: "passed", effectiveRole: role, report: { seq: 1, at: AT, actor: { kind: "agent", role: "reviewer", conversationId: "fixture-review" }, verdict: { status: "pass", findings: [] }, summary: null, calls: 1,
+      provenance: { state: "complete", head, branch: report.branch, uncommitted: [], pullRequest: null, outputs: [] } } }] });
+  const receipt = await verifyReportDelivery(report, () => Date.parse(MOVE));
+  expect(receipt?.delivered).toHaveLength(1);
+  report.reportDelivery = receipt!;
+  const stored = task(id, { status: "assigned", doneAt: undefined });
+  saveTasks([stored]); savePipelines([report]);
+  expect(loadPipelines()[0]!.reportDelivery).toEqual(receipt!);
+  expect(taskCompletion(stored, loadPipelines()).completionBasis).toBe("no-code");
+  const probe = path.join(scratch, "read-report.mjs");
+  fs.writeFileSync(probe, `import {loadTasks} from ${JSON.stringify(new URL("../tasks/store.ts", import.meta.url).href)}; import {loadPipelines} from ${JSON.stringify(new URL("../pipelines/store.ts", import.meta.url).href)}; import {taskCompletion} from ${JSON.stringify(new URL("../pipelines/taskFinish.ts", import.meta.url).href)}; console.log(taskCompletion(loadTasks(${JSON.stringify(TASKS_FILE)})[0],loadPipelines()).completionBasis);`);
+  expect(execFileSync(process.execPath, [probe], { env: process.env, encoding: "utf8" }).trim()).toBe("no-code");
+  const indexed = createMcpToolService(viewerMcpBindings(), new MemoryMcpReceiptStore());
+  const fallback = createMcpToolService(viewerMcpBindings(undefined, undefined, { ...productionDomainDependencies, taskSelectionSource: () => null, pipelineSelectionSource: () => null } as never), new MemoryMcpReceiptStore());
+  let sequence = 0;
+  for (const service of [indexed, fallback]) {
+    const result = await service.callTool("list_tasks", { project: "fixture", full: true, statuses: ["done"], clientRequestId: `report-list-${++sequence}` }) as unknown as TaskAnswer;
+    expect(result.tasks[0]).toMatchObject({ id, column: "done", completionBasis: "no-code" });
+    const refused = await service.callTool("update_task", { taskId: id, completionRecovery: { at: AT, selections: [] }, clientRequestId: `report-spoof-${++sequence}` }) as unknown as TaskAnswer;
+    expect(refused.ok).toBe(false);
+  }
+  const raw = loadPipelines(); raw[0]!.lastPassedCommit = base; savePipelines(raw);
+  const changed = await indexed.callTool("list_tasks", { project: "fixture", full: true, clientRequestId: "report-changed" }) as unknown as TaskAnswer;
+  expect(changed.tasks[0]!.column).not.toBe("done");
+});
 test("indexed and fallback MCP, REST filters and write acknowledgements agree before and after landing", async () => {
   const delivery = lane("delivery");
   const manual = task("manual", { operatorStatusAt: MOVE, statusBy: { actor: { kind: "operator" }, from: "assigned", at: MOVE } });
