@@ -20,7 +20,7 @@ import type { StructuredHostKillRef } from "@/lib/resources";
 import { ClaudeStreamBrokerHost, type ClaudeDeliveryLedger } from "./claudeStreamBrokerHost";
 import { determined, undetermined } from "./determinable";
 import { normalizeQueueEntry } from "./engineHost";
-import { FileRuntimeEventStore } from "./eventStore";
+import { durableRuntimeEventTailSeq, FileRuntimeEventStore } from "./eventStore";
 import type { HandoffRow } from "./handoffQueue";
 import { NATIVE_MULTI_AGENT_DENY_FLAG } from "./hostActivityFlags";
 import { STRUCTURED_IMAGE_CAPABILITY } from "./structuredContent";
@@ -1585,7 +1585,7 @@ test("an unsettled own launch explains the unknown turn as a determined retireme
 // Exercise the sweep's default termination, including the writer's real release.
 const collectCurationScope = agentScope.stopAgentScope;
 type CurationChange = "none" | "open-turn" | "unknown-turn" | "owner" | "epoch" | "writer-epoch"
-  | "new-turn" | "released-before-effect" | "runtime-no-effect" | "unreadable";
+  | "new-turn" | "released-before-effect" | "runtime-no-effect" | "unreadable" | "trailing-events";
 
 async function curationRetirement(change: CurationChange = "none", boundary: "release" | "scope" = "release") {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "curation-retirement-"));
@@ -1617,6 +1617,11 @@ async function curationRetirement(change: CurationChange = "none", boundary: "re
     processStartIdentity: root.startIdentity, scope: row.structuredHost!.scope,
     eventCursor: 12, protocolVersion: "fixture", activeTurnRef: null, pendingAttention: [],
     activeFlags: MEASURED_CODEX_FLAGS, account: null };
+  const eventDirectory = path.join(directory, "events");
+  const eventStore = new FileRuntimeEventStore(eventDirectory);
+  eventStore.append(SESSION, { kind: "turn-started", turnId: "curation-turn", seq: 11 });
+  eventStore.append(SESSION, { kind: "turn-ended", turnId: "curation-turn", status: "completed", seq: 12 });
+  const listeners = new Set<(state: HostState) => void>();
   let changed: RegistryFile["entries"][string] | undefined;
   let readable = true;
   const mutateTarget = () => {
@@ -1631,12 +1636,29 @@ async function curationRetirement(change: CurationChange = "none", boundary: "re
     changed = registry.readOnlySnapshot().entries[`codex:${SESSION}`]!;
   };
   const host: FakeEngineHost & Pick<CodexAppServerHost, "setWriterFence" | "onStateChange" | "releaseIfOwned"> = Object.assign(new FakeEngineHost(undefined, state), {
-    setWriterFence: () => {}, onStateChange: () => () => {},
+    setWriterFence: () => {}, onStateChange: (listener: (state: HostState) => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     releaseIfOwned: async () => {
       if (change !== "runtime-no-effect") await stopFixtureIdentity(root);
+      if (change === "trailing-events") {
+        // A real Codex shutdown appends dead/unhosted session-status records.
+        // The sweep has already captured the tree, holding ordinary checkpoints.
+        for (const status of ["dead", "unhosted"] as const) {
+          eventStore.append(SESSION, { kind: "session-status", status, seq: ++state.eventCursor });
+          // Codex keeps health dead after emitting the final unhosted event.
+          state.status = "dead";
+          state.pid = null;
+          state.processStartIdentity = null;
+          for (const listener of listeners) listener({ ...state });
+          // Let each checkpoint run: dead can be observed before release ends.
+          await new Promise<void>(resolve => setImmediate(resolve));
+        }
+      }
       await stopPersistence();
       released = registry.readOnlySnapshot().entries[`codex:${SESSION}`]!;
-      if (boundary === "release" && !["none", "runtime-no-effect"].includes(change)) mutateTarget();
+      if (boundary === "release" && !["none", "runtime-no-effect", "trailing-events"].includes(change)) mutateTarget();
       return change !== "runtime-no-effect";
     },
   });
@@ -1663,7 +1685,7 @@ async function curationRetirement(change: CurationChange = "none", boundary: "re
     const probe = await sweep({ snapshot: () => {
       if (!readable) throw new Error("fixture registry unavailable");
       return registry.readOnlySnapshot();
-    }, terminate: undefined,
+    }, terminate: undefined, durableEventTail: () => durableRuntimeEventTailSeq(SESSION, eventDirectory),
       processIdentity: observedIdentity, processMemory: pids => procBackend.processMemory(pids),
       ppidMap: () => procBackend.ppidMap(), pidAlive: pid => determined(procBackend.pidAlive(pid)), graceMs: 200 });
     expect(before.claimOwner).toBe("curation-writer");
@@ -1688,7 +1710,7 @@ async function curationRetirement(change: CurationChange = "none", boundary: "re
       structuredHost: { writerClaimEpoch: before.structuredHost!.writerClaimEpoch, process: root, scope: state.scope } });
     expect(released!.structuredTerminationSurvivors).toContainEqual(root);
     expect(registry.conversation(curated.id)!.turn.state).toBe("terminal");
-    if (change !== "none") {
+    if (change !== "none" && change !== "trailing-events") {
       expect(probe.report.retired).toEqual([]);
       expect(probe.report.failed).toHaveLength(1);
       if (!["runtime-no-effect", "unreadable"].includes(change)) expect(changed, JSON.stringify(probe.report.failed)).toBeDefined();
@@ -1700,6 +1722,13 @@ async function curationRetirement(change: CurationChange = "none", boundary: "re
       return;
     }
     expect(probe.report.failed).toEqual([]);
+    if (change === "trailing-events") {
+      expect(released!.structuredHost!.eventCursor).toBe(14);
+      expect(eventStore.load(SESSION).slice(-2)).toEqual([
+        { kind: "session-status", status: "dead", seq: 13 },
+        { kind: "session-status", status: "unhosted", seq: 14 },
+      ]);
+    }
     expect(probe.report.refused).toEqual([]);
     expect(probe.report.retired).toHaveLength(1);
     expect(stopScope).toHaveBeenCalledTimes(1);
@@ -1717,6 +1746,7 @@ async function curationRetirement(change: CurationChange = "none", boundary: "re
 }
 
 test("a completed curation host retires after its binding releases the writer (#76)", () => curationRetirement());
+test("a completed curation host flushes two trailing shutdown events before retirement (#76)", () => curationRetirement("trailing-events"));
 test.each(["open-turn", "unknown-turn", "released-before-effect", "runtime-no-effect", "unreadable", "new-turn"] as const)(
   "curation retirement refuses %s without further termination (#76)", change => curationRetirement(change));
 for (const boundary of ["release", "scope"] as const) {
